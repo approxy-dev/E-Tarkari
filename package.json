@@ -1,0 +1,61 @@
+{
+  "name": "e-tarkari",
+  "private": true,
+  "version": "0.0.0",
+  "packageManager": "pnpm@9.12.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:api": "pnpm --filter @etarkari/api dev",
+    "dev:admin": "pnpm --filter @etarkari/admin dev",
+    "dev:web": "pnpm --filter @etarkari/web dev",
+    "dev:mobile": "pnpm --filter @etarkari/mobile dev",
+    "build": "turbo run build",
+    "lint": "eslint scripts && turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml,css}\"",
+    "db:up": "node scripts/db.mjs up",
+    "db:down": "node scripts/db.mjs down",
+    "db:logs": "node scripts/db.mjs logs",
+    "db:status": "node scripts/db.mjs status",
+    "db:reset": "node scripts/db.mjs reset",
+    "db:migrate": "node scripts/db.mjs migrate",
+    "db:seed": "node scripts/db.mjs seed",
+    "db:test": "node scripts/db.mjs test",
+    "db:verify": "node scripts/db.mjs verify",
+    "hardening": "node scripts/db.mjs hardening",
+    "concurrency": "node scripts/db.mjs concurrency",
+    "secrets:scan": "node scripts/secrets-scan.mjs",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "clean": "turbo run clean && rimraf node_modules .turbo apps/*/.next apps/*/dist packages/*/dist"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/node": "^22.10.5",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^15.14.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
+    "rimraf": "^6.0.1",
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,cjs}": [
+      "eslint --fix --max-warnings=0 --no-warn-ignored",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml,css}": [
+      "prettier --write"
+    ]
+  }
+}

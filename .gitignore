@@ -1,0 +1,57 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+.expo/
+.expo-shared/
+web-build/
+dist-web/
+
+# tests / coverage
+coverage/
+test-results/
+playwright-report/
+
+# env: real values never enter the repo (R: no secrets in repo)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# secrets scan leftovers
+gitleaks-report.json
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+logs/
+
+# turbo
+.turbo/
+
+# local database dumps
+*.dump
+*.sql.gz
+db/artifacts/
+
+# ---------------------------------------------------------------- supplied inputs
+# The client-provided specification set and assets. They are input material, not
+# project source: they are excluded from lint, format and secret scans, and they
+# are not tracked. docs/reference/ holds the working copies we cite.
+Initials/
+docs/reference/

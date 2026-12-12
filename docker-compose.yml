@@ -1,0 +1,55 @@
+# E-Tarkari — PostGIS for local development.
+#
+#   docker compose up -d db        # PostgreSQL 16 + PostGIS 3.4 (default)
+#   docker compose --profile pg15 up -d db15   # CI/parity check on 15
+#
+# The named volume keeps data between runs. `pnpm db:reset` rebuilds the schema.
+# The init script creates the extensions; extension creation needs the owner role.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: etarkari-db
+    environment:
+      POSTGRES_USER: etarkari_owner
+      POSTGRES_PASSWORD: etarkari_owner_dev_pw
+      POSTGRES_DB: etarkari
+      # Keep Devanagari (Nepali) text intact end to end.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etarkari_owner -d etarkari"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  db15:
+    profiles: ["pg15"]
+    image: postgis/postgis:15-3.4
+    container_name: etarkari-db15
+    environment:
+      POSTGRES_USER: etarkari_owner
+      POSTGRES_PASSWORD: etarkari_owner_dev_pw
+      POSTGRES_DB: etarkari
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata15:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etarkari_owner -d etarkari"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  pgdata15:

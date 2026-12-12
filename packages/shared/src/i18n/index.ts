@@ -1,0 +1,85 @@
+import en from './locales/en.json';
+import ne from './locales/ne.json';
+import { DEFAULT_LANGUAGE, type Language } from './language';
+
+/** Dictionaries, keyed by language. `en` is the schema; `ne` must match it exactly. */
+export const dictionaries = { en, ne } as const;
+
+export type Dictionary = typeof en;
+
+/** Union of every dotted key path in the dictionary, e.g. `'errors.OUT_OF_STOCK'`. */
+type Leaves<T, Prefix extends string = ''> = {
+  [K in keyof T & string]: T[K] extends string
+    ? Prefix extends ''
+      ? K
+      : `${Prefix}.${K}`
+    : Leaves<T[K], Prefix extends '' ? K : `${Prefix}.${K}`>;
+}[keyof T & string];
+
+export type MessageKey = Leaves<Dictionary>;
+
+export type MessageParams = Record<string, string | number>;
+
+function getPath(source: unknown, path: string): unknown {
+  return path.split('.').reduce<unknown>((acc, part) => {
+    if (acc && typeof acc === 'object' && part in (acc as Record<string, unknown>)) {
+      return (acc as Record<string, unknown>)[part];
+    }
+    return undefined;
+  }, source);
+}
+
+/** Replaces `{name}` placeholders. Missing params are left visible so QA catches them. */
+export function interpolate(template: string, params?: MessageParams): string {
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in params ? String(params[key]) : match,
+  );
+}
+
+/**
+ * Looks up a message. Unknown keys return the key itself (visible in QA,
+ * never a crash, never an empty screen).
+ */
+export function t(
+  key: MessageKey | (string & {}),
+  language: Language = DEFAULT_LANGUAGE,
+  params?: MessageParams,
+): string {
+  const dict = dictionaries[language] ?? dictionaries[DEFAULT_LANGUAGE];
+  const value = getPath(dict, key) ?? getPath(dictionaries[DEFAULT_LANGUAGE], key);
+  if (typeof value !== 'string') return key;
+  return interpolate(value, params);
+}
+
+/** Convenience: bind a language once. */
+export function createTranslator(language: Language) {
+  return (key: MessageKey | (string & {}), params?: MessageParams): string =>
+    t(key, language, params);
+}
+
+/** True when a notification `template_key` resolves in the given language. */
+export function hasNotificationTemplate(templateKey: string): boolean {
+  return (
+    typeof getPath(dictionaries.en.notifications, templateKey) === 'object' &&
+    typeof getPath(dictionaries.ne.notifications, templateKey) === 'object'
+  );
+}
+
+/**
+ * Re-renders a notification from `template_key + params` (DB stores those so the
+ * list re-renders when the user switches language — Table_05 design).
+ */
+export function renderNotification(
+  templateKey: string,
+  params: MessageParams,
+  language: Language,
+): { title: string; body: string } {
+  const title = t(`notifications.${templateKey}.title`, language, params);
+  const body = t(`notifications.${templateKey}.body`, language, params);
+  return { title, body };
+}
+
+export { en, ne };
+export * from './language';
+export * from './digits';

@@ -1,0 +1,37 @@
+# gitleaks configuration (Playbook rule 0.6 - secret scan).
+# Scans source only. Build output, dependency trees and the supplied reference
+# documents are excluded: they contain generated or third-party content and
+# would only produce false positives.
+
+title = "E-Tarkari"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated artifacts, dependencies and supplied reference docs"
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)\.git/''',
+  '''(^|/)\.next/''',
+  '''(^|/)\.expo/''',
+  '''(^|/)\.turbo/''',
+  '''(^|/)dist/''',
+  '''(^|/)dist-web/''',
+  '''(^|/)build/''',
+  '''(^|/)coverage/''',
+  '''(^|/)docs/reference/''',
+  '''(^|/)Initials/''',
+  '''pnpm-lock\.yaml$''',
+  # Untracked local env files. Real values must never be committed (.gitignore
+  # blocks them); only the *.example files belong in the repo.
+  '''(^|/)\.env$''',
+]
+
+# Placeholder values are not secrets. Keep this list tight so a real key that
+# happens to sit next to one of these words is still caught by its own rule.
+regexes = [
+  '''(?i)(change[_-]?me|example|placeholder|dummy|dev_only|your[_-]|xxx+|_dev_pw)''',
+  # base64 of "dev_only_..." - the placeholder keys shipped in .env.example
+  '''ZGV2X29ubHlf[A-Za-z0-9+/=]*''',
+]

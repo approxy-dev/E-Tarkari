@@ -1,0 +1,176 @@
+{
+  "$meta": {
+    "language": "en",
+    "note": "Single source of English strings. Keys are stable; never rename without a migration of clients."
+  },
+  "common": {
+    "appName": "E-Tarkari",
+    "loading": "Loading…",
+    "retry": "Try again",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "close": "Close",
+    "search": "Search",
+    "back": "Back",
+    "next": "Next",
+    "yes": "Yes",
+    "no": "No",
+    "required": "Required",
+    "optional": "Optional",
+    "none": "None",
+    "add": "Add",
+    "edit": "Edit",
+    "delete": "Delete",
+    "logout": "Log out",
+    "language": "Language",
+    "offline": "You are offline",
+    "networkError": "Network problem. Check your connection.",
+    "emptyState": "Nothing here yet",
+    "page": "Page",
+    "of": "of",
+    "rowsPerPage": "Rows per page"
+  },
+  "auth": {
+    "phone": "Phone number",
+    "phonePlaceholder": "98XXXXXXXX",
+    "sendOtp": "Send code",
+    "otp": "6-digit code",
+    "verify": "Verify",
+    "resendIn": "Resend in {seconds}s",
+    "resend": "Resend code",
+    "email": "Email",
+    "password": "Password",
+    "login": "Log in",
+    "totp": "Authenticator code",
+    "sessionExpired": "Your session expired. Please log in again.",
+    "codeSent": "We sent a code to your phone.",
+    "logoutAll": "Log out of all devices"
+  },
+  "validation": {
+    "invalidPhone": "Enter a valid Nepali mobile number.",
+    "invalidOtp": "That code is not correct.",
+    "tooShort": "Too short.",
+    "tooLong": "Too long.",
+    "requiredField": "This field is required."
+  },
+  "errors": {
+    "INTERNAL_ERROR": "Something went wrong. Please try again.",
+    "VALIDATION_ERROR": "Please check the details you entered.",
+    "UNAUTHORIZED": "Please log in to continue.",
+    "FORBIDDEN": "You do not have permission to do that.",
+    "NOT_FOUND": "We could not find that.",
+    "RATE_LIMITED": "Too many attempts. Please wait and try again.",
+    "OUT_OF_STOCK": "Not enough stock for this item.",
+    "STORE_CLOSED": "This store is closed right now.",
+    "STORE_NOT_APPROVED": "This store is not accepting orders yet.",
+    "OUT_OF_RANGE": "This address is outside the delivery area.",
+    "MIN_ORDER_NOT_MET": "Your order is below the store minimum.",
+    "QTY_STEP_INVALID": "Choose a valid quantity for this item.",
+    "QTY_MIN_INVALID": "Quantity is below the minimum.",
+    "QTY_MAX_INVALID": "Quantity is above the maximum.",
+    "PRICE_CHANGED": "A price changed. Please review your cart.",
+    "COUPON_INVALID": "This coupon cannot be used.",
+    "COUPON_EXPIRED": "This coupon has expired.",
+    "COUPON_LIMIT_REACHED": "This coupon has reached its limit.",
+    "PAYMENT_FAILED": "Payment failed. Please try again.",
+    "PAYMENT_AMOUNT_MISMATCH": "Payment amount did not match the order.",
+    "ORDER_NOT_PAYABLE": "This order cannot be paid now.",
+    "INVALID_ORDER_STATE": "This order cannot change to that state.",
+    "WEIGHT_TOLERANCE_EXCEEDED": "The entered weight is outside the allowed range.",
+    "DELIVERY_CODE_INVALID": "The delivery code is not correct.",
+    "ACCOUNT_SUSPENDED": "Your account is suspended. Contact support.",
+    "OTP_LOCKED": "Too many wrong codes. Request a new one shortly.",
+    "KYC_REQUIRED": "Your rider account is not approved yet.",
+    "EMAIL_TAKEN": "That email is already in use.",
+    "PHONE_TAKEN": "That phone number is already in use."
+  },
+  "units": {
+    "kg": "kg",
+    "g": "g",
+    "piece": "pc",
+    "dozen": "dozen",
+    "bunch": "bunch",
+    "litre": "L",
+    "pack": "pack"
+  },
+  "order": {
+    "status": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "preparing": "Preparing",
+      "ready_for_pickup": "Ready for pickup",
+      "rider_assigned": "Rider assigned",
+      "picked_up": "Picked up",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "subtotal": "Subtotal",
+    "deliveryFee": "Delivery fee",
+    "discount": "Discount",
+    "packaging": "Packaging",
+    "tax": "Tax",
+    "total": "Total",
+    "estimateNote": "Weighed items are estimates until packed.",
+    "paymentMethod": "Payment method",
+    "cod": "Cash on delivery",
+    "esewa": "eSewa",
+    "khalti": "Khalti",
+    "wallet": "Wallet",
+    "deliveryCode": "Delivery code",
+    "deliveryCodeHelp": "Share this 4-digit code with the rider at handover."
+  },
+  "rider": {
+    "online": "You are online",
+    "offline": "You are offline",
+    "goOnline": "Go online",
+    "goOffline": "Go offline",
+    "availableDeliveries": "Available deliveries",
+    "todayEarnings": "Today's earnings",
+    "codDue": "Cash to hand in"
+  },
+  "store": {
+    "lowStock": "Low stock",
+    "nearExpiry": "Near expiry",
+    "restock": "Restock",
+    "spoilage": "Spoilage",
+    "adjustment": "Adjustment",
+    "openNow": "Open now",
+    "closedNow": "Closed",
+    "accept": "Accept order",
+    "reject": "Reject",
+    "startPreparing": "Start preparing",
+    "markReady": "Mark ready"
+  },
+  "notifications": {
+    "orderPlaced": {
+      "title": "Order received",
+      "body": "Order {orderNumber} was received by {storeName}."
+    },
+    "orderAccepted": {
+      "title": "Order accepted",
+      "body": "{storeName} accepted order {orderNumber}."
+    },
+    "orderReady": {
+      "title": "Ready for pickup",
+      "body": "Order {orderNumber} is packed and waiting for a rider."
+    },
+    "riderAssigned": {
+      "title": "Rider on the way",
+      "body": "{riderName} is picking up your order."
+    },
+    "orderDelivered": {
+      "title": "Delivered",
+      "body": "Order {orderNumber} was delivered. Thank you!"
+    },
+    "offerAvailable": {
+      "title": "New delivery available",
+      "body": "A delivery is available {distance} away."
+    },
+    "refundProcessed": {
+      "title": "Refund processed",
+      "body": "{amount} was refunded to you."
+    }
+  }
+}

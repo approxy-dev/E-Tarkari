@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-web
+.next
+.expo
+.expo-shared
+build
+coverage
+.turbo
+pnpm-lock.yaml
+docs/reference
+Initials
+*.min.js
+*.tsbuildinfo

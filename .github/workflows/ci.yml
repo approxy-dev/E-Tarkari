@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "9.12.0"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Job 1: install -> lint -> typecheck -> unit tests (Playbook 0.7)
+  # ---------------------------------------------------------------------------
+  quality:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @etarkari/shared build
+
+      - name: Prettier check
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Secret scan
+        run: pnpm secrets:scan
+
+  # ---------------------------------------------------------------------------
+  # Job 2: the database suite on PostgreSQL 15 and 16 with PostGIS.
+  # Runs migrations, seeds, sql_tests_v5.sql and the hardening check.
+  # Skips cleanly while db/migrations is empty (Phase 0).
+  # ---------------------------------------------------------------------------
+  database:
+    name: Database (PostGIS ${{ matrix.pg }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "15"]
+    services:
+      postgres:
+        image: postgis/postgis:${{ matrix.pg }}-3.4
+        env:
+          POSTGRES_USER: etarkari_owner
+          POSTGRES_PASSWORD: etarkari_owner_dev_pw
+          POSTGRES_DB: etarkari
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U etarkari_owner -d etarkari"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGDATABASE: etarkari
+      PGPASSWORD: etarkari_owner_dev_pw
+      DB_OWNER_USER: etarkari_owner
+      DB_OWNER_PASSWORD: etarkari_owner_dev_pw
+      DB_APP_USER: app_backend
+      DB_APP_PASSWORD: app_backend_dev_pw
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Create app role and extensions
+        run: |
+          psql -v ON_ERROR_STOP=1 -d postgres -f db/init/01-extensions.sql
+          sed -i 's/app_backend_dev_pw/${{ env.DB_APP_PASSWORD }}/' /dev/null || true
+
+      - name: Create the least-privilege role with a login password
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "ALTER ROLE app_backend WITH LOGIN PASSWORD '${DB_APP_PASSWORD}';"
+
+      - name: Migrate
+        run: node scripts/db.mjs migrate
+
+      - name: Seed
+        run: node scripts/db.mjs seed
+
+      - name: SQL test suite
+        run: node scripts/db.mjs test
+
+      - name: Hardening check
+        run: node scripts/db.mjs hardening
+
+      - name: Concurrency tests
+        run: node scripts/db.mjs concurrency

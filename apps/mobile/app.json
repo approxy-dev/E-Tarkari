@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "E-Tarkari",
+    "slug": "etarkari",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "etarkari",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#16a34a"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "np.etarkari.app"
+    },
+    "android": {
+      "package": "np.etarkari.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#16a34a"
+      },
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "http://localhost:4000/api/v1"
+    }
+  }
+}

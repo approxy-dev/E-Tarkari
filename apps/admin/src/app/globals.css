@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+
+/*
+ * E-Tarkari design tokens (Phase 0 placeholder palette; the full design system
+ * lands with the consoles in Phase 6).
+ * Radish/greens: a vegetable-market feel that stays professional in a dashboard.
+ */
+@theme {
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-200: #bbf7d0;
+  --color-brand-300: #86efac;
+  --color-brand-400: #4ade80;
+  --color-brand-500: #22c55e;
+  --color-brand-600: #16a34a;
+  --color-brand-700: #15803d;
+  --color-brand-800: #166534;
+  --color-brand-900: #14532d;
+
+  --color-accent-500: #e11d48;
+  --color-accent-600: #be123c;
+
+  /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
+  --font-sans:
+    'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+}
+
+html,
+body {
+  @apply bg-neutral-50 text-neutral-900 antialiased;
+  font-family: var(--font-sans);
+}
+
+@media (prefers-color-scheme: dark) {
+  html,
+  body {
+    @apply bg-neutral-950 text-neutral-100;
+  }
+}
