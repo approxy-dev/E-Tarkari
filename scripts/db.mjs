@@ -20,7 +20,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -117,15 +117,23 @@ function note(message) {
   console.log(`  ${c.dim(message)}`);
 }
 
-/** Runs psql. `asOwner` connects as the migration role, otherwise as the superuser. */
+/**
+ * Runs psql.
+ *
+ * Three roles, deliberately: `asApp` exercises the least-privilege runtime role
+ * the API actually uses, `asOwner` runs migrations, and the default is the
+ * superuser, which is only needed to create databases, roles and extensions.
+ */
 function psql(
   args,
-  { asOwner = false, database = null, quiet = false, allowFailure = false } = {},
+  { asOwner = false, asApp = false, database = null, quiet = false, allowFailure = false } = {},
 ) {
   requirePsql();
-  const user = asOwner ? cfg.ownerUser : cfg.superUser;
-  const password = asOwner ? cfg.ownerPassword : cfg.superPassword;
-  const target = database ?? (asOwner ? cfg.database : 'postgres');
+  const role = asApp ? 'app' : asOwner ? 'owner' : 'super';
+  const user = role === 'app' ? cfg.appUser : role === 'owner' ? cfg.ownerUser : cfg.superUser;
+  const password =
+    role === 'app' ? cfg.appPassword : role === 'owner' ? cfg.ownerPassword : cfg.superPassword;
+  const target = database ?? (role === 'super' ? 'postgres' : cfg.database);
 
   const finalArgs = [
     '-X',
@@ -315,8 +323,8 @@ function status() {
   step(`Connecting as ${cfg.appUser} to ${cfg.database}`);
   const appCheck = query(
     "SELECT current_user || ' | ' || current_database() || ' | postgis ' || " +
-      "(SELECT CASE WHEN count(*) > 0 THEN extversion ELSE 'missing' END FROM pg_extension WHERE extname = 'postgis')",
-    { asOwner: false, database: cfg.database, allowFailure: true },
+      "COALESCE((SELECT extversion FROM pg_extension WHERE extname = 'postgis'), 'missing')",
+    { asApp: true, database: cfg.database, allowFailure: true },
   );
 
   if (!appCheck) {
@@ -442,8 +450,11 @@ function hardening() {
     return;
   }
   step('running the least-privilege check');
-  const result = psql(['-f', file], {
-    asOwner: true,
+  // Run as the superuser: the script does `SET ROLE app_backend`, which only a
+  // superuser (or a member of that role) may do. Wrapped in a transaction that
+  // is always rolled back, so the checks cannot leave orders, wallet balances
+  // or role grants behind in the working database.
+  const result = psql(['-c', 'BEGIN', '-f', file, '-c', 'ROLLBACK'], {
     database: cfg.database,
     quiet: true,
     allowFailure: true,
@@ -462,29 +473,30 @@ function hardening() {
   console.log(`\n${c.green('✔')} hardening: ${pass} checks passed`);
 }
 
-function concurrency() {
-  const script = path.join(root, 'db', 'tests', 'concurrency_tests.sh');
+async function concurrency() {
+  const script = path.join(root, 'db', 'tests', 'concurrency.mjs');
   if (!existsSync(script)) {
-    note('db/tests/concurrency_tests.sh not present yet — Phase 1 adds it.');
+    note('db/tests/concurrency.mjs not present yet — Phase 1 adds it.');
     return;
   }
-  const bash = isWindows ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
-  if (isWindows && !existsSync(bash)) {
-    fail('Git Bash is required to run the concurrency tests on Windows.');
-  }
   step('running parallel-session race tests');
-  const psqlCommand = `"${psqlBin}" -X -h ${cfg.host} -p ${cfg.port} -U ${cfg.ownerUser} -d ${cfg.database} -q -tA`;
-  const result = spawnSync(bash, [script], {
-    encoding: 'utf8',
-    stdio: 'inherit',
-    cwd: root,
-    env: { ...process.env, PSQL: psqlCommand, PGPASSWORD: cfg.ownerPassword },
+  const { runConcurrency } = await import(pathToFileURL(script).href);
+  const result = await runConcurrency({
+    psqlBin,
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.ownerUser,
+    password: cfg.ownerPassword,
+    database: cfg.database,
   });
-  if (result.status !== 0) fail('concurrency tests failed');
-  console.log(`\n${c.green('✔')} concurrency tests green`);
+  console.log(result.lines.join('\n'));
+  if (result.failed > 0) {
+    fail(`${result.failed} concurrency checks failed (${result.passed} passed).`);
+  }
+  console.log(`\n${c.green('✔')} concurrency: ${result.passed} checks passed`);
 }
 
-function reset() {
+async function reset() {
   if (process.env.NODE_ENV === 'production') {
     fail('Refusing to reset with NODE_ENV=production.');
   }
@@ -493,14 +505,10 @@ function reset() {
     asOwner: true,
     database: cfg.database,
   });
-  psql(
-    [
-      '-c',
-      `GRANT ALL ON SCHEMA public TO ${cfg.ownerUser};
-       GRANT USAGE ON SCHEMA public TO ${cfg.appUser};`,
-    ],
-    { asOwner: true, database: cfg.database },
-  );
+  // Dropping `public` also drops the extensions installed into it (PostGIS,
+  // citext, pg_trgm), and only the superuser may reinstall them. `up` is
+  // idempotent and restores the extensions and schema grants.
+  await up();
   migrate();
   seed();
 }
@@ -525,12 +533,15 @@ async function logs() {
   note('Local server log: C:\\Program Files\\PostgreSQL\\<ver>\\data\\log');
 }
 
-function verify() {
-  migrate();
-  seed();
+async function verify() {
+  // A verification run has to start from a known state: the seed is not
+  // idempotent, so re-seeding an existing database legitimately fails. Rebuild
+  // instead of guessing what is already there (reset refuses in production).
+  note('verify rebuilds the database from scratch: schema, migrations, seed — dev only');
+  await reset();
   test();
   hardening();
-  concurrency();
+  await concurrency();
   console.log(`\n${c.bold(c.green('✔✔ Phase 1 exit checks complete'))}`);
 }
 

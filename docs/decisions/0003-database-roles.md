@@ -27,6 +27,12 @@ order flow as `app_backend`, then asserts that a direct write to stock, wallet
 or ledger fails. `pnpm hardening` runs it. If a future migration grants too
 much, that test fails.
 
+The grants themselves are in `db/migrations/0002_least_privilege.sql`, so the
+restriction applies to the running API and not only inside the test. The check
+runs as the superuser — only a superuser may `SET ROLE app_backend` — inside a
+transaction that always rolls back, so running it repeatedly cannot pollute the
+database or leave stray grants.
+
 ## Consequences
 
 - A compromised API cannot rewrite balances or stock levels directly; it can

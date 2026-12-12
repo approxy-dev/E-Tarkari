@@ -8,8 +8,15 @@
 \pset tuples_only on
 \pset format unaligned
 SET client_min_messages = warning;
-DROP ROLE IF EXISTS app_backend;
-CREATE ROLE app_backend NOLOGIN;
+-- The runtime role is provisioned by `pnpm db:up` (migration 0002 locks it down).
+-- Create it only if it is genuinely missing: dropping it here would destroy the
+-- real login role on a provisioned database.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_backend') THEN
+    CREATE ROLE app_backend NOLOGIN;
+  END IF;
+END $$;
 GRANT USAGE ON SCHEMA public TO app_backend;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_backend;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_backend;
@@ -28,14 +35,16 @@ GRANT EXECUTE ON FUNCTION public.hc_denied(text, text) TO app_backend;
 
 SET ROLE app_backend;
 SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000011', false);
-BEGIN;
+-- No BEGIN/COMMIT here: the runner (`pnpm hardening`) supplies the transaction
+-- and rolls it back, so the checks leave no order, wallet balance or grant
+-- behind. Committing inside the file would defeat that and make a second run
+-- fail on the fixed order id below.
 INSERT INTO orders(id, store_id, customer_id, recipient_name, recipient_phone, delivery_address_text, delivery_location)
 VALUES ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-000000000011',
         'R', '+9779810000011', 'x', ST_SetSRID(ST_MakePoint(80.5990, 28.6870), 4326)::geography);
 INSERT INTO order_items(order_id, variant_id, quantity) VALUES
  ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000003001', 2),
  ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000003008', 1);
-COMMIT;
 UPDATE orders SET status = 'accepted'  WHERE id = '00000000-0000-0000-0000-00000000e001';
 UPDATE orders SET status = 'preparing' WHERE id = '00000000-0000-0000-0000-00000000e001';
 UPDATE order_items SET quantity_fulfilled = quantity WHERE order_id = '00000000-0000-0000-0000-00000000e001';
@@ -44,10 +53,14 @@ INSERT INTO rider_assignments(order_id, rider_id) VALUES ('00000000-0000-0000-00
 UPDATE rider_assignments SET status = 'accepted' WHERE order_id = '00000000-0000-0000-0000-00000000e001';
 UPDATE orders SET status = 'picked_up' WHERE id = '00000000-0000-0000-0000-00000000e001';
 UPDATE orders SET status = 'delivered' WHERE id = '00000000-0000-0000-0000-00000000e001';
+-- Capture the seeded balance first: the assertion below is about the *delta*
+-- the ledger trigger applies, not about an absolute number that depends on
+-- whatever the seed happens to insert.
+SELECT COALESCE((SELECT balance FROM wallets WHERE user_id = '00000000-0000-0000-0000-000000000011'), 0) AS wallet_before \gset
 INSERT INTO wallet_transactions(user_id, amount, reason) VALUES ('00000000-0000-0000-0000-000000000011', 50, 'topup');
 SELECT CASE WHEN (SELECT status = 'delivered' AND store_net_amount = 396 AND payment_status = 'paid' FROM orders WHERE id = '00000000-0000-0000-0000-00000000e001')
             THEN 'PASS' ELSE 'FAIL' END || ' H1 full order flow works as the restricted role (stock, COD, earnings, audit via SECURITY DEFINER triggers)';
-SELECT CASE WHEN (SELECT balance = 50 FROM wallets WHERE user_id = '00000000-0000-0000-0000-000000000011')
+SELECT CASE WHEN (SELECT balance FROM wallets WHERE user_id = '00000000-0000-0000-0000-000000000011') = :wallet_before::numeric + 50
             THEN 'PASS' ELSE 'FAIL' END || ' H2 wallet credited through the ledger trigger';
 SELECT public.hc_denied('H3 inventory cannot be edited directly',        $q$UPDATE inventory SET quantity_on_hand = 99999$q$);
 SELECT public.hc_denied('H4 inventory rows cannot be inserted directly', $q$INSERT INTO inventory(product_id) VALUES ('00000000-0000-0000-0000-000000002001')$q$);

@@ -25,7 +25,7 @@ database, and ships a health-checked API.
 
 - **Node 26** (see `.nvmrc`) and **pnpm 9**
 - **PostgreSQL 18 with PostGIS 3.6**, or Docker Desktop if you prefer Compose
-- **Git Bash** on Windows, for the concurrency test suite
+- No Git Bash required: the concurrency suite runs on Node and drives `psql` directly
 
 ## Install
 
@@ -69,13 +69,22 @@ pnpm db:status     # proves the app role can connect
 pnpm db:migrate    # applies db/migrations in order
 pnpm db:seed       # demo data; refuses when NODE_ENV=production
 pnpm db:test       # SQL assertions; must report "0 failed"
-pnpm db:verify     # migrate -> seed -> sql tests -> hardening -> concurrency
+pnpm db:verify     # rebuild from scratch, then all checks (dev only)
 ```
 
 With Docker installed, `pnpm db:up` prefers Compose and runs
 `db/init/01-extensions.sql` on first boot. Without Docker it provisions the
 local server. See `docs/runbooks/local-database.md` if the `postgres`
 superuser password is lost.
+
+`pnpm db:verify` is the whole exit check in one command. It **rebuilds the
+database** (drop schema, migrate, seed), so it is destructive by design and
+refuses to run when `NODE_ENV=production`:
+
+```
+reset -> 2 migrations -> seed -> 135 SQL assertions
+      -> 11 least-privilege checks -> 9 concurrency races
+```
 
 ## Run
 
@@ -116,7 +125,7 @@ packages/
 db/
   migrations/  numbering: 0001 baseline, then 0002+
   seeds/       demo data
-  tests/       SQL assertions + hardening + concurrency
+  tests/       SQL assertions + hardening + concurrency races
 scripts/     db tooling and secret scanning
 docs/        roadmap, playbook, runbooks, decisions
 ```
