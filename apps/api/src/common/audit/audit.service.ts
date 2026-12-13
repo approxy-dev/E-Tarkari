@@ -336,6 +336,28 @@ export const AUDIT_ACTIONS = {
    * auditing unauthenticated input would let anyone fill the log.
    */
   paymentWebhook: 'payment.webhook',
+  /**
+   * A customer initiated a wallet top-up (T5.04): the `pending`
+   * `wallet_topup` payment beside the provider handoff. No
+   * audit trigger exists on `payments`, so this row is the
+   * actor record — who asked to add how much by which method.
+   * Data: method, amount, payment status — never the
+   * idempotency key. An idempotent replay writes no second
+   * row, and a stub-refused initiation rolls back with its
+   * payment, so no row claims a top-up that never pended.
+   */
+  walletTopupInitiate: 'wallet.topup_initiate',
+  /**
+   * A verified top-up callback credited the wallet (T5.04).
+   * Actor is null — the caller is the provider, authenticated
+   * by signature (the `payment.webhook` row beside it carries
+   * the callback judgement; this row carries the money
+   * movement). Written only when the ledger credit is actually
+   * inserted, so a duplicate delivery that credits nothing
+   * audits no second credit. Data: user id, amount, provider,
+   * provider transaction id, wallet transaction id.
+   */
+  walletCredit: 'wallet.credit',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

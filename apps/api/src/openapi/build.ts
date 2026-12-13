@@ -50,6 +50,7 @@ import './schemas/checkout.schema.js';
 import './schemas/offers.schema.js';
 import './schemas/orders.schema.js';
 import './schemas/payments.schema.js';
+import './schemas/wallet.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.

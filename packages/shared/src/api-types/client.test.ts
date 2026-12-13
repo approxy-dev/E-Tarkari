@@ -70,8 +70,9 @@ describe('createApiClient', () => {
     // +1 checkout quote at T4.05, +12 offer operations at T4.06,
     // +1 order placement at T4.07, +3 customer order reads/cancel
     // at T4.08, +7 store order operations at T4.09, +2 payment
-    // initiation operations at T5.02.
-    expect(calls).toHaveLength(130);
+    // initiation operations at T5.02, +1 provider webhook at
+    // T5.03, +2 wallet operations at T5.04.
+    expect(calls).toHaveLength(132);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

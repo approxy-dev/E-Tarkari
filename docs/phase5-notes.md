@@ -487,3 +487,168 @@ shape — the stub refuses it 501 until T11.05), and the webhook
 handler as the place mark-paid-then-linked-credit lands in one
 transaction. T5.05 inherits `refund` on the port, stub-refusing
 so a provider refund stays `pending` and fails loud.
+
+---
+
+## 4. T5.04 — Wallet
+
+`src/modules/payments/wallet.*` (controller, service,
+repository, rules) inside the payments module, two customer
+operations: `GET /me/wallet` and `POST /me/wallet/topup`
+(`{amount, method}` + required `Idempotency-Key`). No
+migration, no new error codes. OpenAPI regenerated (89 paths,
+132 operations) with the shared client; role matrix gained the
+two allowed-role answers (wallet read 200, empty top-up body
+422). Audit `wallet.topup_initiate` / `wallet.credit` (entity
+`payment`) joined the catalog. Rate limits `walletReads`
+120/min and `walletTopup` 30/15 min, per user, separate from
+the order-payment buckets. CSRF on the write, as everywhere.
+Pay-by-wallet was already complete (placement T4.07,
+initiation T5.02) and is not duplicated; this task verified
+it end to end against a top-up-funded balance (below).
+
+### 4.1 The read: balance + ledger, one snapshot, nothing created
+
+`GET /me/wallet?cursor&limit` answers `{balance, currency:
+'NPR', ledger: {items, nextCursor}}`. The balance is
+`wallets.balance` — only the `apply_wallet_txn` trigger moves
+it, one ledger row at a time — and the ledger page rides the
+same statement, so balance and history are one snapshot even
+if a credit lands mid-read. Entries are newest first,
+keyset-paginated by ledger id (`BIGSERIAL`, monotonic with
+insertion; ids ride as strings so they never round-trip
+through a JSON number): `{id, reason, amount (signed),
+balanceAfter, orderId, paymentId, createdAt}`.
+`balanceAfter` is the ledger sum up to that entry, computed
+in SQL, so every page is self-checking and the newest
+entry's `balanceAfter` is the ledger total the trigger keeps
+equal to the balance (e2e-asserted both on the wire and in
+the DB). Limit defaults to 20, clamped 1–100; a forged cursor
+is the usual 422 `cursor_invalid`.
+
+**A first read creates nothing.** Wallet rows are
+auto-created by the ledger trigger on the first entry
+(verified in the schema: `apply_wallet_txn` inserts with
+`ON CONFLICT DO NOTHING`; there is no user-creation trigger),
+and `wallets` INSERT is revoked from the app role (0002), so
+the API could not create the row on read even if it wanted
+to — and a GET must not mint state anyway. No row reads as
+balance `0.00` with an empty ledger, e2e-proven to leave no
+row behind. (One trap found by that test: `COALESCE(balance,
+0)::text` renders `0`, not `0.00`; the fallback is
+`0::numeric(12,2)`.)
+
+### 4.2 Top-up initiation: bounded, pending, stub-refused
+
+The amount is the client's — unlike an order payment there
+is no server-side total — bounded **NPR 10 to NPR 100,000
+per initiation** (`wallet.rules.ts`): below 10 a provider
+fee and a ledger row cost more than the credit is worth,
+and 100,000 is a sane single-transaction ceiling for a
+grocery wallet (more means another separately-audited,
+separately-verified top-up). Bounds are policy, not shape:
+the schema accepts any money string and the service refuses
+outside with `VALIDATION_ERROR` field rules
+`topup_amount_below_min` / `topup_amount_above_max` naming
+the bound, judged in paisa before any state is read. Method
+is `esewa`/`khalti` only, by schema and by the T5.01 DB
+CHECK alike; `wallet`/`cod` are shape 422s.
+
+Initiation writes the `pending` `wallet_topup` payment
+(`order_id` null, provider = method, payer + idempotency
+key) and asks the provider port inside the same transaction
+(the T5.02/T5.03 shape), so the stub adapters answer 501
+`NOT_IMPLEMENTED` and roll back whole — e2e-proven for both
+providers: no payment row, no audit row, balance untouched,
+and the same key retried meets the same stub rather than a
+phantom replay. A suspended/deleted payer is judged before
+replay (`ACCOUNT_UNAVAILABLE`/401, the initiation rule); the
+read has no such gate — a suspended customer may still see
+their balance.
+
+**No reuse, no supersede.** An order payment has one
+obligation and one live attempt; top-ups are independent —
+several may pend at once, each credits if its callback
+verifies, and superseding one could strand money already
+captured against it. The `Idempotency-Key` (payer-scoped,
+shared with order payments) is the only dedupe: same key +
+same amount (compared in paisa, so `500` replays `500.00`) +
+same method answers the same top-up, 200 — redirect re-asked
+while still `pending` because it is never stored (the
+order-payment reuse shape), as-is once decided; same key for
+a different amount, method or purpose is 409
+`IDEMPOTENCY_CONFLICT`; the same key under another payer is
+their own top-up. Creation audits `wallet.topup_initiate`
+(method, amount, status — never the key); replay audits
+nothing.
+
+### 4.3 The credit: mark paid, then linked ledger row, exactly once
+
+The webhook handler gained its T5.04 half: a verified `paid`
+callback for a `wallet_topup` payment marks it paid first
+(the T5.01 guard requires a paid top-up payment), then
+inserts the linked credit (reason `topup`, `payment_id`
+set, `created_by` null — the actor is the provider callback
+and the payment link is the provenance) in the same
+transaction, so captured money and wallet credit can never
+split. Exactly once is the DB's: `uq_wallet_txn_payment`
+allows one credit per payment and the insert is
+`ON CONFLICT DO NOTHING`, returning the ledger id only when
+this call wrote it — `wallet.credit` (null actor; user id,
+amount, provider, provider transaction id, wallet
+transaction id) audits only the actual write, beside the
+`payment.webhook` judgement row. Duplicate delivery acks
+`duplicate` and re-attempts the credit as a no-op, which
+also self-heals a top-up somehow marked paid without its
+credit instead of acking past missing money (restricted to
+status exactly `paid`). Failed callbacks and amount
+mismatches credit nothing; a corrected callback then
+credits (all e2e-proven with the simulated adapter).
+
+Pay-by-wallet acceptance, verified rather than rebuilt: a
+top-up-funded balance pays a COD order through T5.02
+initiation, debiting exactly the total (`order_payment`
+beside the paid `wallet` payment, one transaction), the
+ledger rendering `topup +1000.00` then
+`order_payment -<total>` with running balances, summing to
+the remaining balance. Insufficient-balance rollback was
+already proven at T4.07/T5.02 and stands.
+
+### 4.4 Tests and verification
+
+New: `wallet.rules.test.ts` (3: bounds inclusive in paisa),
+`wallet.schema.test.ts` (5: provider-only methods, money
+shape, bounds left to the service, wire shapes),
+`wallet.service.test.ts` (9: empty read, paging + cursor,
+forged cursor/role, pending creation + audit without the
+key, bound refusals before any write, pending/decided
+replay, conflict matrix, throwing port propagates with no
+audit, role/key/account judging), audit catalog entries,
+role-matrix entries, shared dispatch count 130 → 132,
+`test/wallet.e2e.test.ts` (5, real stubs: first read creates
+no row, ledger newest-first + cursor walk + sums to balance,
+stub 501 rollback ×2 providers + key retry, bounds/shape/key
+422s with the bounds themselves reaching the stub,
+isolation + 401/403/CSRF) and `test/wallet-topup.e2e.test.ts`
+(4, simulated adapter: pending + redirect + audit + no
+credit at initiation, replay/conflict/per-payer key scope,
+paid callback credits exactly once across duplicate
+delivery, failed/mismatch credit nothing then corrected
+credits, top-up-funded wallet order debiting exactly the
+total).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2378 passed / 19
+skipped (160 files; the Redis contract), API e2e 922 passed
+(36 files), shared 85 passed, `shared:check-i18n` 68 codes
+en+ne, `openapi:check` and `check:api-types` clean (89
+paths, 132 operations). No migration, so no `db:verify` in
+this task. Shared was built before `openapi:export` (the
+T4.04 trap).
+
+T5.05 inherits: a top-up payment is `paid` with its credit
+linked by `payment_id`, so a provider refund of a top-up
+would route through the adapter like any provider payment;
+wallet/store-credit refunds credit through `refund_effects`
+and appear in this ledger as `refund`/`store_credit` rows
+with no code change here.

@@ -9,6 +9,12 @@ import {
   PaymentWebhookAckSchema,
 } from '../schemas/payments.schema.js';
 import {
+  WalletQuerySchema,
+  WalletResponseSchema,
+  WalletTopupRequestSchema,
+  WalletTopupSchema,
+} from '../schemas/wallet.schema.js';
+import {
   COMMON_ERROR_RESPONSES,
   FORBIDDEN_RESPONSE,
   UNAUTHORIZED_RESPONSE,
@@ -17,7 +23,7 @@ import {
 
 /**
  * Registers the payment operations (T5.02 initiation, T5.03
- * webhook). The `x-roles` values duplicate the controllers'
+ * webhook, T5.04 wallet read + top-up). The `x-roles` values duplicate the controllers'
  * `@Roles('customer')` / `@Public()`; `compareRoutes` checks the
  * two agree at boot.
  */
@@ -173,8 +179,10 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       'signature over the raw request bytes before any state is ' +
       'read, and only a verified callback is judged. A verified ' +
       '`paid` callback marks the pending payment paid (storing ' +
-      'the provider transaction id and the redacted payload) and ' +
-      'the order payment status recomputes; `failed` fails the ' +
+      'the provider transaction id and the redacted payload), ' +
+      'the order payment status recomputes, and a wallet top-up ' +
+      'is credited to the wallet in the same transaction, ' +
+      'exactly once; `failed` fails the ' +
       'attempt. Re-delivery of the same callback is a duplicate ' +
       'no-op ack. An amount that differs from the payment is 409 ' +
       '`PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; ' +
@@ -237,6 +245,110 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       501: errorResponse(
         '`NOT_IMPLEMENTED`: the provider adapter is not live yet ' +
           '(T11.05); no signature was checked and nothing changed.',
+      ),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('me/wallet', ''),
+    operationId: 'getWallet',
+    summary: 'My wallet balance and ledger',
+    description:
+      'The caller’s wallet balance (NPR decimal string) with one ' +
+      'newest-first, keyset-paginated page of the ledger that ' +
+      'produced it: signed amounts, the running `balanceAfter` ' +
+      'per entry, and the order/payment each entry belongs to. ' +
+      'Balance and page are one snapshot. The balance only ever ' +
+      'moves through ledger entries; a customer who has never ' +
+      'transacted reads `0.00` with an empty ledger — the wallet ' +
+      'row is created lazily by the first entry, never by this ' +
+      'read. Page with `ledger.nextCursor` until it is null.',
+    tags: ['payments'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: { query: WalletQuerySchema },
+    responses: {
+      200: {
+        description: 'The balance and one ledger page, newest first.',
+        content: { 'application/json': { schema: WalletResponseSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me/wallet', 'topup'),
+    operationId: 'initiateWalletTopup',
+    summary: 'Top up my wallet through a provider',
+    description:
+      'Starts adding `amount` (NPR 10–100,000 per top-up) to the ' +
+      'caller’s wallet through `esewa` or `khalti`: a `pending` ' +
+      'top-up payment is recorded and the provider `redirect` ' +
+      'answered. The wallet is credited only when the verified ' +
+      'provider callback confirms the exact amount — never at ' +
+      'initiation — and exactly once, however often the callback ' +
+      'is delivered. Until the provider adapters go live ' +
+      '(T11.05) initiation answers 501 `NOT_IMPLEMENTED` and ' +
+      'rolls back whole: no pending top-up is recorded and the ' +
+      'balance is untouched. The `Idempotency-Key` header is ' +
+      'required and scoped to the payer (shared with order ' +
+      'payments): first initiation answers 201, a replay with ' +
+      'the same key/amount/method answers 200 with the same ' +
+      'top-up (redirect re-issued while it is still pending), ' +
+      'the same key for a different amount, method or purpose ' +
+      'is 409 `IDEMPOTENCY_CONFLICT`. Top-ups are independent: ' +
+      'several may pend at once and none supersedes another. ' +
+      'Cookie-authenticated callers must send the CSRF header.',
+    tags: ['payments'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      headers: z.object({
+        'Idempotency-Key': z
+          .string()
+          .regex(/^[A-Za-z0-9._~-]{8,100}$/)
+          .openapi({
+            description:
+              'Client-minted key for this top-up attempt, 8–100 ' +
+              'characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse ' +
+              'it only to retry the same amount and method; mint a ' +
+              'fresh key for a new top-up.',
+          }),
+      }),
+      body: { content: { 'application/json': { schema: WalletTopupRequestSchema } } },
+    },
+    responses: {
+      201: {
+        description: 'The created top-up: `pending`, with the provider `redirect`.',
+        content: { 'application/json': { schema: WalletTopupSchema } },
+      },
+      200: {
+        description:
+          'Idempotent replay of the top-up this key created, in ' +
+          'whatever state it has since reached.',
+        content: { 'application/json': { schema: WalletTopupSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      409: errorResponse(
+        '`IDEMPOTENCY_CONFLICT`: the key already initiated a ' +
+          'different amount, method or purpose. Nothing was charged.',
+      ),
+      422: errorResponse(
+        '`VALIDATION_ERROR`: malformed shape, an amount outside ' +
+          'NPR 10–100,000 (the field rule names the bound), or a ' +
+          'missing/malformed `Idempotency-Key` header.',
+      ),
+      501: errorResponse(
+        '`NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not ' +
+          'live yet (T11.05). The initiation rolled back whole — ' +
+          'no pending top-up, balance untouched.',
       ),
       ...COMMON_ERROR_RESPONSES,
     },

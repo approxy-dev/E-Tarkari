@@ -177,6 +177,12 @@ export interface paths {
   "/api/v1/me/uploads/{id}/download": {
     get: operations["downloadUpload"];
   };
+  "/api/v1/me/wallet": {
+    get: operations["getWallet"];
+  };
+  "/api/v1/me/wallet/topup": {
+    post: operations["initiateWalletTopup"];
+  };
   "/api/v1/products/{id}": {
     get: operations["getPublicProduct"];
   };
@@ -4263,6 +4269,120 @@ export interface components {
        */
       updatedAt: string;
       weightGrams: number | null;
+    };
+    /**
+     * One wallet ledger entry.
+     */
+    WalletLedgerEntry: {
+      /**
+       * Signed NPR decimal string: credits positive, debits negative.
+       */
+      amount: string;
+      /**
+       * The wallet balance immediately after this entry — the ledger sum up to and including it, NPR decimal string.
+       */
+      balanceAfter: string;
+      /**
+       * When the entry was written, ISO 8601 UTC.
+       */
+      createdAt: string;
+      /**
+       * Ledger entry id (a string: the key is a 64-bit serial).
+       */
+      id: string;
+      /**
+       * The order this entry paid for or refunded, or null.
+       */
+      orderId: string | null;
+      /**
+       * The `wallet_topup` payment that funded this credit, or null for entries no payment funded.
+       */
+      paymentId: string | null;
+      /**
+       * `topup` credit, `order_payment` debit, `refund`/`store_credit` credit, `payout` or `adjustment`.
+       */
+      reason: "topup" | "order_payment" | "refund" | "store_credit" | "payout" | "adjustment";
+    };
+    /**
+     * Wallet read query: the ledger page to return, newest first.
+     */
+    WalletQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `ledger.nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Ledger page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+    };
+    /**
+     * The caller’s wallet balance and ledger page.
+     */
+    WalletResponse: {
+      /**
+       * Current balance, NPR decimal string. `0.00` before the first ledger entry — the wallet row is created lazily by the ledger.
+       */
+      balance: string;
+      /**
+       * The wallet currency. Always NPR.
+       */
+      currency: "NPR";
+      /**
+       * One keyset page of the ledger.
+       */
+      ledger: {
+        /**
+         * Ledger entries, newest first.
+         */
+        items: Array<components["schemas"]["WalletLedgerEntry"]>;
+        /**
+         * Cursor for the next (older) page, or null when the walk is finished.
+         */
+        nextCursor: string | null;
+      };
+    };
+    /**
+     * One wallet top-up attempt.
+     */
+    WalletTopup: {
+      /**
+       * The top-up amount, NPR decimal string.
+       */
+      amount: string;
+      /**
+       * When the attempt was created, ISO 8601 UTC.
+       */
+      createdAt: string;
+      id: string;
+      method: "esewa" | "khalti";
+      /**
+       * When the provider payment was confirmed, ISO 8601 UTC, or null.
+       */
+      paidAt: string | null;
+      /**
+       * The provider name — the same as `method`.
+       */
+      provider: string;
+      purpose: "wallet_topup";
+      redirect: components["schemas"]["PaymentRedirect"] & Record<string, unknown> | null;
+      /**
+       * `pending` awaiting the provider, `paid` once the verified callback credited the wallet, or `failed`.
+       */
+      status: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+    };
+    /**
+     * A wallet top-up request. Send with a required `Idempotency-Key` header.
+     */
+    WalletTopupRequest: {
+      /**
+       * How much to add, NPR decimal string, between `10.00` and `100000.00` per top-up. The wallet is credited only when the provider callback verifies this exact amount.
+       */
+      amount: string;
+      /**
+       * The provider to pay through. Until the provider adapters go live (T11.05) initiation answers 501 `NOT_IMPLEMENTED` and nothing is recorded.
+       */
+      method: "esewa" | "khalti";
     };
     /**
      * Weigh one line of a preparing order.
@@ -9384,6 +9504,78 @@ export interface operations {
     };
   };
   /**
+   * My wallet balance and ledger
+   *
+   * The caller’s wallet balance (NPR decimal string) with one newest-first, keyset-paginated page of the ledger that produced it: signed amounts, the running `balanceAfter` per entry, and the order/payment each entry belongs to. Balance and page are one snapshot. The balance only ever moves through ledger entries; a customer who has never transacted reads `0.00` with an empty ledger — the wallet row is created lazily by the first entry, never by this read. Page with `ledger.nextCursor` until it is null.
+   */
+  getWallet: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `ledger.nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Ledger page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The balance and one ledger page, newest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["WalletResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Initiate a payment for one of my orders
    *
    * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment, switch the order’s method — an unpaid online order cannot be accepted by the store — and answer the provider `redirect`. Until the provider adapters go live (T11.05) they answer 501 `NOT_IMPLEMENTED` and roll back whole: no pending payment, no method switch, order unpaid. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
@@ -9493,6 +9685,103 @@ export interface operations {
       };
       /**
        * `NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not live yet (T11.05). The initiation rolled back whole — no pending payment, no method switch, order unpaid; pay by `wallet` or keep `cod`.
+       */
+      501: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Top up my wallet through a provider
+   *
+   * Starts adding `amount` (NPR 10–100,000 per top-up) to the caller’s wallet through `esewa` or `khalti`: a `pending` top-up payment is recorded and the provider `redirect` answered. The wallet is credited only when the verified provider callback confirms the exact amount — never at initiation — and exactly once, however often the callback is delivered. Until the provider adapters go live (T11.05) initiation answers 501 `NOT_IMPLEMENTED` and rolls back whole: no pending top-up is recorded and the balance is untouched. The `Idempotency-Key` header is required and scoped to the payer (shared with order payments): first initiation answers 201, a replay with the same key/amount/method answers 200 with the same top-up (redirect re-issued while it is still pending), the same key for a different amount, method or purpose is 409 `IDEMPOTENCY_CONFLICT`. Top-ups are independent: several may pend at once and none supersedes another. Cookie-authenticated callers must send the CSRF header.
+   */
+  initiateWalletTopup: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: {
+        /**
+         * Client-minted key for this top-up attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same amount and method; mint a fresh key for a new top-up.
+         */
+        "Idempotency-Key": string;
+      };
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WalletTopupRequest"];
+      };
+    };
+    responses: {
+      /**
+       * Idempotent replay of the top-up this key created, in whatever state it has since reached.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["WalletTopup"];
+        };
+      };
+      /**
+       * The created top-up: `pending`, with the provider `redirect`.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["WalletTopup"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `IDEMPOTENCY_CONFLICT`: the key already initiated a different amount, method or purpose. Nothing was charged.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VALIDATION_ERROR`: malformed shape, an amount outside NPR 10–100,000 (the field rule names the bound), or a missing/malformed `Idempotency-Key` header.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not live yet (T11.05). The initiation rolled back whole — no pending top-up, balance untouched.
        */
       501: {
         content: {
@@ -11369,7 +11658,7 @@ export interface operations {
   /**
    * Provider payment callback (signature-gated)
    *
-   * The server-to-server callback a payment provider sends when a customer pays or fails to pay. Public because the provider has no session: the adapter verifies the signature over the raw request bytes before any state is read, and only a verified callback is judged. A verified `paid` callback marks the pending payment paid (storing the provider transaction id and the redacted payload) and the order payment status recomputes; `failed` fails the attempt. Re-delivery of the same callback is a duplicate no-op ack. An amount that differs from the payment is 409 `PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; a callback naming an unknown payment is 404 so the provider keeps retrying; a paid callback for an already failed/superseded attempt is 409 `PAYMENT_STATUS_CONFLICT`. The body shape is the provider’s own. Until the adapters go live (T11.05) every callback answers 501 `NOT_IMPLEMENTED`; an unknown provider name is 404. Rate-limited per IP.
+   * The server-to-server callback a payment provider sends when a customer pays or fails to pay. Public because the provider has no session: the adapter verifies the signature over the raw request bytes before any state is read, and only a verified callback is judged. A verified `paid` callback marks the pending payment paid (storing the provider transaction id and the redacted payload), the order payment status recomputes, and a wallet top-up is credited to the wallet in the same transaction, exactly once; `failed` fails the attempt. Re-delivery of the same callback is a duplicate no-op ack. An amount that differs from the payment is 409 `PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; a callback naming an unknown payment is 404 so the provider keeps retrying; a paid callback for an already failed/superseded attempt is 409 `PAYMENT_STATUS_CONFLICT`. The body shape is the provider’s own. Until the adapters go live (T11.05) every callback answers 501 `NOT_IMPLEMENTED`; an unknown provider name is 404. Rate-limited per IP.
    */
   paymentProviderWebhook: {
     parameters: {
@@ -14107,7 +14396,9 @@ export const OPERATION_ROUTES = {
   getStoreOrder: { method: "GET", path: "/api/v1/stores/{id}/orders/{orderId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
+  getWallet: { method: "GET", path: "/api/v1/me/wallet" },
   initiateOrderPayment: { method: "POST", path: "/api/v1/me/orders/{id}/payments" },
+  initiateWalletTopup: { method: "POST", path: "/api/v1/me/wallet/topup" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },

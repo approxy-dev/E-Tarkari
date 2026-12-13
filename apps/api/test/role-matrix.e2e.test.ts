@@ -349,6 +349,11 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // dummy order is nobody's (404 on the attempts list).
   'POST /api/v1/me/orders/{id}/payments': 422,
   'GET /api/v1/me/orders/{id}/payments': 404,
+  // T5.04 wallet (customer only). The read is a valid first
+  // page (200 — balance 0.00, empty ledger, nothing created);
+  // top-up's empty body lacks amount and method (422).
+  'GET /api/v1/me/wallet': 200,
+  'POST /api/v1/me/wallet/topup': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

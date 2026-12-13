@@ -401,6 +401,22 @@ export const RATE_LIMITS = {
    * so webhook traffic never spends a customer's budget.
    */
   paymentWebhooks: { bucket: 'paymentWebhooks', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Wallet reads (T5.04): balance + ledger page, per user at
+   * the order-read bound — the client polls it while a top-up
+   * settles, beside the payment-attempt poll. Separate bucket
+   * so ledger paging never spends the order-read budget.
+   */
+  walletReads: { bucket: 'walletReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Wallet top-up initiation (T5.04): per user, sized like
+   * payment initiation — each call can mint a pending top-up
+   * payment, so a loop is bounded while a customer retrying a
+   * flaky provider checkout (replays spend the same bucket)
+   * still fits. Separate bucket so top-up retries never spend
+   * the order-payment budget, or the reverse.
+   */
+  walletTopup: { bucket: 'walletTopup', key: 'user', limit: 30, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

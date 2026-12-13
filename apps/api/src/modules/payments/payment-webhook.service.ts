@@ -14,6 +14,7 @@ import {
   type VerifiedCallback,
 } from './payment-provider.port.js';
 import { PaymentsRepository, type WebhookPaymentRow } from './payments.repository.js';
+import { WalletRepository } from './wallet.repository.js';
 
 /**
  * The provider webhook (T5.03): `POST /webhooks/payments/:provider`,
@@ -70,12 +71,17 @@ import { PaymentsRepository, type WebhookPaymentRow } from './payments.repositor
  *      dispute evidence, not a secret store: secret-shaped keys
  *      (signature, secret, token, password, authorization, api
  *      key) are replaced recursively before the row is written.
- *
- * A `wallet_topup` payment is marked paid exactly like an order
- * payment; crediting the wallet in this same transaction is
- * T5.04's half, which inherits this handler. Until then no real
- * top-up can exist — the stub refuses initiation and callback
- * alike.
+ *   7. **A paid top-up credits in this transaction** (T5.04):
+ *      mark paid first (the ledger guard requires a paid
+ *      `wallet_topup` payment), then the linked credit
+ *      (reason `topup`, `payment_id` set) — one transaction,
+ *      so money captured and wallet credited can never split.
+ *      Exactly once is the DB's: `uq_wallet_txn_payment`
+ *      allows one credit per payment and the insert is
+ *      `ON CONFLICT DO NOTHING`, so the duplicate-delivery ack
+ *      re-attempts the credit and changes nothing (which also
+ *      self-heals a top-up somehow marked paid without its
+ *      credit). `wallet.credit` audits only the actual write.
  */
 
 /** The acknowledgement a verified, accepted callback answers. */
@@ -94,6 +100,7 @@ export class PaymentWebhookService {
   constructor(
     private readonly db: DbService,
     private readonly repo: PaymentsRepository,
+    private readonly wallet: WalletRepository,
     private readonly audit: AuditService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProviderPort,
   ) {}
@@ -140,6 +147,33 @@ export class PaymentWebhookService {
             ip: options.ip ?? null,
           });
 
+        // T5.04: credit a paid top-up exactly once. No-op for
+        // order payments and for a credit already written.
+        const creditIfTopup = async (row: WebhookPaymentRow): Promise<void> => {
+          if (row.purpose !== 'wallet_topup') return;
+          const walletTransactionId = await this.wallet.creditTopup(client, {
+            userId: row.user_id,
+            paymentId: row.id,
+            amount: row.amount,
+          });
+          if (walletTransactionId !== null) {
+            await this.audit.record(client, {
+              actorUserId: null,
+              action: 'wallet.credit',
+              entityType: 'payment',
+              entityId: row.id,
+              data: {
+                userId: row.user_id,
+                amount: row.amount,
+                provider,
+                providerTxnId: callback.providerTxnId,
+                walletTransactionId,
+              },
+              ip: options.ip ?? null,
+            });
+          }
+        };
+
         if (payment === null || payment.provider !== provider) {
           // Unknown here — including a payment of the other
           // provider, which this provider has no business naming.
@@ -184,6 +218,7 @@ export class PaymentWebhookService {
               callback.providerTxnId,
               payloadJson,
             );
+            await creditIfTopup(payment);
             await audit('paid', payment);
             return { ack: { received: true, outcome: 'paid', paymentId: payment.id } };
           }
@@ -206,6 +241,13 @@ export class PaymentWebhookService {
             callback.outcome === 'paid') ||
             (payment.status === 'failed' && callback.outcome === 'failed'))
         ) {
+          // A duplicate paid top-up re-attempts the credit:
+          // the unique makes it a no-op when the first delivery
+          // credited, and heals the (otherwise impossible)
+          // paid-without-credit row instead of acking past it.
+          if (callback.outcome === 'paid' && payment.status === 'paid') {
+            await creditIfTopup(payment);
+          }
           await audit('duplicate', payment);
           return { ack: { received: true, outcome: 'duplicate', paymentId: payment.id } };
         }
