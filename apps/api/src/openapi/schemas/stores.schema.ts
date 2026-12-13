@@ -258,7 +258,7 @@ export const StoreResponseSchema = registry.register(
     .openapi({
       description:
         'One store as its owner, staff or an admin sees it. The public store ' +
-        'profile is Phase 4 discovery; this shape is not public.',
+        'profile is discovery by slug (T4.01); this shape is not public.',
       additionalProperties: false,
     }),
 );

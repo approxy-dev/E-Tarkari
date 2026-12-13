@@ -118,7 +118,7 @@ export function registerStoresPaths(registry: OpenAPIRegistry): void {
     summary: 'Get one store',
     description:
       'Owner, staff of the store, or admin. Not public: the customer-facing ' +
-      'store profile is Phase 4 discovery.',
+      'profile is discovery by slug (`GET /stores/{slug}`, T4.01).',
     tags: ['stores'],
     'x-roles': ['admin', 'store_owner', 'store_staff'],
     security: [{ bearerAuth: [] }],

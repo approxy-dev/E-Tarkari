@@ -3423,6 +3423,427 @@
         "description": "The signed-in user’s own profile.",
         "additionalProperties": false
       },
+      "PublicStoreDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bannerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "description": "Store contact phone, E.164."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addressText": {
+            "type": "string"
+          },
+          "addressTextNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wardNo": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "ratingAvg": {
+            "type": "string",
+            "description": "Decimal string, 0–5."
+          },
+          "ratingCount": {
+            "type": "integer"
+          },
+          "openNow": {
+            "type": "boolean"
+          },
+          "isOpen": {
+            "type": "boolean"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The timezone `hours` are local to."
+          },
+          "avgPrepMinutes": {
+            "type": "integer"
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Base minimum order, decimal string NPR."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string, NPR."
+          },
+          "maxDeliveryDistanceM": {
+            "type": "integer",
+            "description": "Delivery radius in metres; beyond it the quote is `out_of_range`."
+          },
+          "hours": {
+            "type": "object",
+            "properties": {
+              "configured": {
+                "type": "boolean",
+                "description": "False when no hours are stored: the store then counts as open whenever it is switched on. `days` is still the full week grid (all empty)."
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dayOfWeek": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6,
+                      "description": "0 = Sunday … 6 = Saturday."
+                    },
+                    "intervals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "openTime": {
+                            "type": "string"
+                          },
+                          "closeTime": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "openTime",
+                          "closeTime"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "dayOfWeek",
+                    "intervals"
+                  ]
+                },
+                "description": "Seven entries, Sunday first."
+              }
+            },
+            "required": [
+              "configured",
+              "days"
+            ],
+            "additionalProperties": false
+          },
+          "deliveryTiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "upToDistanceM": {
+                  "type": "integer"
+                },
+                "fee": {
+                  "type": "string",
+                  "description": "Decimal string, NPR."
+                }
+              },
+              "required": [
+                "upToDistanceM",
+                "fee"
+              ]
+            },
+            "description": "Distance fee tiers, smallest threshold first. The smallest tier covering a distance prices it, unless a zone covers the point."
+          },
+          "deliveryZones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "fee": {
+                  "type": "string",
+                  "description": "Decimal string, NPR."
+                },
+                "minOrderAmount": {
+                  "type": "string",
+                  "description": "Decimal string, NPR."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "fee",
+                "minOrderAmount"
+              ]
+            },
+            "description": "Active delivery zones by fee, cheapest first — summary only; the polygon is store config, and the quote is the verdict for a point. A zone never extends the delivery radius."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameEn",
+          "nameNe",
+          "descriptionEn",
+          "descriptionNe",
+          "logoUrl",
+          "bannerUrl",
+          "phone",
+          "email",
+          "addressText",
+          "addressTextNe",
+          "district",
+          "municipality",
+          "wardNo",
+          "latitude",
+          "longitude",
+          "ratingAvg",
+          "ratingCount",
+          "openNow",
+          "isOpen",
+          "timezone",
+          "avgPrepMinutes",
+          "minOrderAmount",
+          "freeDeliveryAbove",
+          "maxDeliveryDistanceM",
+          "hours",
+          "deliveryTiers",
+          "deliveryZones"
+        ],
+        "description": "One approved store as shoppers see it. Pending, suspended, closed, deleted and missing slugs answer the same 404.",
+        "additionalProperties": false
+      },
+      "PublicStoreListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the logo, when one is set."
+          },
+          "ratingAvg": {
+            "type": "string",
+            "description": "Decimal string, 0–5."
+          },
+          "ratingCount": {
+            "type": "integer"
+          },
+          "distanceM": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Straight-line distance from the store pin, metres. Null without a point."
+          },
+          "serviceable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True when the store can deliver to the point right now (priced and open). Null when no point was sent: not evaluated."
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StoreDiscoveryReason"
+              },
+              {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why not, when `serviceable` is false; null when serviceable or unevaluated."
+              }
+            ]
+          },
+          "fee": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delivery fee for the point, decimal string NPR, before any free-delivery threshold. Present when a zone/tier priced the point, even if the store is closed; null when unpriced or no point was sent."
+          },
+          "feeSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "zone",
+              "tier",
+              null
+            ],
+            "description": "Which config priced the point: a covering zone wins over tiers."
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Minimum order, decimal string NPR: the quote’s minimum for the point when priced (a zone may raise it), otherwise the store’s base minimum."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Store free-delivery threshold, decimal string NPR, when set."
+          },
+          "openNow": {
+            "type": "boolean",
+            "description": "Open at this moment: switched on and inside today’s hours."
+          },
+          "isOpen": {
+            "type": "boolean",
+            "description": "The owner’s open switch, regardless of hours. `openNow` is the verdict."
+          },
+          "addressText": {
+            "type": "string"
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wardNo": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameEn",
+          "nameNe",
+          "logoUrl",
+          "ratingAvg",
+          "ratingCount",
+          "distanceM",
+          "serviceable",
+          "reason",
+          "fee",
+          "feeSource",
+          "minOrderAmount",
+          "freeDeliveryAbove",
+          "openNow",
+          "isOpen",
+          "addressText",
+          "district",
+          "municipality",
+          "wardNo"
+        ],
+        "description": "One approved store as a discovery card.",
+        "additionalProperties": false
+      },
+      "PublicStoreListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicStoreListItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of approved stores.",
+        "additionalProperties": false
+      },
       "Readiness": {
         "type": "object",
         "properties": {
@@ -3584,6 +4005,62 @@
         ],
         "additionalProperties": false,
         "description": "Replace the whole week. Exactly seven day entries, each `dayOfWeek` once; a day with no intervals is closed that day. At least one interval in the week is required — an empty grid would mean \"no hours configured\", which the store reads as open around the clock; to close entirely, close the store instead."
+      },
+      "StoreDiscoveryQuery": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "minimum": 26.3,
+            "maximum": 30.5,
+            "description": "Delivery point latitude, within Nepal (26.3 to 30.5). Send with `longitude` or not at all.",
+            "example": 28.687
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": 80,
+            "maximum": 88.3,
+            "description": "Delivery point longitude, within Nepal (80 to 88.3). Send with `latitude` or not at all.",
+            "example": 80.589
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Case-insensitive substring match over the English name, Nepali name and slug. `%` and `_` are literal characters, not wildcards.",
+            "example": "tarkari"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only stores with at least one active product in this category or any of its active subcategories. An unknown or inactive category simply matches no stores."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering: restart the walk when the point or filters change."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Store discovery query. With a point, approved stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable, each by distance. Without a point, every approved store is listed by rating."
+      },
+      "StoreDiscoveryReason": {
+        "type": "string",
+        "enum": [
+          "out_of_range",
+          "no_fee_tier",
+          "store_closed"
+        ],
+        "description": "Why `serviceable` is false: beyond the delivery radius, no fee tier (and no covering zone) prices the distance, or the store is closed. Geography/config reasons win over `store_closed`; `openNow` always says which."
       },
       "StoreHoursResponse": {
         "type": "object",
@@ -3883,7 +4360,7 @@
           "createdAt",
           "updatedAt"
         ],
-        "description": "One store as its owner, staff or an admin sees it. The public store profile is Phase 4 discovery; this shape is not public.",
+        "description": "One store as its owner, staff or an admin sees it. The public store profile is discovery by slug (T4.01); this shape is not public.",
         "additionalProperties": false
       },
       "StoreStaffListResponse": {
@@ -8612,6 +9089,158 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listStores",
+        "summary": "Discover approved stores",
+        "description": "Public. Approved, live stores only. With `latitude`+`longitude`, stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted in one query and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable (`out_of_range` / `no_fee_tier`), each by distance. Without a point, every approved store is listed by rating and the quote fields are null (not evaluated). `query` matches name/slug; `categoryId` keeps stores with an active product in that category subtree. Keyset pagination; briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 26.3,
+              "maximum": 30.5,
+              "description": "Delivery point latitude, within Nepal (26.3 to 30.5). Send with `longitude` or not at all.",
+              "example": 28.687
+            },
+            "required": false,
+            "description": "Delivery point latitude, within Nepal (26.3 to 30.5). Send with `longitude` or not at all.",
+            "name": "latitude",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "number",
+              "minimum": 80,
+              "maximum": 88.3,
+              "description": "Delivery point longitude, within Nepal (80 to 88.3). Send with `latitude` or not at all.",
+              "example": 80.589
+            },
+            "required": false,
+            "description": "Delivery point longitude, within Nepal (80 to 88.3). Send with `latitude` or not at all.",
+            "name": "longitude",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Case-insensitive substring match over the English name, Nepali name and slug. `%` and `_` are literal characters, not wildcards.",
+              "example": "tarkari"
+            },
+            "required": false,
+            "description": "Case-insensitive substring match over the English name, Nepali name and slug. `%` and `_` are literal characters, not wildcards.",
+            "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only stores with at least one active product in this category or any of its active subcategories. An unknown or inactive category simply matches no stores."
+            },
+            "required": false,
+            "description": "Only stores with at least one active product in this category or any of its active subcategories. An unknown or inactive category simply matches no stores.",
+            "name": "categoryId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering: restart the walk when the point or filters change."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering: restart the walk when the point or filters change.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of approved stores.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStoreListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/stores/mine": {
@@ -8689,7 +9318,7 @@
       "get": {
         "operationId": "getStore",
         "summary": "Get one store",
-        "description": "Owner, staff of the store, or admin. Not public: the customer-facing store profile is Phase 4 discovery.",
+        "description": "Owner, staff of the store, or admin. Not public: the customer-facing profile is discovery by slug (`GET /stores/{slug}`, T4.01).",
         "tags": [
           "stores"
         ],
@@ -11299,6 +11928,74 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{slug}": {
+      "get": {
+        "operationId": "getStoreBySlug",
+        "summary": "Get an approved store by slug",
+        "description": "Public. The shopper-facing profile: contact, pin, rating, open verdict, hours grid, delivery tiers and active-zone summary. Pending, suspended, closed, deleted and missing slugs answer the same 404. A UUID segment is the console read (`GET /stores/{id}`), not this operation. Briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The store slug, as listed by discovery.",
+              "example": "fresh-tarkari-dhangadhi"
+            },
+            "required": true,
+            "description": "The store slug, as listed by discovery.",
+            "name": "slug",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approved store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStoreDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no approved store with that slug.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

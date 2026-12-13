@@ -229,6 +229,16 @@ export const RATE_LIMITS = {
    * owner phone included. Bounded per user like store reads.
    */
   adminStoreReads: { bucket: 'adminStoreReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Public store discovery (T4.01): list and slug profile share one
+   * per-IP bucket, because anonymous shoppers browse before login
+   * and this is the shopfront's main traffic — the `publicProducts`
+   * bound, not the quote's tighter 60. Declared explicitly so the
+   * policy is readable here (roadmap §3 rule 9). Console reads that
+   * fall through the slug handler (`/stores/mine`, `/stores/:id`)
+   * also spend this bucket; see the discovery controller.
+   */
+  publicStores: { bucket: 'publicStores', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

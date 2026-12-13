@@ -128,6 +128,7 @@ export interface paths {
     get: operations["downloadUpload"];
   };
   "/api/v1/stores": {
+    get: operations["listStores"];
     post: operations["createStore"];
   };
   "/api/v1/stores/mine": {
@@ -217,6 +218,9 @@ export interface paths {
   "/api/v1/stores/{id}/staff/{userId}": {
     delete: operations["removeStoreStaff"];
     patch: operations["updateStoreStaff"];
+  };
+  "/api/v1/stores/{slug}": {
+    get: operations["getStoreBySlug"];
   };
   "/api/v1/uploads/{purpose}/{fileName}": {
     get: operations["getPublicUpload"];
@@ -1639,6 +1643,164 @@ export interface components {
       status: "pending_verification" | "active" | "suspended" | "deleted";
     };
     /**
+     * One approved store as shoppers see it. Pending, suspended, closed, deleted and missing slugs answer the same 404.
+     */
+    PublicStoreDetail: {
+      addressText: string;
+      addressTextNe: string | null;
+      avgPrepMinutes: number;
+      bannerUrl: string | null;
+      /**
+       * Distance fee tiers, smallest threshold first. The smallest tier covering a distance prices it, unless a zone covers the point.
+       */
+      deliveryTiers: Array<{
+        /**
+         * Decimal string, NPR.
+         */
+        fee: string;
+        upToDistanceM: number;
+      }>;
+      /**
+       * Active delivery zones by fee, cheapest first — summary only; the polygon is store config, and the quote is the verdict for a point. A zone never extends the delivery radius.
+       */
+      deliveryZones: Array<{
+        /**
+         * Decimal string, NPR.
+         */
+        fee: string;
+        id: string;
+        /**
+         * Decimal string, NPR.
+         */
+        minOrderAmount: string;
+        name: string;
+      }>;
+      descriptionEn: string | null;
+      descriptionNe: string | null;
+      district: string | null;
+      email: string | null;
+      /**
+       * Decimal string, NPR.
+       */
+      freeDeliveryAbove: string | null;
+      hours: {
+        /**
+         * False when no hours are stored: the store then counts as open whenever it is switched on. `days` is still the full week grid (all empty).
+         */
+        configured: boolean;
+        /**
+         * Seven entries, Sunday first.
+         */
+        days: Array<{
+          /**
+           * 0 = Sunday … 6 = Saturday.
+           */
+          dayOfWeek: number;
+          intervals: Array<{
+            closeTime: string;
+            openTime: string;
+          }>;
+        }>;
+      };
+      id: string;
+      isOpen: boolean;
+      latitude: number;
+      logoUrl: string | null;
+      longitude: number;
+      /**
+       * Delivery radius in metres; beyond it the quote is `out_of_range`.
+       */
+      maxDeliveryDistanceM: number;
+      /**
+       * Base minimum order, decimal string NPR.
+       */
+      minOrderAmount: string;
+      municipality: string | null;
+      nameEn: string;
+      nameNe: string;
+      openNow: boolean;
+      /**
+       * Store contact phone, E.164.
+       */
+      phone: string;
+      /**
+       * Decimal string, 0–5.
+       */
+      ratingAvg: string;
+      ratingCount: number;
+      slug: string;
+      /**
+       * The timezone `hours` are local to.
+       */
+      timezone: string;
+      wardNo: number | null;
+    };
+    /**
+     * One approved store as a discovery card.
+     */
+    PublicStoreListItem: {
+      addressText: string;
+      /**
+       * Straight-line distance from the store pin, metres. Null without a point.
+       */
+      distanceM: number | null;
+      district: string | null;
+      /**
+       * Delivery fee for the point, decimal string NPR, before any free-delivery threshold. Present when a zone/tier priced the point, even if the store is closed; null when unpriced or no point was sent.
+       */
+      fee: string | null;
+      /**
+       * Which config priced the point: a covering zone wins over tiers.
+       */
+      feeSource: "zone" | "tier" | null;
+      /**
+       * Store free-delivery threshold, decimal string NPR, when set.
+       */
+      freeDeliveryAbove: string | null;
+      id: string;
+      /**
+       * The owner’s open switch, regardless of hours. `openNow` is the verdict.
+       */
+      isOpen: boolean;
+      /**
+       * Public URL of the logo, when one is set.
+       */
+      logoUrl: string | null;
+      /**
+       * Minimum order, decimal string NPR: the quote’s minimum for the point when priced (a zone may raise it), otherwise the store’s base minimum.
+       */
+      minOrderAmount: string;
+      municipality: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Open at this moment: switched on and inside today’s hours.
+       */
+      openNow: boolean;
+      /**
+       * Decimal string, 0–5.
+       */
+      ratingAvg: string;
+      ratingCount: number;
+      reason: components["schemas"]["StoreDiscoveryReason"] & string | null;
+      /**
+       * True when the store can deliver to the point right now (priced and open). Null when no point was sent: not evaluated.
+       */
+      serviceable: boolean | null;
+      slug: string;
+      wardNo: number | null;
+    };
+    /**
+     * One keyset page of approved stores.
+     */
+    PublicStoreListResponse: {
+      items: Array<components["schemas"]["PublicStoreListItem"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
      * Whether traffic should be sent here. Served with 200 when healthy and 503 otherwise.
      */
     Readiness: {
@@ -1710,6 +1872,39 @@ export interface components {
       }>;
     };
     /**
+     * Store discovery query. With a point, approved stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable, each by distance. Without a point, every approved store is listed by rating.
+     */
+    StoreDiscoveryQuery: {
+      /**
+       * Only stores with at least one active product in this category or any of its active subcategories. An unknown or inactive category simply matches no stores.
+       */
+      categoryId?: string;
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering: restart the walk when the point or filters change.
+       */
+      cursor?: string;
+      /**
+       * Delivery point latitude, within Nepal (26.3 to 30.5). Send with `longitude` or not at all.
+       */
+      latitude?: number;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Delivery point longitude, within Nepal (80 to 88.3). Send with `latitude` or not at all.
+       */
+      longitude?: number;
+      /**
+       * Case-insensitive substring match over the English name, Nepali name and slug. `%` and `_` are literal characters, not wildcards.
+       */
+      query?: string;
+    };
+    /**
+     * Why `serviceable` is false: beyond the delivery radius, no fee tier (and no covering zone) prices the distance, or the store is closed. Geography/config reasons win over `store_closed`; `openNow` always says which.
+     */
+    StoreDiscoveryReason: "out_of_range" | "no_fee_tier" | "store_closed";
+    /**
      * A store’s weekly hours grid.
      */
     StoreHoursResponse: {
@@ -1743,7 +1938,7 @@ export interface components {
      */
     StoreMyRole: "owner" | "manager" | "staff" | "admin";
     /**
-     * One store as its owner, staff or an admin sees it. The public store profile is Phase 4 discovery; this shape is not public.
+     * One store as its owner, staff or an admin sees it. The public store profile is discovery by slug (T4.01); this shape is not public.
      */
     StoreResponse: {
       addressText: string;
@@ -5753,7 +5948,7 @@ export interface operations {
   /**
    * Get one store
    *
-   * Owner, staff of the store, or admin. Not public: the customer-facing store profile is Phase 4 discovery.
+   * Owner, staff of the store, or admin. Not public: the customer-facing profile is discovery by slug (`GET /stores/{slug}`, T4.01).
    */
   getStore: {
     parameters: {
@@ -5870,6 +6065,58 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get an approved store by slug
+   *
+   * Public. The shopper-facing profile: contact, pin, rating, open verdict, hours grid, delivery tiers and active-zone summary. Pending, suspended, closed, deleted and missing slugs answer the same 404. A UUID segment is the console read (`GET /stores/{id}`), not this operation. Briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  getStoreBySlug: {
+    parameters: {
+      path: {
+        /**
+         * The store slug, as listed by discovery.
+         */
+        slug: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The approved store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PublicStoreDetail"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no approved store with that slug.
        */
       404: {
         content: {
@@ -7084,6 +7331,78 @@ export interface operations {
       404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Discover approved stores
+   *
+   * Public. Approved, live stores only. With `latitude`+`longitude`, stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted in one query and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable (`out_of_range` / `no_fee_tier`), each by distance. Without a point, every approved store is listed by rating and the quote fields are null (not evaluated). `query` matches name/slug; `categoryId` keeps stores with an active product in that category subtree. Keyset pagination; briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  listStores: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Only stores with at least one active product in this category or any of its active subcategories. An unknown or inactive category simply matches no stores.
+         */
+        categoryId?: string;
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering: restart the walk when the point or filters change.
+         */
+        cursor?: string;
+        /**
+         * Delivery point latitude, within Nepal (26.3 to 30.5). Send with `longitude` or not at all.
+         */
+        latitude?: number;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Delivery point longitude, within Nepal (80 to 88.3). Send with `latitude` or not at all.
+         */
+        longitude?: number;
+        /**
+         * Case-insensitive substring match over the English name, Nepali name and slug. `%` and `_` are literal characters, not wildcards.
+         */
+        query?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One keyset page of approved stores.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PublicStoreListResponse"];
         };
       };
       /**
@@ -9065,6 +9384,7 @@ export const OPERATION_ROUTES = {
   getReadiness: { method: "GET", path: "/ready" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreBatch: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
+  getStoreBySlug: { method: "GET", path: "/api/v1/stores/{slug}" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
   getStoreInventoryItem: { method: "GET", path: "/api/v1/stores/{id}/inventory/{productId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
@@ -9081,6 +9401,7 @@ export const OPERATION_ROUTES = {
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
+  listStores: { method: "GET", path: "/api/v1/stores" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },

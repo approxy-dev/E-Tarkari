@@ -114,6 +114,10 @@ const PUBLIC_ALLOWLIST = [
   // T3.04: anonymous shoppers quote approved stores before login;
   // pending/suspended/closed/missing stores answer the same 404.
   'GET /api/v1/stores/{id}/delivery-quote',
+  // T4.01: anonymous shoppers discover approved stores and read the
+  // slug profile before login; non-approved stores are absent/404.
+  'GET /api/v1/stores',
+  'GET /api/v1/stores/{slug}',
   // T3.05: anonymous shoppers browse the active category tree;
   // inactive categories and their subtrees are absent from it.
   'GET /api/v1/categories',

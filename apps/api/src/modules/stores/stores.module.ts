@@ -7,25 +7,37 @@ import { UploadsModule } from '../uploads/uploads.module.js';
 import { StoreConfigController } from './store-config.controller.js';
 import { StoreConfigRepository } from './store-config.repository.js';
 import { StoreConfigService } from './store-config.service.js';
+import { StoreDiscoveryController } from './store-discovery.controller.js';
+import { StoreDiscoveryRepository } from './store-discovery.repository.js';
+import { StoreDiscoveryService } from './store-discovery.service.js';
 import { StoresController } from './stores.controller.js';
 import { StoresRepository } from './stores.repository.js';
 import { StoresService } from './stores.service.js';
 
 /**
- * Store lifecycle + staff provisioning (T3.03) and operations config
- * (T3.04: hours, delivery tiers/zones, public quote). `SessionModule`
- * supplies `AuditService`; `OwnershipModule` the store-access check;
- * `UploadsModule` the logo/banner attach check; `StorageModule` the
- * port that derives public image URLs; `DbModule` is global.
+ * Store lifecycle + staff provisioning (T3.03), operations config
+ * (T3.04: hours, delivery tiers/zones, public quote) and public
+ * discovery (T4.01). `SessionModule` supplies `AuditService`;
+ * `OwnershipModule` the store-access check; `UploadsModule` the
+ * logo/banner attach check; `StorageModule` the port that derives
+ * public image URLs; `DbModule` is global.
+ *
+ * Controller order is load-bearing: `StoreDiscoveryController`
+ * first, because its `GET :slug` must match before the console's
+ * `GET :id` and fall through for UUID/`mine` segments (see the
+ * discovery controller). Reordering this array breaks either
+ * discovery or the console reads, silently.
  */
 @Module({
   imports: [SessionModule, OwnershipModule, UploadsModule, StorageModule],
-  controllers: [StoresController, StoreConfigController],
+  controllers: [StoreDiscoveryController, StoresController, StoreConfigController],
   providers: [
     StoresRepository,
     StoresService,
     StoreConfigRepository,
     StoreConfigService,
+    StoreDiscoveryRepository,
+    StoreDiscoveryService,
     CsrfGuard,
   ],
   exports: [StoresService, StoreConfigService],

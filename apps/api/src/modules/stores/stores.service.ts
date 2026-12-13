@@ -499,8 +499,10 @@ export function toStoreResponse(
  * the public URL is derived through the storage port (local route
  * today, CDN base at T11.04). A value that is not a key of this
  * purpose — a legacy external URL — passes through as the URL.
+ * Exported for public discovery (T4.01), which renders the same
+ * images without the fileKey.
  */
-function imageFields(
+export function imageFields(
   stored: string | null,
   purpose: UploadPurpose,
   storage: StoragePort,
