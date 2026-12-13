@@ -43,9 +43,19 @@ describe('MobileAuthController declarations', () => {
 
   it('limits verify per phone and refresh per IP, per §7.5', () => {
     expect(metadata(RATE_LIMIT_METADATA, 'verifyOtp')).toEqual(RATE_LIMITS.otpVerify);
-    expect(RATE_LIMITS.otpVerify).toEqual({ key: 'phone', limit: 10, windowSeconds: 900 });
+    expect(RATE_LIMITS.otpVerify).toEqual({
+      bucket: 'otpVerify',
+      key: 'phone',
+      limit: 10,
+      windowSeconds: 900,
+    });
     expect(metadata(RATE_LIMIT_METADATA, 'refresh')).toEqual(RATE_LIMITS.refresh);
-    expect(RATE_LIMITS.refresh).toEqual({ key: 'ip', limit: 60, windowSeconds: 60 });
+    expect(RATE_LIMITS.refresh).toEqual({
+      bucket: 'refresh',
+      key: 'ip',
+      limit: 60,
+      windowSeconds: 60,
+    });
   });
 
   it('declares no route guards: authentication is the global guard chain', () => {

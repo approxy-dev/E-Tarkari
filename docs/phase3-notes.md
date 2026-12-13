@@ -733,3 +733,153 @@ files; the Redis contract), API e2e 422 passed (15 files), shared
 85 passed, `shared:check-i18n` 49 codes en+ne, `openapi:check` and
 `check:api-types` clean (44 paths, 64 operations). No migration,
 so no `db:verify` in this task.
+
+---
+
+## 6. T3.06 — Products (owner/manager write, public shelf)
+
+`src/modules/products/` (controller/service/repository), five
+operations, no migration: the 0001 table already carries everything
+(bilingual fields, `base_unit`, freshness, return/refund policy,
+`search_keywords`, `attributes`, images, `is_active`, soft-delete,
+the partial `uq_product_name_per_store`, the inventory auto-create
+trigger). OpenAPI regenerated (46 paths, 69 operations) with the
+shared client. One error code joined `ERROR_CODES` with en/ne
+strings (50 codes; the Nepali is unreviewed, as before):
+`PRODUCT_NAME_TAKEN` 409.
+
+### 6.1 Audience: public shelf, widened by a presented credential
+
+Writes follow the T3.04 config pattern: admin, owner or **manager**
+write; plain staff read but get 403 on write (the store was listed
+to them); a cross-store probe gets the ownership 404 on every verb,
+and a product id under the wrong store is the same 404. DELETE is
+the same audience as PATCH, not owner-only: it is a soft-delete
+(history intact, name freed), and a manager who can deactivate and
+rename gains nothing by being refused it. Deleting the _store_
+stays owner-only (T3.03). Writes are allowed in any store status —
+a pending owner stocks the shop before approval, a suspended store
+can fix its catalog; only a missing/deleted store refuses (404).
+
+List/detail are `@Public()` + `@OptionalAuth()`, which needed one
+guard refinement: a public route that also declares
+`@OptionalAuth()` now verifies and attaches a _presented_
+credential (a bad one is 401, never a silent downgrade to the
+anonymous view — an owner with a stale token must not quietly lose
+the management view), while anonymous stays admitted and `x-roles`
+stays `['public']`. The service then widens by ownership, not role:
+anonymous shoppers see active products of an **approved** store (a
+pending store's catalog is not public yet, the delivery-quote rule;
+suspended/closed likewise 404 publicly), while a caller with store
+access (owner/staff/admin) also sees inactive products and
+unapproved stores. The list widening is explicit
+(`?includeInactive=true`: anonymous 401 before any lookup,
+signed-in without access 404); the detail widening is implicit.
+Soft-deleted products are 404 for everyone — history lives in the
+database, not the API.
+
+### 6.2 Catalog rules where the roadmap was silent
+
+- **Duplicate name is 409 `PRODUCT_NAME_TAKEN`**, not the
+  `VALIDATION_ERROR` T3.01 mapped the index to: the roadmap
+  acceptance says 409, and a name collision is a conflict with
+  existing state like `SLUG_TAKEN`. The mapper now splits
+  `uq_product_name_per_store` (409) from the variant name unique
+  (still validation until T3.07). Case-insensitive, live products
+  of one store only (the partial index, verified live): the same
+  name in another store is fine and soft-deleting frees the name,
+  both proven in e2e. The service pre-checks in the write
+  transaction; the index is the race backstop.
+- **Category assignment must exist and be active through its whole
+  ancestor chain** (422 `category_not_found`/`category_inactive`):
+  an active child of an inactive parent is hidden from the public
+  tree (T3.05), so filing a product there would put it in a
+  category shoppers cannot browse to. Only a category _change_ is
+  re-validated — a product filed under a since-deactivated category
+  keeps it while other fields patch, and its public visibility does
+  not depend on the category (deactivating a category hides the
+  tree node, not the products). `categoryId` is nullable
+  (uncategorized is a real state, per the schema); the list filter
+  does not roll up subcategories and an unknown category is an
+  empty page.
+- **No initial variant, no price, no quantity.** Variants are
+  T3.07; a product without them is a catalog entry that cannot be
+  ordered yet. `minVariantPrice` therefore does not exist yet
+  rather than shipping always-null. `inStock` is a flag
+  (`quantity_on_hand - reserved_qty > 0` from the trigger-created
+  inventory row), never `availableQty`: exact stock is the store's
+  own business (T3.08 is its surface) and a scrapeable number
+  would imply a precision weighed goods do not have.
+- **`baseUnit` is immutable** (PATCH does not accept it): stock,
+  variants and order items all count in it, so changing it under
+  existing quantities would silently rescale them. A wrong unit is
+  delete-and-recreate, which the freed name makes cheap.
+- **Images**: one main plus at most eight extras, each the caller's
+  own confirmed `product_image` upload checked in the write
+  transaction (admin/manager attach their own, as with categories).
+  Extras replace wholesale (`[]` clears, main clears with `null`);
+  duplicates within the body are schema 422, and a PATCH touching
+  only one side is checked against the stored other side
+  (`duplicate_image`). Responses carry `imageFileKey`/`imageUrl`
+  and `extraImages: [{fileKey, url}]`; a legacy external URL in
+  either column passes through with no fileKey.
+- **Attributes are a flat scalar map** (≤32 keys,
+  string/number/boolean/null values) replacing wholesale on PATCH,
+  though the column is free-form JSONB — the API shape is what
+  clients render. `sortOrder` omitted on create appends after the
+  store's live products (the category pattern). The claim-window
+  CHECK (`chk_claim_window`) is validated on the merged state, so
+  flipping `isRefundable` on over a zero window is 422
+  `claim_window_required`, not a database 500. Search is basic by
+  design: `q` is a case-insensitive substring over both names and
+  `search_keywords` (LIKE wildcards escaped; the trigram indexes
+  serve it) — ranked cross-store discovery is Phase 4. List order
+  is shelf order (`sortOrder, nameEn, id`) under the T3.04 keyset
+  convention.
+
+Audit: there is **no audit trigger on `products`** (verified
+against 0001: the triggers are stores/riders/offers/variants/
+settings/payouts/users), so `product.create/update/delete`
+(entity `product`) are API-written inside the write transaction; a
+no-op PATCH writes no row. Payloads carry store/category ids,
+names, flags and image presence/count — never storage keys or
+free-text values. Rate limits: `productMutations` 60/15 min per
+user (catalog setup is bulkier than store config),
+`publicProducts` 120/min per IP (the shopfront's main traffic, and
+the same routes serve the console list). Adding the product writes
+also finally tripped the shared-bucket flaw §4.3/§5 noted and
+phase2-notes §16 predicted: every user-keyed rule keyed
+`route:user:{id}`, so the role matrix's admin/owner spent the
+30/15 min store/device allowance on earlier operations and their
+PUT routes answered 429. `RateLimitOptions` now carries a named
+`bucket` (one per rule in `rate-limit.rules.ts`) and the guard keys
+`route:{bucket}:…` — routes sharing a rule still share its budget
+deliberately, different rules no longer spend each other. The
+§4.3/§5 warnings are historical from here. CSRF guard on every
+mutation. The two public reads joined the role-matrix allowlist on
+purpose; the three writes joined the matrix expectations.
+
+### 6.3 Tests and verification
+
+New: `products.schema.test.ts` (bilingual-required, unit enum,
+image caps/duplicates, attribute shape, `baseUnit` refusal,
+`includeInactive` spelling), `products.service.test.ts` (manager/
+staff/cross-store/admin write audience, duplicate 409, category
+states, merged claim window, image remap, public-vs-management
+visibility), guard cases for public+optional-auth (attach,
+anonymous, bad-token 401), the mapper split, the audit-catalog pin
+extended with the three `product.*` actions, the shared dispatch
+count 64 → 69, and `test/products.e2e.test.ts` (6 tests: pending
+stocking → approval → public shelf, duplicate/same-name-other-
+store, category rules incl. inactive ancestor, `inStock` through
+restock/reservation/release movements, inactive/deleted hiding
+with name reuse and history intact, staff/manager/cross-store
+matrix, pagination/filter/`q`, image own/foreign/wrong-purpose,
+cookie CSRF, audit rows counted).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1492 passed / 19 skipped (101
+files; the Redis contract), API e2e 446 passed (16 files), shared
+85 passed, `shared:check-i18n` 50 codes en+ne, `openapi:check` and
+`check:api-types` clean (46 paths, 69 operations). No migration,
+so no `db:verify` in this task.

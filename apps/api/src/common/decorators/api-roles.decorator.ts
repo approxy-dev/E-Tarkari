@@ -19,8 +19,9 @@ export type ApiRole = UserRole | 'public' | 'any';
 export const API_ROLES_METADATA = 'etarkari:api-roles';
 
 /**
- * The one companion metadata key: the session credential is optional because
- * the route accepts a different credential instead (see `OptionalAuth`).
+ * The one companion metadata key: the session credential is optional —
+ * the route accepts a different credential instead, or admits anonymous
+ * callers and widens for a presented one (see `OptionalAuth`).
  * It deliberately says nothing about *who* may call — that stays with
  * `API_ROLES_METADATA` alone, so the audience still has exactly one source.
  */
@@ -98,8 +99,14 @@ export function ApiRoles(...roles: ApiRole[]): MethodDecorator & ClassDecorator 
  *   in its service is a public route wearing a role declaration — do not
  *   add one without the service-side enforcement and a test for it.
  *
- * Declaring it on a `@Public()` route is meaningless (public already skips
- * authentication) and on a route with no audience it still fails closed:
+ * Declaring it on a `@Public()` route (T3.06 product list/detail) means
+ * the anonymous view is the default but a presented credential is
+ * verified and attached, so the service can widen the answer for a
+ * caller with ownership of the object (inactive product, unapproved
+ * store) — `x-roles` stays `['public']` because anonymous callers are
+ * admitted, and the widening is an ownership decision in the service,
+ * never a role decision. A presented-but-invalid credential is a 401
+ * there too. On a route with no audience it still fails closed:
  * `RolesGuard` answers 403 for a missing declaration either way.
  */
 export function OptionalAuth(): MethodDecorator & ClassDecorator {

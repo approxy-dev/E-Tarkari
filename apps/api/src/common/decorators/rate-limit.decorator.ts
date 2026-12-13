@@ -5,6 +5,18 @@ export type RateLimitKeyKind = 'ip' | 'user' | 'phone' | 'identifier';
 
 export interface RateLimitOptions {
   /**
+   * The counter this rule spends from, named for the rule
+   * (`storeMutations`, `devices`, …). Routes sharing one rule object
+   * share its bucket deliberately — the budget is for the activity,
+   * not each verb — while different rules never share a counter,
+   * even with identical numbers. Without the name every user-keyed
+   * rule keyed `route:user:{id}` and spent one another's allowance
+   * (the phase2-notes §16 warning; it bit at T3.06, when the product
+   * writes pushed the role matrix's admin/owner past the 30/15 min
+   * store/device buckets before their PUT routes ran).
+   */
+  bucket: string;
+  /**
    * `ip`         — the client address (behind the configured proxies).
    * `user`       — the authenticated user id. The global guard chain runs
    *                `JwtAuthGuard` before `RateLimitGuard` (T2.14), so the

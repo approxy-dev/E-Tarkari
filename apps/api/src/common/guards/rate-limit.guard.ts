@@ -75,10 +75,13 @@ export class RateLimitGuard implements CanActivate {
     // missing field into a 500 instead of the 401/422 the endpoint returns.
     if (key === null) return true;
 
-    // `route:` scope, so a route limit and the global limit count the same IP
-    // independently. Without it a 2-per-minute endpoint would exhaust the
-    // global 120-per-minute allowance in two requests.
-    const result = await this.limiter.hit(`route:${key}`, toRule(routeLimit));
+    // `route:{bucket}:` scope: a route limit and the global limit count
+    // the same IP independently (without it a 2-per-minute endpoint
+    // would exhaust the global 120-per-minute allowance in two
+    // requests), and different rules count independently of each other
+    // while routes sharing one rule share its bucket deliberately
+    // (see `RateLimitOptions.bucket`).
+    const result = await this.limiter.hit(`route:${routeLimit.bucket}:${key}`, toRule(routeLimit));
 
     this.setHeaders(response, result);
 

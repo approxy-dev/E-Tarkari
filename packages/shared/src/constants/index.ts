@@ -57,6 +57,7 @@ export const ERROR_CODES = [
   'SLUG_TAKEN',
   'STORE_HAS_OPEN_ORDERS',
   'STORE_STAFF_EXISTS',
+  'PRODUCT_NAME_TAKEN',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -145,6 +146,9 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // member who already staffs the store: both conflicts with state.
   STORE_HAS_OPEN_ORDERS: 409,
   STORE_STAFF_EXISTS: 409,
+  // A product name collision inside one store (T3.06): the partial unique
+  // index is per store, so the same name in another store is fine.
+  PRODUCT_NAME_TAKEN: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

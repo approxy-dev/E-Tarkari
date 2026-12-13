@@ -117,6 +117,11 @@ const PUBLIC_ALLOWLIST = [
   // T3.05: anonymous shoppers browse the active category tree;
   // inactive categories and their subtrees are absent from it.
   'GET /api/v1/categories',
+  // T3.06: anonymous shoppers list/read active products of approved
+  // stores; a presented credential widens for store access only
+  // (inactive/unapproved), decided in the service.
+  'GET /api/v1/stores/{id}/products',
+  'GET /api/v1/stores/{id}/products/{productId}',
   'GET /health',
   'GET /ready',
   'POST /api/v1/auth/console/login',
@@ -218,6 +223,12 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/admin/categories/{id}': 404,
   'PATCH /api/v1/admin/categories/{id}': 422,
   'DELETE /api/v1/admin/categories/{id}': 404,
+  // T3.06 products (writes admin/owner/staff; manager split and
+  // ownership are the service's). Empty body: validation refuses
+  // create/patch (422); the dummy store/product is nobody's (404).
+  'POST /api/v1/stores/{id}/products': 422,
+  'PATCH /api/v1/stores/{id}/products/{productId}': 422,
+  'DELETE /api/v1/stores/{id}/products/{productId}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

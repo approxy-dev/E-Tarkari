@@ -40,6 +40,12 @@ class OptionalController {
   handler(): void {}
 }
 
+class PublicOptionalController {
+  @Public()
+  @OptionalAuth()
+  handler(): void {}
+}
+
 class UndeclaredController {
   handler(): void {}
 }
@@ -235,6 +241,34 @@ describe('JwtAuthGuard deny-by-default and public routes', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request.user).toBeUndefined();
     expect(verify).not.toHaveBeenCalled();
+  });
+
+  it('attaches a presented credential on a public + optional-auth route (T3.06)', async () => {
+    const { guard } = build();
+    const { context, request } = contextFor(PublicOptionalController, {
+      authorization: 'Bearer good.token',
+    });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.user).toMatchObject({ id: 'user-1', authMethod: 'bearer' });
+  });
+
+  it('admits anonymous on a public + optional-auth route without verifying', async () => {
+    const { guard, verify } = build();
+    const { context, request } = contextFor(PublicOptionalController, {});
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+    expect(request.user).toBeUndefined();
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it('refuses a presented-but-invalid credential on a public + optional-auth route', async () => {
+    // No silent downgrade to the anonymous view: the caller believed
+    // they were signed in (e.g. an owner expecting inactive products).
+    const { guard } = build({ verifyError: new AppError('UNAUTHORIZED') });
+    const { context, request } = contextFor(PublicOptionalController, {
+      authorization: 'Bearer stale.token',
+    });
+    await expect(guard.canActivate(context)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(request.user).toBeUndefined();
   });
 
   it('honours a class-level @Public()', async () => {

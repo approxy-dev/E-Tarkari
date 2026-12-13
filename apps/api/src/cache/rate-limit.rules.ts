@@ -14,6 +14,7 @@ import type { RateLimitOptions } from '../common/decorators/rate-limit.decorator
 
 /** Applied to every route that is not `@SkipRateLimit`. */
 export const GLOBAL_RATE_LIMIT: RateLimitOptions = {
+  bucket: 'global',
   key: 'ip',
   limit: 120,
   windowSeconds: 60,
@@ -30,14 +31,19 @@ export const RATE_LIMITS = {
    * stop different attacks: the IP key stops one host trying many accounts, the
    * identifier key stops a botnet trying one account from many hosts.
    */
-  consoleLoginIp: { key: 'ip', limit: 20, windowSeconds: 15 * 60 },
-  consoleLoginIdentifier: { key: 'identifier', limit: 10, windowSeconds: 15 * 60 },
+  consoleLoginIp: { bucket: 'consoleLoginIp', key: 'ip', limit: 20, windowSeconds: 15 * 60 },
+  consoleLoginIdentifier: {
+    bucket: 'consoleLoginIdentifier',
+    key: 'identifier',
+    limit: 10,
+    windowSeconds: 15 * 60,
+  },
   /** TOTP attempts are per authenticated user: the password is already known. */
-  consoleTotp: { key: 'user', limit: 5, windowSeconds: 5 * 60 },
+  consoleTotp: { bucket: 'consoleTotp', key: 'user', limit: 5, windowSeconds: 5 * 60 },
   /** A second-factor prompt must not be brute-forced in 6 digits. */
-  otpVerify: { key: 'phone', limit: 10, windowSeconds: 15 * 60 },
-  refresh: { key: 'ip', limit: 60, windowSeconds: 60 },
-  passwordReset: { key: 'phone', limit: 5, windowSeconds: 60 * 60 },
+  otpVerify: { bucket: 'otpVerify', key: 'phone', limit: 10, windowSeconds: 15 * 60 },
+  refresh: { bucket: 'refresh', key: 'ip', limit: 60, windowSeconds: 60 },
+  passwordReset: { bucket: 'passwordReset', key: 'phone', limit: 5, windowSeconds: 60 * 60 },
   /**
    * Enrollment starts mint a fresh secret each time; bounded per user so a
    * stolen enroll token cannot churn secrets (and invalidate the legitimate
@@ -45,11 +51,21 @@ export const RATE_LIMITS = {
    * and MFA limits, because the identity is known only after the token is
    * verified — a route guard cannot key on it.
    */
-  consoleEnrollStart: { key: 'user', limit: 10, windowSeconds: 15 * 60 },
+  consoleEnrollStart: {
+    bucket: 'consoleEnrollStart',
+    key: 'user',
+    limit: 10,
+    windowSeconds: 15 * 60,
+  },
   /** Current-password guesses from a live session, per user. Service-enforced. */
-  consolePasswordChange: { key: 'user', limit: 10, windowSeconds: 15 * 60 },
+  consolePasswordChange: {
+    bucket: 'consolePasswordChange',
+    key: 'user',
+    limit: 10,
+    windowSeconds: 15 * 60,
+  },
   /** `GET /app/config` runs once per app launch; this bounds a misbehaving client. */
-  appConfig: { key: 'ip', limit: 60, windowSeconds: 60 },
+  appConfig: { bucket: 'appConfig', key: 'ip', limit: 60, windowSeconds: 60 },
   /**
    * Device registration/unregistration (T2.16), per authenticated user.
    * A client registers on launch and on token rotation — a handful of
@@ -59,7 +75,7 @@ export const RATE_LIMITS = {
    * cannot see. Both handlers share the rule and therefore one bucket:
    * the budget is for device mutations, not for each verb separately.
    */
-  devices: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  devices: { bucket: 'devices', key: 'user', limit: 30, windowSeconds: 15 * 60 },
   /**
    * Upload mutations (T3.02): create, content PUT and confirm share one
    * per-user bucket, because the budget is for upload *flows* — a
@@ -68,7 +84,7 @@ export const RATE_LIMITS = {
    * a database row and, after PUT, up to 10 MiB of disk) is exactly
    * what must be bounded. 60 per 15 minutes is ~20 full flows.
    */
-  uploads: { key: 'user', limit: 60, windowSeconds: 15 * 60 },
+  uploads: { bucket: 'uploads', key: 'user', limit: 60, windowSeconds: 15 * 60 },
   /**
    * Upload reads (T3.02): status and owner/admin download. Generous —
    * a console reviewing rider documents opens many files — but bounded
@@ -77,7 +93,7 @@ export const RATE_LIMITS = {
    * rule: keys are unguessable UUIDs, responses are cacheable, and the
    * global 120/min IP limit is the bound (roadmap §3 rule 9 note).
    */
-  uploadReads: { key: 'user', limit: 120, windowSeconds: 60 },
+  uploadReads: { bucket: 'uploadReads', key: 'user', limit: 120, windowSeconds: 60 },
   /**
    * Store mutations (T3.03): create, patch, open/close, delete and
    * staff writes share one per-user bucket. A console session setting
@@ -86,14 +102,14 @@ export const RATE_LIMITS = {
    * account), open/close flapping. 30 per 15 minutes is generous for
    * setup and still caps account minting.
    */
-  storeMutations: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  storeMutations: { bucket: 'storeMutations', key: 'user', limit: 30, windowSeconds: 15 * 60 },
   /**
    * Store reads (T3.03): mine, get, staff list. Bounded per user so a
    * stolen console session cannot enumerate store ids (or harvest
    * staff phone numbers) faster than this; the global IP limit is the
    * outer bound.
    */
-  storeReads: { key: 'user', limit: 120, windowSeconds: 60 },
+  storeReads: { bucket: 'storeReads', key: 'user', limit: 120, windowSeconds: 60 },
   /**
    * Public delivery quote (T3.04): per IP, because the caller is an
    * anonymous shopper (Phase 4 discovery quotes before login). A map
@@ -101,26 +117,48 @@ export const RATE_LIMITS = {
    * store's fee table from one address, under the global 120/min.
    * Config reads/writes reuse `storeReads`/`storeMutations` above.
    */
-  deliveryQuote: { key: 'ip', limit: 60, windowSeconds: 60 },
+  deliveryQuote: { bucket: 'deliveryQuote', key: 'ip', limit: 60, windowSeconds: 60 },
   /**
    * Category mutations (T3.05): admin taxonomy edits share one
    * per-user bucket, like store mutations. Setting up a taxonomy is
    * a handful of writes; 30 per 15 minutes bounds a loop minting
    * categories (each one a row the public tree then carries).
    */
-  categoryMutations: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  categoryMutations: {
+    bucket: 'categoryMutations',
+    key: 'user',
+    limit: 30,
+    windowSeconds: 15 * 60,
+  },
   /**
    * Admin category reads (T3.05): list and get, inactive included.
    * Bounded per user like store reads; the global IP limit is the
    * outer bound.
    */
-  categoryReads: { key: 'user', limit: 120, windowSeconds: 60 },
+  categoryReads: { bucket: 'categoryReads', key: 'user', limit: 120, windowSeconds: 60 },
   /**
    * Public category tree (T3.05): per IP, because shoppers fetch it
    * before login (and the response is cacheable for a minute). 60/min
    * bounds scraping under the global 120/min.
    */
-  publicCategories: { key: 'ip', limit: 60, windowSeconds: 60 },
+  publicCategories: { bucket: 'publicCategories', key: 'ip', limit: 60, windowSeconds: 60 },
+  /**
+   * Product mutations (T3.06): create/patch/delete share one per-user
+   * bucket. Catalog setup is bulkier than store config — an owner
+   * stocking a shop legitimately adds dozens of products in a sitting
+   * — so 60 per 15 minutes, double the store-mutation budget, still
+   * bounding a loop minting catalog rows.
+   */
+  productMutations: { bucket: 'productMutations', key: 'user', limit: 60, windowSeconds: 15 * 60 },
+  /**
+   * Public product list/detail (T3.06): per IP, because anonymous
+   * shoppers browse before login; the same routes also serve the
+   * owner's console list (`includeInactive`), so the bound is the
+   * global 120/min rather than the tighter quote/tree 60 — catalog
+   * browsing is the shopfront's main traffic. Declared explicitly so
+   * the policy is readable here (roadmap §3 rule 9).
+   */
+  publicProducts: { bucket: 'publicProducts', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

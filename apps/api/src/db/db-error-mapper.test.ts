@@ -102,9 +102,10 @@ describe('mapDbError', () => {
     );
   });
 
-  it('maps product/variant name unique violations to VALIDATION_ERROR', () => {
+  it('maps the product name unique to PRODUCT_NAME_TAKEN, variant name to VALIDATION_ERROR', () => {
+    // T3.06: duplicate product name in one store is the roadmap's 409.
     expect(mapDbError({ code: '23505', constraint: 'uq_product_name_per_store' }).code).toBe(
-      'VALIDATION_ERROR',
+      'PRODUCT_NAME_TAKEN',
     );
     expect(
       mapDbError({ code: '23505', constraint: 'product_variants_product_id_name_en_key' }).code,

@@ -6,8 +6,9 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * earlier tasks already write (`auth.logout`, `auth.admin_created`), the
  * T3.02 upload actions, the T3.03 store actions the DB trigger does
  * not already write (see `storeUpdate` in the catalog) and the T3.04
- * store-config actions (no trigger exists on the config tables) and the
- * T3.05 category actions (no trigger on `categories`). A rename here splits the audit trail for one event
+ * store-config actions (no trigger exists on the config tables), the
+ * T3.05 category actions (no trigger on `categories`) and the T3.06
+ * product actions (no trigger on `products`). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -29,6 +30,9 @@ describe('AUDIT_ACTIONS catalog', () => {
         'category.create',
         'category.deactivate',
         'category.update',
+        'product.create',
+        'product.delete',
+        'product.update',
         'store.hours_update',
         'store.staff_add',
         'store.staff_remove',

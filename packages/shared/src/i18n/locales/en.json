@@ -111,7 +111,8 @@
     "NOT_IMPLEMENTED": "This feature is not available yet.",
     "SLUG_TAKEN": "That slug is already in use.",
     "STORE_HAS_OPEN_ORDERS": "This store still has orders in progress and cannot be deleted yet.",
-    "STORE_STAFF_EXISTS": "This person is already staff of this store."
+    "STORE_STAFF_EXISTS": "This person is already staff of this store.",
+    "PRODUCT_NAME_TAKEN": "This store already has a product with that name."
   },
   "units": {
     "kg": "kg",

@@ -82,7 +82,7 @@ class ProbeAuthController {
   @Post('limited')
   @HttpCode(200)
   @AnyRole()
-  @RateLimit({ key: 'user', limit: 1, windowSeconds: 60 })
+  @RateLimit({ bucket: 'test', key: 'user', limit: 1, windowSeconds: 60 })
   limited(): { ok: true } {
     return { ok: true };
   }

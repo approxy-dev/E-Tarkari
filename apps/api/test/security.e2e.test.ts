@@ -56,19 +56,19 @@ class PlainController {
 @Controller('limited')
 class LimitedController {
   @Get('tight')
-  @RateLimit({ key: 'ip', limit: 2, windowSeconds: 60 })
+  @RateLimit({ bucket: 'tight', key: 'ip', limit: 2, windowSeconds: 60 })
   tight(): { ok: true } {
     return { ok: true };
   }
 
   @Post('phone')
-  @RateLimit({ key: 'phone', limit: 1, windowSeconds: 60 })
+  @RateLimit({ bucket: 'phone', key: 'phone', limit: 1, windowSeconds: 60 })
   phone(): { ok: true } {
     return { ok: true };
   }
 
   @Get('user')
-  @RateLimit({ key: 'user', limit: 1, windowSeconds: 60 })
+  @RateLimit({ bucket: 'user', key: 'user', limit: 1, windowSeconds: 60 })
   user(): { ok: true } {
     return { ok: true };
   }
@@ -247,7 +247,7 @@ describe('T2.06 security middleware over HTTP', () => {
       // Route limit is 2/minute while the global allows 120, so the route must
       // bite first — otherwise the per-route policy would be dead code.
       await resetGlobal();
-      await store.del(`rl:route:ip:${ipKey}`);
+      await store.del(`rl:route:tight:ip:${ipKey}`);
 
       const server = app.getHttpServer();
       const statuses: number[] = [];
@@ -262,8 +262,8 @@ describe('T2.06 security middleware over HTTP', () => {
 
     it('keys a phone limit on the body field', async () => {
       await resetGlobal();
-      await store.del('rl:route:phone:+9779812345678');
-      await store.del('rl:route:phone:+9779899999999');
+      await store.del('rl:route:phone:phone:+9779812345678');
+      await store.del('rl:route:phone:phone:+9779899999999');
 
       const server = app.getHttpServer();
       const first = await request(server).post('/limited/phone').send({ phone: '+9779812345678' });
@@ -280,14 +280,14 @@ describe('T2.06 security middleware over HTTP', () => {
     it('never writes a phone number into the cache in the clear', async () => {
       await resetGlobal();
       const phone = '+9779812345678';
-      await store.del(`rl:route:phone:${phone}`);
+      await store.del(`rl:route:phone:phone:${phone}`);
       await request(app.getHttpServer()).post('/limited/phone').send({ phone });
 
       // The phone-keyed limit legitimately uses the number, because the window
       // must be per phone. What must not happen is the *identifier* variant
       // storing it; that path is covered in the guard test.
       const keys = [...(store as unknown as { entries: Map<string, unknown> }).entries.keys()];
-      expect(keys.some((key) => key.startsWith('rl:route:phone:'))).toBe(true);
+      expect(keys.some((key) => key.startsWith('rl:route:phone:phone:'))).toBe(true);
     });
 
     it('skips a user limit when the request is unauthenticated', async () => {

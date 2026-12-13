@@ -40,6 +40,20 @@ export interface AuthenticatedRequest extends Request {
  * failure: the alternative is a handler running with an undefined user and
  * deciding for itself what that means.
  */
+/**
+ * The caller when one presented a credential, else `undefined` — for
+ * `@Public()` + `@OptionalAuth()` routes (T3.06 product reads), where
+ * anonymous is admitted and a verified identity only widens the view.
+ * The guard has already verified any presented credential (a bad one
+ * was a 401), so `undefined` here genuinely means anonymous.
+ */
+export const OptionalCurrentUser = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): AuthenticatedUser | undefined => {
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    return request.user;
+  },
+);
+
 export const CurrentUser = createParamDecorator(
   (_data: unknown, context: ExecutionContext): AuthenticatedUser => {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();

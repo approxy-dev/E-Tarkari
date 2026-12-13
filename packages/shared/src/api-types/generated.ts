@@ -151,6 +151,15 @@ export interface paths {
   "/api/v1/stores/{id}/open": {
     post: operations["openStore"];
   };
+  "/api/v1/stores/{id}/products": {
+    get: operations["listStoreProducts"];
+    post: operations["createProduct"];
+  };
+  "/api/v1/stores/{id}/products/{productId}": {
+    get: operations["getStoreProduct"];
+    delete: operations["deleteProduct"];
+    patch: operations["updateProduct"];
+  };
   "/api/v1/stores/{id}/staff": {
     get: operations["listStoreStaff"];
     post: operations["addStoreStaff"];
@@ -561,6 +570,73 @@ export interface components {
       name: string;
     };
     /**
+     * Create a product in the store. Both names are required; the English name must be unique within the store (case-insensitive, live products only) or the create is 409 `PRODUCT_NAME_TAKEN`. No variant is created with the product — variants are their own resource. An inventory row at zero is created by the database.
+     */
+    CreateProductBody: {
+      /**
+       * Flat display attributes (brand, grade, …): at most 32 keys, scalar values only. On PATCH the object replaces the attributes wholesale.
+       */
+      attributes?: Record<string, string | number | boolean | null>;
+      /**
+       * Unit stock is counted in. Immutable after creation: inventory, variants and order items all count in it.
+       */
+      baseUnit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Category the product belongs to, or `null`/omitted for uncategorized. The category must exist and be active — including every ancestor — or the write is 422 (`category_not_found` / `category_inactive`). On PATCH, omitting the field leaves the category unchanged (even if it has since been deactivated); `null` uncategorizes.
+       */
+      categoryId?: string | null;
+      descriptionEn?: string | null;
+      descriptionNe?: string | null;
+      /**
+       * fileKeys of the caller's own confirmed `product_image` uploads, at most 8, in display order. On PATCH the array replaces the extras wholesale (`[]` clears them). Duplicates, or an extra repeating the main image, are 422 (`duplicate_image`).
+       */
+      extraImageFileKeys?: Array<string>;
+      /**
+       * fileKey of the caller's own confirmed `product_image` upload (the main image). Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      imageFileKey?: string | null;
+      /**
+       * Default true. An inactive product is hidden from the public list and detail; the owner, staff and admins still see it.
+       */
+      isActive?: boolean;
+      isOrganic?: boolean;
+      isPerishable?: boolean;
+      /**
+       * Money back for quality complaints. Default true.
+       */
+      isRefundable?: boolean;
+      /**
+       * The goods are physically picked up again on a return. Default false.
+       */
+      isReturnable?: boolean;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Where the product comes from, e.g. a district or farm name.
+       */
+      origin?: string | null;
+      returnPolicyNoteEn?: string | null;
+      returnPolicyNoteNe?: string | null;
+      /**
+       * Hours after delivery during which a return/refund claim is accepted. Default 24. Must be above zero while the product is returnable or refundable (the schema’s `chk_claim_window`).
+       */
+      returnWindowHours?: number;
+      /**
+       * Romanized names and aliases shoppers search by (e.g. "golbheda tamatar tomato"). Matched by the list `q` filter.
+       */
+      searchKeywords?: string | null;
+      /**
+       * Typical shelf life in days, when known.
+       */
+      shelfLifeDays?: number | null;
+      /**
+       * Shelf order within the store (then `nameEn`, then `id`). Omit on create to append after the store’s current products.
+       */
+      sortOrder?: number;
+      storageNoteEn?: string | null;
+      storageNoteNe?: string | null;
+    };
+    /**
      * Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default.
      */
     CreateStoreBody: {
@@ -829,7 +905,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN.
        */
       code: string;
       /**
@@ -980,6 +1056,99 @@ export interface components {
        * Required for `signup`; rejected for `login`. Only `customer` and `rider` may self-register here — `admin`, `store_owner` and `store_staff` are a 422, never a created account.
        */
       role?: "customer" | "rider";
+    };
+    /**
+     * Product list query.
+     */
+    ProductListQuery: {
+      /**
+       * Only products in this category. An unknown category simply has no products; subcategories are not rolled up.
+       */
+      categoryId?: string;
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Management view: also list inactive products (and list an unapproved store at all). Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404.
+       */
+      includeInactive?: "true" | "false";
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Case-insensitive substring match over the English name, Nepali name and search keywords.
+       */
+      q?: string;
+    };
+    /**
+     * One keyset page of products, ordered by `sortOrder`, then `nameEn`, then `id`. Publicly: active products of an approved store only.
+     */
+    ProductListResponse: {
+      items: Array<components["schemas"]["ProductResponse"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One product. No price: sellable variants (with prices) are their own resource.
+     */
+    ProductResponse: {
+      attributes: Record<string, string | number | boolean | null>;
+      baseUnit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      categoryId: string | null;
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      descriptionEn: string | null;
+      descriptionNe: string | null;
+      extraImages: Array<{
+        /**
+         * Storage key of the attached upload, when one is attached.
+         */
+        fileKey: string | null;
+        /**
+         * Public URL of the image.
+         */
+        url: string;
+      }>;
+      id: string;
+      /**
+       * Storage key of the attached main image upload, when one is attached.
+       */
+      imageFileKey: string | null;
+      /**
+       * Public URL of the main image, when one is set.
+       */
+      imageUrl: string | null;
+      /**
+       * Whether any stock is available (on hand minus reserved, in `baseUnit`). A flag, never a quantity.
+       */
+      inStock: boolean;
+      isActive: boolean;
+      isOrganic: boolean;
+      isPerishable: boolean;
+      isRefundable: boolean;
+      isReturnable: boolean;
+      nameEn: string;
+      nameNe: string;
+      origin: string | null;
+      returnPolicyNoteEn: string | null;
+      returnPolicyNoteNe: string | null;
+      returnWindowHours: number;
+      searchKeywords: string | null;
+      shelfLifeDays: number | null;
+      sortOrder: number;
+      storageNoteEn: string | null;
+      storageNoteNe: string | null;
+      storeId: string;
+      /**
+       * ISO 8601 timestamp.
+       */
+      updatedAt: string;
     };
     /**
      * The signed-in user’s own profile.
@@ -1357,6 +1526,69 @@ export interface components {
        */
       minOrderAmount?: string;
       name?: string;
+    };
+    /**
+     * Partial product update; at least one field is required. `baseUnit` is immutable and is not accepted. `isActive` toggles public visibility. Renaming onto another live product’s English name in the same store is 409 `PRODUCT_NAME_TAKEN`. `imageFileKey: null` clears the main image; `extraImageFileKeys: []` clears the extras.
+     */
+    UpdateProductBody: {
+      /**
+       * Flat display attributes (brand, grade, …): at most 32 keys, scalar values only. On PATCH the object replaces the attributes wholesale.
+       */
+      attributes?: Record<string, string | number | boolean | null>;
+      /**
+       * Category the product belongs to, or `null`/omitted for uncategorized. The category must exist and be active — including every ancestor — or the write is 422 (`category_not_found` / `category_inactive`). On PATCH, omitting the field leaves the category unchanged (even if it has since been deactivated); `null` uncategorizes.
+       */
+      categoryId?: string | null;
+      descriptionEn?: string | null;
+      descriptionNe?: string | null;
+      /**
+       * fileKeys of the caller's own confirmed `product_image` uploads, at most 8, in display order. On PATCH the array replaces the extras wholesale (`[]` clears them). Duplicates, or an extra repeating the main image, are 422 (`duplicate_image`).
+       */
+      extraImageFileKeys?: Array<string>;
+      /**
+       * fileKey of the caller's own confirmed `product_image` upload (the main image). Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      imageFileKey?: string | null;
+      /**
+       * Default true. An inactive product is hidden from the public list and detail; the owner, staff and admins still see it.
+       */
+      isActive?: boolean;
+      isOrganic?: boolean;
+      isPerishable?: boolean;
+      /**
+       * Money back for quality complaints. Default true.
+       */
+      isRefundable?: boolean;
+      /**
+       * The goods are physically picked up again on a return. Default false.
+       */
+      isReturnable?: boolean;
+      nameEn?: string;
+      nameNe?: string;
+      /**
+       * Where the product comes from, e.g. a district or farm name.
+       */
+      origin?: string | null;
+      returnPolicyNoteEn?: string | null;
+      returnPolicyNoteNe?: string | null;
+      /**
+       * Hours after delivery during which a return/refund claim is accepted. Default 24. Must be above zero while the product is returnable or refundable (the schema’s `chk_claim_window`).
+       */
+      returnWindowHours?: number;
+      /**
+       * Romanized names and aliases shoppers search by (e.g. "golbheda tamatar tomato"). Matched by the list `q` filter.
+       */
+      searchKeywords?: string | null;
+      /**
+       * Typical shelf life in days, when known.
+       */
+      shelfLifeDays?: number | null;
+      /**
+       * Shelf order within the store (then `nameEn`, then `id`). Omit on create to append after the store’s current products.
+       */
+      sortOrder?: number;
+      storageNoteEn?: string | null;
+      storageNoteNe?: string | null;
     };
     /**
      * Partial profile update. At least one field is required. The phone number and role cannot be changed here.
@@ -2598,6 +2830,95 @@ export interface operations {
     };
   };
   /**
+   * Create a product
+   *
+   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name must be unique among the store’s live products (case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the same name in another store is fine. A `categoryId` must exist and be active through its ancestors (422). Images must be the caller’s own confirmed `product_image` uploads. No variant or price is created with the product; an inventory row at zero is.
+   */
+  createProduct: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateProductBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created product.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["ProductResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PRODUCT_NAME_TAKEN`: a live product of this store already has that English name.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Register a store
    *
    * Owner only. The store starts `pending` and closed, with commission copied from the platform default. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. Logo/banner fileKeys must be the caller’s own confirmed uploads.
@@ -3052,6 +3373,76 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store, or no such zone on it.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete a product (soft)
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Soft-delete: the product leaves every API view, its history (inventory, order items) stays, and its English name is freed for a new product in the store. Deleting an already-deleted product is 404.
+   */
+  deleteProduct: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The product was soft-deleted.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
        */
       404: {
         content: {
@@ -3942,6 +4333,62 @@ export interface operations {
     };
   };
   /**
+   * Get one product
+   *
+   * Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone.
+   */
+  getStoreProduct: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The product.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ProductResponse"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one upload grant
    *
    * The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.
@@ -4335,6 +4782,95 @@ export interface operations {
        * Authenticated, but this role may not use this route.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List a store’s products
+   *
+   * Public: anonymous shoppers list the active products of an approved store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-paginated, with optional `categoryId` and `q` (substring over both names and search keywords) filters. Each product carries an `inStock` flag, never a quantity. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive products included, any store status; anonymous is 401 there, anyone else 404. An unapproved store is 404 to everyone without store access.
+   */
+  listStoreProducts: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Only products in this category. An unknown category simply has no products; subcategories are not rolled up.
+         */
+        categoryId?: string;
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Management view: also list inactive products (and list an unapproved store at all). Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404.
+         */
+        includeInactive?: "true" | "false";
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Case-insensitive substring match over the English name, Nepali name and search keywords.
+         */
+        q?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of products.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ProductListResponse"];
+        };
+      };
+      /**
+       * `UNAUTHORIZED`: `includeInactive` needs a signed-in caller.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -5491,6 +6027,99 @@ export interface operations {
     };
   };
   /**
+   * Update a product
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update; at least one field is required. `baseUnit` is immutable and not accepted. `isActive` toggles public visibility. Renaming onto another live product’s English name in the same store is 409 `PRODUCT_NAME_TAKEN`. Changing `categoryId` re-validates the category (exists, active through its ancestors); leaving it unchanged keeps a since-deactivated category.
+   */
+  updateProduct: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateProductBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated product.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ProductResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PRODUCT_NAME_TAKEN`: a live product of this store already has that English name.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update the signed-in user’s profile
    *
    * Partial update of `fullName`, `preferredLanguage` and `email`. Changing the email clears its verification; sending the current email back does not. A duplicate live email is 409 `EMAIL_TAKEN`. Cookie-authenticated callers must send the CSRF header.
@@ -5911,6 +6540,7 @@ export const OPERATION_ROUTES = {
   createCategory: { method: "POST", path: "/api/v1/admin/categories" },
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
+  createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deactivateCategory: { method: "DELETE", path: "/api/v1/admin/categories/{id}" },
@@ -5918,6 +6548,7 @@ export const OPERATION_ROUTES = {
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
   deleteDeliveryTier: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   deleteDeliveryZone: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
+  deleteProduct: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}" },
   deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
@@ -5933,12 +6564,14 @@ export const OPERATION_ROUTES = {
   getReadiness: { method: "GET", path: "/ready" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
+  getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
+  listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
@@ -5955,6 +6588,7 @@ export const OPERATION_ROUTES = {
   updateCategory: { method: "PATCH", path: "/api/v1/admin/categories/{id}" },
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
+  updateProduct: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
   updateStore: { method: "PATCH", path: "/api/v1/stores/{id}" },
   updateStoreStaff: { method: "PATCH", path: "/api/v1/stores/{id}/staff/{userId}" },

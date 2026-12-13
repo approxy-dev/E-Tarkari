@@ -86,14 +86,30 @@ describe('ConsoleAuthController declarations', () => {
 
   it('limits refresh per IP per §7.5 (login/MFA/reset limits live in the service)', () => {
     expect(metadata(RATE_LIMIT_METADATA, 'refresh')).toEqual(RATE_LIMITS.refresh);
-    expect(RATE_LIMITS.consoleLoginIp).toEqual({ key: 'ip', limit: 20, windowSeconds: 900 });
+    expect(RATE_LIMITS.consoleLoginIp).toEqual({
+      bucket: 'consoleLoginIp',
+      key: 'ip',
+      limit: 20,
+      windowSeconds: 900,
+    });
     expect(RATE_LIMITS.consoleLoginIdentifier).toEqual({
+      bucket: 'consoleLoginIdentifier',
       key: 'identifier',
       limit: 10,
       windowSeconds: 900,
     });
-    expect(RATE_LIMITS.consoleTotp).toEqual({ key: 'user', limit: 5, windowSeconds: 300 });
-    expect(RATE_LIMITS.passwordReset).toEqual({ key: 'phone', limit: 5, windowSeconds: 3600 });
+    expect(RATE_LIMITS.consoleTotp).toEqual({
+      bucket: 'consoleTotp',
+      key: 'user',
+      limit: 5,
+      windowSeconds: 300,
+    });
+    expect(RATE_LIMITS.passwordReset).toEqual({
+      bucket: 'passwordReset',
+      key: 'phone',
+      limit: 5,
+      windowSeconds: 3600,
+    });
   });
 });
 

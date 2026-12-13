@@ -50,7 +50,16 @@ import { Errors } from '../errors/app-error.js';
  * - `@Public()` routes: the credential is not even read. A stale or
  *   malformed token on a public route is ignored, exactly as it was
  *   before this guard existed; answering 401 there would break clients
- *   that attach a token to every request.
+ *   that attach a token to every request. The one refinement (T3.06):
+ *   a public route that also declares `@OptionalAuth()` *does* read a
+ *   presented credential — the product list/detail widen for a caller
+ *   with store access (inactive products, unapproved store) while
+ *   staying anonymous-readable, so the service needs the identity
+ *   when there is one. A presented-but-invalid credential there is a
+ *   401, never a silent downgrade to the anonymous view (the same
+ *   reasoning as enrollment below); no credential is the anonymous
+ *   view. `x-roles` stays `['public']` because anonymous callers are
+ *   admitted — the widening is ownership, decided in the service.
  * - `@OptionalAuth()` routes (TOTP enrollment): the caller presents
  *   either a session or a purpose token in the body. An absent credential
  *   proceeds unauthenticated and the service enforces the purpose token;
@@ -84,9 +93,18 @@ export class JwtAuthGuard implements CanActivate {
     if (context.getType() !== 'http') return false;
 
     const roles = apiRolesFor(this.reflector, context);
-    if (roles?.includes('public')) return true;
-
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    if (roles?.includes('public')) {
+      // Public + optional-auth (T3.06 product reads): anonymous is
+      // admitted, but a presented credential is verified and attached
+      // so the service can widen the view for a caller with store
+      // access. A bad presented credential is a 401, not a downgrade.
+      if (optionalAuthFor(this.reflector, context) && hasPresentedCredential(request)) {
+        await authenticateRequest(request, this.tokens, this.sessions);
+      }
+      return true;
+    }
+
     if (optionalAuthFor(this.reflector, context) && !hasPresentedCredential(request)) {
       return true;
     }

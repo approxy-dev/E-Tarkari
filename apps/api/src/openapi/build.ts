@@ -10,6 +10,7 @@ import { registerUploadsPaths } from './paths/uploads.paths.js';
 import { registerStoreConfigPaths } from './paths/store-config.paths.js';
 import { registerStoresPaths } from './paths/stores.paths.js';
 import { registerCategoriesPaths } from './paths/categories.paths.js';
+import { registerProductsPaths } from './paths/products.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -25,6 +26,7 @@ import './schemas/uploads.schema.js';
 import './schemas/stores.schema.js';
 import './schemas/store-config.schema.js';
 import './schemas/categories.schema.js';
+import './schemas/products.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -71,6 +73,7 @@ function ensurePathsRegistered(): void {
   registerStoresPaths(registry);
   registerStoreConfigPaths(registry);
   registerCategoriesPaths(registry);
+  registerProductsPaths(registry);
   pathsRegistered = true;
 }
 
@@ -108,6 +111,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'stores', description: 'Store lifecycle, staff provisioning and operations config.' },
       { name: 'admin', description: 'Platform administration.' },
       { name: 'categories', description: 'The public category tree.' },
+      { name: 'products', description: 'Store catalog products and the public shelf.' },
       {
         name: 'auth',
         description: 'Customer/rider OTP authentication and console password/TOTP authentication.',

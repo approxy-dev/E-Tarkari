@@ -128,6 +128,18 @@ export const AUDIT_ACTIONS = {
   categoryUpdate: 'category.update',
   /** A category was deactivated via DELETE (T3.05, gap G13: never a row delete). Data: slug. */
   categoryDeactivate: 'category.deactivate',
+  /**
+   * A product was created (T3.06). No audit trigger exists on
+   * `products` (the triggers are on stores/riders/offers/variants/
+   * settings/payouts/users), so product events are API-written
+   * (entity `product`). Data: store id, category id, English name,
+   * base unit, active flag, image presence/count — never storage keys.
+   */
+  productCreate: 'product.create',
+  /** A product changed (T3.06). Changed field names plus old/new safe values; image keys only as presence/count. */
+  productUpdate: 'product.update',
+  /** A product was soft-deleted (T3.06). Old data: store id, English name, active flag. */
+  productDelete: 'product.delete',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -135,11 +147,11 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 
 /**
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
- * T3.03, `category` at T3.05). Note the DB trigger writes entity_type
- * `stores` (the table name) for its rows; API-written store events
- * use `store`.
+ * T3.03, `category` at T3.05, `product` at T3.06). Note the DB
+ * trigger writes entity_type `stores` (the table name) for its rows;
+ * API-written store events use `store`.
  */
-export type AuditEntityType = 'user' | 'session' | 'upload' | 'store' | 'category';
+export type AuditEntityType = 'user' | 'session' | 'upload' | 'store' | 'category' | 'product';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

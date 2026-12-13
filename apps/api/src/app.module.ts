@@ -24,6 +24,7 @@ import { JobsModule } from './modules/jobs/jobs.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
+import { ProductsModule } from './modules/products/products.module.js';
 
 @Module({
   imports: [
@@ -79,6 +80,8 @@ import { CategoriesModule } from './modules/categories/categories.module.js';
     StoresModule,
     // T3.05. Categories: admin CRUD + the public tree.
     CategoriesModule,
+    // T3.06. Products: store catalog CRUD + the public shelf.
+    ProductsModule,
     HealthModule,
     PublicConfigModule,
   ],
