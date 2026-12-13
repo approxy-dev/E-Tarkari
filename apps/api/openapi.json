@@ -107,7 +107,9 @@
     "SLUG_TAKEN": 409,
     "STORE_HAS_OPEN_ORDERS": 409,
     "STORE_STAFF_EXISTS": 409,
-    "PRODUCT_NAME_TAKEN": 409
+    "PRODUCT_NAME_TAKEN": 409,
+    "VARIANT_NAME_TAKEN": 409,
+    "VARIANT_SKU_TAKEN": 409
   },
   "components": {
     "securitySchemes": {
@@ -1536,6 +1538,126 @@
         "description": "An upload grant: PUT the bytes to uploadUrl with the given headers before expiresAt, then POST the confirm endpoint.",
         "additionalProperties": false
       },
+      "CreateVariantBody": {
+        "type": "object",
+        "properties": {
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "nameNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What the customer buys (kg, pack, dozen…). Must be compatible with the product’s `baseUnit`: mass {kg, g} (plus bunch/pack), count {piece, dozen}, litre, bunch; `pack` draws on any stock, and pack-stocked products sell only as packs. Incompatible is 422 (`unit_incompatible_with_base_unit`).",
+            "example": "pack"
+          },
+          "baseQty": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Stock consumed per one sold unit, in the product’s `baseUnit` (a 500 g pack of a kg-stocked product is `\"0.500\"`). Decimal string, above zero. When `unit` differs from `baseUnit` inside one family (g of kg stock, dozen of piece stock) this must be the exact conversion or the write is 422.",
+            "example": "0.500"
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Price per one sold unit, NPR as a decimal string. Above zero; a JSON number is refused (floats never carry money).",
+            "example": "55.00"
+          },
+          "mrp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Maximum retail price per sold unit, NPR decimal string, or `null`. Must be at least `price` (422 `mrp_below_price`).",
+            "example": "60.00"
+          },
+          "allowFractional": {
+            "type": "boolean",
+            "description": "May be ordered in fractions of the sold unit (0.5 kg). Default false: whole units only, so `minOrderQty`, `qtyStep` and `maxOrderQty` must then be whole numbers (422 `whole_only`). `baseQty` may still be fractional (a 500 g pack)."
+          },
+          "minOrderQty": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Smallest orderable quantity, in sold units. Decimal string above zero; must be a multiple of `qtyStep`. Default `\"1.000\"`.",
+            "example": "1.000"
+          },
+          "qtyStep": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Order quantities are multiples of this, in sold units. Decimal string above zero. Default `\"1.000\"`.",
+            "example": "1.000"
+          },
+          "maxOrderQty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Largest orderable quantity, in sold units, or `null` for no cap. Must be at least `minOrderQty` (422 `max_below_min`).",
+            "example": "10.000"
+          },
+          "sku": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+            "description": "Store SKU code, unique within this product (409 `VARIANT_SKU_TAKEN`); the same SKU on another product is fine. `null` clears it.",
+            "example": "TOM-500G"
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+            "description": "Barcode (EAN/UPC/internal code). Not unique — the same barcode may appear on other variants and in other stores. `null` clears it.",
+            "example": "8901234567890"
+          },
+          "weightGrams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Shipping/packing weight of one sold unit in grams, when known.",
+            "example": 500
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Default true. An inactive variant is hidden from the public list and detail; the owner, staff and admins still see it. DELETE deactivates; PATCH `isActive: true` reactivates."
+          }
+        },
+        "required": [
+          "nameEn",
+          "nameNe",
+          "unit",
+          "baseQty",
+          "price"
+        ],
+        "additionalProperties": false,
+        "description": "Create a sellable variant of the product. Both names are required; the English name and the SKU must each be unique within the product (409 `VARIANT_NAME_TAKEN` / `VARIANT_SKU_TAKEN`). Money and quantities are decimal strings. Defaults: `allowFractional` false, `minOrderQty`/`qtyStep` `\"1.000\"`, no `maxOrderQty` cap, `isActive` true."
+      },
       "CursorListQuery": {
         "type": "object",
         "properties": {
@@ -1827,7 +1949,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN."
           },
           "messageKey": {
             "type": "string",
@@ -2144,6 +2266,29 @@
         "additionalProperties": false,
         "description": "Exchange a one-time code for a session."
       },
+      "ProductDetailResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProductResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "variants": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VariantResponse"
+                }
+              }
+            },
+            "required": [
+              "variants"
+            ]
+          }
+        ],
+        "description": "One product with its variants embedded (creation order).",
+        "additionalProperties": false
+      },
       "ProductListQuery": {
         "type": "object",
         "properties": {
@@ -2382,6 +2527,13 @@
             "type": "boolean",
             "description": "Whether any stock is available (on hand minus reserved, in `baseUnit`). A flag, never a quantity."
           },
+          "minVariantPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cheapest active variant’s price, NPR decimal string (2dp), for “from Rs …” shelf display. Null when the product has no active variant. The variants themselves are their own resource; the product detail embeds them."
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 timestamp."
@@ -2419,10 +2571,11 @@
           "sortOrder",
           "attributes",
           "inStock",
+          "minVariantPrice",
           "createdAt",
           "updatedAt"
         ],
-        "description": "One product. No price: sellable variants (with prices) are their own resource.",
+        "description": "One product, with its cheapest active variant price for the shelf.",
         "additionalProperties": false
       },
       "ProfileResponse": {
@@ -3679,6 +3832,119 @@
         "additionalProperties": false,
         "description": "Change a staff member’s store-level role (owner only)."
       },
+      "UpdateVariantBody": {
+        "type": "object",
+        "properties": {
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "nameNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What the customer buys (kg, pack, dozen…). Must be compatible with the product’s `baseUnit`: mass {kg, g} (plus bunch/pack), count {piece, dozen}, litre, bunch; `pack` draws on any stock, and pack-stocked products sell only as packs. Incompatible is 422 (`unit_incompatible_with_base_unit`).",
+            "example": "pack"
+          },
+          "baseQty": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Stock consumed per one sold unit, in the product’s `baseUnit` (a 500 g pack of a kg-stocked product is `\"0.500\"`). Decimal string, above zero. When `unit` differs from `baseUnit` inside one family (g of kg stock, dozen of piece stock) this must be the exact conversion or the write is 422.",
+            "example": "0.500"
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Price per one sold unit, NPR as a decimal string. Above zero; a JSON number is refused (floats never carry money).",
+            "example": "55.00"
+          },
+          "mrp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Maximum retail price per sold unit, NPR decimal string, or `null`. Must be at least `price` (422 `mrp_below_price`).",
+            "example": "60.00"
+          },
+          "allowFractional": {
+            "type": "boolean",
+            "description": "May be ordered in fractions of the sold unit (0.5 kg). Default false: whole units only, so `minOrderQty`, `qtyStep` and `maxOrderQty` must then be whole numbers (422 `whole_only`). `baseQty` may still be fractional (a 500 g pack)."
+          },
+          "minOrderQty": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Smallest orderable quantity, in sold units. Decimal string above zero; must be a multiple of `qtyStep`. Default `\"1.000\"`.",
+            "example": "1.000"
+          },
+          "qtyStep": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Order quantities are multiples of this, in sold units. Decimal string above zero. Default `\"1.000\"`.",
+            "example": "1.000"
+          },
+          "maxOrderQty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Largest orderable quantity, in sold units, or `null` for no cap. Must be at least `minOrderQty` (422 `max_below_min`).",
+            "example": "10.000"
+          },
+          "sku": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+            "description": "Store SKU code, unique within this product (409 `VARIANT_SKU_TAKEN`); the same SKU on another product is fine. `null` clears it.",
+            "example": "TOM-500G"
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+            "description": "Barcode (EAN/UPC/internal code). Not unique — the same barcode may appear on other variants and in other stores. `null` clears it.",
+            "example": "8901234567890"
+          },
+          "weightGrams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Shipping/packing weight of one sold unit in grams, when known.",
+            "example": 500
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Default true. An inactive variant is hidden from the public list and detail; the owner, staff and admins still see it. DELETE deactivates; PATCH `isActive: true` reactivates."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial variant update; at least one field is required. Rules are checked on the merged state, so raising `price` above the stored `mrp` (or flipping `allowFractional` off over fractional quantities) is 422 even though the body alone looks fine. Renaming/re-SKU-ing onto a sibling variant is 409. Price, mrp and `isActive` changes are audited by the database trigger."
+      },
       "UploadContentResponse": {
         "type": "object",
         "properties": {
@@ -3811,6 +4077,152 @@
           "rule"
         ],
         "description": "One field that failed validation.",
+        "additionalProperties": false
+      },
+      "VariantListQuery": {
+        "type": "object",
+        "properties": {
+          "includeInactive": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "Management view: also list inactive variants. Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Variant list query."
+      },
+      "VariantListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "All variants of the product in creation order. Publicly: active variants of an active product of an approved store only.",
+        "additionalProperties": false
+      },
+      "VariantResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ]
+          },
+          "baseQty": {
+            "type": "string",
+            "description": "Stock per sold unit in the product’s baseUnit, decimal string (3dp)."
+          },
+          "price": {
+            "type": "string",
+            "description": "NPR price per sold unit, decimal string (2dp)."
+          },
+          "mrp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "NPR maximum retail price, decimal string (2dp)."
+          },
+          "allowFractional": {
+            "type": "boolean"
+          },
+          "minOrderQty": {
+            "type": "string",
+            "description": "Decimal string (3dp), in sold units."
+          },
+          "qtyStep": {
+            "type": "string",
+            "description": "Decimal string (3dp), in sold units."
+          },
+          "maxOrderQty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string (3dp), in sold units."
+          },
+          "sku": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weightGrams": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "nameEn",
+          "nameNe",
+          "unit",
+          "baseQty",
+          "price",
+          "mrp",
+          "allowFractional",
+          "minOrderQty",
+          "qtyStep",
+          "maxOrderQty",
+          "sku",
+          "barcode",
+          "weightGrams",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "One sellable variant. Money and quantities are decimal strings, never JSON numbers.",
         "additionalProperties": false
       }
     },
@@ -10620,7 +11032,7 @@
       "post": {
         "operationId": "createProduct",
         "summary": "Create a product",
-        "description": "Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name must be unique among the store’s live products (case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the same name in another store is fine. A `categoryId` must exist and be active through its ancestors (422). Images must be the caller’s own confirmed `product_image` uploads. No variant or price is created with the product; an inventory row at zero is.",
+        "description": "Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name must be unique among the store’s live products (case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the same name in another store is fine. A `categoryId` must exist and be active through its ancestors (422). Images must be the caller’s own confirmed `product_image` uploads. No variant is created with the product (`minVariantPrice` starts null); an inventory row at zero is.",
         "tags": [
           "products"
         ],
@@ -10764,7 +11176,7 @@
       "get": {
         "operationId": "listStoreProducts",
         "summary": "List a store’s products",
-        "description": "Public: anonymous shoppers list the active products of an approved store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-paginated, with optional `categoryId` and `q` (substring over both names and search keywords) filters. Each product carries an `inStock` flag, never a quantity. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive products included, any store status; anonymous is 401 there, anyone else 404. An unapproved store is 404 to everyone without store access.",
+        "description": "Public: anonymous shoppers list the active products of an approved store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-paginated, with optional `categoryId` and `q` (substring over both names and search keywords) filters. Each product carries an `inStock` flag (never a quantity) and `minVariantPrice`, the cheapest active variant’s price or null. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive products included, any store status; anonymous is 401 there, anyone else 404. An unapproved store is 404 to everyone without store access.",
         "tags": [
           "products"
         ],
@@ -10937,7 +11349,7 @@
       "get": {
         "operationId": "getStoreProduct",
         "summary": "Get one product",
-        "description": "Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone.",
+        "description": "Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone. The detail embeds the variants in creation order — active only publicly, inactive included for store access.",
         "tags": [
           "products"
         ],
@@ -10970,11 +11382,11 @@
         ],
         "responses": {
           "200": {
-            "description": "The product.",
+            "description": "The product with its variants.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductResponse"
+                  "$ref": "#/components/schemas/ProductDetailResponse"
                 }
               }
             }
@@ -11233,6 +11645,666 @@
           },
           "404": {
             "description": "`NOT_FOUND`: no such store or product — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/products/{productId}/variants": {
+      "post": {
+        "operationId": "createProductVariant",
+        "summary": "Create a product variant",
+        "description": "Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name and SKU must each be unique within the product (409). Money (`price`, `mrp`) and quantities (`baseQty`, `minOrderQty`, `qtyStep`, `maxOrderQty`) are decimal strings, never JSON numbers. `price` must be above zero, `mrp` at least `price`, whole-only variants need whole min/step/max, `minOrderQty` must be a multiple of `qtyStep`, and `unit` must be compatible with the product’s `baseUnit` — violations are 422 with field errors. Allowed in any store status and on an inactive product.",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVariantBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created variant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or variant — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`VARIANT_NAME_TAKEN` / `VARIANT_SKU_TAKEN`: a sibling variant of this product already has that English name or SKU.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listProductVariants",
+        "summary": "List a product’s variants",
+        "description": "Public: anonymous shoppers list the active variants of an active product of an approved store, in creation order. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive variants included, any store/product status; anonymous is 401 there, anyone else 404. An unapproved store or inactive product is 404 to everyone without store access.",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Management view: also list inactive variants. Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404."
+            },
+            "required": false,
+            "description": "Management view: also list inactive variants. Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404.",
+            "name": "includeInactive",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The variants.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: `includeInactive` needs a signed-in caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or variant — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/products/{productId}/variants/{variantId}": {
+      "get": {
+        "operationId": "getProductVariant",
+        "summary": "Get one variant",
+        "description": "Public when the variant and product are active and the store approved. An inactive variant, inactive product, or unapproved store is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else.",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The variant id."
+            },
+            "required": true,
+            "description": "The variant id.",
+            "name": "variantId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The variant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or variant — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateProductVariant",
+        "summary": "Update a variant",
+        "description": "Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update; at least one field is required. Rules are checked on the merged state (raising `price` above the stored `mrp` is 422). Renaming or re-SKU-ing onto a sibling variant is 409. `isActive` toggles public visibility. Price, mrp and `isActive` changes are audited by the database trigger.",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The variant id."
+            },
+            "required": true,
+            "description": "The variant id.",
+            "name": "variantId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVariantBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated variant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or variant — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`VARIANT_NAME_TAKEN` / `VARIANT_SKU_TAKEN`: a sibling variant of this product already has that English name or SKU.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteProductVariant",
+        "summary": "Delete a variant (deactivate)",
+        "description": "Admin, the store owner, or a manager; plain staff 403, cross-store 404. Deactivates the variant and returns it: the row and its cart/order history stay, it leaves the public shelf, and its name and SKU stay taken. Idempotent — deleting an inactive variant answers it unchanged. PATCH `isActive: true` reactivates.",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The variant id."
+            },
+            "required": true,
+            "description": "The variant id.",
+            "name": "variantId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deactivated variant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VariantResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or variant — including one belonging to another store.",
             "content": {
               "application/json": {
                 "schema": {

@@ -4,6 +4,7 @@ import { z } from '../registry.js';
 import { ErrorEnvelopeSchema } from '../schemas/common.schema.js';
 import {
   CreateProductBodySchema,
+  ProductDetailResponseSchema,
   ProductListQuerySchema,
   ProductListResponseSchema,
   ProductResponseSchema,
@@ -67,8 +68,9 @@ export function registerProductsPaths(registry: OpenAPIRegistry): void {
       '(case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the ' +
       'same name in another store is fine. A `categoryId` must exist and ' +
       'be active through its ancestors (422). Images must be the caller’s ' +
-      'own confirmed `product_image` uploads. No variant or price is ' +
-      'created with the product; an inventory row at zero is.',
+      'own confirmed `product_image` uploads. No variant is created with ' +
+      'the product (`minVariantPrice` starts null); an inventory row at ' +
+      'zero is.',
     tags: ['products'],
     'x-roles': [...WRITE_ROLES],
     security: [{ bearerAuth: [] }],
@@ -100,7 +102,9 @@ export function registerProductsPaths(registry: OpenAPIRegistry): void {
       'store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-' +
       'paginated, with optional `categoryId` and `q` (substring over both ' +
       'names and search keywords) filters. Each product carries an ' +
-      '`inStock` flag, never a quantity. A signed-in caller with access ' +
+      '`inStock` flag (never a quantity) and `minVariantPrice`, the ' +
+      'cheapest active variant’s price or null. A signed-in caller with ' +
+      'access ' +
       'to the store (owner, staff, admin) may pass `includeInactive=true` ' +
       'for the management view — inactive products included, any store ' +
       'status; anonymous is 401 there, anyone else 404. An unapproved ' +
@@ -127,12 +131,14 @@ export function registerProductsPaths(registry: OpenAPIRegistry): void {
       'inactive product, or one of an unapproved store, is visible only ' +
       'to a signed-in caller with store access (owner, staff, admin) and ' +
       'is the same 404 as missing for everyone else. A soft-deleted ' +
-      'product is 404 for everyone.',
+      'product is 404 for everyone. The detail embeds the variants in ' +
+      'creation order — active only publicly, inactive included for ' +
+      'store access.',
     tags: ['products'],
     'x-roles': ['public'],
     request: { params: productParams },
     responses: {
-      200: ok('The product.', ProductResponseSchema),
+      200: ok('The product with its variants.', ProductDetailResponseSchema),
       404: NOT_FOUND_RESPONSE,
       ...COMMON_ERROR_RESPONSES,
     },

@@ -7,8 +7,11 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * T3.02 upload actions, the T3.03 store actions the DB trigger does
  * not already write (see `storeUpdate` in the catalog) and the T3.04
  * store-config actions (no trigger exists on the config tables), the
- * T3.05 category actions (no trigger on `categories`) and the T3.06
- * product actions (no trigger on `products`). A rename here splits the audit trail for one event
+ * T3.05 category actions (no trigger on `categories`), the T3.06
+ * product actions (no trigger on `products`) and the T3.07 variant
+ * actions (the DB trigger owns price/mrp/is_active updates, so only
+ * create and non-trigger updates are API-written; there is no
+ * `variant.delete` — DELETE deactivates via the trigger). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -49,6 +52,8 @@ describe('AUDIT_ACTIONS catalog', () => {
         'upload.download',
         'user.delete_account',
         'user.status_change',
+        'variant.create',
+        'variant.update',
       ].sort(),
     );
   });

@@ -883,3 +883,139 @@ files; the Redis contract), API e2e 446 passed (16 files), shared
 85 passed, `shared:check-i18n` 50 codes en+ne, `openapi:check` and
 `check:api-types` clean (46 paths, 69 operations). No migration,
 so no `db:verify` in this task.
+
+## 7. T3.07 — Variants (sellable options with prices)
+
+`src/modules/products/` grew `variants.{controller,service,repository}.ts`
+plus the pure `variant-rules.ts`; five operations under
+`/stores/:id/products/:productId/variants`, no migration: the 0001
+table already carries everything (bilingual names, `unit`, `base_qty`,
+`price`/`mrp`, fractional rules, `sku`/`barcode`, `weight_grams`,
+`is_active`, the per-product name/SKU uniques, the price audit
+trigger). OpenAPI regenerated (48 paths, 74 operations) with the
+shared client. Two error codes joined `ERROR_CODES` with en/ne
+strings (52 codes; the Nepali is unreviewed, as before):
+`VARIANT_NAME_TAKEN` and `VARIANT_SKU_TAKEN`, both 409.
+
+### 7.1 Audience: the products pattern, one level down
+
+Writes are admin, owner or **manager**; plain staff read but get 403
+on write; a cross-store probe — including a product id under the
+wrong store — gets the ownership 404 on every verb. Writes are
+allowed in any store status and on an inactive product (pricing
+before approval/activation); only a missing/deleted store or product
+refuses. List/detail are `@Public()` + `@OptionalAuth()`: anonymous
+shoppers see active variants of an active product of an **approved**
+store, while store access (owner/staff/admin) widens to inactive
+variants, inactive products and unapproved stores — list widening
+explicit (`?includeInactive=true`: anonymous 401, no-access 404),
+detail widening implicit, exactly as products. A soft-deleted
+product's variants are 404 for everyone.
+
+**DELETE deactivates and returns the row** (200, idempotent — the
+categories pattern): `product_variants` has no `deleted_at`, and
+cart/order history references variants. Reactivation is PATCH
+`isActive: true`. Unlike product names freed by soft-delete, a
+deactivated variant's name and SKU stay taken (the uniques have no
+partial clause) — proven in e2e. There is **no `sortOrder` and no
+default flag** (no such columns): variants list in creation order,
+and the first active variant in that order is the de facto default a
+client pre-selects. Adding merchandising order is a migration
+decision for whoever needs it.
+
+### 7.2 Money, quantities and the fractional rules
+
+Money and quantities cross the wire as **decimal strings, never JSON
+numbers** (`price`/`mrp` NPR `NUMERIC(12,2)`, quantities
+`NUMERIC(10,3)`; the schema regexes cap integer digits at the column
+widths so overflow is 422, not a DB `22003`). Responses carry the
+database's canonical strings. Comparisons scale strings to `BigInt`
+paisa/milli-units in `variant-rules.ts` — no float ever decides
+validity. Semantic rules run on the **merged state** (a PATCH cannot
+strand the row incoherent), each a 422 field error, with the DB
+CHECKs as race backstops mapped in `db-error-mapper` (`chk_mrp`,
+`chk_max_qty`, `chk_whole_only`, the unnamed column CHECKs →
+`VALIDATION_ERROR`; the name/SKU uniques → their 409s):
+
+- `price > 0` (the column allows 0; a zero-priced sellable variant
+  is a data-entry error that would give stock away), `mrp >= price`.
+- `baseQty`/`minOrderQty`/`qtyStep > 0`, `maxOrderQty >= minOrderQty`.
+- Whole-only (`allowFractional: false`): min, step **and max** whole
+  — `chk_whole_only` forgets max, but a 2.5 cap on whole packs is
+  incoherent. `baseQty` is deliberately not required whole: it is
+  stock per sold unit, so a 500 g pack is `baseQty: "0.500"` with
+  whole packs. That is the CHECK's actual semantics, verified
+  against the seed shapes.
+- `minOrderQty` must be a multiple of `qtyStep` (order quantities
+  are step multiples in `fill_order_item`, so a non-multiple minimum
+  would silently raise the real minimum); max need not be.
+- **Unit compatibility** with the product's `baseUnit`: mass
+  {kg, g} (plus bunch — a coriander bunch off kg stock — and pack),
+  count {piece, dozen}, litre, bunch; `pack` draws on any stock
+  (there is no `ml` unit: a 500 ml bottle is a pack with
+  `baseQty: "0.500"`), and pack-stocked products sell only as packs.
+  When the sold unit differs from the stock unit inside one family,
+  `baseQty` must be the **exact conversion** (1 g of kg stock =
+  `0.001`, 1 kg of g stock = `1000.000`, dozen of pieces = `12.000`)
+  or 422 — a wrong ratio silently mis-prices and mis-reserves every
+  order. Piece-of-dozen-stock is refused outright (1/12 is not exact
+  in `NUMERIC(10,3)`; count countable stock in pieces, as the seed
+  does for eggs). Same-unit `baseQty` stays free (2 kg bag).
+- **SKU is unique per product** (the DB unique, exact-case; the same
+  SKU on another product is fine). **Barcode is not unique anywhere**
+  — no DB constraint, a manufacturer barcode can repeat across
+  stores, and API-only uniqueness would be race-prone. Both are
+  trimmed, space-free codes. `weightGrams` (in the schema, absent
+  from the roadmap list) is exposed as an optional positive integer.
+
+### 7.3 Shelf: min price everywhere, variants on detail
+
+The T3.06 deferral lands both halves: every product response now
+carries **`minVariantPrice`** (cheapest active variant, null when
+none — a correlated `min()` in the product query), and the product
+**detail embeds `variants`** in creation order, active-only for the
+public and inactive-included for store access (matching the detail's
+own widening), under a new `ProductDetailResponse` schema. The list
+stays variant-free apart from the min price.
+
+Audit: `trg_audit_variants_u` owns price/mrp/is_active updates
+(action `product_variants.update`, entity_type `product_variants`,
+full old/new row, actor from `app.user_id` — verified live). So
+`variant.create` is API-written (no INSERT trigger),
+`variant.update` is API-written **only** when a patch changed none of
+the trigger-watched columns, and DELETE-deactivation writes no API
+row — the is_active flip is the trigger's. One event, one row
+(roadmap §3 rule 8, the `store.update` precedent); there is
+deliberately no `variant.delete` in the catalog. A no-op PATCH
+(including the same price spelled `"55.0"`) writes nothing and does
+not fire the trigger. Payloads carry ids, names, unit, quantities
+and price — barcode by presence only. Rate limits: `variantMutations`
+60/15 min per user and `publicVariants` 120/min per IP, separate
+buckets sized like the product pair so pricing and stocking do not
+spend each other's budget. CSRF guard on every mutation. The two
+public reads joined the role-matrix allowlist on purpose; the three
+writes joined the matrix expectations.
+
+### 7.4 Tests and verification
+
+New: `variant-rules.test.ts` (decimal shapes, BigInt scaling,
+whole-only incl. fractional `baseQty`, step coherence, unit matrix,
+exact conversions), `variants.schema.test.ts` (JSON numbers refused,
+malformed decimals, code formats, no `sortOrder`/`isDefault`),
+`variants.service.test.ts` (manager/staff/cross-store/admin audience,
+merged-state 422s, duplicate 409s, the audit split, no-op PATCH,
+visibility), the mapper cases (name/SKU 409s, CHECK backstops), the
+audit-catalog pin extended with the two `variant.*` actions, product
+detail embed/min-price service cases, the shared dispatch count
+69 → 74, and `test/variants.e2e.test.ts` (5 tests: pending pricing →
+approval → public shelf with min price and detail embed, validation
+field errors, duplicates, staff/manager/cross-store matrix with
+inactive hiding and idempotent delete, price-change audit row exactly
+once with actor, cookie CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1550 passed / 19 skipped (105
+files; the Redis contract), API e2e 469 passed (17 files), shared
+85 passed, `shared:check-i18n` 52 codes en+ne, `openapi:check` and
+`check:api-types` clean (48 paths, 74 operations). No migration,
+so no `db:verify` in this task.

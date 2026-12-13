@@ -122,6 +122,11 @@ const PUBLIC_ALLOWLIST = [
   // (inactive/unapproved), decided in the service.
   'GET /api/v1/stores/{id}/products',
   'GET /api/v1/stores/{id}/products/{productId}',
+  // T3.07: anonymous shoppers list/read active variants of an active
+  // product of an approved store; a presented credential widens for
+  // store access only (inactive/unapproved), decided in the service.
+  'GET /api/v1/stores/{id}/products/{productId}/variants',
+  'GET /api/v1/stores/{id}/products/{productId}/variants/{variantId}',
   'GET /health',
   'GET /ready',
   'POST /api/v1/auth/console/login',
@@ -229,6 +234,13 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/stores/{id}/products': 422,
   'PATCH /api/v1/stores/{id}/products/{productId}': 422,
   'DELETE /api/v1/stores/{id}/products/{productId}': 404,
+  // T3.07 variants (writes admin/owner/staff; manager split and
+  // ownership are the service's). Empty body: validation refuses
+  // create/patch (422); the dummy store/product/variant is nobody's
+  // (404) — including DELETE, which deactivates rather than removing.
+  'POST /api/v1/stores/{id}/products/{productId}/variants': 422,
+  'PATCH /api/v1/stores/{id}/products/{productId}/variants/{variantId}': 422,
+  'DELETE /api/v1/stores/{id}/products/{productId}/variants/{variantId}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

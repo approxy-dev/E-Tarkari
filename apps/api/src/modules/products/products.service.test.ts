@@ -6,6 +6,7 @@ import type { DbService, TxClient } from '../../db/db.service.js';
 import type { StoragePort } from '../../storage/storage.port.js';
 import type { UploadsService } from '../uploads/uploads.service.js';
 import type { ProductRow, ProductsRepository, ProductStoreRow } from './products.repository.js';
+import type { VariantRow, VariantsRepository } from './variants.repository.js';
 import { ProductsService } from './products.service.js';
 
 /**
@@ -81,6 +82,31 @@ function productRow(overrides: Partial<ProductRow> = {}): ProductRow {
     sort_order: 1,
     attributes: {},
     in_stock: false,
+    min_variant_price: null,
+    created_at: new Date('2026-12-14T00:00:00Z'),
+    updated_at: new Date('2026-12-14T00:00:00Z'),
+    ...overrides,
+  };
+}
+
+function variantRow(overrides: Partial<VariantRow> = {}): VariantRow {
+  return {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    product_id: PRODUCT_ID,
+    name_en: 'Per kg',
+    name_ne: 'प्रति केजी',
+    unit: 'kg',
+    base_qty: '1.000',
+    price: '100.00',
+    mrp: null,
+    allow_fractional: true,
+    min_order_qty: '0.250',
+    qty_step: '0.250',
+    max_order_qty: '10.000',
+    sku: null,
+    barcode: null,
+    weight_grams: null,
+    is_active: true,
     created_at: new Date('2026-12-14T00:00:00Z'),
     updated_at: new Date('2026-12-14T00:00:00Z'),
     ...overrides,
@@ -94,6 +120,7 @@ interface Fakes {
   softDelete: ReturnType<typeof vi.fn>;
   auditRecord: ReturnType<typeof vi.fn>;
   list: ReturnType<typeof vi.fn>;
+  variantList: ReturnType<typeof vi.fn>;
 }
 
 function build(
@@ -103,6 +130,7 @@ function build(
     nameTaken?: boolean;
     categoryState?: 'ok' | 'missing' | 'inactive';
     imageRejected?: boolean;
+    variants?: VariantRow[];
   } = {},
 ): Fakes {
   const stubClient = { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as TxClient;
@@ -161,13 +189,17 @@ function build(
     publicUrl: vi.fn((key: string) => `/api/v1/uploads/${key}`),
   } as unknown as StoragePort;
 
+  const variantList = vi.fn(async () => options.variants ?? []);
+  const variants = { list: variantList } as unknown as VariantsRepository;
+
   return {
-    service: new ProductsService(db, repo, uploads, audit, storage),
+    service: new ProductsService(db, repo, variants, uploads, audit, storage),
     insert,
     update,
     softDelete,
     auditRecord,
     list,
+    variantList,
   };
 }
 
@@ -409,5 +441,27 @@ describe('ProductsService public reads', () => {
     const pending = build({ store: storeRow({ status: 'pending' }) });
     await expectCode(pending.service.get(undefined, STORE_ID, PRODUCT_ID), 'NOT_FOUND');
     await expect(pending.service.get(OWNER, STORE_ID, PRODUCT_ID)).resolves.toBeDefined();
+  });
+  it('detail embeds variants (active publicly, all for store access); min price rides along', async () => {
+    const activeVariant = variantRow();
+    const inactiveVariant = variantRow({
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      name_en: '500 g pack',
+      is_active: false,
+    });
+    const { service, variantList } = build({
+      current: productRow({ min_variant_price: '55.00' }),
+      variants: [activeVariant],
+    });
+    const publicDetail = await service.get(undefined, STORE_ID, PRODUCT_ID);
+    expect(publicDetail.minVariantPrice).toBe('55.00');
+    expect(publicDetail.variants.map((v) => v.id)).toEqual([activeVariant.id]);
+    expect(publicDetail.variants[0]?.price).toBe('100.00');
+    expect(variantList).toHaveBeenCalledWith(STORE_ID, PRODUCT_ID, false);
+
+    const ownerView = build({ variants: [activeVariant, inactiveVariant] });
+    const ownerDetail = await ownerView.service.get(OWNER, STORE_ID, PRODUCT_ID);
+    expect(ownerDetail.variants).toHaveLength(2);
+    expect(ownerView.variantList).toHaveBeenCalledWith(STORE_ID, PRODUCT_ID, true);
   });
 });

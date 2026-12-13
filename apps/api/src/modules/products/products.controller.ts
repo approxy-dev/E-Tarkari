@@ -31,6 +31,7 @@ import {
   ProductListQuerySchema,
   UpdateProductBodySchema,
   type CreateProductBody,
+  type ProductDetailResponse,
   type ProductListQuery,
   type ProductResponse,
   type UpdateProductBody,
@@ -91,7 +92,7 @@ export class ProductsController {
     @OptionalCurrentUser() caller: AuthenticatedUser | undefined,
     @Param('id') id: string,
     @Param('productId') productId: string,
-  ): Promise<ProductResponse> {
+  ): Promise<ProductDetailResponse> {
     return this.products.get(caller, id, productId);
   }
 

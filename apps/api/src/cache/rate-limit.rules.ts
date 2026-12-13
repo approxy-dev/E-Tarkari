@@ -159,6 +159,19 @@ export const RATE_LIMITS = {
    * the policy is readable here (roadmap §3 rule 9).
    */
   publicProducts: { bucket: 'publicProducts', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Variant mutations (T3.07): create/patch/delete share one per-user
+   * bucket, sized like product mutations — pricing a catalog is the
+   * same bulk sitting — but a separate bucket, so stocking products
+   * and pricing their variants do not spend each other's budget.
+   */
+  variantMutations: { bucket: 'variantMutations', key: 'user', limit: 60, windowSeconds: 15 * 60 },
+  /**
+   * Public variant list/detail (T3.07): per IP at the global bound,
+   * like public products — shoppers read variants before login and
+   * the same routes serve the console's management view.
+   */
+  publicVariants: { bucket: 'publicVariants', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

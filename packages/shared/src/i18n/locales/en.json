@@ -112,7 +112,9 @@
     "SLUG_TAKEN": "That slug is already in use.",
     "STORE_HAS_OPEN_ORDERS": "This store still has orders in progress and cannot be deleted yet.",
     "STORE_STAFF_EXISTS": "This person is already staff of this store.",
-    "PRODUCT_NAME_TAKEN": "This store already has a product with that name."
+    "PRODUCT_NAME_TAKEN": "This store already has a product with that name.",
+    "VARIANT_NAME_TAKEN": "This product already has an option with that name.",
+    "VARIANT_SKU_TAKEN": "This product already has an option with that SKU."
   },
   "units": {
     "kg": "kg",

@@ -160,6 +160,15 @@ export interface paths {
     delete: operations["deleteProduct"];
     patch: operations["updateProduct"];
   };
+  "/api/v1/stores/{id}/products/{productId}/variants": {
+    get: operations["listProductVariants"];
+    post: operations["createProductVariant"];
+  };
+  "/api/v1/stores/{id}/products/{productId}/variants/{variantId}": {
+    get: operations["getProductVariant"];
+    delete: operations["deleteProductVariant"];
+    patch: operations["updateProductVariant"];
+  };
   "/api/v1/stores/{id}/staff": {
     get: operations["listStoreStaff"];
     post: operations["addStoreStaff"];
@@ -766,6 +775,61 @@ export interface components {
       uploadUrl: string;
     };
     /**
+     * Create a sellable variant of the product. Both names are required; the English name and the SKU must each be unique within the product (409 `VARIANT_NAME_TAKEN` / `VARIANT_SKU_TAKEN`). Money and quantities are decimal strings. Defaults: `allowFractional` false, `minOrderQty`/`qtyStep` `"1.000"`, no `maxOrderQty` cap, `isActive` true.
+     */
+    CreateVariantBody: {
+      /**
+       * May be ordered in fractions of the sold unit (0.5 kg). Default false: whole units only, so `minOrderQty`, `qtyStep` and `maxOrderQty` must then be whole numbers (422 `whole_only`). `baseQty` may still be fractional (a 500 g pack).
+       */
+      allowFractional?: boolean;
+      /**
+       * Barcode (EAN/UPC/internal code). Not unique — the same barcode may appear on other variants and in other stores. `null` clears it.
+       */
+      barcode?: string | null;
+      /**
+       * Stock consumed per one sold unit, in the product’s `baseUnit` (a 500 g pack of a kg-stocked product is `"0.500"`). Decimal string, above zero. When `unit` differs from `baseUnit` inside one family (g of kg stock, dozen of piece stock) this must be the exact conversion or the write is 422.
+       */
+      baseQty: string;
+      /**
+       * Default true. An inactive variant is hidden from the public list and detail; the owner, staff and admins still see it. DELETE deactivates; PATCH `isActive: true` reactivates.
+       */
+      isActive?: boolean;
+      /**
+       * Largest orderable quantity, in sold units, or `null` for no cap. Must be at least `minOrderQty` (422 `max_below_min`).
+       */
+      maxOrderQty?: string | null;
+      /**
+       * Smallest orderable quantity, in sold units. Decimal string above zero; must be a multiple of `qtyStep`. Default `"1.000"`.
+       */
+      minOrderQty?: string;
+      /**
+       * Maximum retail price per sold unit, NPR decimal string, or `null`. Must be at least `price` (422 `mrp_below_price`).
+       */
+      mrp?: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Price per one sold unit, NPR as a decimal string. Above zero; a JSON number is refused (floats never carry money).
+       */
+      price: string;
+      /**
+       * Order quantities are multiples of this, in sold units. Decimal string above zero. Default `"1.000"`.
+       */
+      qtyStep?: string;
+      /**
+       * Store SKU code, unique within this product (409 `VARIANT_SKU_TAKEN`); the same SKU on another product is fine. `null` clears it.
+       */
+      sku?: string | null;
+      /**
+       * What the customer buys (kg, pack, dozen…). Must be compatible with the product’s `baseUnit`: mass {kg, g} (plus bunch/pack), count {piece, dozen}, litre, bunch; `pack` draws on any stock, and pack-stocked products sell only as packs. Incompatible is 422 (`unit_incompatible_with_base_unit`).
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Shipping/packing weight of one sold unit in grams, when known.
+       */
+      weightGrams?: number | null;
+    };
+    /**
      * Keyset pagination query.
      */
     CursorListQuery: {
@@ -905,7 +969,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN.
        */
       code: string;
       /**
@@ -1058,6 +1122,12 @@ export interface components {
       role?: "customer" | "rider";
     };
     /**
+     * One product with its variants embedded (creation order).
+     */
+    ProductDetailResponse: components["schemas"]["ProductResponse"] & ({
+      variants: Array<components["schemas"]["VariantResponse"]>;
+    });
+    /**
      * Product list query.
      */
     ProductListQuery: {
@@ -1093,7 +1163,7 @@ export interface components {
       nextCursor: string | null;
     };
     /**
-     * One product. No price: sellable variants (with prices) are their own resource.
+     * One product, with its cheapest active variant price for the shelf.
      */
     ProductResponse: {
       attributes: Record<string, string | number | boolean | null>;
@@ -1133,6 +1203,10 @@ export interface components {
       isPerishable: boolean;
       isRefundable: boolean;
       isReturnable: boolean;
+      /**
+       * Cheapest active variant’s price, NPR decimal string (2dp), for “from Rs …” shelf display. Null when the product has no active variant. The variants themselves are their own resource; the product detail embeds them.
+       */
+      minVariantPrice: string | null;
       nameEn: string;
       nameNe: string;
       origin: string | null;
@@ -1677,6 +1751,61 @@ export interface components {
       role: "manager" | "staff";
     };
     /**
+     * Partial variant update; at least one field is required. Rules are checked on the merged state, so raising `price` above the stored `mrp` (or flipping `allowFractional` off over fractional quantities) is 422 even though the body alone looks fine. Renaming/re-SKU-ing onto a sibling variant is 409. Price, mrp and `isActive` changes are audited by the database trigger.
+     */
+    UpdateVariantBody: {
+      /**
+       * May be ordered in fractions of the sold unit (0.5 kg). Default false: whole units only, so `minOrderQty`, `qtyStep` and `maxOrderQty` must then be whole numbers (422 `whole_only`). `baseQty` may still be fractional (a 500 g pack).
+       */
+      allowFractional?: boolean;
+      /**
+       * Barcode (EAN/UPC/internal code). Not unique — the same barcode may appear on other variants and in other stores. `null` clears it.
+       */
+      barcode?: string | null;
+      /**
+       * Stock consumed per one sold unit, in the product’s `baseUnit` (a 500 g pack of a kg-stocked product is `"0.500"`). Decimal string, above zero. When `unit` differs from `baseUnit` inside one family (g of kg stock, dozen of piece stock) this must be the exact conversion or the write is 422.
+       */
+      baseQty?: string;
+      /**
+       * Default true. An inactive variant is hidden from the public list and detail; the owner, staff and admins still see it. DELETE deactivates; PATCH `isActive: true` reactivates.
+       */
+      isActive?: boolean;
+      /**
+       * Largest orderable quantity, in sold units, or `null` for no cap. Must be at least `minOrderQty` (422 `max_below_min`).
+       */
+      maxOrderQty?: string | null;
+      /**
+       * Smallest orderable quantity, in sold units. Decimal string above zero; must be a multiple of `qtyStep`. Default `"1.000"`.
+       */
+      minOrderQty?: string;
+      /**
+       * Maximum retail price per sold unit, NPR decimal string, or `null`. Must be at least `price` (422 `mrp_below_price`).
+       */
+      mrp?: string | null;
+      nameEn?: string;
+      nameNe?: string;
+      /**
+       * Price per one sold unit, NPR as a decimal string. Above zero; a JSON number is refused (floats never carry money).
+       */
+      price?: string;
+      /**
+       * Order quantities are multiples of this, in sold units. Decimal string above zero. Default `"1.000"`.
+       */
+      qtyStep?: string;
+      /**
+       * Store SKU code, unique within this product (409 `VARIANT_SKU_TAKEN`); the same SKU on another product is fine. `null` clears it.
+       */
+      sku?: string | null;
+      /**
+       * What the customer buys (kg, pack, dozen…). Must be compatible with the product’s `baseUnit`: mass {kg, g} (plus bunch/pack), count {piece, dozen}, litre, bunch; `pack` draws on any stock, and pack-stocked products sell only as packs. Incompatible is 422 (`unit_incompatible_with_base_unit`).
+       */
+      unit?: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Shipping/packing weight of one sold unit in grams, when known.
+       */
+      weightGrams?: number | null;
+    };
+    /**
      * The raw bytes were stored. Call confirm next.
      */
     UploadContentResponse: {
@@ -1726,6 +1855,68 @@ export interface components {
        * Which rule failed, e.g. "too_small". Never the submitted value.
        */
       rule: string;
+    };
+    /**
+     * Variant list query.
+     */
+    VariantListQuery: {
+      /**
+       * Management view: also list inactive variants. Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404.
+       */
+      includeInactive?: "true" | "false";
+    };
+    /**
+     * All variants of the product in creation order. Publicly: active variants of an active product of an approved store only.
+     */
+    VariantListResponse: {
+      items: Array<components["schemas"]["VariantResponse"]>;
+    };
+    /**
+     * One sellable variant. Money and quantities are decimal strings, never JSON numbers.
+     */
+    VariantResponse: {
+      allowFractional: boolean;
+      barcode: string | null;
+      /**
+       * Stock per sold unit in the product’s baseUnit, decimal string (3dp).
+       */
+      baseQty: string;
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      id: string;
+      isActive: boolean;
+      /**
+       * Decimal string (3dp), in sold units.
+       */
+      maxOrderQty: string | null;
+      /**
+       * Decimal string (3dp), in sold units.
+       */
+      minOrderQty: string;
+      /**
+       * NPR maximum retail price, decimal string (2dp).
+       */
+      mrp: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * NPR price per sold unit, decimal string (2dp).
+       */
+      price: string;
+      productId: string;
+      /**
+       * Decimal string (3dp), in sold units.
+       */
+      qtyStep: string;
+      sku: string | null;
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * ISO 8601 timestamp.
+       */
+      updatedAt: string;
+      weightGrams: number | null;
     };
   };
 }
@@ -2832,7 +3023,7 @@ export interface operations {
   /**
    * Create a product
    *
-   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name must be unique among the store’s live products (case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the same name in another store is fine. A `categoryId` must exist and be active through its ancestors (422). Images must be the caller’s own confirmed `product_image` uploads. No variant or price is created with the product; an inventory row at zero is.
+   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name must be unique among the store’s live products (case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the same name in another store is fine. A `categoryId` must exist and be active through its ancestors (422). Images must be the caller’s own confirmed `product_image` uploads. No variant is created with the product (`minVariantPrice` starts null); an inventory row at zero is.
    */
   createProduct: {
     parameters: {
@@ -2886,6 +3077,99 @@ export interface operations {
       };
       /**
        * `PRODUCT_NAME_TAKEN`: a live product of this store already has that English name.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Create a product variant
+   *
+   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name and SKU must each be unique within the product (409). Money (`price`, `mrp`) and quantities (`baseQty`, `minOrderQty`, `qtyStep`, `maxOrderQty`) are decimal strings, never JSON numbers. `price` must be above zero, `mrp` at least `price`, whole-only variants need whole min/step/max, `minOrderQty` must be a multiple of `qtyStep`, and `unit` must be compatible with the product’s `baseUnit` — violations are 422 with field errors. Allowed in any store status and on an inactive product.
+   */
+  createProductVariant: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateVariantBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created variant.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["VariantResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or variant — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VARIANT_NAME_TAKEN` / `VARIANT_SKU_TAKEN`: a sibling variant of this product already has that English name or SKU.
        */
       409: {
         content: {
@@ -3443,6 +3727,82 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete a variant (deactivate)
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Deactivates the variant and returns it: the row and its cart/order history stay, it leaves the public shelf, and its name and SKU stay taken. Idempotent — deleting an inactive variant answers it unchanged. PATCH `isActive: true` reactivates.
+   */
+  deleteProductVariant: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+        /**
+         * The variant id.
+         */
+        variantId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The deactivated variant.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["VariantResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or variant — including one belonging to another store.
        */
       404: {
         content: {
@@ -4061,6 +4421,66 @@ export interface operations {
     };
   };
   /**
+   * Get one variant
+   *
+   * Public when the variant and product are active and the store approved. An inactive variant, inactive product, or unapproved store is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else.
+   */
+  getProductVariant: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+        /**
+         * The variant id.
+         */
+        variantId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The variant.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["VariantResponse"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or variant — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get the signed-in user’s profile
    *
    * The full phone number is returned: it is the caller’s own. A session whose account no longer exists answers 401.
@@ -4335,7 +4755,7 @@ export interface operations {
   /**
    * Get one product
    *
-   * Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone.
+   * Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone. The detail embeds the variants in creation order — active only publicly, inactive included for store access.
    */
   getStoreProduct: {
     parameters: {
@@ -4355,11 +4775,11 @@ export interface operations {
     };
     responses: {
       /**
-       * The product.
+       * The product with its variants.
        */
       200: {
         content: {
-          "application/json": components["schemas"]["ProductResponse"];
+          "application/json": components["schemas"]["ProductDetailResponse"];
         };
       };
       /**
@@ -4805,9 +5225,86 @@ export interface operations {
     };
   };
   /**
+   * List a product’s variants
+   *
+   * Public: anonymous shoppers list the active variants of an active product of an approved store, in creation order. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive variants included, any store/product status; anonymous is 401 there, anyone else 404. An unapproved store or inactive product is 404 to everyone without store access.
+   */
+  listProductVariants: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: {
+        /**
+         * Management view: also list inactive variants. Requires a signed-in caller with access to the store (owner, staff or admin); anonymous is 401, anyone else 404.
+         */
+        includeInactive?: "true" | "false";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The variants.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["VariantListResponse"];
+        };
+      };
+      /**
+       * `UNAUTHORIZED`: `includeInactive` needs a signed-in caller.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or variant — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List a store’s products
    *
-   * Public: anonymous shoppers list the active products of an approved store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-paginated, with optional `categoryId` and `q` (substring over both names and search keywords) filters. Each product carries an `inStock` flag, never a quantity. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive products included, any store status; anonymous is 401 there, anyone else 404. An unapproved store is 404 to everyone without store access.
+   * Public: anonymous shoppers list the active products of an approved store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-paginated, with optional `categoryId` and `q` (substring over both names and search keywords) filters. Each product carries an `inStock` flag (never a quantity) and `minVariantPrice`, the cheapest active variant’s price or null. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive products included, any store status; anonymous is 401 there, anyone else 404. An unapproved store is 404 to everyone without store access.
    */
   listStoreProducts: {
     parameters: {
@@ -6120,6 +6617,103 @@ export interface operations {
     };
   };
   /**
+   * Update a variant
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update; at least one field is required. Rules are checked on the merged state (raising `price` above the stored `mrp` is 422). Renaming or re-SKU-ing onto a sibling variant is 409. `isActive` toggles public visibility. Price, mrp and `isActive` changes are audited by the database trigger.
+   */
+  updateProductVariant: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+        /**
+         * The variant id.
+         */
+        variantId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateVariantBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated variant.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["VariantResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or variant — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VARIANT_NAME_TAKEN` / `VARIANT_SKU_TAKEN`: a sibling variant of this product already has that English name or SKU.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update the signed-in user’s profile
    *
    * Partial update of `fullName`, `preferredLanguage` and `email`. Changing the email clears its verification; sending the current email back does not. A duplicate live email is 409 `EMAIL_TAKEN`. Cookie-authenticated callers must send the CSRF header.
@@ -6541,6 +7135,7 @@ export const OPERATION_ROUTES = {
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
+  createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deactivateCategory: { method: "DELETE", path: "/api/v1/admin/categories/{id}" },
@@ -6549,6 +7144,7 @@ export const OPERATION_ROUTES = {
   deleteDeliveryTier: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   deleteDeliveryZone: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   deleteProduct: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}" },
+  deleteProductVariant: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
@@ -6559,6 +7155,7 @@ export const OPERATION_ROUTES = {
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   getHealth: { method: "GET", path: "/health" },
+  getProductVariant: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   getProfile: { method: "GET", path: "/api/v1/me" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
@@ -6571,6 +7168,7 @@ export const OPERATION_ROUTES = {
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
+  listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
@@ -6589,6 +7187,7 @@ export const OPERATION_ROUTES = {
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   updateProduct: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}" },
+  updateProductVariant: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
   updateStore: { method: "PATCH", path: "/api/v1/stores/{id}" },
   updateStoreStaff: { method: "PATCH", path: "/api/v1/stores/{id}/staff/{userId}" },

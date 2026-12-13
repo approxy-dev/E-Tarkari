@@ -1,5 +1,6 @@
 import { PRODUCT_UNITS } from '@etarkari/shared/enums';
 import { registry, z } from '../registry.js';
+import { VariantResponseSchema } from './variants.schema.js';
 
 /**
  * Product schemas (T3.06): store catalog CRUD under
@@ -7,11 +8,12 @@ import { registry, z } from '../registry.js';
  *
  * Decisions where the roadmap was silent (phase3-notes §6):
  *
- *   - **No initial variant on create.** Variants are T3.07; a product
- *     without variants is a catalog entry that cannot be ordered yet,
- *     which is exactly the state between the two tasks. The response
- *     therefore carries no price — `minVariantPrice` arrives with
- *     variants/discovery, not as an always-null placeholder now.
+ *   - **No initial variant on create.** Variants are their own
+ *     resource (T3.07); a product without variants is a catalog entry
+ *     that cannot be ordered yet. Since T3.07 every product response
+ *     carries `minVariantPrice` (cheapest active variant, null when
+ *     none) for shelf display, and the detail response embeds the
+ *     variants themselves.
  *   - **`inStock` is a flag, never a quantity.** Available quantity is
  *     the store's own business (T3.08 inventory is its surface);
  *     publishing exact stock would hand competitors a scrapeable
@@ -374,16 +376,42 @@ export const ProductResponseSchema = registry.register(
           'Whether any stock is available (on hand minus reserved, in ' +
             '`baseUnit`). A flag, never a quantity.',
         ),
+      minVariantPrice: z
+        .string()
+        .nullable()
+        .describe(
+          'Cheapest active variant’s price, NPR decimal string (2dp), for ' +
+            '“from Rs …” shelf display. Null when the product has no active ' +
+            'variant. The variants themselves are their own resource; the ' +
+            'product detail embeds them.',
+        ),
       createdAt: z.string().describe('ISO 8601 timestamp.'),
       updatedAt: z.string().describe('ISO 8601 timestamp.'),
     })
     .openapi({
-      description:
-        'One product. No price: sellable variants (with prices) are their ' + 'own resource.',
+      description: 'One product, with its cheapest active variant price for the shelf.',
       additionalProperties: false,
     }),
 );
 export type ProductResponse = z.infer<typeof ProductResponseSchema>;
+
+/**
+ * Product detail (T3.07): the product plus its variants in creation
+ * order — active only for the public, inactive included for a caller
+ * with store access (the same widening as the detail itself), so a
+ * shopper page needs one call and the console sees what it manages.
+ * The list stays variant-free apart from `minVariantPrice`.
+ */
+export const ProductDetailResponseSchema = registry.register(
+  'ProductDetailResponse',
+  ProductResponseSchema.extend({
+    variants: z.array(VariantResponseSchema),
+  }).openapi({
+    description: 'One product with its variants embedded (creation order).',
+    additionalProperties: false,
+  }),
+);
+export type ProductDetailResponse = z.infer<typeof ProductDetailResponseSchema>;
 
 export const ProductListResponseSchema = registry.register(
   'ProductListResponse',

@@ -82,12 +82,13 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // Phase 3 catalog/store uniques. Slug collisions get their own code so a
   // client can point at the slug field. A duplicate product name inside one
   // store is likewise a conflict with existing state (409 PRODUCT_NAME_TAKEN,
-  // T3.06 — the roadmap acceptance), while a duplicate variant name stays a
-  // plain validation failure until T3.07 decides otherwise. Constraint names
-  // are the live ones from 0001: uq_stores_slug (partial index),
-  // categories_slug_key (column UNIQUE), uq_product_name_per_store (partial
-  // on deleted_at IS NULL, so a soft-deleted product frees its name),
-  // product_variants_product_id_name_en_key.
+  // T3.06 — the roadmap acceptance), and T3.07 decided the same for variant
+  // name/SKU inside one product (409 VARIANT_NAME_TAKEN/VARIANT_SKU_TAKEN).
+  // Constraint names are the live ones from 0001: uq_stores_slug (partial
+  // index), categories_slug_key (column UNIQUE), uq_product_name_per_store
+  // (partial on deleted_at IS NULL, so a soft-deleted product frees its
+  // name), product_variants_product_id_name_en_key / _sku_key (per product,
+  // no partial clause — an inactive variant keeps its name and SKU).
   [/uq_stores_slug|categories_slug_key/i, 'SLUG_TAKEN'],
   // Opening a non-approved store trips this CHECK (T3.03): the service
   // checks status first, this is the backstop behind a racing suspend.
@@ -95,7 +96,13 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // Adding a staff member twice races to this unique (T3.03).
   [/store_staff_store_id_user_id_key/i, 'STORE_STAFF_EXISTS'],
   [/uq_product_name_per_store/i, 'PRODUCT_NAME_TAKEN'],
-  [/product_variants_product_id_name_en_key/i, 'VALIDATION_ERROR'],
+  [/product_variants_product_id_name_en_key/i, 'VARIANT_NAME_TAKEN'],
+  [/product_variants_product_id_sku_key/i, 'VARIANT_SKU_TAKEN'],
+  // Variant CHECKs (T3.07): the service validates the merged state and
+  // answers field errors first; these are the race backstops and must
+  // answer the same 422, not a 500 (chk_mrp, chk_max_qty, chk_whole_only
+  // plus the unnamed column CHECKs).
+  [/chk_mrp|chk_max_qty|chk_whole_only|product_variants_.*_check/i, 'VALIDATION_ERROR'],
   // Store config (T3.04): the service checks tier-threshold overlap and
   // hours overlap first; these uniques/CHECKs are the race backstops and
   // must answer the same 422, not a 500. Constraint names are the live

@@ -102,14 +102,36 @@ describe('mapDbError', () => {
     );
   });
 
-  it('maps the product name unique to PRODUCT_NAME_TAKEN, variant name to VALIDATION_ERROR', () => {
+  it('maps product/variant name and SKU uniques to their 409 codes', () => {
     // T3.06: duplicate product name in one store is the roadmap's 409.
+    // T3.07: variant name/SKU inside one product get the same treatment.
     expect(mapDbError({ code: '23505', constraint: 'uq_product_name_per_store' }).code).toBe(
       'PRODUCT_NAME_TAKEN',
     );
     expect(
       mapDbError({ code: '23505', constraint: 'product_variants_product_id_name_en_key' }).code,
-    ).toBe('VALIDATION_ERROR');
+    ).toBe('VARIANT_NAME_TAKEN');
+    expect(
+      mapDbError({ code: '23505', constraint: 'product_variants_product_id_sku_key' }).code,
+    ).toBe('VARIANT_SKU_TAKEN');
+  });
+
+  it('maps variant CHECK backstops to VALIDATION_ERROR (T3.07)', () => {
+    // Live constraint names from 0001 (verified against the catalog).
+    // The service answers field errors first; a racing write that trips
+    // the CHECK must still be 422, never 500.
+    for (const constraint of [
+      'chk_mrp',
+      'chk_max_qty',
+      'chk_whole_only',
+      'product_variants_base_qty_check',
+      'product_variants_price_check',
+      'product_variants_min_order_qty_check',
+      'product_variants_qty_step_check',
+      'product_variants_weight_grams_check',
+    ]) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
   });
 
   it('maps store-config constraint backstops to VALIDATION_ERROR (T3.04)', () => {

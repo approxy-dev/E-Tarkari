@@ -140,6 +140,26 @@ export const AUDIT_ACTIONS = {
   productUpdate: 'product.update',
   /** A product was soft-deleted (T3.06). Old data: store id, English name, active flag. */
   productDelete: 'product.delete',
+  /**
+   * A variant was created (T3.07). There is no INSERT trigger on
+   * `product_variants`, so creation is API-written (entity `variant`).
+   * Data: store/product ids, English name, unit, price — never the
+   * barcode.
+   */
+  variantCreate: 'variant.create',
+  /**
+   * A variant changed in a way the DB trigger does not already audit
+   * (T3.07). `trg_audit_variants_u` fires on any UPDATE touching
+   * price, mrp or is_active, copying the whole row as
+   * `product_variants.update` (entity_type `product_variants`) — so
+   * price/mrp edits and DELETE-deactivation are the trigger's rows,
+   * and the API writes `variant.update` only for a patch that changed
+   * none of the watched columns. One event, one row, whichever layer
+   * owns it (the `store.update` pattern, roadmap §3 rule 8). There is
+   * deliberately no `variant.delete`: DELETE deactivates, and that
+   * is_active flip is exactly what the trigger records.
+   */
+  variantUpdate: 'variant.update',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -147,11 +167,13 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 
 /**
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
- * T3.03, `category` at T3.05, `product` at T3.06). Note the DB
- * trigger writes entity_type `stores` (the table name) for its rows;
- * API-written store events use `store`.
+ * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
+ * T3.07). Note the DB triggers write entity_type as the table name
+ * (`stores`, `product_variants`) for their rows; API-written events
+ * use the singular (`store`, `variant`).
  */
-export type AuditEntityType = 'user' | 'session' | 'upload' | 'store' | 'category' | 'product';
+export type AuditEntityType =
+  'user' | 'session' | 'upload' | 'store' | 'category' | 'product' | 'variant';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

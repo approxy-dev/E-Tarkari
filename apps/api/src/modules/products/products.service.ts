@@ -12,6 +12,7 @@ import {
 import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
   CreateProductBody,
+  ProductDetailResponse,
   ProductListQuery,
   ProductResponse,
   UpdateProductBody,
@@ -25,6 +26,8 @@ import {
   type ProductRow,
   type ProductStoreRow,
 } from './products.repository.js';
+import { VariantsRepository } from './variants.repository.js';
+import { toVariantResponse } from './variants.service.js';
 
 /**
  * Products (T3.06): store catalog CRUD with a public shelf.
@@ -60,9 +63,12 @@ import {
  * — deactivating a category hides the tree node, not the products
  * (T3.05). `baseUnit` is immutable (schema). Images are the caller's
  * own confirmed `product_image` uploads, checked in the write
- * transaction (T3.02). No initial variant (T3.07) and no price or
- * quantity on the wire — `inStock` is a flag from the trigger-created
- * inventory row.
+ * transaction (T3.02). No initial variant (T3.07) and no quantity on
+ * the wire — `inStock` is a flag from the trigger-created inventory
+ * row. Since T3.07 every response carries `minVariantPrice`
+ * (cheapest active variant, null when none) and the detail embeds
+ * the variants (active publicly; inactive included for store
+ * access, matching the detail's own widening).
  *
  * Audit: no DB trigger exists on `products`, so `product.create/
  * update/delete` (entity `product`) are API-written inside the write
@@ -81,6 +87,7 @@ export class ProductsService {
   constructor(
     private readonly db: DbService,
     private readonly repo: ProductsRepository,
+    private readonly variants: VariantsRepository,
     private readonly uploads: UploadsService,
     private readonly audit: AuditService,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
@@ -282,7 +289,7 @@ export class ProductsService {
     caller: AuthenticatedUser | undefined,
     storeId: string,
     productId: string,
-  ): Promise<ProductResponse> {
+  ): Promise<ProductDetailResponse> {
     if (!UUID_SHAPE.test(storeId) || !UUID_SHAPE.test(productId)) {
       throw Errors.notFound('product');
     }
@@ -290,11 +297,15 @@ export class ProductsService {
     if (store === null) throw Errors.notFound('product');
     const row = await this.repo.findById(store.id, productId);
     if (row === null) throw Errors.notFound('product');
+    const access = hasStoreAccess(caller, store);
     const publiclyVisible = row.is_active && store.status === 'approved';
-    if (!publiclyVisible && !hasStoreAccess(caller, store)) {
+    if (!publiclyVisible && !access) {
       throw Errors.notFound('product');
     }
-    return this.toProduct(row);
+    // Embed variants matching the caller's view: active only for
+    // the public, inactive included for store access (T3.07).
+    const variants = await this.variants.list(store.id, productId, access);
+    return { ...this.toProduct(row), variants: variants.map(toVariantResponse) };
   }
 
   // ---- internals -----------------------------------------------------------------
@@ -411,6 +422,7 @@ export class ProductsService {
       sortOrder: row.sort_order,
       attributes: isPlainObject(row.attributes) ? row.attributes : {},
       inStock: row.in_stock,
+      minVariantPrice: row.min_variant_price,
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),
     };

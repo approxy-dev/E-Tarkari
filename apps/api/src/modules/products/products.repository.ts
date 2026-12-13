@@ -53,6 +53,8 @@ export interface ProductRow extends Row {
   sort_order: number;
   attributes: Record<string, string | number | boolean | null>;
   in_stock: boolean;
+  /** Cheapest active variant's price (NUMERIC string), null when none. T3.07. */
+  min_variant_price: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -99,6 +101,8 @@ const PRODUCT_COLUMNS = `p.id, p.store_id, p.category_id, p.name_en, p.name_ne,
   p.is_refundable, p.return_window_hours, p.return_policy_note_en,
   p.return_policy_note_ne, p.is_active, p.sort_order, p.attributes,
   COALESCE(i.quantity_on_hand - i.reserved_qty, 0) > 0 AS in_stock,
+  (SELECT min(v.price) FROM product_variants v
+    WHERE v.product_id = p.id AND v.is_active) AS min_variant_price,
   p.created_at, p.updated_at`;
 
 const PRODUCT_FROM = `FROM products p
