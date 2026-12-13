@@ -111,6 +111,22 @@ describe('mapDbError', () => {
     ).toBe('VALIDATION_ERROR');
   });
 
+  it('maps store-config constraint backstops to VALIDATION_ERROR (T3.04)', () => {
+    // Live constraint names from 0001 (verified against the catalog).
+    for (const constraint of [
+      'delivery_fee_tiers_store_id_up_to_distance_m_key',
+      'store_hours_store_id_day_of_week_open_time_key',
+      'store_hours_check',
+      'store_hours_day_of_week_check',
+      'delivery_fee_tiers_fee_check',
+      'delivery_fee_tiers_up_to_distance_m_check',
+      'delivery_zones_fee_check',
+      'delivery_zones_min_order_amount_check',
+    ]) {
+      expect(mapDbError({ code: '23505', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

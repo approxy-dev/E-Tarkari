@@ -111,6 +111,31 @@ export interface paths {
   "/api/v1/stores/{id}/close": {
     post: operations["closeStore"];
   };
+  "/api/v1/stores/{id}/delivery-quote": {
+    get: operations["getDeliveryQuote"];
+  };
+  "/api/v1/stores/{id}/delivery-tiers": {
+    get: operations["listDeliveryTiers"];
+    post: operations["createDeliveryTier"];
+  };
+  "/api/v1/stores/{id}/delivery-tiers/{tierId}": {
+    get: operations["getDeliveryTier"];
+    delete: operations["deleteDeliveryTier"];
+    patch: operations["updateDeliveryTier"];
+  };
+  "/api/v1/stores/{id}/delivery-zones": {
+    get: operations["listDeliveryZones"];
+    post: operations["createDeliveryZone"];
+  };
+  "/api/v1/stores/{id}/delivery-zones/{zoneId}": {
+    get: operations["getDeliveryZone"];
+    delete: operations["deleteDeliveryZone"];
+    patch: operations["updateDeliveryZone"];
+  };
+  "/api/v1/stores/{id}/hours": {
+    get: operations["getStoreHours"];
+    put: operations["replaceStoreHours"];
+  };
   "/api/v1/stores/{id}/open": {
     post: operations["openStore"];
   };
@@ -398,6 +423,38 @@ export interface components {
       wardNo?: number | null;
     };
     /**
+     * One distance tier. A distance beyond every tier (but within the store’s delivery radius) quotes `no_fee_tier`, so gaps are allowed but visible in the quote.
+     */
+    CreateDeliveryTierBody: {
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      fee: string;
+      /**
+       * This tier’s fee applies up to this distance from the store, in metres. The smallest tier covering the distance wins; two tiers may not share a threshold (422 `tier_overlap`).
+       */
+      upToDistanceM: number;
+    };
+    /**
+     * A polygon zone whose fee/minimum override the distance tiers for points inside it (the cheapest covering active zone wins). A zone does not extend the store’s delivery radius.
+     */
+    CreateDeliveryZoneBody: {
+      area: components["schemas"]["GeoJsonPolygon"];
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      fee: string;
+      /**
+       * Inactive zones are ignored by the quote (default true).
+       */
+      isActive?: boolean;
+      /**
+       * Zone minimum order, decimal string NPR (default "0.00"). The quote applies the greater of this and the store minimum.
+       */
+      minOrderAmount?: string;
+      name: string;
+    };
+    /**
      * Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default.
      */
     CreateStoreBody: {
@@ -527,6 +584,128 @@ export interface components {
       uploadUrl: string;
     };
     /**
+     * Keyset pagination query.
+     */
+    CursorListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+    };
+    /**
+     * The delivery point, within Nepal.
+     */
+    DeliveryQuoteQuery: {
+      /**
+       * Latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude: number;
+      /**
+       * Longitude, within Nepal (80 to 88.3).
+       */
+      longitude: number;
+    };
+    /**
+     * The `delivery_quote()` verdict for one point, plus open state. Public for approved stores; any other store answers 404.
+     */
+    DeliveryQuoteResponse: {
+      /**
+       * Straight-line distance from the store pin, metres.
+       */
+      distanceM: number | null;
+      /**
+       * Delivery fee, decimal string NPR, before any free-delivery threshold. Present when a zone/tier priced the point, even if the store is currently closed; null when unpriced.
+       */
+      fee: string | null;
+      /**
+       * Which config priced the point: a covering zone wins over tiers.
+       */
+      feeSource: "zone" | "tier" | null;
+      /**
+       * Store free-delivery threshold, decimal string NPR, when set.
+       */
+      freeDeliveryAbove: string | null;
+      /**
+       * Minimum order for this point, decimal string NPR.
+       */
+      minOrderAmount: string | null;
+      /**
+       * Whether the store is open at this moment.
+       */
+      openNow: boolean;
+      /**
+       * Why not, when `serviceable` is false: beyond the delivery radius, no tier covers the distance, or the store is closed (switched off or outside its hours). Geography/config reasons win over `store_closed`; `openNow` always says which.
+       */
+      reason: "out_of_range" | "no_fee_tier" | "store_closed" | null;
+      /**
+       * True when the store can deliver to the point right now.
+       */
+      serviceable: boolean;
+      storeId: string;
+    };
+    /**
+     * Tiers ordered by `upToDistanceM`, then id (keyset).
+     */
+    DeliveryTierListResponse: {
+      items: Array<components["schemas"]["DeliveryTierResponse"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One delivery fee tier.
+     */
+    DeliveryTierResponse: {
+      /**
+       * Decimal string, NPR.
+       */
+      fee: string;
+      id: string;
+      storeId: string;
+      upToDistanceM: number;
+    };
+    /**
+     * Zones ordered by creation time, then id (keyset).
+     */
+    DeliveryZoneListResponse: {
+      items: Array<components["schemas"]["DeliveryZoneResponse"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One delivery zone.
+     */
+    DeliveryZoneResponse: {
+      area: components["schemas"]["GeoJsonPolygon"];
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      /**
+       * Decimal string, NPR.
+       */
+      fee: string;
+      id: string;
+      isActive: boolean;
+      /**
+       * Decimal string, NPR.
+       */
+      minOrderAmount: string;
+      name: string;
+      storeId: string;
+      /**
+       * ISO 8601 timestamp.
+       */
+      updatedAt: string;
+    };
+    /**
      * The registered device. The push token itself is deliberately not echoed back: the caller already holds it, and a secret that never travels in a response cannot leak from one.
      */
     DeviceResponse: {
@@ -563,6 +742,16 @@ export interface components {
        * HTTP status, repeated in the body so a client need not read the header.
        */
       statusCode: number;
+    };
+    /**
+     * A GeoJSON Polygon.
+     */
+    GeoJsonPolygon: {
+      /**
+       * Linear rings of `[longitude, latitude]` positions. The first ring is the exterior, the rest are holes. Rings must be closed (first = last position), inside Nepal, and form a valid polygon (no self-intersection). Winding is normalized to RFC 7946.
+       */
+      coordinates: Array<Array<[number, number]>>;
+      type: "Polygon";
     };
     /**
      * The process is alive. No dependency is checked, by design.
@@ -754,6 +943,55 @@ export interface components {
        * The provider-issued push token for this device installation. 1–4096 characters, no whitespace or control characters. It is treated as a secret: it is never echoed back or logged.
        */
       pushToken: string;
+    };
+    /**
+     * Replace the whole week. Exactly seven day entries, each `dayOfWeek` once; a day with no intervals is closed that day. At least one interval in the week is required — an empty grid would mean "no hours configured", which the store reads as open around the clock; to close entirely, close the store instead.
+     */
+    ReplaceStoreHoursBody: {
+      days: Array<{
+        /**
+         * 0 = Sunday … 6 = Saturday.
+         */
+        dayOfWeek: number;
+        /**
+         * Opening intervals that day, any order (stored sorted). Empty means closed that day. Intervals must not overlap; adjacent is fine.
+         */
+        intervals: Array<{
+          /**
+           * Store-local time, `HH:MM` (24-hour). Hours do not cross midnight.
+           */
+          closeTime: string;
+          /**
+           * Store-local time, `HH:MM` (24-hour). Hours do not cross midnight.
+           */
+          openTime: string;
+        }>;
+      }>;
+    };
+    /**
+     * A store’s weekly hours grid.
+     */
+    StoreHoursResponse: {
+      /**
+       * False when no hours are stored: the store then counts as open whenever it is switched on. `days` is still the full week grid.
+       */
+      configured: boolean;
+      days: Array<{
+        dayOfWeek: number;
+        intervals: Array<{
+          closeTime: string;
+          openTime: string;
+        }>;
+      }>;
+      /**
+       * `store_is_open_now()`: approved, switched on, and inside today’s hours.
+       */
+      openNow: boolean;
+      storeId: string;
+      /**
+       * The timezone the times are local to.
+       */
+      timezone: string;
     };
     /**
      * Stores the caller owns or staffs, newest first.
@@ -960,6 +1198,35 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Partial tier update; at least one field.
+     */
+    UpdateDeliveryTierBody: {
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      fee?: string;
+      /**
+       * This tier’s fee applies up to this distance from the store, in metres. The smallest tier covering the distance wins; two tiers may not share a threshold (422 `tier_overlap`).
+       */
+      upToDistanceM?: number;
+    };
+    /**
+     * Partial zone update; at least one field. `area` replaces the polygon.
+     */
+    UpdateDeliveryZoneBody: {
+      area?: components["schemas"]["GeoJsonPolygon"];
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      fee?: string;
+      isActive?: boolean;
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      minOrderAmount?: string;
+      name?: string;
     };
     /**
      * Partial profile update. At least one field is required. The phone number and role cannot be changed here.
@@ -1963,6 +2230,168 @@ export interface operations {
     };
   };
   /**
+   * Create a delivery fee tier
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. A threshold another tier already holds is 422 (`tier_overlap`); gaps quote `no_fee_tier`.
+   */
+  createDeliveryTier: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateDeliveryTierBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created tier.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["DeliveryTierResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Create a delivery zone
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. The polygon must be closed, inside Nepal, valid (no self-intersection) and of sane area; violations are 422. A covering active zone overrides the distance tiers in the quote.
+   */
+  createDeliveryZone: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateDeliveryZoneBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created zone.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["DeliveryZoneResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Register a store
    *
    * Owner only. The store starts `pending` and closed, with commission copied from the platform default. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. Logo/banner fileKeys must be the caller’s own confirmed uploads.
@@ -2209,6 +2638,146 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such address — including one belonging to another customer.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete a delivery fee tier
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404.
+   */
+  deleteDeliveryTier: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The delivery tier id.
+         */
+        tierId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The tier is deleted. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or no such tier on it.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete a delivery zone
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404.
+   */
+  deleteDeliveryZone: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The delivery zone id.
+         */
+        zoneId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The zone is deleted. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or no such zone on it.
        */
       404: {
         content: {
@@ -2484,6 +3053,219 @@ export interface operations {
     };
   };
   /**
+   * Quote delivery to a point
+   *
+   * Public for approved stores (anonymous shoppers quote before login); a pending, suspended, closed or missing store is the same 404. The verdict is always 200: `serviceable` plus `reason` (`out_of_range` / `no_fee_tier` / `store_closed`), distance, fee and minimum order. A covering active zone prices before tiers; a zone does not extend the delivery radius.
+   */
+  getDeliveryQuote: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Latitude, within Nepal (26.3 to 30.5).
+         */
+        latitude: number;
+        /**
+         * Longitude, within Nepal (80 to 88.3).
+         */
+        longitude: number;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The quote verdict.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryQuoteResponse"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no approved store with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one delivery fee tier
+   *
+   * Admin, the owner, or any staff of the store. Another owner’s store is 404.
+   */
+  getDeliveryTier: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The delivery tier id.
+         */
+        tierId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The tier.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryTierResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or no such tier on it.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one delivery zone
+   *
+   * Admin, the owner, or any staff of the store. Another owner’s store is 404.
+   */
+  getDeliveryZone: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The delivery zone id.
+         */
+        zoneId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The zone.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryZoneResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or no such zone on it.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Liveness probe
    *
    * Reports that the process is running. Deliberately checks no dependency: a liveness probe that reads the database makes an orchestrator restart healthy processes during a database blip.
@@ -2711,6 +3493,74 @@ export interface operations {
     };
   };
   /**
+   * Get the weekly hours grid
+   *
+   * Admin, the owner, or any staff of the store. Another owner’s store is 404. Always the full seven-day grid; `configured: false` means no hours are stored and the store counts as open whenever switched on.
+   */
+  getStoreHours: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The hours grid.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreHoursResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one upload grant
    *
    * The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.
@@ -2803,6 +3653,176 @@ export interface operations {
        * Authenticated, but this role may not use this route.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List delivery fee tiers
+   *
+   * Admin, the owner, or any staff of the store. Another owner’s store is 404. Keyset pages ordered by threshold, then id.
+   */
+  listDeliveryTiers: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of tiers.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryTierListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List delivery zones
+   *
+   * Admin, the owner, or any staff of the store. Another owner’s store is 404. Keyset pages ordered by creation time, then id.
+   */
+  listDeliveryZones: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of zones.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryZoneListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -3407,6 +4427,87 @@ export interface operations {
     };
   };
   /**
+   * Replace the weekly hours grid
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. Exactly seven day entries; empty intervals close that day; at least one interval in the week (an empty grid would read as open around the clock). No midnight crossing, no overlapping intervals.
+   */
+  replaceStoreHours: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReplaceStoreHoursBody"];
+      };
+    };
+    responses: {
+      /**
+       * The stored hours grid.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreHoursResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Request a one-time code by SMS
    *
    * The response is identical whether or not an account exists for the phone, whether a code was sent, and whether the resend cooldown is active.
@@ -3641,6 +4742,176 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such address — including one belonging to another customer.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Update a delivery fee tier
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. Moving onto another tier’s threshold is 422.
+   */
+  updateDeliveryTier: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The delivery tier id.
+         */
+        tierId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateDeliveryTierBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated tier.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryTierResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or no such tier on it.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Update a delivery zone
+   *
+   * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. `area` replaces the polygon under the same rules as create.
+   */
+  updateDeliveryZone: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The delivery zone id.
+         */
+        zoneId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateDeliveryZoneBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated zone.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeliveryZoneResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or no such zone on it.
        */
       404: {
         content: {
@@ -4091,21 +5362,31 @@ export const OPERATION_ROUTES = {
   consolePasswordReset: { method: "POST", path: "/api/v1/auth/console/password/reset" },
   consoleRefresh: { method: "POST", path: "/api/v1/auth/console/refresh" },
   createAddress: { method: "POST", path: "/api/v1/me/addresses" },
+  createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
+  createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
+  deleteDeliveryTier: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
+  deleteDeliveryZone: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
+  getDeliveryQuote: { method: "GET", path: "/api/v1/stores/{id}/delivery-quote" },
+  getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
+  getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   getHealth: { method: "GET", path: "/health" },
   getProfile: { method: "GET", path: "/api/v1/me" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
+  getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
+  listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
+  listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
@@ -4115,10 +5396,13 @@ export const OPERATION_ROUTES = {
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
+  replaceStoreHours: { method: "PUT", path: "/api/v1/stores/{id}/hours" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },
   startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
+  updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
+  updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
   updateStore: { method: "PATCH", path: "/api/v1/stores/{id}" },
   updateStoreStaff: { method: "PATCH", path: "/api/v1/stores/{id}/staff/{userId}" },

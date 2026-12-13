@@ -12,12 +12,16 @@ import type { Language } from '../i18n/language';
 import type { OrderStatus, PaymentMethod, PaymentStatus, UserRole } from '../enums';
 import type { PublicOtpPurpose } from '../constants';
 
-/** Every list endpoint uses this envelope. */
+/**
+ * Every list endpoint uses this keyset envelope (roadmap §3 rule 14,
+ * established in T3.04): request `?cursor=&limit=` (limit default 20,
+ * clamped to 1–100), receive `items` plus an opaque `nextCursor` that
+ * is `null` exactly when the walk is finished. No page numbers, no
+ * totals — offset pages skip/duplicate rows on append-heavy tables.
+ */
 export interface Paginated<T> {
   items: T[];
-  page: number;
-  pageSize: number;
-  total: number;
+  nextCursor: string | null;
 }
 
 export interface SortParam {

@@ -61,8 +61,9 @@ describe('createApiClient', () => {
         `https://api.example.com${route.path.replace(/\{[^}]+\}/g, 'id-1')}`,
       );
     }
-    // 34 through T3.02, +11 store operations at T3.03.
-    expect(calls).toHaveLength(45);
+    // 34 through T3.02, +11 store operations at T3.03, +13 store-config
+    // operations at T3.04.
+    expect(calls).toHaveLength(58);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

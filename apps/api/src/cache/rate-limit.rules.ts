@@ -94,6 +94,14 @@ export const RATE_LIMITS = {
    * outer bound.
    */
   storeReads: { key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Public delivery quote (T3.04): per IP, because the caller is an
+   * anonymous shopper (Phase 4 discovery quotes before login). A map
+   * pin drag legitimately re-quotes; 60/min bounds scraping of every
+   * store's fee table from one address, under the global 120/min.
+   * Config reads/writes reuse `storeReads`/`storeMutations` above.
+   */
+  deliveryQuote: { key: 'ip', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

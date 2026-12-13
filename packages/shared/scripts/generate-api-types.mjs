@@ -39,7 +39,8 @@
  * Supported: `$ref` into `components/{schemas,parameters,responses,
  * requestBodies}`, `allOf`/`anyOf`/`oneOf`, `enum`, `const`, type arrays
  * (including `"null"`), objects (required/optional, `additionalProperties`
- * as a schema, `false` or absent), arrays, and the primitive types.
+ * as a schema, `false` or absent), arrays, tuples (`prefixItems`, T3.04
+ * GeoJSON positions), and the primitive types.
  * Validation keywords (`minLength`, `pattern`, `minimum`, …) and annotations
  * (`description`, `example`, `format`, …) do not change the TypeScript type
  * and are ignored, except that descriptions become JSDoc.
@@ -75,7 +76,6 @@ const PARAMETER_GROUPS = ['path', 'query', 'header', 'cookie'];
 const UNSUPPORTED_SCHEMA_KEYS = [
   'not',
   'patternProperties',
-  'prefixItems',
   'contains',
   'if',
   'then',
@@ -230,6 +230,17 @@ function schemaType(schema, where) {
     case 'null':
       return 'null';
     case 'array': {
+      // A tuple (T3.04 GeoJSON positions): prefixItems is the fixed head,
+      // items (when present and not false) the homogeneous rest.
+      if (Array.isArray(schema.prefixItems)) {
+        const head = schema.prefixItems.map((item, index) =>
+          schemaType(item, `${where}.prefixItems[${index}]`),
+        );
+        if ('items' in schema && schema.items !== false) {
+          head.push(`...Array<${schemaType(schema.items, `${where}.items`)}>`);
+        }
+        return `[${head.join(', ')}]`;
+      }
       if (!('items' in schema)) fail(where, 'array schema without "items"');
       return `Array<${schemaType(schema.items, `${where}.items`)}>`;
     }

@@ -97,6 +97,26 @@ export const AUDIT_ACTIONS = {
   storeStaffUpdate: 'store.staff_update',
   /** A staff member was removed from a store (T3.03). The account remains. */
   storeStaffRemove: 'store.staff_remove',
+  /**
+   * The weekly hours grid was replaced (T3.04). No trigger exists on
+   * `store_hours`, `delivery_fee_tiers` or `delivery_zones`, so these
+   * config events are API-written (entity `store`, the config row id in
+   * the payload) with no duplicate trigger row to avoid. Data carries
+   * counts/thresholds/fees, never the zone polygon.
+   */
+  storeHoursUpdate: 'store.hours_update',
+  /** A delivery fee tier was created (T3.04). Data: tier id, threshold, fee. */
+  storeTierCreate: 'store.tier_create',
+  /** A delivery fee tier changed (T3.04). Old/new threshold and fee. */
+  storeTierUpdate: 'store.tier_update',
+  /** A delivery fee tier was deleted (T3.04). Old threshold and fee. */
+  storeTierDelete: 'store.tier_delete',
+  /** A delivery zone was created (T3.04). Data: zone id, name, fee, minimum, vertex count. */
+  storeZoneCreate: 'store.zone_create',
+  /** A delivery zone changed (T3.04). Old/new name, fee, minimum, active flag. */
+  storeZoneUpdate: 'store.zone_update',
+  /** A delivery zone was deleted (T3.04). Old name, fee, minimum, active flag. */
+  storeZoneDelete: 'store.zone_delete',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

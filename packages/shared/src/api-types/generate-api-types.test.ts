@@ -59,6 +59,10 @@ function fixtureDocument(): Record<string, unknown> {
             state: { type: 'string', enum: ['on', 'off'] },
             note: { type: ['string', 'null'] },
             tags: { type: 'array', items: { type: 'string' } },
+            position: {
+              type: 'array',
+              prefixItems: [{ type: 'number' }, { type: 'number' }],
+            },
             meta: { type: 'object', additionalProperties: { type: 'number' } },
           },
           required: ['state'],
@@ -116,6 +120,7 @@ describe('generateApiTypes', () => {
     expect(output).toContain('state: "on" | "off";');
     expect(output).toContain('note?: string | null;');
     expect(output).toContain('tags?: Array<string>;');
+    expect(output).toContain('position?: [number, number];');
     expect(output).toContain('meta?: Record<string, number>;');
     expect(output).toContain('Empty: Record<string, never>;');
   });

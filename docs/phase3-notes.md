@@ -447,3 +447,156 @@ the Redis contract), API e2e 308 passed (13 files), shared 85
 passed, `shared:check-i18n` 49 codes en+ne, `openapi:check` and
 `check:api-types` clean (35 paths, 45 operations). No migration, so
 no `db:verify` in this task.
+
+---
+
+## 4. T3.04 — Store operations config + keyset pagination
+
+Hours, delivery tiers, delivery zones and the public quote, plus the
+keyset pagination convention every later list reuses. No migration:
+`store_hours`, `delivery_fee_tiers`, `delivery_zones`,
+`delivery_quote()` and `store_is_open_now()` already carry the rules.
+OpenAPI regenerated (41 paths, 58 operations); no new error codes.
+
+### 4.1 Schema semantics, read before designing
+
+- `store_hours`: `day_of_week` 0 = Sunday, multiple intervals per day
+  allowed (unique is `(store, day, open_time)`), `close > open` (no
+  midnight crossing, no `24:00`). There is **no closed flag** — a day
+  with no rows is closed that day, and a store with **no rows at all**
+  is what `store_is_open_now()` reads as open around the clock
+  (approved + switched on + no hours configured). That inversion
+  drives the API rule below.
+- `delivery_fee_tiers`: only `up_to_distance_m` + `fee`. No minimum
+  distance, minimum order or estimate columns exist to expose.
+- `delivery_zones`: single `name` (not bilingual), polygon, fee,
+  `min_order_amount`, `is_active`.
+- `delivery_quote()` precedence, exact: missing/deleted store →
+  `store_not_found`; distance beyond `max_delivery_distance_m` →
+  `out_of_range` (**checked before zones — a zone never extends the
+  radius**); else the cheapest active covering zone wins with
+  minimum `GREATEST(zone, store)`; else the smallest tier whose
+  threshold covers the distance; else `no_fee_tier`. It does not
+  check approval or open state, and does not apply
+  `free_delivery_above`. No audit trigger exists on any of the three
+  config tables, so config audit is entirely API-written.
+
+### 4.2 Audience and write rules
+
+Reads (hours, tier/zone list+get): admin, owner, any staff of the
+store. Writes: admin, owner, **manager** — configuring fees/hours is
+operations management, so plain staff get 403 on write (the store was
+listed to them; consistent with the T3.03 profile rule) while a
+cross-owner probe gets the ownership 404 on every verb. Route roles
+declare `admin/store_owner/store_staff` so staff reach the service
+for that 403; the manager/staff split is re-verified under the store
+row lock. Caps: 20 tiers and 50 zones per store, 8 intervals per day,
+500 polygon positions — a fee table, not a dataset.
+
+- **Hours** `PUT /stores/:id/hours` replaces the week: exactly seven
+  day entries, each day once (a partial week would silently close
+  the omitted days), empty intervals = closed that day, split shifts
+  allowed, adjacent intervals allowed, overlaps 422. **An all-closed
+  week is 422 `hours_empty`**: zero rows would flip the store to
+  open-24/7 semantics; closing entirely is the open/close switch.
+  `GET` always returns the seven-day grid plus `configured` and
+  `openNow`, so the unconfigured state is visible rather than implied.
+- **Tiers**: duplicate threshold is the overlap (422 `tier_overlap`,
+  unique as race backstop, mapped in `db-error-mapper` with the live
+  constraint names). Gaps are allowed and quote `no_fee_tier`; fees
+  need not rise with distance (a far-tier promotion is the owner's
+  pricing choice); a threshold beyond the current radius is allowed
+  (the radius may grow; the quote answers `out_of_range` first).
+- **Zones**: GeoJSON Polygon in, `GEOGRAPHY(POLYGON)` stored,
+  GeoJSON out via `ST_AsGeoJSON(..., 6)`. Pure rules first (ring
+  closure, ≥4 positions, every vertex inside `NEPAL_BOUNDS` — a
+  swapped lat/lng pair lands outside and is refused — degenerate
+  rings, position cap), winding normalized to RFC 7946 and
+  coordinates rounded to 7 decimals; then PostGIS in the write
+  transaction (`ST_IsValid` for self-intersection/hole placement,
+  `ST_Area` between 100 m² and 10,000 km²). Verified against the
+  live database that the geometry→geography cast also normalizes
+  winding to the smaller area, and that `ST_AsGeoJSON` may rotate
+  the ring's start vertex — clients must not diff polygons textually.
+  Holes are allowed. Duplicate zone names are allowed (no unique);
+  overlapping zones price cheapest-first per the quote function.
+
+### 4.3 The quote is public, approved-only, always a verdict
+
+`GET /stores/:id/delivery-quote?latitude=&longitude=` is `@Public()`
+(per-IP 60/min, `RATE_LIMITS.deliveryQuote`): Phase 4 discovery
+quotes before login, and fees are what discovery lists. Only an
+approved, live store answers; pending/suspended/closed/missing are
+one 404, so the route is not an oracle for unapproved stores (the
+owner proves config post-approval, or reads the config lists). The
+answer is a 200 verdict, not an error: `serviceable`, `reason`
+(`out_of_range` / `no_fee_tier` / `store_closed`), `openNow`,
+`distanceM`, `fee`, `feeSource` (`zone`/`tier`), `minOrderAmount`,
+`freeDeliveryAbove`. Closed-but-priced still carries the fee (the
+client can show what delivery will cost at opening); when both a
+config problem and closed apply, the config reason wins and
+`openNow` states the other half. `feeSource` is derived in the same
+statement (an active zone covers the point ∧ the quote priced it ⟺
+the zone priced it, since the function checks zones first in the
+same snapshot). The fee is pre-free-delivery-threshold; the threshold
+travels alongside for the client/checkout to apply.
+
+Rate limits reuse the T3.03 `storeMutations`/`storeReads` buckets
+for config. The phase2-notes §21 shared-bucket warning still stands
+as found: the guard keys user limits `route:user:{id}` with no route
+component, so all user-keyed route limits share one counter (and
+the quote's IP rule shares `route:ip:{ip}` with the other IP rules).
+Following the existing pattern deliberately; adding a route
+component is a guard-wide decision for its own task, not smuggled
+into this one.
+
+### 4.4 Keyset pagination convention (roadmap §3 rule 14)
+
+`src/common/pagination/`: `?cursor=&limit=`, limit default 20
+clamped to 1–100 (non-integer still 422s at the schema), response
+`{ items, nextCursor }` with `nextCursor: null` exactly at the end.
+No totals, no page numbers. Ordering is fixed per endpoint and ends
+in the primary key; repositories fetch `limit + 1` and predicate on
+a row comparison — tiers `(up_to_distance_m, id)`, zones
+`(created_at, id)` with the cursor timestamp formatted in SQL at
+microsecond precision (a JS `Date` truncates to milliseconds and
+would skip/repeat rows sharing one). Cursors are opaque
+base64url(JSON) `{ v: 1, ...sortKey }`, shape-checked exactly per
+endpoint: garbage, wrong version or another list's cursor is 422
+`cursor_invalid`, never a silent restart. Unsigned by design — a
+cursor is a position inside a list the caller is already authorized
+for, and every query still scopes to ownership. Shared `Paginated<T>`
+changed from the unused offset shape to this envelope; `SortParam`
+remains unused (sort is fixed/allowlisted per endpoint). The shared
+client generator learned tuples (`prefixItems`) for GeoJSON
+positions, with a fixture test.
+
+Audit: `store.hours_update` (interval count + closed days, old and
+new), `store.tier_create/update/delete`, `store.zone_create/update/
+delete` (entity `store`, config id in the payload, polygon never
+copied — vertex count instead). No trigger duplicates any of them;
+e2e counts the rows.
+
+### 4.5 Tests and verification
+
+New: `pagination.test.ts` (clamp, round-trip, garbage/wrong-shape/
+cross-list cursors, exact-once walk), `store-config.rules.test.ts`
+(week completeness/duplicates/all-closed/overlap/midnight, polygon
+closure/bounds/degenerate/winding/holes/cap), mapper tests for the
+live config constraint names, generator tuple fixture, role-matrix
+entries for the twelve config operations plus the quote on the
+public allowlist, and `test/store-config.e2e.test.ts` (7 tests:
+hours driving `store_is_open_now` with intervals crafted around the
+current Kathmandu time, validation matrix, zone-beats-tier →
+deactivate → tier fallback → gap `no_fee_tier` → `out_of_range` →
+`store_closed` with fee, pending-store quote 404, overlap/invalid-
+polygon 422s incl. the `ST_IsValid` bowtie, staff-read/manager-
+write/cross-owner-404, tier+zone cursor walks with clamp and
+cross-list cursor 422, cookie CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1382 passed / 19 skipped (95 files;
+the Redis contract), API e2e 387 passed (14 files), shared 85
+passed, `shared:check-i18n` 49 codes en+ne, `openapi:check` and
+`check:api-types` clean (41 paths, 58 operations). No migration, so
+no `db:verify` in this task.

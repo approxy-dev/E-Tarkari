@@ -45,7 +45,7 @@ const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable
  * A NUMERIC(12,2) money amount as a string: up to ten integer digits and
  * at most two decimals, never negative, never a float.
  */
-const moneySchema = z
+export const moneySchema = z
   .string()
   .trim()
   .superRefine((value, ctx) => {

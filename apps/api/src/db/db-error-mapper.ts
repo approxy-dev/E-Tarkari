@@ -92,6 +92,13 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // Adding a staff member twice races to this unique (T3.03).
   [/store_staff_store_id_user_id_key/i, 'STORE_STAFF_EXISTS'],
   [/uq_product_name_per_store|product_variants_product_id_name_en_key/i, 'VALIDATION_ERROR'],
+  // Store config (T3.04): the service checks tier-threshold overlap and
+  // hours overlap first; these uniques/CHECKs are the race backstops and
+  // must answer the same 422, not a 500. Constraint names are the live
+  // 0001 ones (column/table uniques and unnamed CHECKs).
+  [/delivery_fee_tiers_store_id_up_to_distance_m_key/i, 'VALIDATION_ERROR'],
+  [/store_hours_store_id_day_of_week_open_time_key/i, 'VALIDATION_ERROR'],
+  [/store_hours_.*_check|delivery_fee_tiers_.*_check|delivery_zones_.*_check/i, 'VALIDATION_ERROR'],
   [/chk_phone_format|phone_format/i, 'VALIDATION_ERROR'],
   [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
   [/inventory/i, 'OUT_OF_STOCK'],

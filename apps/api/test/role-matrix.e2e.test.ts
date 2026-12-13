@@ -111,6 +111,9 @@ const PUBLIC_ALLOWLIST = [
   // T3.02: confirmed public-purpose imagery for anonymous shoppers.
   // Private purposes answer the same 404 as absent keys on this route.
   'GET /api/v1/uploads/{purpose}/{fileName}',
+  // T3.04: anonymous shoppers quote approved stores before login;
+  // pending/suspended/closed/missing stores answer the same 404.
+  'GET /api/v1/stores/{id}/delivery-quote',
   'GET /health',
   'GET /ready',
   'POST /api/v1/auth/console/login',
@@ -187,6 +190,22 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/stores/{id}/staff': 404,
   'PATCH /api/v1/stores/{id}/staff/{userId}': 422,
   'DELETE /api/v1/stores/{id}/staff/{userId}': 404,
+  // T3.04 store config. Allowed-role empty body: validation refuses
+  // write bodies (422); the dummy store id is nobody's (404). List
+  // reads carry no query, which is a valid first page — the dummy
+  // store still 404s (admin existence check; owner/staff ownership).
+  'GET /api/v1/stores/{id}/hours': 404,
+  'PUT /api/v1/stores/{id}/hours': 422,
+  'GET /api/v1/stores/{id}/delivery-tiers': 404,
+  'POST /api/v1/stores/{id}/delivery-tiers': 422,
+  'GET /api/v1/stores/{id}/delivery-tiers/{tierId}': 404,
+  'PATCH /api/v1/stores/{id}/delivery-tiers/{tierId}': 422,
+  'DELETE /api/v1/stores/{id}/delivery-tiers/{tierId}': 404,
+  'GET /api/v1/stores/{id}/delivery-zones': 404,
+  'POST /api/v1/stores/{id}/delivery-zones': 422,
+  'GET /api/v1/stores/{id}/delivery-zones/{zoneId}': 404,
+  'PATCH /api/v1/stores/{id}/delivery-zones/{zoneId}': 422,
+  'DELETE /api/v1/stores/{id}/delivery-zones/{zoneId}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */
