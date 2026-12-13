@@ -89,7 +89,16 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // enforce_order_transition guards.
   [/online payment is not confirmed yet/i, 'ORDER_NOT_PAYABLE'],
   [/handover code has not been verified/i, 'DELIVERY_CODE_INVALID'],
-  [/confirm\/weigh every item/i, 'VALIDATION_ERROR'],
+  // Ready with an unweighed line (T4.09): the service pre-checks and
+  // answers ORDER_ITEMS_UNWEIGHED with the count; this is the race
+  // backstop and must answer the same code, not a generic 422.
+  [/confirm\/weigh every item/i, 'ORDER_ITEMS_UNWEIGHED'],
+  // fill_order_item weighing tolerance (T4.09): 'packed quantity %
+  // exceeds ordered % (tolerance % %%)' — COD allows the
+  // `weight_tolerance_pct` setting (seeded 5), prepaid allows 0.
+  // The service pre-checks with params; this row is the backstop
+  // behind a setting flipped mid-transaction.
+  [/packed quantity .* exceeds ordered/i, 'WEIGHT_TOLERANCE_EXCEEDED'],
   // guard_offer_redemption: window/inactive/unapproved are one
   // sentence in the DB; the API distinguishes COUPON_EXPIRED
   // before insert, so the backstop is the generic code.

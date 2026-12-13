@@ -146,7 +146,8 @@
     "COUPON_CODE_TAKEN": 409,
     "OFFER_STATUS_CONFLICT": 409,
     "PAYMENT_METHOD_UNAVAILABLE": 422,
-    "IDEMPOTENCY_CONFLICT": 409
+    "IDEMPOTENCY_CONFLICT": 409,
+    "ORDER_ITEMS_UNWEIGHED": 409
   },
   "components": {
     "securitySchemes": {
@@ -3659,7 +3660,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED."
           },
           "messageKey": {
             "type": "string",
@@ -6782,6 +6783,23 @@
         "additionalProperties": false,
         "description": "Register (or refresh) this device for push notifications. Idempotent: registering the same token again updates its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller."
       },
+      "RejectOrderRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the store is rejecting, required, stored verbatim (trimmed) on the order and shown to the customer. A client may send a canned choice or free text; the column is text, not an enum.",
+            "example": "Out of fresh tomatoes today"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "A store rejection: the reason is the whole body."
+      },
       "ReplaceStoreHoursBody": {
         "type": "object",
         "properties": {
@@ -7041,6 +7059,444 @@
           "nextCursor"
         ],
         "description": "One keyset page of store offers. Items are `PublicOffer` in the public view and `OfferResponse` with `management=true` — the flag the client sent decides.",
+        "additionalProperties": false
+      },
+      "StoreOrderDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The ordering account."
+          },
+          "customerName": {
+            "type": "string",
+            "description": "The account’s current name."
+          },
+          "customerPhone": {
+            "type": "string",
+            "description": "The account’s current phone, in full: the store may need to call about a substitution or a short item. The delivery snapshot’s recipient phone rides `delivery` and may differ."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Sum of the rounded line totals, NPR decimal string."
+          },
+          "discount": {
+            "type": "string",
+            "description": "Goods discount from the applied offer, NPR decimal string."
+          },
+          "deliveryFee": {
+            "type": "string",
+            "description": "Delivery fee the DB derived, NPR decimal string."
+          },
+          "deliveryDiscount": {
+            "type": "string",
+            "description": "Delivery fee waived, NPR decimal string."
+          },
+          "taxTotal": {
+            "type": "string",
+            "description": "NPR decimal string; `\"0.00\"` in the pilot."
+          },
+          "packagingFee": {
+            "type": "string",
+            "description": "NPR decimal string; `\"0.00\"` in the pilot."
+          },
+          "total": {
+            "type": "string",
+            "description": "`subtotal - discount + deliveryFee - deliveryDiscount + taxTotal + packagingFee`. Follows the weighed quantities once packing starts."
+          },
+          "offerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The applied offer, or null."
+          },
+          "offerCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The applied offer’s code; null for none or an auto-applied sale."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderDetailItem"
+            },
+            "description": "Snapshot lines, name-ordered. `quantityFulfilled` is null until the line is weighed during `preparing`; every line must be weighed before the order can be marked ready."
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/OrderDelivery"
+          },
+          "statusHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreOrderStatusHistoryEntry"
+            },
+            "description": "Every transition with its actor, oldest first."
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderRefund"
+            },
+            "description": "Refunds against the order, oldest first."
+          },
+          "cancellationReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the order was cancelled or rejected; null otherwise."
+          },
+          "cancelledBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who cancelled or rejected, or null."
+          },
+          "placedAt": {
+            "type": "string",
+            "description": "When the order was placed, ISO 8601 UTC."
+          },
+          "scheduledFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Scheduled delivery, ISO 8601 UTC, or null."
+          },
+          "acceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readyAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pickedUpAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deliveredAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When cancelled or rejected, or null."
+          },
+          "totalAdjustedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When weighing last changed the total, ISO 8601 UTC, or null."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last change to the order row, ISO 8601 UTC — a polling client’s version."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "storeId",
+          "customerId",
+          "customerName",
+          "customerPhone",
+          "status",
+          "paymentMethod",
+          "paymentStatus",
+          "subtotal",
+          "discount",
+          "deliveryFee",
+          "deliveryDiscount",
+          "taxTotal",
+          "packagingFee",
+          "total",
+          "offerId",
+          "offerCode",
+          "items",
+          "delivery",
+          "statusHistory",
+          "refunds",
+          "cancellationReason",
+          "cancelledBy",
+          "placedAt",
+          "scheduledFor",
+          "acceptedAt",
+          "readyAt",
+          "pickedUpAt",
+          "deliveredAt",
+          "cancelledAt",
+          "totalAdjustedAt",
+          "updatedAt"
+        ],
+        "description": "One of the store’s orders in full: snapshot lines with weighed quantities, money breakdown, customer contact, delivery snapshot, status history with actors and refunds. Every store operation (accept/reject/preparing/ready/weigh) answers this shape as decided. The delivery code is never returned — only its HMAC is stored and the store has no use for the secret.",
+        "additionalProperties": false
+      },
+      "StoreOrdersQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ],
+            "description": "Only orders in this status. Omit for the whole queue: `pending` first (oldest first — the decision queue), then every other status oldest first.",
+            "example": "pending"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Store order queue query: pending-priority, oldest first."
+      },
+      "StoreOrdersResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreOrderSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the store queue, pending-priority oldest first.",
+        "additionalProperties": false
+      },
+      "StoreOrderStatusHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "fromStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled",
+              null
+            ],
+            "description": "Null on the placement entry."
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "changedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The acting user (customer, store staff, admin), or null for a job."
+          },
+          "at": {
+            "type": "string",
+            "description": "When the transition happened, ISO 8601 UTC."
+          }
+        },
+        "required": [
+          "fromStatus",
+          "toStatus",
+          "changedBy",
+          "at"
+        ],
+        "description": "One `order_status_history` transition with its actor, oldest first on the detail. The customer detail withholds the actor; the store detail keeps it for accountability.",
+        "additionalProperties": false
+      },
+      "StoreOrderSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "An unpaid online order cannot be accepted (`ORDER_NOT_PAYABLE`)."
+          },
+          "total": {
+            "type": "string",
+            "description": "Current order total, NPR decimal string."
+          },
+          "itemCount": {
+            "type": "integer",
+            "description": "Snapshot lines on the order."
+          },
+          "recipientName": {
+            "type": "string",
+            "description": "Delivery recipient from the placement snapshot. The phone is on the detail."
+          },
+          "placedAt": {
+            "type": "string",
+            "description": "When the order was placed, ISO 8601 UTC."
+          },
+          "scheduledFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scheduled delivery time, ISO 8601 UTC, or null."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "status",
+          "paymentMethod",
+          "paymentStatus",
+          "total",
+          "itemCount",
+          "recipientName",
+          "placedAt",
+          "scheduledFor"
+        ],
+        "description": "One order in the store queue, as a triage card.",
         "additionalProperties": false
       },
       "StoreResponse": {
@@ -8661,6 +9117,22 @@
         ],
         "description": "One sellable variant. Money and quantities are decimal strings, never JSON numbers.",
         "additionalProperties": false
+      },
+      "WeighOrderItemRequest": {
+        "type": "object",
+        "properties": {
+          "quantityFulfilled": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Actually weighed/packed quantity in sold units, decimal string (never a JSON number), `\"0\"` for a line that could not be packed at all. Only during `preparing`. Over the ordered quantity: COD allows the `weight_tolerance_pct` platform setting (seeded 5%) and the total follows; prepaid allows no excess at all (`WEIGHT_TOLERANCE_EXCEEDED`). Under is always allowed and the total drops — a prepaid difference is queued as a refund when the order is marked ready.",
+            "example": "2.100"
+          }
+        },
+        "required": [
+          "quantityFulfilled"
+        ],
+        "additionalProperties": false,
+        "description": "Weigh one line of a preparing order."
       }
     },
     "parameters": {}
@@ -22695,6 +23167,936 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders": {
+      "get": {
+        "operationId": "listStoreOrders",
+        "summary": "List the store order queue",
+        "description": "The store’s orders as triage cards, keyset-paginated: `pending` first, oldest placed first inside each band — pending orders await a decision, everything else is work in progress. Filter to one `status` for a plain oldest-first list. Admin, the owner, or any staff of the store; a cross-store probe is the same 404 as a missing store. Cards carry the recipient name, not the phone — contact details are on the detail.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "accepted",
+                "rejected",
+                "preparing",
+                "ready_for_pickup",
+                "rider_assigned",
+                "picked_up",
+                "delivered",
+                "cancelled"
+              ],
+              "description": "Only orders in this status. Omit for the whole queue: `pending` first (oldest first — the decision queue), then every other status oldest first.",
+              "example": "pending"
+            },
+            "required": false,
+            "description": "Only orders in this status. Omit for the whole queue: `pending` first (oldest first — the decision queue), then every other status oldest first.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of the queue, pending-priority oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrdersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, or no such order at this store (another store’s order is the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}": {
+      "get": {
+        "operationId": "getStoreOrder",
+        "summary": "Read one store order in full",
+        "description": "The order with its snapshot lines (including weighed quantities), money breakdown, customer name and phone in full (the store may need to call about a substitution), delivery snapshot, status history with actors, payment method/status, schedule and any refunds. Another store’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored and the store has no use for the secret.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order in full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, or no such order at this store (another store’s order is the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}/accept": {
+      "post": {
+        "operationId": "acceptStoreOrder",
+        "summary": "Accept a pending order",
+        "description": "Accepts a `pending` order. Any staff of the store may accept — orders are operations, not configuration. An unpaid online order cannot be accepted: 409 `ORDER_NOT_PAYABLE` until its payment is confirmed (COD accepts unpaid; the cash comes at the door). Accepting from any other status, a repeat included, is 409 `INVALID_ORDER_STATE`. Answers the order detail as accepted. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order detail as decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, or no such order at this store (another store’s order is the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE` (the order is not `pending`) or `ORDER_NOT_PAYABLE` (online payment not confirmed). Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}/preparing": {
+      "post": {
+        "operationId": "prepareStoreOrder",
+        "summary": "Start preparing an accepted order",
+        "description": "Moves an `accepted` order to `preparing` — the packing bench starts, and lines may now be weighed. Any staff of the store. From any other status, a repeat included, 409 `INVALID_ORDER_STATE`. Answers the order detail as preparing. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order detail as decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, or no such order at this store (another store’s order is the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not `accepted`. Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}/ready": {
+      "post": {
+        "operationId": "readyStoreOrder",
+        "summary": "Mark a weighed order ready for pickup",
+        "description": "Moves a `preparing` order to `ready_for_pickup`. Every line must be weighed first: an unweighed line is 409 `ORDER_ITEMS_UNWEIGHED` naming how many remain. The database converts the stock reservation to a sale at the weighed quantities and queues a pending refund when a prepaid order packed under its paid total. Any staff of the store. From any other status, a repeat included, 409 `INVALID_ORDER_STATE`. Answers the order detail as ready. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order detail as decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, or no such order at this store (another store’s order is the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE` (the order is not `preparing`) or `ORDER_ITEMS_UNWEIGHED` (a line has no weighed quantity). Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}/reject": {
+      "post": {
+        "operationId": "rejectStoreOrder",
+        "summary": "Reject a pending order",
+        "description": "Rejects a `pending` order with a required `reason`, stored on the order and shown to the customer. **Manager, owner or admin only** — plain staff operate the bench but do not refuse revenue (403). The database releases the stock reservation and any coupon usage and queues a pending refund for prepaid money. Rejecting from any other status, a repeat included, is 409 `INVALID_ORDER_STATE`; once accepted, the store cannot silently un-accept. Answers the order detail as rejected, refund row included. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order as rejected, with any queued refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: plain staff may not reject — a manager, the owner or an admin decides. Also the wrong-role answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, or no such order at this store (another store’s order is the same).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not `pending`. Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}/items/{itemId}": {
+      "patch": {
+        "operationId": "weighStoreOrderItem",
+        "summary": "Weigh one line of a preparing order",
+        "description": "Sets a line’s actually weighed/packed quantity, during `preparing` only (otherwise 409 `INVALID_ORDER_STATE`). Any staff of the store. Over the ordered quantity: COD allows the `weight_tolerance_pct` platform setting (seeded 5%) and the total follows the weighed quantity; prepaid allows no excess (`WEIGHT_TOLERANCE_EXCEEDED`) because the customer already paid for the ordered quantity. Under-weighing — `\"0\"` included — is always allowed and the total drops; a prepaid difference is queued as a refund at `ready`. Re-weighing to correct a line is allowed while preparing. Answers the order detail with the re-derived totals. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "orderId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order line id."
+            },
+            "required": true,
+            "description": "The order line id.",
+            "name": "itemId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeighOrderItemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order detail with the line weighed and totals re-derived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller, no such order at this store, or no such line on the order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not `preparing`. Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR` (malformed quantity) or `WEIGHT_TOLERANCE_EXCEEDED` (packed quantity beyond the tolerance for this payment method). Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

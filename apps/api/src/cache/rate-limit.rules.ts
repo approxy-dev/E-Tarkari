@@ -351,6 +351,26 @@ export const RATE_LIMITS = {
    * (each releasing stock and queueing refunds) is bounded.
    */
   orderCancel: { bucket: 'orderCancel', key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Store order queue + detail reads (T4.09): per user at the
+   * order-read bound. The queue is a polling surface — a packing
+   * bench refreshing every few seconds while orders are live —
+   * and 120/min leaves that room while bounding a loop.
+   */
+  storeOrderReads: { bucket: 'storeOrderReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Store order operations (T4.09): accept/reject/preparing/ready
+   * plus one weigh call per line, per user. A busy bench working
+   * a queue legitimately makes hundreds of calls in a quarter
+   * hour (a 20-line order is 24 calls alone), so the bound is
+   * 300 per 15 minutes — still loop-bounding, never bench-blocking.
+   */
+  storeOrderMutations: {
+    bucket: 'storeOrderMutations',
+    key: 'user',
+    limit: 300,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

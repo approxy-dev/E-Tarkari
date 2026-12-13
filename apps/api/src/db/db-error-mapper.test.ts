@@ -202,8 +202,11 @@ describe('mapDbError', () => {
       ['handover code has not been verified', 'DELIVERY_CODE_INVALID'],
       [
         'confirm/weigh every item (quantity_fulfilled) before marking the order ready',
-        'VALIDATION_ERROR',
+        'ORDER_ITEMS_UNWEIGHED',
       ],
+      // fill_order_item weighing tolerance (T4.09)
+      ['packed quantity 2.200 exceeds ordered 2.000 (tolerance 5 %)', 'WEIGHT_TOLERANCE_EXCEEDED'],
+      ['packed quantity 2.001 exceeds ordered 2.000 (tolerance 0 %)', 'WEIGHT_TOLERANCE_EXCEEDED'],
       // guard_offer_redemption
       ['offer 99999999-9999-4999-8999-999999999999 is not redeemable', 'COUPON_INVALID'],
       [

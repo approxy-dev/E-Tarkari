@@ -5,6 +5,7 @@ import {
   PRODUCT_UNITS,
   REFUND_STATUSES,
 } from '@etarkari/shared/enums';
+import { QUANTITY_STRING } from '../../modules/products/variant-rules.js';
 import { registry, z } from '../registry.js';
 import { CheckoutQuoteItemSchema } from './checkout.schema.js';
 
@@ -539,3 +540,263 @@ export const CancelOrderRequestSchema = registry.register(
     }),
 );
 export type CancelOrderRequest = z.infer<typeof CancelOrderRequestSchema>;
+
+/**
+ * Store order operations schemas (T4.09), recorded in
+ * `docs/phase4-notes.md` §9. The queue is oldest-first with
+ * `pending` priority (a pending order is awaiting a decision
+ * against the accept timeout; everything else is work in
+ * progress). The detail is the customer's snapshot record plus
+ * what the bench needs and the customer detail withholds: the
+ * account name/phone in full (the store must be able to call
+ * about a substitution — masking would defeat the contact the
+ * order itself created; the queue card carries the recipient
+ * name only, so the number is one deliberate open away), the
+ * history actors, and who cancelled/rejected. The delivery code
+ * is absent here too: only its HMAC is stored, and the store
+ * never needs the handover secret.
+ */
+
+export const StoreOrdersQuerySchema = registry.register(
+  'StoreOrdersQuery',
+  z
+    .object({
+      status: z
+        .enum(ORDER_STATUSES)
+        .optional()
+        .openapi({
+          description:
+            'Only orders in this status. Omit for the whole queue: ' +
+            '`pending` first (oldest first — the decision queue), ' +
+            'then every other status oldest first.',
+          example: 'pending',
+        }),
+      cursor: z
+        .string()
+        .min(1)
+        .max(512)
+        .optional()
+        .openapi({
+          description:
+            'Opaque keyset cursor from a previous response’s `nextCursor`. ' +
+            'Omit for the first page; never construct one.',
+        }),
+      limit: z.coerce.number().int().optional().openapi({
+        description: 'Page size, default 20, clamped to 1–100.',
+        example: 20,
+      }),
+    })
+    .strict()
+    .openapi({
+      description: 'Store order queue query: pending-priority, oldest first.',
+      additionalProperties: false,
+    }),
+);
+export type StoreOrdersQuery = z.infer<typeof StoreOrdersQuerySchema>;
+
+/** One queue card: enough to triage, no lines, no phone number. */
+export const StoreOrderSummarySchema = registry.register(
+  'StoreOrderSummary',
+  z
+    .object({
+      id: z.string().uuid(),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      status: z.enum(ORDER_STATUSES),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentStatus: z
+        .enum(PAYMENT_STATUSES)
+        .describe('An unpaid online order cannot be accepted (`ORDER_NOT_PAYABLE`).'),
+      total: z.string().describe('Current order total, NPR decimal string.'),
+      itemCount: z.number().int().describe('Snapshot lines on the order.'),
+      recipientName: z
+        .string()
+        .describe('Delivery recipient from the placement snapshot. The phone is on the detail.'),
+      placedAt: z.string().describe('When the order was placed, ISO 8601 UTC.'),
+      scheduledFor: z
+        .string()
+        .nullable()
+        .describe('The scheduled delivery time, ISO 8601 UTC, or null.'),
+    })
+    .openapi({
+      description: 'One order in the store queue, as a triage card.',
+      additionalProperties: false,
+    }),
+);
+export type StoreOrderSummary = z.infer<typeof StoreOrderSummarySchema>;
+
+export const StoreOrdersResponseSchema = registry.register(
+  'StoreOrdersResponse',
+  z
+    .object({
+      items: z.array(StoreOrderSummarySchema),
+      nextCursor: z
+        .string()
+        .nullable()
+        .describe('Cursor for the next page, or null when the walk is finished.'),
+    })
+    .openapi({
+      description: 'One keyset page of the store queue, pending-priority oldest first.',
+      additionalProperties: false,
+    }),
+);
+export type StoreOrdersResponse = z.infer<typeof StoreOrdersResponseSchema>;
+
+/** One transition with its actor — insiders see who moved the order. */
+export const StoreOrderStatusHistoryEntrySchema = registry.register(
+  'StoreOrderStatusHistoryEntry',
+  z
+    .object({
+      fromStatus: z.enum(ORDER_STATUSES).nullable().describe('Null on the placement entry.'),
+      toStatus: z.enum(ORDER_STATUSES),
+      changedBy: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe('The acting user (customer, store staff, admin), or null for a job.'),
+      at: z.string().describe('When the transition happened, ISO 8601 UTC.'),
+    })
+    .openapi({
+      description:
+        'One `order_status_history` transition with its actor, oldest ' +
+        'first on the detail. The customer detail withholds the actor; ' +
+        'the store detail keeps it for accountability.',
+      additionalProperties: false,
+    }),
+);
+export type StoreOrderStatusHistoryEntry = z.infer<typeof StoreOrderStatusHistoryEntrySchema>;
+
+export const StoreOrderDetailSchema = registry.register(
+  'StoreOrderDetail',
+  z
+    .object({
+      id: z.string().uuid(),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      storeId: z.string().uuid(),
+      customerId: z.string().uuid().describe('The ordering account.'),
+      customerName: z.string().describe('The account’s current name.'),
+      customerPhone: z
+        .string()
+        .describe(
+          'The account’s current phone, in full: the store may need to ' +
+            'call about a substitution or a short item. The delivery ' +
+            'snapshot’s recipient phone rides `delivery` and may differ.',
+        ),
+      status: z.enum(ORDER_STATUSES),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentStatus: z.enum(PAYMENT_STATUSES),
+      subtotal: z.string().describe('Sum of the rounded line totals, NPR decimal string.'),
+      discount: z.string().describe('Goods discount from the applied offer, NPR decimal string.'),
+      deliveryFee: z.string().describe('Delivery fee the DB derived, NPR decimal string.'),
+      deliveryDiscount: z.string().describe('Delivery fee waived, NPR decimal string.'),
+      taxTotal: z.string().describe('NPR decimal string; `"0.00"` in the pilot.'),
+      packagingFee: z.string().describe('NPR decimal string; `"0.00"` in the pilot.'),
+      total: z
+        .string()
+        .describe(
+          '`subtotal - discount + deliveryFee - deliveryDiscount + taxTotal + packagingFee`. ' +
+            'Follows the weighed quantities once packing starts.',
+        ),
+      offerId: z.string().uuid().nullable().describe('The applied offer, or null.'),
+      offerCode: z
+        .string()
+        .nullable()
+        .describe('The applied offer’s code; null for none or an auto-applied sale.'),
+      items: z
+        .array(OrderDetailItemSchema)
+        .describe(
+          'Snapshot lines, name-ordered. `quantityFulfilled` is null until ' +
+            'the line is weighed during `preparing`; every line must be ' +
+            'weighed before the order can be marked ready.',
+        ),
+      delivery: OrderDeliverySchema,
+      statusHistory: z
+        .array(StoreOrderStatusHistoryEntrySchema)
+        .describe('Every transition with its actor, oldest first.'),
+      refunds: z.array(OrderRefundSchema).describe('Refunds against the order, oldest first.'),
+      cancellationReason: z
+        .string()
+        .nullable()
+        .describe('Why the order was cancelled or rejected; null otherwise.'),
+      cancelledBy: z.string().uuid().nullable().describe('Who cancelled or rejected, or null.'),
+      placedAt: z.string().describe('When the order was placed, ISO 8601 UTC.'),
+      scheduledFor: z.string().nullable().describe('Scheduled delivery, ISO 8601 UTC, or null.'),
+      acceptedAt: z.string().nullable(),
+      readyAt: z.string().nullable(),
+      pickedUpAt: z.string().nullable(),
+      deliveredAt: z.string().nullable(),
+      cancelledAt: z.string().nullable().describe('When cancelled or rejected, or null.'),
+      totalAdjustedAt: z
+        .string()
+        .nullable()
+        .describe('When weighing last changed the total, ISO 8601 UTC, or null.'),
+      updatedAt: z
+        .string()
+        .describe('Last change to the order row, ISO 8601 UTC — a polling client’s version.'),
+    })
+    .openapi({
+      description:
+        'One of the store’s orders in full: snapshot lines with weighed ' +
+        'quantities, money breakdown, customer contact, delivery ' +
+        'snapshot, status history with actors and refunds. Every store ' +
+        'operation (accept/reject/preparing/ready/weigh) answers this ' +
+        'shape as decided. The delivery code is never returned — only ' +
+        'its HMAC is stored and the store has no use for the secret.',
+      additionalProperties: false,
+    }),
+);
+export type StoreOrderDetail = z.infer<typeof StoreOrderDetailSchema>;
+
+export const RejectOrderRequestSchema = registry.register(
+  'RejectOrderRequest',
+  z
+    .object({
+      reason: z
+        .string()
+        .trim()
+        .min(1)
+        .max(500)
+        .openapi({
+          description:
+            'Why the store is rejecting, required, stored verbatim ' +
+            '(trimmed) on the order and shown to the customer. A ' +
+            'client may send a canned choice or free text; the ' +
+            'column is text, not an enum.',
+          example: 'Out of fresh tomatoes today',
+        }),
+    })
+    .strict()
+    .openapi({
+      description: 'A store rejection: the reason is the whole body.',
+      additionalProperties: false,
+    }),
+);
+export type RejectOrderRequest = z.infer<typeof RejectOrderRequestSchema>;
+
+export const WeighOrderItemRequestSchema = registry.register(
+  'WeighOrderItemRequest',
+  z
+    .object({
+      quantityFulfilled: z
+        .string()
+        .regex(QUANTITY_STRING)
+        .openapi({
+          description:
+            'Actually weighed/packed quantity in sold units, decimal ' +
+            'string (never a JSON number), `"0"` for a line that ' +
+            'could not be packed at all. Only during `preparing`. ' +
+            'Over the ordered quantity: COD allows the ' +
+            '`weight_tolerance_pct` platform setting (seeded 5%) and ' +
+            'the total follows; prepaid allows no excess at all ' +
+            '(`WEIGHT_TOLERANCE_EXCEEDED`). Under is always allowed ' +
+            'and the total drops — a prepaid difference is queued ' +
+            'as a refund when the order is marked ready.',
+          example: '2.100',
+        }),
+    })
+    .strict()
+    .openapi({
+      description: 'Weigh one line of a preparing order.',
+      additionalProperties: false,
+    }),
+);
+export type WeighOrderItemRequest = z.infer<typeof WeighOrderItemRequestSchema>;

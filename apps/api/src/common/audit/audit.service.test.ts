@@ -21,8 +21,11 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * actions (the trigger owns create/deactivate/watched updates;
  * `offer.update` covers the rest, `offer.approve`/`offer.reject`
  * carry the decision reason) the T4.07 `order.place` action
- * (no audit trigger on `orders`) and the T4.08 `order.cancel`
- * decision record beside the status history. A rename here splits the audit trail for one event
+ * (no audit trigger on `orders`), the T4.08 `order.cancel`
+ * decision record beside the status history and the T4.09 store
+ * operations (`order.accept/reject/preparing/ready` beside
+ * history, `order.weigh` the only actor record weighing has).
+ * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -51,6 +54,11 @@ describe('AUDIT_ACTIONS catalog', () => {
         'offer.update',
         'order.place',
         'order.cancel',
+        'order.accept',
+        'order.reject',
+        'order.preparing',
+        'order.ready',
+        'order.weigh',
         'category.deactivate',
         'category.update',
         'product.create',

@@ -328,6 +328,18 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/me/orders': 200,
   'GET /api/v1/me/orders/{id}': 404,
   'POST /api/v1/me/orders/{id}/cancel': 422,
+  // T4.09 store order operations (admin/owner/staff; the
+  // manager/staff split and ownership are the service's). Empty
+  // body: the dummy store/order is nobody's (404 on the reads
+  // and the body-less transitions); reject and weigh need
+  // bodies, so validation refuses first (422).
+  'GET /api/v1/stores/{id}/orders': 404,
+  'GET /api/v1/stores/{id}/orders/{orderId}': 404,
+  'POST /api/v1/stores/{id}/orders/{orderId}/accept': 404,
+  'POST /api/v1/stores/{id}/orders/{orderId}/reject': 422,
+  'POST /api/v1/stores/{id}/orders/{orderId}/preparing': 404,
+  'POST /api/v1/stores/{id}/orders/{orderId}/ready': 404,
+  'PATCH /api/v1/stores/{id}/orders/{orderId}/items/{itemId}': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

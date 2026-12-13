@@ -21,7 +21,7 @@ import { registerFavoritesPaths } from './paths/favorites.paths.js';
 import { registerCartPaths } from './paths/cart.paths.js';
 import { registerCheckoutPaths } from './paths/checkout.paths.js';
 import { registerOffersPaths } from './paths/offers.paths.js';
-import { registerOrdersPaths } from './paths/orders.paths.js';
+import { registerOrdersPaths, registerStoreOrderPaths } from './paths/orders.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -106,6 +106,7 @@ function ensurePathsRegistered(): void {
   registerCheckoutPaths(registry);
   registerOffersPaths(registry);
   registerOrdersPaths(registry);
+  registerStoreOrderPaths(registry);
   pathsRegistered = true;
 }
 

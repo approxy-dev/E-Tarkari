@@ -252,6 +252,50 @@ export const AUDIT_ACTIONS = {
    * total, queued refund amount (null when nothing was prepaid).
    */
   orderCancel: 'order.cancel',
+  /**
+   * The store accepted a pending order (T4.09). History records the
+   * transition and actor; this row is the decision record beside it
+   * (the `order.cancel` pairing), carrying the store, payment
+   * method/status and total the acceptance was judged against —
+   * an unpaid online order never reaches here
+   * (`ORDER_NOT_PAYABLE`). Data: store id, from/to status, payment
+   * method/status, total.
+   */
+  orderAccept: 'order.accept',
+  /**
+   * The store rejected a pending order (T4.09; manager/owner/admin
+   * only — plain staff operate but do not refuse revenue). Beside
+   * the history row, carrying what history cannot: the required
+   * reason and the refund the DB queued for prepaid money (stock
+   * and coupon release are the trigger's). Data: store id, reason,
+   * payment method, total, queued refund amount (null for COD).
+   */
+  orderReject: 'order.reject',
+  /**
+   * The store started preparing an accepted order (T4.09). The
+   * history pairing again: who started packing, against which
+   * total, is the record a later weighing dispute reads. Data:
+   * store id, from/to status, payment method, total.
+   */
+  orderPreparing: 'order.preparing',
+  /**
+   * The store marked a weighed order ready for pickup (T4.09).
+   * Beside history, carrying the final total after weighing and
+   * the weight-adjustment refund the DB queued when a prepaid
+   * order packed under (null when none). Data: store id, from/to
+   * status, payment method, total, queued refund amount.
+   */
+  orderReady: 'order.ready',
+  /**
+   * A line's weighed/packed quantity was set during preparing
+   * (T4.09). No history row exists for weighing — this audit row
+   * is the only actor record — and it carries the before/after
+   * quantities and totals, so a customer disputing the packed
+   * weight or the adjusted total can be answered from the trail.
+   * Data: store id, item/variant ids, ordered quantity, fulfilled
+   * before/after, total before/after.
+   */
+  orderWeigh: 'order.weigh',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

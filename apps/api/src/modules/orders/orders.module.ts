@@ -6,18 +6,30 @@ import { OffersModule } from '../offers/offers.module.js';
 import { OrdersController } from './orders.controller.js';
 import { OrdersRepository } from './orders.repository.js';
 import { OrdersService } from './orders.service.js';
+import { StoreOrdersController } from './store-orders.controller.js';
+import { StoreOrdersRepository } from './store-orders.repository.js';
+import { StoreOrdersService } from './store-orders.service.js';
 
 /**
- * Customer orders (T4.07 placement, T4.08 reads + cancel).
- * `CheckoutModule` supplies the shared
+ * Customer orders (T4.07 placement, T4.08 reads + cancel) and
+ * store order operations (T4.09 queue/detail/accept/reject/
+ * preparing/weigh/ready). `CheckoutModule` supplies the shared
  * line/store reads placement re-validates inside its transaction,
  * `OffersModule` the discount computation, `SessionModule` the
- * audit service; `DbModule` and `ConfigModule` are global.
+ * audit service; `DbModule` and `ConfigModule` are global. The
+ * store service reuses `OrdersRepository`'s item/refund reads so
+ * both details render the same snapshot rows.
  */
 @Module({
   imports: [CheckoutModule, OffersModule, SessionModule],
-  controllers: [OrdersController],
-  providers: [OrdersRepository, OrdersService, CsrfGuard],
+  controllers: [OrdersController, StoreOrdersController],
+  providers: [
+    OrdersRepository,
+    OrdersService,
+    StoreOrdersRepository,
+    StoreOrdersService,
+    CsrfGuard,
+  ],
   exports: [OrdersService],
 })
 export class OrdersModule {}

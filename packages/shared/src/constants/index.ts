@@ -87,6 +87,12 @@ export const ERROR_CODES = [
   // replayed with a different order than the one it first placed.
   'PAYMENT_METHOD_UNAVAILABLE',
   'IDEMPOTENCY_CONFLICT',
+  // Store order operations (T4.09): marking an order ready while a
+  // line still has no weighed/packed quantity. Distinct from
+  // INVALID_ORDER_STATE (the transition itself is legal from
+  // `preparing`) so the packing client can highlight the unweighed
+  // lines instead of reporting a state error.
+  'ORDER_ITEMS_UNWEIGHED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -227,6 +233,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // a conflict with the order that key already placed; the client
   // must mint a fresh key for a genuinely new order.
   IDEMPOTENCY_CONFLICT: 409,
+  // Ready with an unweighed line (T4.09): a conflict with the
+  // order's current state, like INVALID_ORDER_STATE — weigh every
+  // line first and the same call succeeds.
+  ORDER_ITEMS_UNWEIGHED: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

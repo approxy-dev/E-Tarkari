@@ -1283,3 +1283,175 @@ files), API e2e 817 passed (29 files), shared 85 passed,
 `check:api-types` clean (78 paths, 120 operations). No
 migration, so no `db:verify` in this task. Shared was built
 before `openapi:export` (the T4.04 trap).
+
+## 9. T4.09 — Store order operations
+
+Seven operations in `src/modules/orders/store-orders.*`
+(controller/service/repository/rules beside the customer
+module, reusing its item/refund reads), no migration: the
+order triggers already carry the rules. OpenAPI regenerated
+(85 paths, 127 operations) with the shared client; the role
+matrix gained the seven allowed-role answers (queue/detail/
+body-less transitions 404 on the dummy store, reject/weigh
+422). One new error code (en+ne — 66 codes):
+`ORDER_ITEMS_UNWEIGHED` (409). Rate limits: `storeOrderReads`
+120/min per user (queue polling), `storeOrderMutations`
+300/15 min per user (a 20-line order is 24 calls). CSRF on
+every write, as everywhere.
+
+### 9.1 Plain staff operate; reject is a decision
+
+The T3 pattern — plain staff read-only — governs
+configuration (fees, hours, catalog, stock), where a wrong
+write reprices the store. Orders are operations: the person
+holding the tomatoes is plain staff, and gating accept/
+preparing/weigh/ready behind a manager would stall every
+order on one account. **Decision: any staff of the store may
+read and operate; reject is manager/owner/admin only** (plain
+staff 403, the store was listed to them), because refusing
+revenue and queueing a refund is a decision like the config
+writes. Admin and the owner do everything; a cross-store
+probe is the ownership 404 on every verb, admin included for
+a missing store. This also settles the roadmap's silence on
+who weighs: the bench.
+
+### 9.2 Queue, detail, and the customer's phone
+
+The queue is keyset-paged **pending-priority, oldest first**
+(`pending` band first — those orders await a decision against
+T4.10's accept timeout — then every other status, oldest
+placed first inside each band; the band rides the cursor).
+`?status=` collapses it to plain oldest-first. Cards carry
+the recipient name, status, payment, total and line count —
+not the phone. The detail is the customer's snapshot record
+plus what the bench needs and the customer detail withholds:
+**customer name and phone in full** (the store must be able
+to call about a substitution; masking would defeat the
+contact the order itself created, and the number is one
+deliberate open away from the queue), the delivery snapshot,
+history **with actors**, `cancelledBy`, refunds and
+`totalAdjustedAt`. The delivery code is absent here too —
+only its HMAC is stored and the store has no use for the
+handover secret. Every operation answers the detail as
+decided, re-read inside the writing transaction.
+
+### 9.3 Transitions: one each, DB-enforced, nothing idempotent
+
+Each operation is exactly one transition from exactly one
+status (accept/reject from `pending`, preparing from
+`accepted`, ready from `preparing`); anything else — a repeat
+included — is 409 `INVALID_ORDER_STATE` with
+`fromStatus`/`toStatus`, the cancel pattern. Reject is
+`pending`-only even though the DB allows cancelling later
+states: once accepted the customer was told the order is
+coming, and the store's exit is the customer's cancel or a
+support path, not a silent un-accept. The order row locks
+first (the serialisation point against a customer cancel or
+a second staff member), the UPDATE repeats the status
+predicate, and `enforce_order_transition` remains the
+authority behind both. Accepting an unpaid online order is
+pre-checked to 409 `ORDER_NOT_PAYABLE` with
+payment method/status params (the trigger's `online payment
+is not confirmed yet` prose maps to the same code as the race
+backstop); COD accepts unpaid, wallet accepts paid. Reject
+requires the reason (trimmed, 1–500, stored verbatim with
+`cancelled_by` = the actor; `cancelled_at` is the trigger's
+stamp) and everything consequential is the DB's, verified
+not reimplemented: `order_status_effects` releases the stock
+reservation and coupon usage (usable again even at a
+per-user limit of 1) and queues a pending refund for prepaid
+money.
+
+Audit `order.accept/reject/preparing/ready` beside the
+history row, not instead of it — history records the
+transition and actor (from `app.user_id`, proven in e2e),
+the audit row is the decision record carrying store, payment
+method, total, the reject reason, and the refund that
+transition queued (diffed by id, so reject's prepaid refund
+and ready's weight-adjustment refund are named exactly).
+This extends the roadmap's `order.accept/reject/ready` with
+`preparing`, for the same reason cancel audits beside
+history: who started packing, against which total, is what a
+later weighing dispute reads.
+
+### 9.4 Weighing: tolerance, totals, and the unweighed refusal
+
+`PATCH …/items/:itemId {quantityFulfilled}` is
+**`preparing`-only** (before that nothing is packed; after
+`ready` the DB locks the lines) — otherwise 409
+`INVALID_ORDER_STATE` with `requiredStatus`. The quantity is
+a decimal string, `"0"` allowed (a line that could not be
+packed at all), re-weighing to correct a line allowed while
+preparing, every weigh audited (`order.weigh` — the only
+actor record weighing has — with before/after quantities and
+totals).
+
+The DB rule, verified in `fill_order_item`: fulfilled may
+exceed ordered by the `weight_tolerance_pct` platform setting
+(seeded 5) **for COD only; prepaid tolerance is 0** — a
+prepaid customer already paid for the ordered quantity, a
+COD customer pays the adjusted total at the door. The
+service pre-checks in exact milli-unit arithmetic (the
+setting read inside the transaction, malformed values
+mirroring the seeded 5 rather than inventing a wider
+tolerance) and answers 422 `WEIGHT_TOLERANCE_EXCEEDED` with
+ordered/fulfilled/tolerance params; the trigger's
+`packed quantity … exceeds ordered …` prose now maps to the
+same code (it was unmapped — a 500 waiting for its first
+over-weigh). **Under-weighing has no floor beyond zero**:
+the generated `line_total` follows the fulfilled quantity,
+`recalc_order_subtotals` re-derives subtotal/total with the
+coupon discount clamped, and at `ready` the DB queues the
+prepaid difference as a `weight adjustment` refund while a
+COD total simply drops. When a weigh changes the total the
+service stamps `total_adjusted_at` (the column's stated
+purpose, which no trigger maintains; latest adjustment
+wins, the audit trail keeps every step).
+
+Ready with any line still unweighed is the new 409
+**`ORDER_ITEMS_UNWEIGHED`** with `unweighedCount` — distinct
+from `INVALID_ORDER_STATE` because the transition is legal
+from `preparing` and the packing client should highlight the
+unweighed lines, not report a state error. The trigger's
+`confirm/weigh every item …` prose was remapped from the
+generic `VALIDATION_ERROR` to the same code, so the race
+backstop answers identically. At ready, the reservation
+converts to a sale at the weighed quantities (proven:
+reserved drops by the ordered quantity, on-hand by the
+weighed one).
+
+### 9.5 Tests and verification
+
+New: `store-orders.rules.test.ts` (9: transition table,
+staff/manager split, tolerance boundary/prepaid/fractional/
+setting mirror, queue cursor), `store-orders.service.test.ts`
+(13: queue card without phone, detail phone/actors,
+cross-store/customer refusals, staff accept + audit, unpaid
+online vs paid wallet, wrong-status/repeat, staff-reject 403
+vs manager reject with refund audit, ready unweighed count,
+foreign 404, COD ceiling weigh + adjustment stamp, tolerance
+bounds both methods, under-weigh, weigh outside preparing),
+schema +3 (queue query, reject reason, weigh quantity),
+db-error-mapper rows (packed-quantity prose, unweighed
+remap), audit catalog +5, role-matrix entries, shared
+dispatch count 120 → 127, and
+`test/store-order-operations.e2e.test.ts` (8: pending→ready
+walk by plain staff with COD 5% over-weigh adjusting
+290.00 → 300.00, history actors, audit sequence, sale at
+weighed quantity; queue priority/filter/cursor; reject
+restores stock+coupon with wallet refund queued and staff
+403; ready unweighed 409; COD beyond 5% refused and
+under-weigh dropping the total; wallet over-weigh refused
+and under-weigh queueing the 50.00 weight-adjustment refund;
+unpaid eSewa accept `ORDER_NOT_PAYABLE` then paid accepts;
+cross-store 404s, anonymous/customer/rider/CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2257 passed / 19
+skipped (146 files), API e2e 867 passed (30 files), shared
+85 passed, `shared:check-i18n` 66 codes en+ne,
+`openapi:check` and `check:api-types` clean (85 paths, 127
+operations). No migration, so no
+`db:verify` in this task. Shared was built before
+`openapi:export` (the T4.04 trap); `etarkari_test` was
+refreshed first (`db:test-create`, 6 migrations).

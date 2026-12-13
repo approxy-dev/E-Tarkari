@@ -3,6 +3,9 @@ import {
   CancelOrderRequestSchema,
   OrdersQuerySchema,
   PlaceOrderRequestSchema,
+  RejectOrderRequestSchema,
+  StoreOrdersQuerySchema,
+  WeighOrderItemRequestSchema,
 } from './orders.schema.js';
 
 /**
@@ -117,5 +120,45 @@ describe('order reads + cancel schemas (T4.08)', () => {
     expect(CancelOrderRequestSchema.safeParse({ reason: '   ' }).success).toBe(false);
     expect(CancelOrderRequestSchema.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
     expect(CancelOrderRequestSchema.safeParse({ reason: 'x', force: true }).success).toBe(false);
+  });
+});
+
+describe('store order operations schemas (T4.09)', () => {
+  it('queue query: optional status filter, cursor and clamped limit inputs', () => {
+    expect(StoreOrdersQuerySchema.parse({})).toEqual({});
+    expect(StoreOrdersQuerySchema.parse({ status: 'pending', limit: '5' })).toEqual({
+      status: 'pending',
+      limit: 5,
+    });
+    expect(StoreOrdersQuerySchema.safeParse({ status: 'shipped' }).success).toBe(false);
+    expect(StoreOrdersQuerySchema.safeParse({ sort: 'newest' }).success).toBe(false);
+  });
+
+  it('reject requires a bounded reason and nothing else', () => {
+    expect(RejectOrderRequestSchema.parse({ reason: '  Out of tomatoes  ' })).toEqual({
+      reason: 'Out of tomatoes',
+    });
+    expect(RejectOrderRequestSchema.safeParse({}).success).toBe(false);
+    expect(RejectOrderRequestSchema.safeParse({ reason: '   ' }).success).toBe(false);
+    expect(RejectOrderRequestSchema.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
+    expect(RejectOrderRequestSchema.safeParse({ reason: 'x', refund: true }).success).toBe(false);
+  });
+
+  it('weigh quantity is a decimal string, zero allowed, numbers refused', () => {
+    expect(WeighOrderItemRequestSchema.parse({ quantityFulfilled: '2.100' })).toEqual({
+      quantityFulfilled: '2.100',
+    });
+    expect(WeighOrderItemRequestSchema.parse({ quantityFulfilled: '0' })).toEqual({
+      quantityFulfilled: '0',
+    });
+    expect(WeighOrderItemRequestSchema.safeParse({ quantityFulfilled: 2.1 }).success).toBe(false);
+    expect(WeighOrderItemRequestSchema.safeParse({ quantityFulfilled: '-1' }).success).toBe(false);
+    expect(WeighOrderItemRequestSchema.safeParse({ quantityFulfilled: '1.0001' }).success).toBe(
+      false,
+    );
+    expect(WeighOrderItemRequestSchema.safeParse({}).success).toBe(false);
+    expect(
+      WeighOrderItemRequestSchema.safeParse({ quantityFulfilled: '1', note: 'heavy' }).success,
+    ).toBe(false);
   });
 });
