@@ -52,6 +52,9 @@ export class AppConfig implements Env {
   get REDIS_URL(): string | undefined {
     return this.env.REDIS_URL;
   }
+  get REDIS_KEY_PREFIX(): string {
+    return this.env.REDIS_KEY_PREFIX;
+  }
 
   get JWT_ACCESS_SECRET(): string | undefined {
     return this.env.JWT_ACCESS_SECRET;
@@ -87,6 +90,12 @@ export class AppConfig implements Env {
   }
   get corsOrigins(): string[] {
     return this.env.corsOrigins;
+  }
+  get CONSOLE_ORIGINS(): string {
+    return this.env.CONSOLE_ORIGINS;
+  }
+  get consoleOrigins(): string[] {
+    return this.env.consoleOrigins;
   }
 
   get SMS_PROVIDER(): Env['SMS_PROVIDER'] {

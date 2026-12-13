@@ -1,0 +1,44 @@
+import type { RateLimitOptions } from '../common/decorators/rate-limit.decorator.js';
+
+/**
+ * The rate-limit policy, in one place.
+ *
+ * Every number the spec fixes lives here rather than on a controller method, so
+ * the whole policy can be read at once and reviewed as a policy. `windowSeconds`
+ * is in seconds; the busywork of converting to milliseconds belongs to the
+ * adapter.
+ *
+ * Limits that the operator can tune come from `AppConfig` (the OTP caps), and
+ * are resolved in the guard rather than duplicated here.
+ */
+
+/** Applied to every route that is not `@SkipRateLimit`. */
+export const GLOBAL_RATE_LIMIT: RateLimitOptions = {
+  key: 'ip',
+  limit: 120,
+  windowSeconds: 60,
+};
+
+/**
+ * Note on `@auth/*` entries: these are the limits from §7.5. They are declared
+ * now, with the routes that will use them, because writing the numbers down in
+ * one file is what makes a later "why is login limited to 10?" answerable.
+ */
+export const RATE_LIMITS = {
+  /**
+   * Login is limited both per IP and per identifier. Two keys, because they
+   * stop different attacks: the IP key stops one host trying many accounts, the
+   * identifier key stops a botnet trying one account from many hosts.
+   */
+  consoleLoginIp: { key: 'ip', limit: 20, windowSeconds: 15 * 60 },
+  consoleLoginIdentifier: { key: 'identifier', limit: 10, windowSeconds: 15 * 60 },
+  /** TOTP attempts are per authenticated user: the password is already known. */
+  consoleTotp: { key: 'user', limit: 5, windowSeconds: 5 * 60 },
+  /** A second-factor prompt must not be brute-forced in 6 digits. */
+  otpVerify: { key: 'phone', limit: 10, windowSeconds: 15 * 60 },
+  refresh: { key: 'ip', limit: 60, windowSeconds: 60 },
+  passwordReset: { key: 'phone', limit: 5, windowSeconds: 60 * 60 },
+} as const satisfies Record<string, RateLimitOptions>;
+
+/** A limit the operator tunes through configuration. */
+export type ConfiguredLimit = 'otpRequestCooldown' | 'otpPerPhoneDaily' | 'otpPerIpDaily';

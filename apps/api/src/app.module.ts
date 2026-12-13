@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { AppConfig, ConfigModule } from './config/config.module.js';
 import { DbModule } from './db/db.module.js';
+import { CacheModule } from './cache/cache.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { buildLoggerConfig } from './common/logging/logger.config.js';
+import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 
 @Module({
   imports: [
@@ -24,8 +27,19 @@ import { buildLoggerConfig } from './common/logging/logger.config.js';
         }),
     }),
     DbModule,
+    CacheModule,
     HealthModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...
+  ],
+  providers: [
+    {
+      // Global so a new route inherits the per-route machinery without opting
+      // in. It does nothing for a route without `@RateLimit`: the coarse limit
+      // is Express middleware in `main.ts`, because a guard never runs for a
+      // request whose path did not match a route.
+      provide: APP_GUARD,
+      useClass: RateLimitGuard,
+    },
   ],
 })
 export class AppModule {}

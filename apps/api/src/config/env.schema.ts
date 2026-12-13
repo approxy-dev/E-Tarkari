@@ -73,6 +73,12 @@ export const envSchema = z
     DB_IDLE_TX_TIMEOUT_MS: z.coerce.number().int().min(0).default(15_000),
 
     REDIS_URL: z.string().min(1).optional(),
+    /**
+     * Namespace for every key written to Redis. An empty string disables it,
+     * which is what a dedicated instance wants. It exists because two
+     * environments (or two apps) regularly share one managed Redis.
+     */
+    REDIS_KEY_PREFIX: z.string().default('etarkari:'),
 
     JWT_ACCESS_SECRET: longSecret.optional(),
     JWT_REFRESH_SECRET: longSecret.optional(),
@@ -90,6 +96,17 @@ export const envSchema = z
     HMAC_KEY: longSecret.optional(),
 
     CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:3001'),
+    /**
+     * The subset of `CORS_ORIGINS` that authenticates with cookies (the admin
+     * and store consoles). Only these origins get
+     * `Access-Control-Allow-Credentials`, because a credentialled response lets
+     * any script on that origin read a cookie-authenticated reply.
+     *
+     * Defaults to the admin dev server. Must be a subset of `CORS_ORIGINS`:
+     * an origin that is not allowed to call the API cannot be allowed to send
+     * cookies to it, and allowing that combination would be a quiet hole.
+     */
+    CONSOLE_ORIGINS: z.string().default('http://localhost:3001'),
 
     SMS_PROVIDER: z.enum(['log', 'sparrow', 'aakash']).default('log'),
     SMS_API_KEY: z.string().optional(),
@@ -183,6 +200,29 @@ export const envSchema = z
           message: 'must not contain a wildcard in production or staging',
         });
       }
+      if (parseCorsOrigins(value.CONSOLE_ORIGINS).includes('*')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CONSOLE_ORIGINS'],
+          message: 'must not contain a wildcard: credentials cannot be sent to a wildcard origin',
+        });
+      }
+    }
+
+    // Structural, so it applies everywhere: a console origin that is not in the
+    // allowlist is never reachable, and silently having no effect is worse than
+    // refusing to boot.
+    {
+      const allowedOrigins = new Set(parseCorsOrigins(value.CORS_ORIGINS));
+      for (const consoleOrigin of parseCorsOrigins(value.CONSOLE_ORIGINS)) {
+        if (!allowedOrigins.has(consoleOrigin)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['CONSOLE_ORIGINS'],
+            message: `contains "${consoleOrigin}", which is not in CORS_ORIGINS`,
+          });
+        }
+      }
     }
 
     if (production) {
@@ -258,7 +298,10 @@ export const envSchema = z
  * array on the way out, which is why the output type cannot be inferred
  * directly from the input object.
  */
-export type Env = z.infer<typeof envSchema> & { corsOrigins: string[] };
+export type Env = z.infer<typeof envSchema> & {
+  corsOrigins: string[];
+  consoleOrigins: string[];
+};
 
 /** Parses and validates the environment. Throws a readable, grouped error. */
 export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
@@ -267,6 +310,7 @@ export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
     return {
       ...parsed.data,
       corsOrigins: parseCorsOrigins(parsed.data.CORS_ORIGINS),
+      consoleOrigins: parseCorsOrigins(parsed.data.CONSOLE_ORIGINS),
     };
   }
 

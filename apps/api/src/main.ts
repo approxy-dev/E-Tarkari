@@ -8,7 +8,11 @@ import { AppModule } from './app.module.js';
 import { AppConfig } from './config/config.module.js';
 import { loadEnvFile } from './config/load-env.js';
 import { validateEnv } from './config/env.schema.js';
+import { corsMiddleware } from './config/cors.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { globalRateLimitMiddleware } from './common/middleware/global-rate-limit.middleware.js';
+import { RateLimiterService } from './cache/rate-limiter.service.js';
+import { GLOBAL_RATE_LIMIT } from './cache/rate-limit.rules.js';
 
 async function bootstrap(): Promise<void> {
   // Local development only; a no-op in production and test. Must run before
@@ -38,6 +42,13 @@ async function bootstrap(): Promise<void> {
   // Do not advertise the framework.
   app.disable('x-powered-by');
 
+  // A 100 KB body limit. Every endpoint accepts small JSON documents; without a
+  // limit, one client can allocate memory faster than the event loop frees it.
+  // Nest's default parser is replaced rather than layered, so there is exactly
+  // one parser and one limit in effect.
+  app.useBodyParser('json', { limit: '100kb' });
+  app.useBodyParser('urlencoded', { limit: '100kb', extended: false });
+
   app.use(
     helmet({
       // The API serves JSON and Swagger, not pages, so the CSP that matters is
@@ -58,11 +69,19 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  app.enableCors({
-    origin: config.corsOrigins,
-    credentials: true,
-    exposedHeaders: ['x-request-id'],
-  });
+  // Credentials are scoped to the console origins, so this cannot be the plain
+  // `enableCors` call: that applies one policy to every origin.
+  app.use(corsMiddleware({ origins: config.corsOrigins, consoleOrigins: config.consoleOrigins }));
+
+  // Mounted before the router, so a request to a path that does not exist is
+  // still counted. A guard would never run for it, which left the coarse limit
+  // trivially bypassable.
+  app.use(
+    globalRateLimitMiddleware(app.get(RateLimiterService), GLOBAL_RATE_LIMIT.limit, {
+      // Probes must never be limited: a 429 is read as "not ready".
+      exemptPaths: ['/health', '/ready'],
+    }),
+  );
 
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'ready'] });
   app.useGlobalFilters(new AllExceptionsFilter());

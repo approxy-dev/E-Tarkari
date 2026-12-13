@@ -71,8 +71,61 @@ describe('validateEnv defaults', () => {
   });
 
   it('splits CORS_ORIGINS into a trimmed array', () => {
-    const env = validateEnv({ CORS_ORIGINS: ' http://a.test , http://b.test ,' });
+    const env = validateEnv({
+      CORS_ORIGINS: ' http://a.test , http://b.test ,',
+      // Required once CORS_ORIGINS is customised: the default console origin is
+      // not in the new list, and the schema refuses that rather than silently
+      // configuring credentials for an unreachable origin.
+      CONSOLE_ORIGINS: 'http://a.test',
+    });
     expect(env.corsOrigins).toEqual(['http://a.test', 'http://b.test']);
+  });
+
+  it('splits CONSOLE_ORIGINS and keeps it a subset of CORS_ORIGINS', () => {
+    const env = validateEnv({
+      CORS_ORIGINS: 'http://admin.test,http://shop.test',
+      CONSOLE_ORIGINS: 'http://admin.test',
+    });
+    expect(env.consoleOrigins).toEqual(['http://admin.test']);
+    // The console is reachable and credentialled; the shop is not credentialled.
+    expect(env.corsOrigins).toContain(env.consoleOrigins[0]);
+  });
+
+  it('defaults REDIS_KEY_PREFIX and allows disabling it with an empty string', () => {
+    expect(validateEnv({}).REDIS_KEY_PREFIX).toBe('etarkari:');
+    // A dedicated instance wants no namespacing, and '' is how that is said.
+    expect(validateEnv({ REDIS_KEY_PREFIX: '' }).REDIS_KEY_PREFIX).toBe('');
+  });
+});
+
+describe('validateEnv CORS consistency', () => {
+  it('refuses a console origin that is not in the allowlist', () => {
+    // A console origin outside CORS_ORIGINS can never be reached, so allowing
+    // it to start would mean credentials are configured for an origin that
+    // cannot call the API at all. Failing at boot is the honest outcome.
+    expect(() =>
+      validateEnv({
+        CORS_ORIGINS: 'http://shop.test',
+        CONSOLE_ORIGINS: 'http://admin.test',
+      }),
+    ).toThrow(/admin\.test.*not in CORS_ORIGINS/s);
+  });
+
+  it('accepts the defaults, which are self-consistent', () => {
+    const env = validateEnv({});
+    for (const origin of env.consoleOrigins) {
+      expect(env.corsOrigins).toContain(origin);
+    }
+  });
+
+  it('refuses a wildcard console origin even in production', () => {
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        CORS_ORIGINS: 'https://admin.example.com',
+        CONSOLE_ORIGINS: '*',
+      }),
+    ).toThrow(/CONSOLE_ORIGINS/);
   });
 });
 

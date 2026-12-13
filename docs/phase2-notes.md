@@ -177,3 +177,91 @@ Redis is **not running** until the machine is rebooted. Everything Redis-shaped 
 cooldowns, deny-lists, SMS budget, BullMQ) is therefore built behind the `CacheStore` port with a
 working in-memory adapter, so the phase is fully testable now and switches to real Redis when
 `REDIS_URL` is set. No task may make a test pass only when Redis is present.
+
+---
+
+## 11. Findings from T2.06 (security middleware, cache, rate limiting)
+
+Written after the task was implemented and the behaviour was measured, not planned.
+
+### 11.1 A Nest guard cannot enforce a global limit — the coarse limit is middleware
+
+The first implementation put the 120 req/min limit in a global `APP_GUARD`. A guard only runs once a
+request has **matched a route**, so the limit was enforced for known endpoints and skipped entirely for
+everything else. Measured on a real boot:
+
+```
+130 requests to /api/v1/definitely-not-a-route  ->  130 x 404, 0 x 429
+```
+
+That is a usable bypass: an attacker does not need a valid path to consume the process's capacity, and
+the cheapest flood is the one that also fills the error log. The coarse limit now runs as Express
+middleware mounted before the router (`common/middleware/global-rate-limit.middleware.ts`), which counts
+every request that reaches the process. Re-measured:
+
+```
+130 requests to /api/v1/definitely-not-a-route  ->  120 x 404, 10 x 429
+```
+
+The per-route limits stay on the guard (`@RateLimit`), because they need route metadata and, for the
+`user` and `phone` keys, the resolved identity and the parsed body.
+
+### 11.2 `@SkipRateLimit` is route metadata, so it does not exempt the coarse limit
+
+This is a consequence of 11.1 and is worth knowing before someone relies on the flag. A skipped route
+still spends the shared per-IP window. The only absolute exemptions are the path-based ones passed to
+the middleware: `/health` and `/ready`. That is deliberate — an orchestrator that reads a 429 from a
+readiness probe as "unready" would pull every instance out of rotation at once.
+
+### 11.3 Global and route limits must not share a counter
+
+Both default to keying on the client IP. Without a scope, a 2-per-minute endpoint would consume the
+global 120-per-minute allowance and be blocked by the _route_ limit at 46 requests instead of at 2, and
+the global limiter would trip far too early on busy clients. The keys are therefore `rl:global:ip:{ip}`
+and `rl:route:ip:{ip}`. Asserted in `rate-limit.guard.test.ts`.
+
+### 11.4 `TRUST_PROXY_HOPS` is what stops a rotating `X-Forwarded-For` from defeating the limiter
+
+`clientIp` never reads `X-Forwarded-For` itself; it defers to Express, so the behaviour is decided by
+one `app.set('trust proxy', n)` call. Measured with the default `TRUST_PROXY_HOPS=0` and a different
+spoofed address on every request:
+
+```
+125 requests, each with a distinct X-Forwarded-For  ->  120 x 404, 5 x 429
+```
+
+i.e. the header was ignored. `ip.trust-proxy.test.ts` pins both directions: with trust off the header
+is ignored, and with one trusted hop only the proxy-appended (rightmost) address is used, so a
+client-prepended value changes nothing.
+
+### 11.5 The Redis adapter is contract-tested, but skipped on this machine
+
+`cache/cache-store.contract.test.ts` runs one set of assertions against every adapter. The memory half
+always runs (16 tests). The Redis half skips with a single warning while no server is reachable, so a
+suite that cannot connect still has value. After the reboot — or in CI with a Redis service — it runs
+and is the only thing that verifies the `INCR`+`PEXPIRE` Lua script, the atomicity of 100 concurrent
+increments, and that a non-extending window really does not move.
+
+Set `TEST_REDIS_URL` to point the suite at a non-default server.
+
+### 11.6 Helmet in development deliberately omits HSTS and relaxes CSP for `/docs`
+
+Verified headers on a dev boot: `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy`,
+`Cross-Origin-Resource-Policy`, `Origin-Agent-Cluster`; **no** `X-Powered-By`, **no**
+`Strict-Transport-Security` (plaintext dev origin), **no** `Access-Control-Allow-Credentials` on the
+web-store origin.
+
+### 11.7 `import type` on an injected class broke DI again, and the module-graph test caught it
+
+`db.service.ts` had `import { type AppConfig } ...`, which erases the value and leaves `Function` in the
+design-time metadata, so Nest could not resolve index 0. Reintroduced by a later edit and caught by
+`test/module-graph.test.ts`, whose whole purpose is exactly this. The import is now a value import with
+a comment saying why, and `consistent-type-imports` stays off for `apps/api`.
+
+### 11.8 Test counts at the end of T2.06
+
+```
+@etarkari/shared   44 passed
+@etarkari/api     210 passed, 19 skipped (the Redis adapter contract)
+```
