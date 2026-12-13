@@ -8,7 +8,9 @@ import {
   deliveryCodeHash,
   isOrderIdShape,
   fingerprintItems,
+  ifNoneMatchMatches,
   normalizeInstructions,
+  orderDetailEtag,
   normalizeOfferCode,
   parseIdempotencyKey,
   sameFingerprint,
@@ -203,5 +205,39 @@ describe('customer cancel + list cursor (T4.08)', () => {
     expect(isOrderIdShape('99999999-9999-4999-8999-999999999999')).toBe(true);
     expect(isOrderIdShape('not-a-uuid')).toBe(false);
     expect(isOrderIdShape('')).toBe(false);
+  });
+});
+
+describe('order detail ETag polling (T4.10)', () => {
+  const detail = { id: 'o1', status: 'pending', updatedAt: '2026-12-14T00:00:00.000Z' };
+
+  it('is a weak tag, stable for the same representation', () => {
+    expect(orderDetailEtag(detail)).toMatch(/^W\/"[0-9a-f]{32}"$/);
+    expect(orderDetailEtag({ ...detail })).toBe(orderDetailEtag(detail));
+  });
+
+  it('changes when the representation changes even if updatedAt does not', () => {
+    // The weigh-to-exactly-ordered case: quantityFulfilled moves,
+    // the orders row (and updatedAt) does not.
+    const weighed = { ...detail, items: [{ quantityFulfilled: '2.000' }] };
+    expect(orderDetailEtag(weighed)).not.toBe(orderDetailEtag(detail));
+    expect(orderDetailEtag({ ...detail, status: 'accepted' })).not.toBe(orderDetailEtag(detail));
+  });
+
+  it('matches by weak comparison: exact, list, star, strong spelling', () => {
+    const etag = orderDetailEtag(detail);
+    expect(ifNoneMatchMatches(etag, etag)).toBe(true);
+    expect(ifNoneMatchMatches(`"other", ${etag}`, etag)).toBe(true);
+    expect(ifNoneMatchMatches('*', etag)).toBe(true);
+    expect(ifNoneMatchMatches(etag.replace('W/', ''), etag)).toBe(true);
+    expect(ifNoneMatchMatches([etag], etag)).toBe(true);
+  });
+
+  it('does not match a stale tag, garbage, or a missing header', () => {
+    const etag = orderDetailEtag(detail);
+    expect(ifNoneMatchMatches('"stale"', etag)).toBe(false);
+    expect(ifNoneMatchMatches('not-a-tag', etag)).toBe(false);
+    expect(ifNoneMatchMatches(undefined, etag)).toBe(false);
+    expect(ifNoneMatchMatches('', etag)).toBe(false);
   });
 });

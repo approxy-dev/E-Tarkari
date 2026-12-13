@@ -1455,3 +1455,178 @@ operations). No migration, so no
 `db:verify` in this task. Shared was built before
 `openapi:export` (the T4.04 trap); `etarkari_test` was
 refreshed first (`db:test-create`, 6 migrations).
+
+## 10. T4.10 — Order expiry + realtime decision, and Phase 4 exit
+
+Migration **0007** (the next number after 0006), one new
+maintenance job, one header on an existing read, no new
+operations and no new error codes: OpenAPI stays 85 paths / 127
+operations, regenerated for the `ETag`/`If-None-Match` contract
+with the shared client. ADR
+[0022](./decisions/0022-order-status-polling.md) records the
+realtime decision; `docs/ops-jobs.md` gains the job.
+
+### 10.1 The setting and the deadline
+
+`order_accept_timeout_minutes` is seeded by 0007 at **30** with
+`ON CONFLICT (key) DO NOTHING` — re-applying the seed never
+resets an admin-tuned value (SQL suite S2 proves the upsert
+keeps a tuned 45). The job reads it once per run through
+`parseOrderAcceptTimeoutMinutes`
+(`jobs/order-expiry.rules.ts`): a JSON number or numeric string
+naming an integer in **5..1440** is honoured; anything else —
+absent, boolean, fraction, zero, a `3000`-for-`30` typo — falls
+back to the seeded 30 rather than clamping, the
+weight-tolerance rule: a malformed console write must neither
+mass-cancel fresh orders nor silently become a day-long timeout
+nobody chose. 0007 also adds the partial index
+`idx_orders_pending_placed` so the scan never walks
+delivered/cancelled history.
+
+The deadline (`orderAcceptDeadline`, mirrored in the job's SQL
+and proven against real rows): an immediate order expires at
+`placed_at + timeout`. A **scheduled** order expires at the
+later of `placed_at + timeout` and the earlier of
+`scheduled_for - timeout` and `placed_at + 24h` — the store
+always gets its full timeout from placement (a 30-minute
+timeout must not kill an order scheduled 45 minutes out before
+anyone could react), ideally decides a timeout before packing
+time, and never leaves a week-out order unconfirmed for a
+week: a day is the confirmation cap. Expiry is
+`now >= deadline`.
+
+### 10.2 The job: every minute, per-order transactions
+
+`order-expiry` runs **every minute**, first run 30 s after boot
+(ahead of drift-check, so a restart clears what expired while
+the API was down first). Five minutes was considered and
+rejected: the timeout is a customer-facing promise tunable down
+to 5 minutes, the scan is the partial pending index, and a run
+cancels at most **100** orders (oldest deadline first; the
+cadence drains any backlog), so the minute cadence is cheap
+and the cancellation lands within a minute of the deadline.
+
+Candidates are scanned unlocked, then each order is locked
+`FOR UPDATE` in **its own transaction** and re-judged — still
+`pending`, deadline still crossed — before an update that
+repeats the status predicate: `status = 'cancelled'`,
+`cancellation_reason = 'store_timeout'`, `cancelled_by` null.
+A store accept, a customer cancel or a second job instance
+that locks first wins; the loser sees the decided status and
+skips unaudited, which is also the idempotence proof. Per-order
+transactions isolate failures: one poisoned order counts as
+`failed`, logs at `error` with its id, stays pending and is
+retried next minute instead of rolling back the batch and
+blocking every later expiry behind it. Everything
+consequential is the DB's, verified not reimplemented:
+`order_status_effects` releases the stock reservation and the
+coupon usage (`used_count` back down, redemption released) and
+queues the pending refund for prepaid money. History actor is
+null (`withTx(null)`), and each cancellation audits
+`order.auto_cancel` (actor null, joined the catalog) inside its
+transaction: store, order number, timeout judged against,
+placed/scheduled/deadline, payment method, total, and the
+refund the trigger queued (diffed by id, the store-reject
+pattern; null for COD). A non-zero run logs at `warn`;
+`rows=<n>` carries `cancelled/failed/timeoutMinutes` detail.
+
+Trap found by the e2e, not by reading: the locked re-read
+bound a parameter its SQL never referenced (the scan's `now`
+carried over), so every per-order transaction failed its bind
+and the job cancelled nothing while reporting `failed` — the
+failure isolation worked exactly as designed and hid the bug
+from everything except the acceptance test. Parameter
+numbering in the two statements now differs deliberately
+(scan `$1..$4`, lock `$1..$3`) and is commented as such by
+shape.
+
+### 10.3 Realtime: polling with a representation ETag (ADR 0022)
+
+SSE and WebSocket were rejected for now (ADR 0022): status
+changes are human-paced, there is no push sender yet, the rate
+limits were already sized for polling, and either streaming
+option is a subsystem (auth-on-connect, heartbeat, reconnect,
+cross-instance fan-out) bought to save seconds. Push, when it
+lands, becomes the wake-up; polling remains reconciliation.
+
+`GET /me/orders/:id` — the customer detail only, the surface
+the roadmap named — carries a weak `ETag` and
+`Cache-Control: private, no-cache` (plus `Vary:
+Authorization, Cookie`); a matching `If-None-Match` answers
+**304** with no body. One correction to the roadmap sketch:
+the validator is a **hash of the rendered representation, not
+`updated_at`**. Weighing a line to exactly its ordered
+quantity changes `quantityFulfilled` without touching the
+orders row (the subtotal recalc no-ops, `total_adjusted_at`
+stamps only when the total moves), refund status lives on
+`refunds`, the store summary is live storefront values, and
+`updatedAt` renders at millisecond precision — an
+`updated_at` tag would 304 over real changes. Hashing what the
+client would receive makes the tag change exactly when the
+body would; `updatedAt` stays in the body as the readable
+version. Ownership is judged before the tag (the service reads
+the caller's order or throws), so a foreign order holding the
+exact tag is still the one 404, never a 304. The store
+queue/detail carry no ETag yet — queue membership changes
+under the poller, and the same pattern extends to the store
+detail when a client needs it. Suggested cadence 10–15 s
+while live, inside `orderReads` 120/min.
+
+### 10.4 Tests and verification
+
+New: `order-expiry.rules.test.ts` (6: setting bounds/fallback
+matrix, deadline immediate/scheduled/full-timeout/24h-cap),
+maintenance-jobs +4 (seventh registration at 60 s/30 s stagger,
+stale cancel shape + audit, malformed-setting fallback,
+decided-between-scan-and-lock skip, one failure not stopping
+the batch), orders.rules +4 (weak tag stability, change
+without `updatedAt` moving, weak-comparison matching,
+stale/garbage/missing), audit catalog +1, SQL suite
+`0007_order_accept_timeout` (3: seeded bounded number,
+re-seed keeps tuned value, partial index), and
+`test/order-expiry.e2e.test.ts` (6: stale wallet+coupon order
+auto-cancels once — reason/by/at, stock and coupon released,
+190.00 refund queued, history + audit actor null, second run
+a no-op; fresh untouched; scheduled deadline + 24h cap;
+accept race exactly one winner and accepted never expires;
+tuned 5 honoured, malformed 0 falls back; ETag 304/empty,
+foreign-tag 404, accept changes the tag, settled 304).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2278 passed / 19 skipped
+(149 files), API e2e 874 passed (32 files), shared 85 passed,
+`shared:check-i18n` 66 codes en+ne, `openapi:check` and
+`check:api-types` clean (85 paths, 127 operations),
+`db:verify` green (7 migrations; SQL 218 passed / 0 failed
+across 6 suites; hardening 32; concurrency 11). Shared was
+built before `openapi:export` (the T4.04 trap);
+`etarkari_test` was refreshed first (`db:test-create`, 7
+migrations).
+
+### 10.5 Phase 4 exit
+
+The exit smoke is permanent: `test/phase4-smoke.e2e.test.ts`
+(1 test) — the customer discovers the seeded-like store at
+their pin (serviceable, open, tier fee quoted), browses the
+catalog (in stock, priced), carts two lines, quotes with no
+verdicts at exactly 290.00, places COD from the cart (quote ==
+placed, delivery code once, stock reserved), the store
+accepts/prepares/weighs (COD 5% over-weigh 290.00 → 300.00)
+and readies with the reservation converting to a sale at the
+weighed quantity, the customer polls the detail to a 304, and
+a second order is cancelled with its reserved stock restored
+and no COD refund. The other exit criteria are their own
+gates, all green in §10.4: the concurrency suite (11 checks,
+inside `db:verify`) and the role matrix (inside the e2e run,
+complete at 127 operations). Out of scope as the roadmap
+fixed: rider assignment/delivery (Phase 6), online payment
+capture (Phase 5), order editing after placement, split
+payments, tips.
+
+**Phase 4 is complete**: T4.01–T4.10 landed, 85 paths / 127
+operations, 66 error codes, 7 migrations. Phase 5 (payments,
+wallet, refunds, returns, reviews) is next; its T5.01
+migration takes number 0008 — the roadmap's "migration 0006"
+for G7 predates 0006/0007 being spent on the inventory
+threshold and this timeout, so the number, not the work,
+moves.

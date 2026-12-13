@@ -59,6 +59,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'order.preparing',
         'order.ready',
         'order.weigh',
+        'order.auto_cancel',
         'category.deactivate',
         'category.update',
         'product.create',

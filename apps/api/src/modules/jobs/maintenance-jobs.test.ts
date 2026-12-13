@@ -7,6 +7,7 @@ import {
   CART_CLEANUP_JOB,
   DRIFT_CHECK_JOB,
   MaintenanceJobs,
+  ORDER_EXPIRY_JOB,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
   UPLOAD_CLEANUP_JOB,
@@ -61,7 +62,7 @@ function build(options: { rowCount?: number; driftCount?: string } = {}): Fakes 
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the six jobs with their cadences and staggered first runs', () => {
+  it('registers the seven jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -71,6 +72,7 @@ describe('MaintenanceJobs definitions', () => {
       [UPLOAD_CLEANUP_JOB, 60 * 60 * 1000, 7 * 60 * 1000],
       [BATCH_EXPIRY_JOB, DAY_MS, 8 * 60 * 1000],
       [CART_CLEANUP_JOB, DAY_MS, 9 * 60 * 1000],
+      [ORDER_EXPIRY_JOB, 60 * 1000, 30 * 1000],
     ]);
   });
 
@@ -316,5 +318,135 @@ describe('cart-cleanup (T4.04)', () => {
       rowsAffected: 0,
       detail: 'abandoned=0',
     });
+  });
+});
+
+describe('order-expiry (T4.10)', () => {
+  const ORDER_ID = '11111111-1111-4111-8111-111111111111';
+
+  function buildExpiry(options: {
+    setting?: unknown;
+    candidates?: string[];
+    lockedStatus?: string;
+    deadlineOffsetMs?: number;
+    failUpdate?: boolean;
+  }) {
+    const queries: Array<{ text: string; params: readonly unknown[] }> = [];
+    const txActors: Array<string | null> = [];
+    const audits: Array<Record<string, unknown>> = [];
+    const client = {
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        if (text.includes('FOR UPDATE')) {
+          return {
+            rows: [
+              {
+                id: ORDER_ID,
+                order_number: '100001',
+                store_id: '22222222-2222-4222-8222-222222222222',
+                status: options.lockedStatus ?? 'pending',
+                payment_method: 'wallet',
+                total: '290.00',
+                placed_at: new Date(NOW - 31 * 60 * 1000),
+                scheduled_for: null,
+                deadline: new Date(NOW + (options.deadlineOffsetMs ?? -60 * 1000)),
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        if (text.startsWith('SELECT id FROM refunds')) return { rows: [], rowCount: 0 };
+        if (text.includes('UPDATE orders')) {
+          if (options.failUpdate) throw new Error('trigger exploded');
+          return { rows: [], rowCount: 1 };
+        }
+        if (text.includes('SUM(amount)')) return { rows: [{ amount: '290.00' }], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
+      },
+    } as unknown as TxClient;
+    const db = {
+      queryOne: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return options.setting === undefined ? null : { value: options.setting };
+      },
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return (options.candidates ?? [ORDER_ID]).map((id) => ({ id }));
+      },
+      withTx: async <T>(actor: string | null, fn: (c: TxClient) => Promise<T>): Promise<T> => {
+        txActors.push(actor);
+        return fn(client);
+      },
+    } as unknown as DbService;
+    const hook: DriftAlertHook = { onInventoryDrift: () => undefined };
+    const audit = {
+      record: async (_client: TxClient, event: Record<string, unknown>) => {
+        audits.push(event);
+        return true;
+      },
+    } as unknown as AuditService;
+    return {
+      jobs: new MaintenanceJobs(db, hook, undefined, audit),
+      queries,
+      txActors,
+      audits,
+    };
+  }
+
+  it('cancels a stale pending order as store_timeout, actor null, auditing the refund', async () => {
+    const fakes = buildExpiry({ setting: 30 });
+    const result = await fakes.jobs.expirePendingOrders(NOW);
+    expect(result).toEqual({
+      rowsAffected: 1,
+      detail: 'cancelled=1 failed=0 timeoutMinutes=30',
+    });
+    expect(fakes.txActors).toEqual([null]);
+    // Candidate scan: pending only, deadline expression, batch limit.
+    const scan = fakes.queries.find((q) => q.text.includes("o.status = 'pending'"));
+    expect(scan?.text).toContain('scheduled_for');
+    expect(scan?.params).toEqual([new Date(NOW), 30, 24 * 60, 100]);
+    const update = fakes.queries.find((q) => q.text.includes('UPDATE orders'));
+    expect(update?.text).toContain("cancellation_reason = 'store_timeout'");
+    expect(update?.text).toContain('cancelled_by = NULL');
+    expect(update?.text).toContain("status = 'pending'");
+    expect(fakes.audits).toEqual([
+      expect.objectContaining({
+        actorUserId: null,
+        action: 'order.auto_cancel',
+        entityType: 'order',
+        entityId: ORDER_ID,
+        oldData: { status: 'pending' },
+        data: expect.objectContaining({
+          reason: 'store_timeout',
+          timeoutMinutes: 30,
+          queuedRefundAmount: '290.00',
+        }),
+      }),
+    ]);
+  });
+
+  it('a malformed setting falls back to the seeded 30', async () => {
+    const fakes = buildExpiry({ setting: 0, candidates: [] });
+    const result = await fakes.jobs.expirePendingOrders(NOW);
+    expect(result.detail).toBe('cancelled=0 failed=0 timeoutMinutes=30');
+    expect(fakes.txActors).toEqual([]);
+  });
+
+  it('an order decided between scan and lock is skipped, unaudited (the accept race)', async () => {
+    const fakes = buildExpiry({ setting: 30, lockedStatus: 'accepted' });
+    const result = await fakes.jobs.expirePendingOrders(NOW);
+    expect(result.rowsAffected).toBe(0);
+    expect(fakes.queries.some((q) => q.text.includes('UPDATE orders'))).toBe(false);
+    expect(fakes.audits).toEqual([]);
+  });
+
+  it('one failing order counts as failed and does not stop the batch', async () => {
+    const fakes = buildExpiry({ setting: 30, failUpdate: true });
+    const result = await fakes.jobs.expirePendingOrders(NOW);
+    expect(result).toEqual({
+      rowsAffected: 0,
+      detail: 'cancelled=0 failed=1 timeoutMinutes=30',
+    });
+    expect(fakes.audits).toEqual([]);
   });
 });

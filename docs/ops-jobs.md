@@ -9,14 +9,15 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 
 ## API maintenance jobs
 
-| Job               | Cadence      | Work                                                                                                                                                                 |
-| ----------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                             |
-| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                       |
-| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                        |
-| `upload-cleanup`  | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                 |
-| `batch-expiry`    | daily        | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09) |
-| `cart-cleanup`    | daily        | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                            |
+| Job               | Cadence      | Work                                                                                                                                                                                                                                                        |
+| ----------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                                                                                                                    |
+| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                                                                                                              |
+| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                                                                                                               |
+| `upload-cleanup`  | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                                                                                                        |
+| `batch-expiry`    | daily        | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09)                                                                                        |
+| `cart-cleanup`    | daily        | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                                                                                                                   |
+| `order-expiry`    | every minute | auto-cancel `pending` orders past the `order_accept_timeout_minutes` accept deadline (seeded 30, migration 0007) with reason `store_timeout`, auditing `order.auto_cancel` per order; stock/coupon release and prepaid refunds are the DB trigger's (T4.10) |
 
 (The SQL binds the cutoff as a parameter computed from the app clock; the
 effect is the statement above. The seven-day grace on refresh tokens keeps
@@ -38,17 +39,19 @@ worker.
   instances would run every job twice. Production cannot be in this mode:
   the env schema refuses production without `REDIS_URL`.
 
-First runs after boot are staggered minutes out (drift-check ~1 min,
-otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup ~7 min,
-batch-expiry ~8 min, cart-cleanup ~9 min) rather than a full interval
-later, so a frequently restarted deployment still cleans up. The jobs are
-idempotent; an extra run is harmless.
+First runs after boot are staggered (order-expiry ~30 s, drift-check
+~1 min, otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup
+~7 min, batch-expiry ~8 min, cart-cleanup ~9 min) rather than a full
+interval later, so a frequently restarted deployment still cleans
+up — and orders that expired while the API was down are cancelled
+first. The jobs are idempotent; an extra run is harmless.
 
 ### Logs and failures
 
 Every run logs `job <name> started`, then
 `job <name> finished rows=<n> durationMs=<ms>` (drift-check adds
-`drift=<n>`, batch-expiry `expired=<n>`, cart-cleanup `abandoned=<n>`), or
+`drift=<n>`, batch-expiry `expired=<n>`, cart-cleanup `abandoned=<n>`,
+order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`), or
 `job <name> failed durationMs=<ms>: <error>` at `error`.
 
 - A non-zero cart-cleanup count additionally logs at `warn` with the
@@ -60,6 +63,17 @@ Every run logs `job <name> started`, then
   stock was sitting on a shelf. The job writes no spoilage movement
   (G8) — each flip's `batch.expire` audit row carries the remainder,
   and the store reconciles stock by hand.
+- A non-zero order-expiry count additionally logs at `warn` with
+  the count and timeout: a store let orders die unaccepted, which
+  is operator-visible. Each cancellation audits `order.auto_cancel`
+  (actor null). One order failing to cancel does not fail the run —
+  it counts as `failed`, logs at `error` with the order id, stays
+  pending, and the next minute's run retries it. The timeout is the
+  `order_accept_timeout_minutes` platform setting (seeded 30 by
+  migration 0007; integer 5–1440, anything malformed falls back to
+  30). Scheduled orders expire a timeout before their scheduled
+  time (never sooner than a timeout after placement, never later
+  than a day after it); a run cancels at most 100 orders.
 - A non-zero drift count additionally logs at `error` through the
   `DriftAlertHook` seam. Stock is written only through
   `inventory_movements`, so drift means a bug or a manual edit: investigate

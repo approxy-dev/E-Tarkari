@@ -164,7 +164,12 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
       'customer’s order, a missing id and a malformed id are the ' +
       'same 404. The delivery code is never returned: only its ' +
       'HMAC is stored, so the code from the placement 201 is the ' +
-      'only copy and the client stores it.',
+      'only copy and the client stores it. This is the ' +
+      'status-polling surface (ADR 0022): the response carries a ' +
+      'weak `ETag` over the representation and ' +
+      '`Cache-Control: private, no-cache`; a poll sending the tag ' +
+      'back as `If-None-Match` answers 304 with no body while ' +
+      'nothing changed, and the full detail the moment it has.',
     tags: ['orders'],
     'x-roles': ['customer'],
     security: [{ bearerAuth: [] }],
@@ -172,11 +177,42 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
       params: z.object({
         id: z.string().uuid().openapi({ description: 'The order id.' }),
       }),
+      headers: z.object({
+        'If-None-Match': z
+          .string()
+          .optional()
+          .openapi({
+            description:
+              'The `ETag` from the previous poll of this order. ' +
+              'A match answers 304; ownership is judged first, ' +
+              'so a tag never confirms another customer’s order.',
+          }),
+      }),
     },
     responses: {
       200: {
         description: 'The order in full.',
+        headers: {
+          ETag: {
+            description:
+              'Weak validator over the rendered detail; send it back as `If-None-Match`.',
+            schema: { type: 'string' },
+          },
+          'Cache-Control': {
+            description: '`private, no-cache` — store locally, revalidate every poll.',
+            schema: { type: 'string' },
+          },
+        },
         content: { 'application/json': { schema: OrderDetailSchema } },
+      },
+      304: {
+        description: 'Nothing changed since the `If-None-Match` tag; no body.',
+        headers: {
+          ETag: {
+            description: 'The current weak validator (the one that matched).',
+            schema: { type: 'string' },
+          },
+        },
       },
       401: UNAUTHORIZED_RESPONSE,
       403: FORBIDDEN_RESPONSE,

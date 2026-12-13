@@ -8294,7 +8294,7 @@ export interface operations {
   /**
    * Read one of my orders in full
    *
-   * The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it.
+   * The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it. This is the status-polling surface (ADR 0022): the response carries a weak `ETag` over the representation and `Cache-Control: private, no-cache`; a poll sending the tag back as `If-None-Match` answers 304 with no body while nothing changed, and the full detail the moment it has.
    */
   getOrder: {
     parameters: {
@@ -8305,7 +8305,12 @@ export interface operations {
         id: string;
       };
       query: Record<string, never>;
-      header: Record<string, never>;
+      header: {
+        /**
+         * The `ETag` from the previous poll of this order. A match answers 304; ownership is judged first, so a tag never confirms another customer’s order.
+         */
+        "If-None-Match"?: string;
+      };
       cookie: Record<string, never>;
     };
     responses: {
@@ -8313,9 +8318,22 @@ export interface operations {
        * The order in full.
        */
       200: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+        };
         content: {
           "application/json": components["schemas"]["OrderDetail"];
         };
+      };
+      /**
+       * Nothing changed since the `If-None-Match` tag; no body.
+       */
+      304: {
+        headers: {
+          ETag?: string;
+        };
+        content?: never;
       };
       /**
        * Missing, malformed or expired credentials.

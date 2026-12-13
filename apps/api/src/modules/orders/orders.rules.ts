@@ -1,6 +1,6 @@
 import { Errors } from '../../common/errors/app-error.js';
 import { decodeCursor, type CursorPayload } from '../../common/pagination/pagination.js';
-import { hmacSha256Hex } from '../../crypto/hex.js';
+import { hmacSha256Hex, sha256Hex } from '../../crypto/hex.js';
 import { quantityToMilli } from '../products/variant-rules.js';
 
 /**
@@ -184,4 +184,53 @@ export const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'accepted', 'preparing'
 
 export function canCustomerCancel(status: string): boolean {
   return (CUSTOMER_CANCELLABLE_STATUSES as readonly string[]).includes(status);
+}
+
+/**
+ * Status polling (T4.10, ADR 0022): the customer order detail
+ * carries a weak `ETag`, and a poll whose `If-None-Match` matches
+ * answers 304 with no body.
+ *
+ * The tag is a hash of the rendered representation, **not**
+ * `updated_at` alone, even though the roadmap sketched
+ * "ETag/version from `updated_at`": the detail is more than the
+ * orders row. Weighing a line to exactly its ordered quantity
+ * changes `quantityFulfilled` without touching the orders row
+ * (the subtotal recalc is a no-op and `total_adjusted_at` only
+ * stamps when the total moves), a refund's status lives on
+ * `refunds`, and the store summary is live storefront values — an
+ * `updated_at` tag would answer 304 over all three changes, and
+ * its millisecond rendering could collide across two fast
+ * transitions. Hashing the representation the client would
+ * receive makes the tag change exactly when the body would. The
+ * cost is honest: the server still reads the order to judge the
+ * poll (ownership first — a foreign order is the same 404 whether
+ * or not the tag matches); what polling saves is the body on the
+ * wire and the client's re-render, which is the expensive half on
+ * a phone. Weak (`W/`) because the tag promises semantic
+ * equivalence of the representation, not byte identity of a
+ * stored file.
+ */
+export function orderDetailEtag(detail: unknown): string {
+  return `W/"${sha256Hex(JSON.stringify(detail)).slice(0, 32)}"`;
+}
+
+/**
+ * Whether an `If-None-Match` header matches the current tag, by
+ * RFC 9110 weak comparison: a comma list, `*` matches any current
+ * representation, and the `W/` prefix is ignored on both sides.
+ * A missing or malformed header simply does not match — the poll
+ * gets the full 200, never an error for a cache header.
+ */
+export function ifNoneMatchMatches(header: string | string[] | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  const opaque = (tag: string) => tag.trim().replace(/^W\//, '');
+  const current = opaque(etag);
+  const values = Array.isArray(header) ? header : [header];
+  return values.some((value) =>
+    value
+      .split(',')
+      .map((tag) => tag.trim())
+      .some((tag) => tag === '*' || opaque(tag) === current),
+  );
 }

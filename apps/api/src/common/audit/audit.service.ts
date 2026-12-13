@@ -296,6 +296,18 @@ export const AUDIT_ACTIONS = {
    * before/after, total before/after.
    */
   orderWeigh: 'order.weigh',
+  /**
+   * The order-expiry job auto-cancelled a pending order the store
+   * did not accept within `order_accept_timeout_minutes` (T4.10).
+   * Actor is null (no user behind a scheduled job; `cancelled_by`
+   * stays null and the reason is `store_timeout`). Beside the
+   * history row, carrying what it cannot: the timeout judged
+   * against, the deadline crossed, and the refund the DB queued
+   * for prepaid money. Data: store id, order number, reason,
+   * timeout minutes, placed/scheduled/deadline times, payment
+   * method, total, queued refund amount (null for COD).
+   */
+  orderAutoCancel: 'order.auto_cancel',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

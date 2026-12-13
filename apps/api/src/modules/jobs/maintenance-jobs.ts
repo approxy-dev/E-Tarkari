@@ -6,12 +6,17 @@ import { DbService } from '../../db/db.service.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import { kathmanduDate } from '../batches/batch-rules.js';
 import type { JobDefinition, JobResult } from './job-runner.js';
+import {
+  ORDER_EXPIRY_BATCH_LIMIT,
+  SCHEDULED_ACCEPT_WAIT_CAP_MINUTES,
+  parseOrderAcceptTimeoutMinutes,
+} from './order-expiry.rules.js';
 
 /**
  * The maintenance jobs themselves (T2.17, upload expiry added T3.02,
- * batch expiry T3.09, stale-cart abandonment T4.04): three cleanups,
- * one reconciliation check and two lifecycle flips, as plain
- * functions over the database (plus
+ * batch expiry T3.09, stale-cart abandonment T4.04, order expiry
+ * T4.10): three cleanups, one reconciliation check and three
+ * lifecycle flips, as plain functions over the database (plus
  * the storage port for upload bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
@@ -53,6 +58,8 @@ export const UPLOAD_CLEANUP_JOB = 'upload-cleanup';
 export const BATCH_EXPIRY_JOB = 'batch-expiry';
 /** Active carts untouched for seven days become abandoned, daily (T4.04). */
 export const CART_CLEANUP_JOB = 'cart-cleanup';
+/** Pending orders past the accept timeout auto-cancel, every minute (T4.10). */
+export const ORDER_EXPIRY_JOB = 'order-expiry';
 
 /**
  * Where a non-zero drift count is reported.
@@ -166,6 +173,21 @@ export class MaintenanceJobs {
         intervalMs: DAY_MS,
         initialDelayMs: 9 * 60 * 1000,
         run: () => this.abandonStaleCarts(clock()),
+      },
+      {
+        name: ORDER_EXPIRY_JOB,
+        // Every minute: the accept timeout is a customer-facing
+        // promise (seeded 30 minutes, tunable down to 5), so the
+        // cancellation should land within a minute of the deadline,
+        // not up to five after it. The scan is the partial pending
+        // index (0007) and a run cancels at most
+        // ORDER_EXPIRY_BATCH_LIMIT orders, so the cadence is cheap.
+        // First run 30 s after boot — ahead of drift-check's minute
+        // — so a restart clears whatever expired while the API was
+        // down before anything else reports on the database.
+        intervalMs: 60 * 1000,
+        initialDelayMs: 30 * 1000,
+        run: () => this.expirePendingOrders(clock()),
       },
     ];
   }
@@ -358,6 +380,161 @@ export class MaintenanceJobs {
       );
     }
     return { rowsAffected: abandoned, detail: `abandoned=${abandoned}` };
+  }
+
+  /**
+   * Auto-cancels `pending` orders the store did not accept within
+   * `order_accept_timeout_minutes` (T4.10, seeded 30 by migration
+   * 0007): status `cancelled`, reason `store_timeout`,
+   * `cancelled_by` null — no user acted, and the history row's
+   * actor is likewise null (`withTx(null)`). Everything
+   * consequential is the DB's, verified not reimplemented:
+   * `order_status_effects` releases the stock reservation and the
+   * coupon usage and queues a pending refund for prepaid money,
+   * exactly as a customer cancel or store reject does.
+   *
+   * The deadline is `orderAcceptDeadline` (order-expiry.rules.ts)
+   * mirrored in SQL: immediate orders get `placed_at + timeout`;
+   * scheduled orders the later of that and the earlier of
+   * `scheduled_for - timeout` / `placed_at + 24h`, so scheduling
+   * is not defeated by the timeout and a week-out order still
+   * needs confirmation within a day. The setting is read once per
+   * run and validated by `parseOrderAcceptTimeoutMinutes` — a
+   * malformed or out-of-bounds value falls back to the seeded 30
+   * rather than mass-cancelling or disabling expiry.
+   *
+   * Race safety is per order, not per batch: candidates are
+   * scanned unlocked (oldest deadline first, at most
+   * {@link ORDER_EXPIRY_BATCH_LIMIT}), then each order is locked
+   * `FOR UPDATE` in its own transaction and re-judged — still
+   * `pending`, deadline still crossed — before the update, which
+   * repeats the status predicate as backstop. A store accept (or
+   * customer cancel, or a second job instance) that locks first
+   * wins; this run then sees the decided status and skips, which
+   * is also what makes the job idempotent: a second run matches
+   * nothing the first cancelled, audits nothing. Per-order
+   * transactions also isolate failures — one poisoned order logs
+   * and counts as `failed` instead of rolling back the batch and
+   * blocking every later expiry behind it; the next minute's run
+   * retries it. Each cancellation audits `order.auto_cancel`
+   * (actor null) inside its transaction, naming the refund the
+   * trigger queued (diffed by id, the store-reject pattern).
+   */
+  async expirePendingOrders(nowMs: number): Promise<JobResult> {
+    const now = new Date(nowMs);
+    const setting = await this.db.queryOne<{ value: unknown }>(
+      `SELECT value FROM platform_settings WHERE key = 'order_accept_timeout_minutes'`,
+    );
+    const timeoutMinutes = parseOrderAcceptTimeoutMinutes(setting?.value);
+    // The deadline expression, mirroring orderAcceptDeadline.
+    // $2 = timeout minutes, $3 = scheduled-wait cap minutes.
+    const deadline = `CASE
+        WHEN o.scheduled_for IS NULL
+          THEN o.placed_at + make_interval(mins => $2)
+        ELSE GREATEST(
+          o.placed_at + make_interval(mins => $2),
+          LEAST(o.scheduled_for - make_interval(mins => $2),
+                o.placed_at + make_interval(mins => $3)))
+      END`;
+    const candidates = await this.db.query<{ id: string }>(
+      `SELECT o.id
+         FROM orders o
+        WHERE o.status = 'pending' AND ${deadline} <= $1
+        ORDER BY ${deadline}, o.placed_at, o.id
+        LIMIT $4`,
+      [now, timeoutMinutes, SCHEDULED_ACCEPT_WAIT_CAP_MINUTES, ORDER_EXPIRY_BATCH_LIMIT],
+    );
+
+    let cancelled = 0;
+    let failed = 0;
+    for (const candidate of candidates) {
+      try {
+        const didCancel = await this.db.withTx(null, async (client) => {
+          const locked = await client.query<{
+            id: string;
+            order_number: string;
+            store_id: string;
+            status: string;
+            payment_method: string;
+            total: string;
+            placed_at: Date;
+            scheduled_for: Date | null;
+            deadline: Date;
+          }>(
+            `SELECT o.id, o.order_number::text AS order_number, o.store_id,
+                    o.status, o.payment_method, o.total::text AS total,
+                    o.placed_at, o.scheduled_for, ${deadline} AS deadline
+               FROM orders o
+              WHERE o.id = $1
+              FOR UPDATE`,
+            [candidate.id, timeoutMinutes, SCHEDULED_ACCEPT_WAIT_CAP_MINUTES],
+          );
+          const order = locked.rows[0];
+          // Decided by someone else between scan and lock (accept,
+          // cancel, another run), or no longer past its deadline:
+          // not an error, and nothing is audited.
+          if (order === undefined || order.status !== 'pending' || order.deadline > now) {
+            return false;
+          }
+          const before = await client.query<{ id: string }>(
+            'SELECT id FROM refunds WHERE order_id = $1',
+            [order.id],
+          );
+          const updated = await client.query(
+            `UPDATE orders
+                SET status = 'cancelled',
+                    cancellation_reason = 'store_timeout',
+                    cancelled_by = NULL
+              WHERE id = $1 AND status = 'pending'`,
+            [order.id],
+          );
+          if ((updated.rowCount ?? 0) !== 1) return false;
+          const queued = await client.query<{ amount: string | null }>(
+            `SELECT SUM(amount)::text AS amount FROM refunds
+              WHERE order_id = $1 AND NOT (id = ANY($2::uuid[]))`,
+            [order.id, before.rows.map((row) => row.id)],
+          );
+          await this.audit.record(client, {
+            actorUserId: null,
+            action: AUDIT_ACTIONS.orderAutoCancel,
+            entityType: 'order',
+            entityId: order.id,
+            oldData: { status: 'pending' },
+            data: {
+              storeId: order.store_id,
+              orderNumber: order.order_number,
+              reason: 'store_timeout',
+              timeoutMinutes,
+              placedAt: order.placed_at.toISOString(),
+              scheduledFor: order.scheduled_for?.toISOString() ?? null,
+              deadline: order.deadline.toISOString(),
+              paymentMethod: order.payment_method,
+              total: order.total,
+              queuedRefundAmount: queued.rows[0]?.amount ?? null,
+            },
+          });
+          return true;
+        });
+        if (didCancel) cancelled += 1;
+      } catch (error) {
+        failed += 1;
+        this.logger.error(
+          `order-expiry could not auto-cancel order ${candidate.id}: ` +
+            `${(error as Error).message}. It stays pending; the next run retries it.`,
+        );
+      }
+    }
+    if (cancelled > 0) {
+      this.logger.warn(
+        `order-expiry auto-cancelled ${cancelled} pending order(s) the store ` +
+          `did not accept within ${timeoutMinutes} minute(s) (store_timeout). ` +
+          'Stock and coupon usage were released and prepaid refunds queued by the DB.',
+      );
+    }
+    return {
+      rowsAffected: cancelled,
+      detail: `cancelled=${cancelled} failed=${failed} timeoutMinutes=${timeoutMinutes}`,
+    };
   }
 
   /**

@@ -34,6 +34,7 @@ import {
   type PlaceOrderRequest,
   type PlaceOrderResponse,
 } from '../../openapi/schemas/orders.schema.js';
+import { ifNoneMatchMatches, orderDetailEtag } from './orders.rules.js';
 import { OrdersService } from './orders.service.js';
 
 /**
@@ -54,6 +55,15 @@ import { OrdersService } from './orders.service.js';
  * and a malformed id are the one 404. Cancel answers the detail
  * as cancelled (refund row included when prepaid); a repeat
  * cancel is 409 `INVALID_ORDER_STATE`, not a replayed 200.
+ *
+ * The detail is the status-polling surface (T4.10, ADR 0022): it
+ * carries a weak `ETag` over the rendered representation, and a
+ * poll with a matching `If-None-Match` answers 304. Ownership is
+ * judged before the tag — the service reads the caller's order or
+ * throws the 404 — so a guessed tag learns nothing about another
+ * customer's order. `Cache-Control: private, no-cache`: the
+ * client may store its copy but must revalidate, and no shared
+ * cache may keep an authenticated order detail.
  */
 @Controller('me/orders')
 @Roles('customer')
@@ -88,8 +98,22 @@ export class OrdersController {
 
   @Get(':id')
   @RateLimit(RATE_LIMITS.orderReads)
-  detail(@CurrentUser() caller: AuthenticatedUser, @Param('id') id: string): Promise<OrderDetail> {
-    return this.orders.detail(caller, id);
+  async detail(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Headers('if-none-match') ifNoneMatch: string | string[] | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<OrderDetail | undefined> {
+    const detail = await this.orders.detail(caller, id);
+    const etag = orderDetailEtag(detail);
+    response.setHeader('ETag', etag);
+    response.setHeader('Cache-Control', 'private, no-cache');
+    response.setHeader('Vary', 'Authorization, Cookie');
+    if (ifNoneMatchMatches(ifNoneMatch, etag)) {
+      response.status(304);
+      return undefined;
+    }
+    return detail;
   }
 
   @Post(':id/cancel')
