@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { normalizeNepaliPhone } from '@etarkari/shared/constants';
 import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
-import { AuditService } from '../common/audit/audit.service.js';
+import { AUDIT_ACTIONS, AuditService } from '../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../common/errors/app-error.js';
 import { maskPhone } from '../common/logging/mask.js';
@@ -301,7 +301,7 @@ export class MobileAuthService {
         });
         await this.audit.record(client, {
           actorUserId: user.id,
-          action: 'auth.login',
+          action: AUDIT_ACTIONS.login,
           entityType: 'user',
           entityId: user.id,
           data: { method: 'otp', purpose: 'signup', role: user.role, client: 'mobile' },
@@ -335,9 +335,22 @@ export class MobileAuthService {
   private async login(phone: string, context: MobileAuthContext): Promise<MobileUserRow> {
     const user = await this.repo.findByPhone(phone);
     if (user === null) throw Errors.otpInvalid();
-    if (!MOBILE_ROLES.has(user.role)) throw Errors.otpInvalid();
-    if (user.status === 'suspended') throw Errors.accountSuspended();
-    if (user.status !== 'active') throw Errors.otpInvalid();
+    // The OTP was proved, so a refusal on account state is attributable and
+    // audited `auth.login_blocked` (T2.18) — the mobile mirror of the
+    // console login's blocked rows. The answer to the caller does not
+    // change: only the trail learns the reason.
+    if (!MOBILE_ROLES.has(user.role)) {
+      await this.auditBlocked(user, 'role_not_mobile', context);
+      throw Errors.otpInvalid();
+    }
+    if (user.status === 'suspended') {
+      await this.auditBlocked(user, 'suspended', context);
+      throw Errors.accountSuspended();
+    }
+    if (user.status !== 'active') {
+      await this.auditBlocked(user, `status_${user.status}`, context);
+      throw Errors.otpInvalid();
+    }
 
     await this.db.withTx(user.id, async (client) => {
       const touched = await this.repo.touchLogin(client, user.id);
@@ -348,7 +361,7 @@ export class MobileAuthService {
       }
       await this.audit.record(client, {
         actorUserId: user.id,
-        action: 'auth.login',
+        action: AUDIT_ACTIONS.login,
         entityType: 'user',
         entityId: user.id,
         data: { method: 'otp', purpose: 'login', role: user.role, client: 'mobile' },
@@ -357,6 +370,24 @@ export class MobileAuthService {
     });
 
     return user;
+  }
+
+  /** Records an `auth.login_blocked` row for a proved-OTP refusal (T2.18). */
+  private async auditBlocked(
+    user: MobileUserRow,
+    reason: string,
+    context: MobileAuthContext,
+  ): Promise<void> {
+    await this.db.withTx(user.id, (client) =>
+      this.audit.record(client, {
+        actorUserId: user.id,
+        action: AUDIT_ACTIONS.loginBlocked,
+        entityType: 'user',
+        entityId: user.id,
+        data: { method: 'otp', reason, role: user.role, client: 'mobile' },
+        ip: context.ip,
+      }),
+    );
   }
 }
 

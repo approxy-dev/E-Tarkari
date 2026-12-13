@@ -291,6 +291,14 @@ describe('MobileAuthService login', () => {
     expect(fakes.otpVerify).toHaveBeenCalledTimes(1);
     expect(fakes.issue).not.toHaveBeenCalled();
     expect(fakes.touchLogin).not.toHaveBeenCalled();
+    // T2.18: the proved-OTP refusal is audited, with the reason only in the trail.
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'auth.login_blocked',
+        data: expect.objectContaining({ reason: 'suspended', client: 'mobile' }),
+      }),
+    );
   });
 
   it('reveals nothing about a suspended account when the code is wrong', async () => {
@@ -311,6 +319,13 @@ describe('MobileAuthService login', () => {
         code: 'OTP_INVALID',
       });
       expect(fakes.issue).not.toHaveBeenCalled();
+      expect(fakes.auditRecord).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          action: 'auth.login_blocked',
+          data: expect.objectContaining({ reason: 'role_not_mobile' }),
+        }),
+      );
     },
   );
 

@@ -25,8 +25,10 @@ import {
  *      into a dead login. A mock would happily keep working and prove nothing.
  *   2. `ip_address` really is stored as `INET`, so an IPv6 address round-trips.
  *
- * The failure is induced by making `audit_logs.action` violate its 60-character
- * limit, which needs no privilege changes and no test-only schema.
+ * The failure is induced with an `ip` the `inet` column rejects, which needs
+ * no privilege changes and no test-only schema. (Before T2.18 this used an
+ * over-long action; the typed catalog now makes that value unrepresentable,
+ * which is the point of the catalog.)
  */
 
 const available = await databaseAvailable();
@@ -78,6 +80,7 @@ describeDb('AuditService (integration)', () => {
         action: 'auth.login',
         entityType: 'user',
         entityId: userId,
+        oldData: { status: 'pending_verification' },
         data: { client: 'mobile' },
         ip: '203.0.113.9',
       }),
@@ -88,16 +91,18 @@ describeDb('AuditService (integration)', () => {
     const rows = await helper.query<{
       action: string;
       actor_user_id: string;
+      old_data: Record<string, unknown>;
       new_data: Record<string, unknown>;
       ip: string;
     }>(
-      `SELECT action, actor_user_id, new_data, host(ip_address) AS ip
+      `SELECT action, actor_user_id, old_data, new_data, host(ip_address) AS ip
          FROM audit_logs
         WHERE entity_id = $1 AND action = 'auth.login'`,
       [userId],
     );
     expect(rows).toHaveLength(1);
     expect(rows[0]?.actor_user_id).toBe(userId);
+    expect(rows[0]?.old_data).toEqual({ status: 'pending_verification' });
     expect(rows[0]?.new_data).toEqual({ client: 'mobile' });
     expect(rows[0]?.ip).toBe('203.0.113.9');
   });
@@ -135,9 +140,10 @@ describeDb('AuditService (integration)', () => {
     const outcome = await db.withTx(userId, async (client) => {
       const wrote = await audit.record(client, {
         actorUserId: userId,
-        action: 'x'.repeat(61), // exceeds VARCHAR(60): the INSERT must fail
+        action: 'auth.login',
         entityType: 'user',
         entityId: userId,
+        ip: 'not-an-ip', // the inet column rejects it: the INSERT must fail
       });
 
       // If the savepoint works, this runs normally.
@@ -158,9 +164,10 @@ describeDb('AuditService (integration)', () => {
       await client.query(`UPDATE users SET last_login_at = now() WHERE id = $1`, [userId]);
       await audit.record(client, {
         actorUserId: userId,
-        action: 'y'.repeat(61),
+        action: 'auth.login',
         entityType: 'user',
         entityId: userId,
+        ip: '999.999.999.999',
       });
     });
 

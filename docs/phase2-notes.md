@@ -1633,3 +1633,123 @@ warnings, `job runner started (timer): otp-cleanup, refresh-cleanup,
 drift-check`, `/health` 200, and `job runner stopped (timer)` on SIGTERM.
 CI must still verify the BullMQ path against a real Redis and a clean
 `pnpm install --frozen-lockfile` (see 22.1).
+
+---
+
+#### T2.18 — Audit events and the role-matrix test
+
+### 23.1 The catalog is a type, and it adopted the two existing spellings
+
+`AUDIT_ACTIONS` in `common/audit/audit.service.ts` is the whole vocabulary:
+the eleven spec actions plus `auth.logout` (T2.11) and `auth.admin_created`
+(T2.13), adopted rather than renamed — renaming would split one event's
+trail across two spellings. `AuditEvent.action` is the union of the
+catalog's values, every call site now passes a constant, and a unit test
+pins the exact set so a rename/removal is a deliberate, reviewed edit.
+`create-admin` checks its literal against the `AuditAction` type with a
+type-only import, so the CLI does not load the Nest module graph for one
+string. `AuditEvent` also gained `oldData`, written to `old_data`;
+`user.status_change` is its first user (`{status: previous}` in `old_data`,
+reason/new status/revoked count still in `new_data` — `previousStatus`
+stays there too, so existing queries keep working). The savepoint
+behaviour from §16.5 is unchanged; the integration test now induces the
+INSERT failure with an `ip` the `inet` column rejects, because the typed
+catalog makes the old over-long-action induction unrepresentable.
+
+### 23.2 Coverage audit: two gaps found and closed, two non-events decided
+
+Every catalog action was checked at its site. Already recorded correctly:
+`auth.login` (mobile signup/login, console register/complete-login),
+`auth.logout` (all three session-ending paths), `auth.logout_all`
+(logout-all, password reset via `revokeAllForUser`, password change's
+others with `scope: 'other_sessions'`), `auth.refresh_reuse`,
+`auth.password_reset`, `auth.password_change`, `auth.recovery_code_used`,
+`auth.mfa_enrolled` (on confirm, in the confirm transaction),
+`user.status_change`, `user.delete_account`, `auth.admin_created`, and
+console `auth.login_failed`/`auth.login_blocked` (wrong password;
+locked/suspended/non-active). Two gaps were closed:
+
+- **Mobile `auth.login_blocked` was missing.** A proved-OTP refusal on
+  account state (suspended, non-active, console role on the mobile
+  surface) now audits with the reason in the trail only; the caller's
+  answer is unchanged. This mirrors the console login's blocked rows.
+- **Second-factor failures were not audited.** A wrong/replayed TOTP code
+  or a wrong/spent recovery code now writes `auth.login_failed` with
+  `method: 'totp' | 'recovery_code'` (and `reason: 'replay'`) — the
+  password step was already proved, so the failure is attributable, and
+  the presented code never enters the row.
+
+Decided non-events, recorded here so they are not re-litigated as gaps:
+an unknown console identifier and a wrong mobile OTP write no audit row
+(no proved identity to attribute, and an unauthenticated caller must not
+be able to flood the append-only trail; the rate limiter and the OTP
+attempt counters are the record). A wrong current password on
+password-change is likewise not `login_failed` — it is not a login, it is
+rate-limited per user, and inventing a catalog action for it was out of
+scope; revisit if credential-stuffing against stolen sessions becomes a
+concern.
+
+### 23.3 The matrix is derived, and its expectations are tables that must be completed
+
+`test/role-matrix.e2e.test.ts` (not the spec's `.e2e-spec.ts`: the repo
+convention `*.e2e.test.ts` is the only pattern both vitest configs
+include, so the suite runs in the plain `test` gate too). Operations and
+`x-roles` come from `buildOpenApiDocument()` generated fresh in the test.
+28 operations: 11 public, 17 non-public. The public set must equal an
+explicit allowlist exactly; the allowed-empty-body expectation table must
+cover exactly the non-public set — a new route fails until someone
+decides its public/allowed behaviour on purpose. Per non-public
+operation: no token → 401, each wrong role → 403, and **each allowed
+role** (not just the first — an `any` route that quietly became
+admin-only has no wrong-role call to catch it) with an empty body →
+the exact recorded status (200/204/404/422, never a guard's 401/403).
+Wrong-role is 403 everywhere today, including id-scoped addresses:
+`RolesGuard` precedes the service, so hide-existence 404 is the
+allowed-role cross-user answer (§19.5, T2.15), never the wrong-role one;
+`WRONG_ROLE_OVERRIDES` exists, empty, for a future exception with a
+reason. Destructive allowed calls (logout, logout-all, console logout,
+DELETE /me, enroll start) run on disposable users/sessions.
+
+The enrollment routes are encoded precisely, not waved through:
+enroll/start with no credential reaches the service and answers 401
+`UNAUTHORIZED`; enroll/confirm with an empty body is refused by the
+validation pipe first (422), and with a well-shaped body and no
+credential answers the service's 401 — both asserted. A wrong-role
+session on either is the guard's 403.
+
+With `etarkari_test` reachable, fixtures are one real user per role with
+sessions minted through `SessionService.issue` (real refresh rows, role
+read from the DB). Without a database the deny side still runs on
+identically-signed `TokenService` tokens for synthetic ids — the guards
+never read the user row, so a guard regression cannot hide behind a
+skip; the allowed-role and audit-actor sides skip cleanly. Each call
+carries its own `X-Forwarded-For` (trust-proxy set as `main.ts` sets it)
+so no rate limiter decides a matrix answer.
+
+### 23.4 Audit-actor and secret-free spot checks
+
+In the same suite, against the real database: an admin status change
+through the API leaves exactly one `user.status_change` row with
+`actor_user_id` = the admin (never null), `old_data {status:'active'}`,
+reason in `new_data`, and a non-null `ip_address`; a wrong console
+password leaves one `auth.login_failed` row containing neither the wrong
+nor the real password; a suspended mobile login (code issued while
+active, then suspended — §17 ordering) leaves one `auth.login_blocked`
+row with `reason: 'suspended'` and no OTP code. No routes were added
+and no `x-roles` was wrong, so `openapi.json` is untouched
+(`openapi:check` green).
+
+### 23.5 Test counts at the end of T2.18
+
+PostgreSQL was reachable, so the matrix and audit suites ran for real
+against `etarkari_test`; they skip the DB sides cleanly without it.
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     85 files           1105 passed, 19 skipped
+  of which         role-matrix.e2e (28 ops: 17 no-token, 36 wrong-role,
+                     49 allowed-role, 3 audit-actor/secret-free)  109
+                   audit catalog (unit)                            2
+                   audit.service.integration (real database)       6
+pnpm lint, pnpm typecheck, test:e2e (196 passed), openapi:check: all green
+```

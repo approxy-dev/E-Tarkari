@@ -8,7 +8,7 @@ import {
 // Value imports for injected classes: decorator metadata erases type-only
 // imports and Nest then cannot resolve the dependency at boot (ADR 0002).
 import { SessionService } from '../../auth/session.service.js';
-import { AuditService } from '../../common/audit/audit.service.js';
+import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { DbService } from '../../db/db.service.js';
@@ -134,7 +134,7 @@ export class UsersService {
 
       await this.audit.record(client, {
         actorUserId: caller.id,
-        action: 'user.delete_account',
+        action: AUDIT_ACTIONS.userDeleteAccount,
         entityType: 'user',
         entityId: caller.id,
         data: { deletedAddresses, deletedDeviceTokens, revokedTokens },

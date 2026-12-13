@@ -5,7 +5,7 @@ import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
 import { AppConfig } from '../config/config.module.js';
 import { RATE_LIMITS } from '../cache/rate-limit.rules.js';
 import { RateLimiterService } from '../cache/rate-limiter.service.js';
-import { AuditService } from '../common/audit/audit.service.js';
+import { AUDIT_ACTIONS, AuditService, type AuditAction } from '../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
 import { Errors } from '../common/errors/app-error.js';
 import { maskPhone } from '../common/logging/mask.js';
@@ -143,7 +143,7 @@ export class ConsoleAuthService {
       });
       await this.audit.record(client, {
         actorUserId: row.id,
-        action: 'auth.login',
+        action: AUDIT_ACTIONS.login,
         entityType: 'user',
         entityId: row.id,
         data: { method: 'password', purpose: 'register', role: row.role, client: 'web' },
@@ -185,7 +185,7 @@ export class ConsoleAuthService {
       // The lock is not revealed — same dummy work, same 401 — but it is
       // audited, because "why can't I sign in" is answered from the trail.
       await this.passwords.verifyDummy(input.password);
-      await this.auditOnly(user.id, 'auth.login_blocked', { reason: 'locked' }, context);
+      await this.auditOnly(user.id, AUDIT_ACTIONS.loginBlocked, { reason: 'locked' }, context);
       throw Errors.invalidCredentials();
     }
 
@@ -204,7 +204,7 @@ export class ConsoleAuthService {
         );
         await this.audit.record(client, {
           actorUserId: user.id,
-          action: 'auth.login_failed',
+          action: AUDIT_ACTIONS.loginFailed,
           entityType: 'user',
           entityId: user.id,
           data: { method: 'password', client: 'web', locked: lockedUntil !== null },
@@ -216,13 +216,13 @@ export class ConsoleAuthService {
 
     // The password is proved from here on; account state may be named.
     if (user.status === 'suspended') {
-      await this.auditOnly(user.id, 'auth.login_blocked', { reason: 'suspended' }, context);
+      await this.auditOnly(user.id, AUDIT_ACTIONS.loginBlocked, { reason: 'suspended' }, context);
       throw Errors.accountSuspended();
     }
     if (user.status !== 'active') {
       await this.auditOnly(
         user.id,
-        'auth.login_blocked',
+        AUDIT_ACTIONS.loginBlocked,
         { reason: `status_${user.status}` },
         context,
       );
@@ -275,12 +275,26 @@ export class ConsoleAuthService {
     if (mfa === null || mfa.enabled_at === null) throw Errors.mfaInvalid();
 
     if (input.recoveryCode !== undefined) {
-      await this.consumeRecoveryCode(user, input.recoveryCode, context);
+      const consumed = await this.consumeRecoveryCode(user, input.recoveryCode, context);
+      if (!consumed) {
+        // The password step was proved, so the failure is attributable:
+        // audit it like a wrong password (T2.18), never with the code.
+        await this.auditOnly(
+          user.id,
+          AUDIT_ACTIONS.loginFailed,
+          { method: 'recovery_code' },
+          context,
+        );
+        throw Errors.mfaInvalid();
+      }
       return this.completeLogin(user, 'password+recovery_code', context);
     }
 
     const step = this.matchCode(mfa, input.code as string);
-    if (step === null) throw Errors.mfaInvalid();
+    if (step === null) {
+      await this.auditOnly(user.id, AUDIT_ACTIONS.loginFailed, { method: 'totp' }, context);
+      throw Errors.mfaInvalid();
+    }
 
     // The guarded update is the replay check: a code whose step was already
     // spent — including by a concurrent submission of the same code —
@@ -288,7 +302,15 @@ export class ConsoleAuthService {
     const advanced = await this.db.withTx(user.id, (client) =>
       this.repo.advanceMfaStep(client, user.id, step),
     );
-    if (!advanced) throw Errors.mfaInvalid();
+    if (!advanced) {
+      await this.auditOnly(
+        user.id,
+        AUDIT_ACTIONS.loginFailed,
+        { method: 'totp', reason: 'replay' },
+        context,
+      );
+      throw Errors.mfaInvalid();
+    }
 
     return this.completeLogin(user, 'password+totp', context);
   }
@@ -374,7 +396,7 @@ export class ConsoleAuthService {
       await this.repo.insertRecoveryCodes(client, user.id, codeHashes);
       await this.audit.record(client, {
         actorUserId: user.id,
-        action: 'auth.mfa_enrolled',
+        action: AUDIT_ACTIONS.mfaEnrolled,
         entityType: 'user',
         entityId: user.id,
         data: { role: user.role, client: 'web' },
@@ -463,7 +485,7 @@ export class ConsoleAuthService {
       if (!updated) throw Errors.otpInvalid();
       await this.audit.record(client, {
         actorUserId: user.id,
-        action: 'auth.password_reset',
+        action: AUDIT_ACTIONS.passwordReset,
         entityType: 'user',
         entityId: user.id,
         data: { method: 'otp', role: user.role, client: 'web' },
@@ -512,7 +534,7 @@ export class ConsoleAuthService {
       if (!updated) throw Errors.unauthorized();
       await this.audit.record(client, {
         actorUserId: user.id,
-        action: 'auth.password_change',
+        action: AUDIT_ACTIONS.passwordChange,
         entityType: 'user',
         entityId: user.id,
         data: { role: user.role, client: 'web' },
@@ -565,7 +587,7 @@ export class ConsoleAuthService {
       if (!touched) throw Errors.accountUnavailable();
       await this.audit.record(client, {
         actorUserId: user.id,
-        action: 'auth.login',
+        action: AUDIT_ACTIONS.login,
         entityType: 'user',
         entityId: user.id,
         data: { method, role: user.role, client: 'web' },
@@ -649,19 +671,22 @@ export class ConsoleAuthService {
     return matchTotpCode(secret, code);
   }
 
-  /** Consumes a recovery code and audits it, in one transaction. */
+  /**
+   * Consumes a recovery code and audits its use, in one transaction.
+   * Returns whether the code was spent; the caller audits the failure.
+   */
   private async consumeRecoveryCode(
     user: ConsoleUserRow,
     presented: string,
     context: ConsoleAuthContext,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const codeHash = this.recoveryCodeHash(user.id, presented);
     const consumed = await this.db.withTx(user.id, async (client) => {
       const ok = await this.repo.consumeRecoveryCode(client, user.id, codeHash);
       if (ok) {
         await this.audit.record(client, {
           actorUserId: user.id,
-          action: 'auth.recovery_code_used',
+          action: AUDIT_ACTIONS.recoveryCodeUsed,
           entityType: 'user',
           entityId: user.id,
           data: { role: user.role, client: 'web' },
@@ -670,7 +695,7 @@ export class ConsoleAuthService {
       }
       return ok;
     });
-    if (!consumed) throw Errors.mfaInvalid();
+    return consumed;
   }
 
   /**
@@ -689,7 +714,7 @@ export class ConsoleAuthService {
   /** Records an audit event that has no other write to commit with. */
   private async auditOnly(
     userId: string,
-    action: string,
+    action: AuditAction,
     data: Record<string, unknown>,
     context: ConsoleAuthContext,
   ): Promise<void> {

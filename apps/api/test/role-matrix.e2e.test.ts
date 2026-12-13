@@ -1,0 +1,483 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppModule } from '../src/app.module.js';
+import { SessionService } from '../src/auth/session.service.js';
+import { TokenService } from '../src/auth/token.service.js';
+import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter.js';
+import { PasswordService } from '../src/crypto/password.service.js';
+import { API_GLOBAL_PREFIX, GLOBAL_PREFIX_EXEMPT_ROUTES } from '../src/http/routing.js';
+import { buildOpenApiDocument } from '../src/openapi/build.js';
+import {
+  databaseAvailable,
+  insertUser,
+  openTestDb,
+  releaseUsers,
+  testDatabaseUrl,
+  uniquePhone,
+  type TestDb,
+} from './db-test-helper.js';
+
+/**
+ * The role matrix (spec T2.18) — the safety net against broken access control.
+ *
+ * The matrix is derived from the OpenAPI document generated fresh in this
+ * test (`buildOpenApiDocument()`, the same builder `openapi:export` writes
+ * to `openapi.json`), so a route added tomorrow is in the matrix tomorrow:
+ *
+ *   - every operation must carry `x-roles` (`['public']`, `['any']`, or a
+ *     non-empty list of roles), and the public operations must match the
+ *     explicit allowlist below exactly — a new public route fails here
+ *     until someone adds it to the list on purpose;
+ *   - for each non-public operation: no token → 401 (the two
+ *     `@OptionalAuth()` enrollment routes are the documented exception,
+ *     encoded per-operation below), and every role not in `x-roles` → 403;
+ *   - an allowed role with an empty body must reach past the guards and
+ *     answer the exact status recorded per operation (200/204/404/422 —
+ *     never a guard's 401/403). Destructive allowed calls (logout,
+ *     logout-all, console logout, DELETE /me, enroll start) run against
+ *     disposable users/sessions so the fixtures survive the matrix.
+ *
+ * Wrong-role is 403 for every current operation, including the id-scoped
+ * address routes: `RolesGuard` runs before the service, so the
+ * hide-existence 404 (notes §19.5) is what an *allowed* role gets for
+ * someone else's id — covered by the T2.15 suite — never what a wrong role
+ * gets. If a future route legitimately answers 404 to a wrong role, it
+ * goes in `WRONG_ROLE_OVERRIDES` with the reason, not in a blanket accept.
+ *
+ * Filename: the spec says `test/role-matrix.e2e-spec.ts`, but the repo
+ * convention is `*.e2e.test.ts` — the only pattern included by *both*
+ * vitest configs, so this suite runs in the plain `test` gate as well as
+ * `test:e2e`. The e2e config also accepts `.e2e-spec.ts`; nothing else does.
+ *
+ * Tokens: with `etarkari_test` reachable, one real user per role is
+ * inserted and sessions are minted through `SessionService.issue` (real
+ * refresh-token rows, role read from the database — the same issuance the
+ * login flows use). Without a database the deny side still runs, minting
+ * identically-signed tokens through `TokenService` for synthetic ids: the
+ * guards authenticate from the token plus the deny-list and never read
+ * the user row, so a guard regression cannot hide behind a skipped suite.
+ * The allowed-role and audit-actor sides need real rows and skip cleanly.
+ */
+
+const available = await databaseAvailable();
+const describeDb = available ? describe : describe.skip;
+
+const CODE = '123456';
+const DUMMY_ID = '00000000-0000-4000-8000-000000000001';
+
+interface Operation {
+  method: string;
+  path: string;
+  roles: string[];
+  key: string;
+}
+
+const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
+
+function operations(): Operation[] {
+  const document = buildOpenApiDocument();
+  const ops: Operation[] = [];
+  for (const [path, item] of Object.entries(document.paths ?? {})) {
+    for (const method of HTTP_METHODS) {
+      const operation = (item as Record<string, unknown>)[method] as
+        { 'x-roles'?: unknown } | undefined;
+      if (operation === undefined) continue;
+      ops.push({
+        method,
+        path,
+        roles: Array.isArray(operation['x-roles']) ? (operation['x-roles'] as string[]) : [],
+        key: `${method.toUpperCase()} ${path}`,
+      });
+    }
+  }
+  return ops.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+const OPS = operations();
+const PUBLIC_OPS = OPS.filter((op) => op.roles.includes('public'));
+const NON_PUBLIC_OPS = OPS.filter((op) => !op.roles.includes('public'));
+
+/**
+ * Every public operation, spelled out. Adding a public route without
+ * updating this list fails the first test — that is the point.
+ */
+const PUBLIC_ALLOWLIST = [
+  'GET /api/v1/app/config',
+  'GET /health',
+  'GET /ready',
+  'POST /api/v1/auth/console/login',
+  'POST /api/v1/auth/console/login/totp',
+  'POST /api/v1/auth/console/password/reset',
+  'POST /api/v1/auth/console/refresh',
+  'POST /api/v1/auth/console/register',
+  'POST /api/v1/auth/otp/request',
+  'POST /api/v1/auth/otp/verify',
+  'POST /api/v1/auth/refresh',
+] as const;
+
+/**
+ * The `@OptionalAuth()` enrollment routes (notes §19.2): `x-roles` names
+ * the console audience, but a request with no session reaches the service,
+ * which enforces the enroll token instead. Encoded precisely:
+ *  - enroll/start with an empty body reaches the service, which refuses
+ *    the missing credential with 401 UNAUTHORIZED;
+ *  - enroll/confirm with an empty body never reaches the service — the
+ *    validation pipe refuses the missing `code` with 422 first (a
+ *    well-shaped body with no credential is 401, asserted separately).
+ * A presented session with a wrong role is still the guard's 403.
+ */
+const OPTIONAL_AUTH_NO_TOKEN: Record<string, { status: number; code: string }> = {
+  'POST /api/v1/auth/console/totp/enroll/start': { status: 401, code: 'UNAUTHORIZED' },
+  'POST /api/v1/auth/console/totp/enroll/confirm': { status: 422, code: 'VALIDATION_ERROR' },
+};
+
+/** Wrong-role answers that are not 403, per operation, with reasons. Currently none — see header. */
+const WRONG_ROLE_OVERRIDES: Record<string, number> = {};
+
+/**
+ * The exact empty-body answer for one allowed role, per non-public
+ * operation. Every non-public operation must appear here (asserted), so a
+ * new route cannot join the matrix without someone deciding what an
+ * allowed caller with an empty body should see. 422 means the guards
+ * passed and the validation pipe refused the body; 404 means the guards
+ * passed and the dummy id does not exist for this caller.
+ */
+const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
+  'DELETE /api/v1/me': 204, // disposable customer; the account is deleted
+  'DELETE /api/v1/me/addresses/{id}': 404,
+  'DELETE /api/v1/me/devices': 422, // pushToken required
+  'GET /api/v1/me': 200,
+  'GET /api/v1/me/addresses': 200,
+  'GET /api/v1/me/addresses/{id}': 404,
+  'PATCH /api/v1/admin/users/{id}/status': 422, // status+reason required
+  'PATCH /api/v1/me': 422, // at least one field required
+  'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
+  'POST /api/v1/auth/console/logout': 204, // disposable console session
+  'POST /api/v1/auth/console/password/change': 422,
+  'POST /api/v1/auth/console/totp/enroll/confirm': 422, // code required
+  'POST /api/v1/auth/console/totp/enroll/start': 200, // disposable console user
+  'POST /api/v1/auth/logout': 204, // disposable session of the fixture user
+  'POST /api/v1/auth/logout-all': 204, // disposable user
+  'POST /api/v1/me/addresses': 422,
+  'PUT /api/v1/me/devices': 422,
+};
+
+/** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */
+const DISPOSABLE_ALLOWED = new Set([
+  'DELETE /api/v1/me',
+  'POST /api/v1/auth/console/logout',
+  'POST /api/v1/auth/console/totp/enroll/start',
+  'POST /api/v1/auth/logout',
+  'POST /api/v1/auth/logout-all',
+]);
+
+function allowedRoles(op: Operation): UserRole[] {
+  return op.roles.includes('any') ? [...USER_ROLES] : (op.roles as UserRole[]);
+}
+
+function urlFor(op: Operation): string {
+  return op.path.replace('{id}', DUMMY_ID);
+}
+
+describe('role matrix (e2e)', () => {
+  let app: INestApplication;
+  let helper: TestDb | undefined;
+  let sessions: SessionService;
+  let tokens: TokenService;
+  const createdUsers: string[] = [];
+  const phones: string[] = [];
+  const savedEnv = { ...process.env };
+  /** One bearer token per role (real session with a DB, signed-only without). */
+  const roleTokens = new Map<UserRole, string>();
+  const roleUserIds = new Map<UserRole, string>();
+  let ipCounter = 0;
+
+  function nextIp(): string {
+    ipCounter += 1;
+    return `198.51.100.${(ipCounter % 250) + 1}`;
+  }
+
+  /** One matrix call: empty body, its own source IP so rate limits never decide the answer. */
+  function call(op: Operation, token?: string) {
+    const req = request(app.getHttpServer())
+      [op.method as 'get'](urlFor(op))
+      .set('X-Forwarded-For', nextIp());
+    if (token !== undefined) req.set('Authorization', `Bearer ${token}`);
+    return req.send({});
+  }
+
+  async function makeUser(role: UserRole): Promise<{ id: string; token: string }> {
+    if (!available || helper === undefined) {
+      const id = randomUUID();
+      const { token } = await tokens.sign({ userId: id, role, sessionId: randomUUID() });
+      return { id, token };
+    }
+    const id = await insertUser(helper, { role });
+    createdUsers.push(id);
+    const pair = await sessions.issue(id, {
+      client: role === 'customer' || role === 'rider' ? 'mobile' : 'web',
+      ip: '198.51.100.1',
+    });
+    return { id, token: pair.accessToken };
+  }
+
+  beforeAll(async () => {
+    if (available) helper = openTestDb();
+
+    process.env.NODE_ENV = 'test';
+    process.env.DATABASE_URL = available
+      ? testDatabaseUrl
+      : 'postgres://app_backend:app_backend_dev_pw@127.0.0.1:1/etarkari_test';
+    process.env.SMS_PROVIDER = 'log';
+    process.env.DEV_FIXED_OTP = CODE;
+    process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
+    process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes';
+    process.env.HMAC_KEY = 'test-hmac-key-at-least-32-bytes-long-value';
+    process.env.ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64');
+    process.env.ENCRYPTION_KEY_VERSION = '1';
+    delete process.env.ENCRYPTION_KEY_PREVIOUS;
+    delete process.env.ENCRYPTION_KEY_PREVIOUS_VERSIONS;
+    process.env.COOKIE_SECURE = 'false';
+    delete process.env.COOKIE_DOMAIN;
+    delete process.env.REDIS_URL;
+
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    app.setGlobalPrefix(API_GLOBAL_PREFIX, { exclude: [...GLOBAL_PREFIX_EXEMPT_ROUTES] });
+    app.useGlobalFilters(new AllExceptionsFilter());
+    // The way main.ts applies TRUST_PROXY_HOPS, so each call's
+    // X-Forwarded-For is its source IP for the rate limiters.
+    (app as unknown as { set: (key: string, value: unknown) => void }).set('trust proxy', 1);
+    await app.init();
+
+    sessions = app.get(SessionService);
+    tokens = app.get(TokenService);
+
+    for (const role of USER_ROLES) {
+      const user = await makeUser(role);
+      roleTokens.set(role, user.token);
+      roleUserIds.set(role, user.id);
+    }
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    if (helper !== undefined) {
+      for (const phone of phones) {
+        await helper
+          .query('DELETE FROM otp_codes WHERE phone = $1', [phone])
+          .catch(() => undefined);
+      }
+      for (const id of createdUsers) {
+        await helper
+          .query('DELETE FROM refresh_tokens WHERE user_id = $1', [id])
+          .catch(() => undefined);
+        await helper
+          .query('DELETE FROM device_tokens WHERE user_id = $1', [id])
+          .catch(() => undefined);
+      }
+      await releaseUsers(helper, createdUsers);
+      await helper.close();
+    }
+    for (const key of Object.keys(process.env)) {
+      if (!(key in savedEnv)) delete process.env[key];
+    }
+    Object.assign(process.env, savedEnv);
+  });
+
+  it('every operation declares a well-formed x-roles', () => {
+    expect(OPS.length).toBeGreaterThan(0);
+    for (const op of OPS) {
+      expect(op.roles.length, `${op.key} has no x-roles`).toBeGreaterThan(0);
+      const isPublic = op.roles.length === 1 && op.roles[0] === 'public';
+      const isAny = op.roles.length === 1 && op.roles[0] === 'any';
+      const isRoleList = op.roles.every((role) => (USER_ROLES as readonly string[]).includes(role));
+      expect(isPublic || isAny || isRoleList, `${op.key} x-roles=${JSON.stringify(op.roles)}`).toBe(
+        true,
+      );
+    }
+  });
+
+  it('the public operations are exactly the allowlist', () => {
+    expect(PUBLIC_OPS.map((op) => op.key).sort()).toEqual([...PUBLIC_ALLOWLIST].sort());
+  });
+
+  it('the expectation tables cover exactly the non-public operations', () => {
+    expect(Object.keys(ALLOWED_EMPTY_BODY_STATUS).sort()).toEqual(
+      NON_PUBLIC_OPS.map((op) => op.key).sort(),
+    );
+    for (const key of Object.keys(WRONG_ROLE_OVERRIDES)) {
+      expect(NON_PUBLIC_OPS.map((op) => op.key)).toContain(key);
+    }
+    for (const key of Object.keys(OPTIONAL_AUTH_NO_TOKEN)) {
+      expect(NON_PUBLIC_OPS.map((op) => op.key)).toContain(key);
+    }
+  });
+
+  for (const op of NON_PUBLIC_OPS) {
+    const optional = OPTIONAL_AUTH_NO_TOKEN[op.key];
+    it(`${op.key} without a token answers ${optional?.status ?? 401}`, async () => {
+      const res = await call(op);
+      expect(res.status).toBe(optional?.status ?? 401);
+      expect(res.body.code).toBe(optional?.code ?? 'UNAUTHORIZED');
+    });
+
+    for (const role of USER_ROLES) {
+      if (allowedRoles(op).includes(role)) continue;
+      it(`${op.key} with role ${role} answers ${WRONG_ROLE_OVERRIDES[op.key] ?? 403}`, async () => {
+        const res = await call(op, roleTokens.get(role));
+        expect(res.status).toBe(WRONG_ROLE_OVERRIDES[op.key] ?? 403);
+        expect(res.body.code).toBe('FORBIDDEN');
+      });
+    }
+  }
+
+  it('enroll/confirm with a well-shaped body but no credential answers 401 from the service', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/console/totp/enroll/confirm')
+      .set('X-Forwarded-For', nextIp())
+      .send({ code: CODE });
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('UNAUTHORIZED');
+  });
+
+  describeDb('allowed roles reach past the guards', () => {
+    // Every allowed role, not just the first: an `any` route that quietly
+    // became admin-only, or a console route that dropped store_staff,
+    // must fail here even though no wrong-role call exists to catch it.
+    for (const op of NON_PUBLIC_OPS) {
+      for (const role of allowedRoles(op)) {
+        it(`${op.key} with allowed role ${role} answers ${ALLOWED_EMPTY_BODY_STATUS[op.key]}`, async () => {
+          let token = roleTokens.get(role) as string;
+          if (DISPOSABLE_ALLOWED.has(op.key)) {
+            // A throwaway user of the same role (or, for logout, a throwaway
+            // session of the fixture user) so the matrix fixtures survive.
+            if (op.key === 'POST /api/v1/auth/logout') {
+              const pair = await sessions.issue(roleUserIds.get(role) as string, {
+                client: 'mobile',
+                ip: '198.51.100.1',
+              });
+              token = pair.accessToken;
+            } else {
+              token = (await makeUser(role)).token;
+            }
+          }
+          const res = await call(op, token);
+          expect(res.status).toBe(ALLOWED_EMPTY_BODY_STATUS[op.key]);
+          expect(res.body?.code).not.toBe('UNAUTHORIZED');
+          expect(res.body?.code).not.toBe('FORBIDDEN');
+        });
+      }
+    }
+  });
+
+  describeDb('audit actor and secret-free auth events', () => {
+    it('a status change through the API audits the acting admin, never null', async () => {
+      const db = helper as TestDb;
+      const adminId = roleUserIds.get('admin') as string;
+      const target = await makeUser('customer');
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/v1/admin/users/${target.id}/status`)
+        .set('Authorization', `Bearer ${roleTokens.get('admin')}`)
+        .set('X-Forwarded-For', nextIp())
+        .send({ status: 'suspended', reason: 'Role-matrix audit check' });
+      expect(res.status).toBe(200);
+
+      const rows = await db.query<{
+        actor_user_id: string | null;
+        old_data: { status?: string } | null;
+        new_data: { status?: string; reason?: string } | null;
+        ip: string | null;
+      }>(
+        `SELECT actor_user_id, old_data, new_data, host(ip_address) AS ip
+           FROM audit_logs
+          WHERE entity_id = $1 AND action = 'user.status_change'`,
+        [target.id],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.actor_user_id).toBe(adminId);
+      expect(rows[0]?.old_data).toEqual({ status: 'active' });
+      expect(rows[0]?.new_data?.status).toBe('suspended');
+      expect(rows[0]?.new_data?.reason).toBe('Role-matrix audit check');
+      expect(rows[0]?.ip).not.toBeNull();
+    });
+
+    it('a wrong console password audits login_failed without the password', async () => {
+      const db = helper as TestDb;
+      const phone = uniquePhone();
+      phones.push(phone);
+      const id = await insertUser(db, { phone, role: 'store_owner' });
+      createdUsers.push(id);
+      const realPassword = 'Correct-Horse-Battery-9!';
+      const wrongPassword = 'Wrong-Donkey-Battery-9!';
+      await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+        await new PasswordService().hash(realPassword),
+        id,
+      ]);
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/console/login')
+        .set('X-Forwarded-For', nextIp())
+        .send({ identifier: phone, password: wrongPassword });
+      expect(res.status).toBe(401);
+
+      const rows = await db.query<{
+        actor_user_id: string | null;
+        old_data: unknown;
+        new_data: unknown;
+        ip: string | null;
+      }>(
+        `SELECT actor_user_id, old_data, new_data, host(ip_address) AS ip
+           FROM audit_logs
+          WHERE entity_id = $1 AND action = 'auth.login_failed'`,
+        [id],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.actor_user_id).toBe(id);
+      expect(rows[0]?.ip).not.toBeNull();
+      const serialized = JSON.stringify(rows[0]);
+      expect(serialized).not.toContain(wrongPassword);
+      expect(serialized).not.toContain(realPassword);
+    });
+
+    it('a suspended mobile login audits login_blocked without the OTP code', async () => {
+      const db = helper as TestDb;
+      const phone = uniquePhone();
+      phones.push(phone);
+      const id = await insertUser(db, { phone, role: 'customer', status: 'active' });
+      createdUsers.push(id);
+
+      // Issue the code while active, then suspend (the request endpoint
+      // suppresses sends to suspended accounts — T2.12).
+      const requested = await request(app.getHttpServer())
+        .post('/api/v1/auth/otp/request')
+        .set('X-Forwarded-For', nextIp())
+        .send({ phone, purpose: 'login' });
+      expect(requested.status).toBe(200);
+      await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [id]);
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/otp/verify')
+        .set('X-Forwarded-For', nextIp())
+        .send({ phone, purpose: 'login', code: CODE });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('ACCOUNT_SUSPENDED');
+
+      const rows = await db.query<{ actor_user_id: string | null; new_data: unknown }>(
+        `SELECT actor_user_id, new_data FROM audit_logs
+          WHERE entity_id = $1 AND action = 'auth.login_blocked'`,
+        [id],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.actor_user_id).toBe(id);
+      expect(rows[0]?.new_data).toMatchObject({ reason: 'suspended', client: 'mobile' });
+      expect(JSON.stringify(rows[0]?.new_data)).not.toContain(CODE);
+    });
+  });
+});

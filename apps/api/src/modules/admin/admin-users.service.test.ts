@@ -125,6 +125,7 @@ describe('AdminUsersService.updateStatus', () => {
         action: 'user.status_change',
         entityType: 'user',
         entityId: TARGET_ID,
+        oldData: { status: 'active' },
         data: {
           reason: 'Repeated abuse reports',
           previousStatus: 'active',

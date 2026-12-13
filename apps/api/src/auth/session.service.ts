@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
 import { AppConfig } from '../config/config.module.js';
 import { CACHE_STORE, type CacheStore } from '../cache/cache-store.js';
-import { AuditService } from '../common/audit/audit.service.js';
+import { AUDIT_ACTIONS, AuditService } from '../common/audit/audit.service.js';
 import { Errors } from '../common/errors/app-error.js';
 import { DbService, type TxClient } from '../db/db.service.js';
 import { randomToken } from '../crypto/random.js';
@@ -174,7 +174,7 @@ export class SessionService {
         }
         await this.audit.record(client, {
           actorUserId: row.user_id,
-          action: 'auth.refresh_reuse',
+          action: AUDIT_ACTIONS.refreshReuse,
           entityType: 'session',
           entityId: row.id,
           data: { familyId: row.family_id, revokedTokens: revoked },
@@ -275,7 +275,7 @@ export class SessionService {
       const count = await this.repo.revokeFamily(client, familyId);
       await this.audit.record(client, {
         actorUserId: null,
-        action: 'auth.logout',
+        action: AUDIT_ACTIONS.logout,
         entityType: 'session',
         entityId: familyId,
         data: { revokedTokens: count },
@@ -307,7 +307,7 @@ export class SessionService {
       const count = await this.repo.revokeFamilyForUser(client, familyId, userId);
       await this.audit.record(client, {
         actorUserId: userId,
-        action: 'auth.logout',
+        action: AUDIT_ACTIONS.logout,
         entityType: 'session',
         entityId: familyId,
         data: { revokedTokens: count, scope: 'current_session' },
@@ -342,7 +342,7 @@ export class SessionService {
       const count = await this.repo.revokeFamilyForUser(client, familyId, userId);
       await this.audit.record(client, {
         actorUserId: userId,
-        action: 'auth.logout',
+        action: AUDIT_ACTIONS.logout,
         entityType: 'session',
         entityId: familyId,
         data: { revokedTokens: count, scope: 'presented_refresh_token' },
@@ -368,7 +368,7 @@ export class SessionService {
       const { revokedTokens } = await this.repo.revokeAllForUser(client, userId);
       await this.audit.record(client, {
         actorUserId: userId,
-        action: 'auth.logout_all',
+        action: AUDIT_ACTIONS.logoutAll,
         entityType: 'session',
         entityId: userId,
         data: { revokedTokens },
@@ -440,7 +440,7 @@ export class SessionService {
       const result = await this.repo.revokeAllExceptFamily(client, userId, keepFamilyId);
       await this.audit.record(client, {
         actorUserId: userId,
-        action: 'auth.logout_all',
+        action: AUDIT_ACTIONS.logoutAll,
         entityType: 'session',
         entityId: userId,
         data: { revokedTokens: result.revokedTokens, scope: 'other_sessions' },

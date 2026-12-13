@@ -480,6 +480,13 @@ describe('ConsoleAuthService.loginTotp', () => {
       fakes.service.loginTotp({ mfaToken: 'mfa-token', code: currentCode() }, CTX),
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
     expect(fakes.issue).not.toHaveBeenCalled();
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'auth.login_failed',
+        data: expect.objectContaining({ method: 'totp', reason: 'replay' }),
+      }),
+    );
   });
 
   it('refuses a wrong code', async () => {
@@ -488,6 +495,15 @@ describe('ConsoleAuthService.loginTotp', () => {
     await expect(
       fakes.service.loginTotp({ mfaToken: 'mfa-token', code: wrong }, CTX),
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+    // T2.18: attributable (password already proved), audited without the code.
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'auth.login_failed',
+        data: expect.objectContaining({ method: 'totp' }),
+      }),
+    );
+    expect(JSON.stringify(fakes.auditRecord.mock.calls)).not.toContain(wrong);
   });
 
   it('completes login with a recovery code and audits its use', async () => {
@@ -514,6 +530,14 @@ describe('ConsoleAuthService.loginTotp', () => {
       fakes.service.loginTotp({ mfaToken: 'mfa-token', recoveryCode: 'ABCD-EFGH-JKMN-PQRS' }, CTX),
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
     expect(fakes.issue).not.toHaveBeenCalled();
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'auth.login_failed',
+        data: expect.objectContaining({ method: 'recovery_code' }),
+      }),
+    );
+    expect(JSON.stringify(fakes.auditRecord.mock.calls)).not.toContain('ABCD');
   });
 
   it('refuses when MFA is not enabled or the token is for another purpose', async () => {

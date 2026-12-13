@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
 // Value imports for injected classes: decorator metadata (ADR 0002).
 import { SessionService } from '../../auth/session.service.js';
-import { AuditService } from '../../common/audit/audit.service.js';
+import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { DbService } from '../../db/db.service.js';
@@ -81,9 +81,10 @@ export class AdminUsersService {
 
       await this.audit.record(client, {
         actorUserId: caller.id,
-        action: 'user.status_change',
+        action: AUDIT_ACTIONS.userStatusChange,
         entityType: 'user',
         entityId: targetId,
+        oldData: { status: previousStatus },
         data: {
           reason: body.reason,
           previousStatus,

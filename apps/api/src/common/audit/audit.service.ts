@@ -2,15 +2,18 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { TxClient } from '../../db/db.service.js';
 
 /**
- * Auth events, written to `audit_logs`.
+ * Auth and account events, written to `audit_logs` (spec T2.18, §7.3).
  *
- * ## Why this exists in T2.11 and not T2.18
+ * ## The catalog is a type, not a convention
  *
- * The rotation algorithm is required to record `auth.refresh_reuse` at the moment
- * it revokes a family, and T2.12 records `auth.login`. Writing the INSERT inline
- * in both places would mean two statements that must stay identical, and the
- * second one always drifts. This is the single seam T2.18 will widen into the full
- * catalog; it deliberately has no more surface than the two callers need.
+ * `AUDIT_ACTIONS` is the whole vocabulary: the eleven actions the spec
+ * lists, plus `auth.logout` and `auth.admin_created`, which earlier tasks
+ * already write and which are adopted into the catalog rather than renamed
+ * (renaming would split the trail for the same event across two spellings).
+ * `AuditEvent.action` is typed as the union of the catalog's values, so a
+ * typo'd or invented action is a compile error at the call site instead of
+ * a row nobody can query for later. Adding an action means adding it here
+ * first — deliberately, in the same change as its first writer.
  *
  * ## Why the INSERT normally lives inside the caller's transaction
  *
@@ -25,27 +28,73 @@ import type { TxClient } from '../../db/db.service.js';
  * statement aborts the whole transaction, so every statement after it fails with
  * "current transaction is aborted" and the caller's remaining work is lost.
  * Wrapping the INSERT in a savepoint makes "the audit row failed" recoverable
- * while leaving the caller's transaction usable.
+ * while leaving the caller's transaction usable. The failure is logged at
+ * `error` — silently dropping audit rows would be worse than the failure.
  *
  * ## Nothing here may carry a secret
  *
  * No token, no code, no password, no hash. `old_data`/`new_data` describe the
- * event (`family_id`, `reason`), never the credential that caused it. Audit rows
- * are readable by more roles and kept far longer than the session tables.
+ * event (`familyId`, `reason`, previous/new status), never the credential that
+ * caused it. Audit rows are readable by more roles and kept far longer than
+ * the session tables.
+ *
+ * ## Why the INSERT is allowed at all
+ *
+ * Migration `0002` revokes only `UPDATE, DELETE` on `audit_logs`, so
+ * `app_backend` deliberately keeps `INSERT` — the trail is append-only, not
+ * write-only. Do not "tighten" it to `SELECT`-only; that breaks every write
+ * in this file.
  */
 
-/** An auth event. `entity_type` is always one of these two (spec §7.3). */
+/** Every audit action this codebase may write. Values land in `audit_logs.action` (VARCHAR(60)). */
+export const AUDIT_ACTIONS = {
+  /** A session was issued after a proved credential (OTP, password, TOTP, enroll, register). */
+  login: 'auth.login',
+  /** A proved-identity credential check failed (wrong console password, wrong TOTP/recovery code). */
+  loginFailed: 'auth.login_failed',
+  /** A proved credential was refused on account state: locked, suspended, non-active, wrong surface. */
+  loginBlocked: 'auth.login_blocked',
+  /** One session (family) was ended by logout. Adopted from T2.11. */
+  logout: 'auth.logout',
+  /** Every session of a user was ended (logout-all, password reset, password change's others). */
+  logoutAll: 'auth.logout_all',
+  /** A revoked refresh token was presented again; the family was revoked. */
+  refreshReuse: 'auth.refresh_reuse',
+  /** A console password was reset with a `reset_password` OTP. */
+  passwordReset: 'auth.password_reset',
+  /** A signed-in console user changed their password. */
+  passwordChange: 'auth.password_change',
+  /** A recovery code was consumed to complete a login. */
+  recoveryCodeUsed: 'auth.recovery_code_used',
+  /** TOTP enrollment was confirmed and recovery codes were minted. */
+  mfaEnrolled: 'auth.mfa_enrolled',
+  /** The `create-admin` CLI created an admin. Adopted from T2.13. */
+  adminCreated: 'auth.admin_created',
+  /** An admin suspended or reactivated an account; actor is the admin, never null. */
+  userStatusChange: 'user.status_change',
+  /** A customer deleted their own account. */
+  userDeleteAccount: 'user.delete_account',
+} as const;
+
+/** One catalog action. Anything else does not compile. */
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
+
+/** An audited entity. `entity_type` is always one of these two (spec §7.3). */
 export type AuditEntityType = 'user' | 'session';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */
   actorUserId: string | null;
-  /** Dotted action name, e.g. `auth.refresh_reuse`. Column limit is 60 characters. */
-  action: string;
+  /** A catalog action — see `AUDIT_ACTIONS`. */
+  action: AuditAction;
   entityType: AuditEntityType;
+  /** The user id, or the session/family id for session events, where known. */
   entityId?: string | null;
+  /** State before the event, where there is one (e.g. previous account status). Never a credential. */
+  oldData?: Record<string, unknown> | null;
   /** Describes the change. Never a credential. */
   data?: Record<string, unknown> | null;
+  /** Stored in the `inet` column; an unparseable value fails the audit write, not the request. */
   ip?: string | null;
 }
 
@@ -63,13 +112,15 @@ export class AuditService {
     await client.query('SAVEPOINT audit_log');
     try {
       await client.query(
-        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, new_data, ip_address)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6::inet)`,
+        `INSERT INTO audit_logs
+           (actor_user_id, action, entity_type, entity_id, old_data, new_data, ip_address)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::inet)`,
         [
           event.actorUserId,
           event.action,
           event.entityType,
           event.entityId ?? null,
+          event.oldData ? JSON.stringify(event.oldData) : null,
           event.data ? JSON.stringify(event.data) : null,
           event.ip ?? null,
         ],

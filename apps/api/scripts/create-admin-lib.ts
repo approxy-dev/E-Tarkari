@@ -21,6 +21,7 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeNepaliPhone } from '@etarkari/shared/constants';
 import pg from 'pg';
+import type { AuditAction } from '../src/common/audit/audit.service.js';
 import { maskPhone } from '../src/common/logging/mask.js';
 import { checkPasswordPolicy } from '../src/crypto/password-policy.js';
 import { PasswordService } from '../src/crypto/password.service.js';
@@ -155,10 +156,14 @@ export async function runCreateAdmin(
        VALUES ($1, $2, $3, $4, $5, 'admin', 'active', now(), 0)`,
       [id, args.phone, args.email, passwordHash, args.name],
     );
+    // The action is checked against the T2.18 catalog at compile time; the
+    // value import is avoided so the CLI does not load the Nest module graph
+    // for one string.
+    const adminCreated: AuditAction = 'auth.admin_created';
     await client.query(
       `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, new_data)
-       VALUES ($1, 'auth.admin_created', 'user', $1, $2::jsonb)`,
-      [id, JSON.stringify({ method: 'cli', role: 'admin' })],
+       VALUES ($1, $2, 'user', $1, $3::jsonb)`,
+      [id, adminCreated, JSON.stringify({ method: 'cli', role: 'admin' })],
     );
     await client.query('COMMIT');
   } catch (error) {
