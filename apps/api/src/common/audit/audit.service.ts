@@ -207,6 +207,30 @@ export const AUDIT_ACTIONS = {
    * row and the status are the record until a human reconciles.
    */
   batchExpire: 'batch.expire',
+  /**
+   * An offer changed in a way the DB trigger does not already audit
+   * (T4.06). `trg_audit_offers_i` snapshots every INSERT as
+   * `offers.insert` (so there is no `offer.create`), and
+   * `trg_audit_offers_u` fires on approval/is_active/discount_value/
+   * ends_at/usage_limit_total changes as `offers.update` — DELETE
+   * deactivation is that is_active flip, so there is no
+   * `offer.deactivate` either (the `variant.update` pattern). The
+   * API writes `offer.update` only for a change the trigger cannot
+   * capture: none of the watched columns moved, or the targets
+   * changed (no trigger watches `offer_targets`). Data: scope,
+   * store id, changed field names, target ids when they changed —
+   * never the coupon code's value beyond its presence.
+   */
+  offerUpdate: 'offer.update',
+  /**
+   * An admin approved a store offer (T4.06). The approval flip is
+   * also snapshotted by the trigger as `offers.update`; this API
+   * row is the decision record carrying the optional reason (the
+   * `store.approve` pairing). Data: from/to approval, reason.
+   */
+  offerApprove: 'offer.approve',
+  /** An admin rejected a store offer (T4.06); same trigger pairing as `offerApprove`. */
+  offerReject: 'offer.reject',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -215,7 +239,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 /**
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
- * T3.07, `batch` at T3.09). Note the DB triggers write entity_type
+ * T3.07, `batch` at T3.09, `offer` at T4.06). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -228,7 +252,8 @@ export type AuditEntityType =
   | 'product'
   | 'variant'
   | 'inventory'
-  | 'batch';
+  | 'batch'
+  | 'offer';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

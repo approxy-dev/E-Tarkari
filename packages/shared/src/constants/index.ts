@@ -77,6 +77,11 @@ export const ERROR_CODES = [
   // (`wallet balance cannot go negative`) is mapped in T4.05 (G3),
   // so the code lands here and T5.01 reuses it.
   'INSUFFICIENT_WALLET_BALANCE',
+  // Offers CRUD (T4.06): a coupon code already taken anywhere
+  // (`uq_offer_code` is global on `upper(code)`), and an admin
+  // approve/reject transition the offer's approval state forbids.
+  'COUPON_CODE_TAKEN',
+  'OFFER_STATUS_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -204,6 +209,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // Wallet debit beyond the balance (mapped T4.05, spent T5.04):
   // 402 like PAYMENT_FAILED — the payment method cannot cover it.
   INSUFFICIENT_WALLET_BALANCE: 402,
+  // Like SLUG_TAKEN: a collision with existing state (T4.06).
+  COUPON_CODE_TAKEN: 409,
+  // Like STORE_STATUS_CONFLICT: an illegal approval transition (T4.06).
+  OFFER_STATUS_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

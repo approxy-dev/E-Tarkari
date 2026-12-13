@@ -817,3 +817,182 @@ PostGIS on 127.0.0.1:5433) with token-isolated fixtures, as they
 are designed to. Shared was built before `openapi:export` (the
 T4.04 trap: the export reads `ERROR_CODES` from the built
 package).
+
+---
+
+## 6. T4.06 — Offers CRUD + approval
+
+`src/modules/offers/offers.{controller,service,rules}.ts` +
+`offers-crud.repository.ts` (discount reads stay in
+`offers.repository.ts`), twelve operations, no migration:
+owner/manager CRUD `/stores/:id/offers`, admin platform CRUD
+`/admin/offers`, `POST /admin/offers/:id/approve|reject`, and the
+public `GET /stores/:id/offers`. OpenAPI regenerated (75 paths,
+116 operations) with the shared client; the role-matrix public
+allowlist gained the public list and the allowed-empty-body table
+the other eleven. Two new error codes (en+ne — 63 codes):
+`COUPON_CODE_TAKEN` (409) and `OFFER_STATUS_CONFLICT` (409).
+
+### 6.1 One GET, two audiences; who may write
+
+The public list and the management list share
+`GET /stores/:id/offers`: anonymous shoppers get approved,
+active, in-window, not-total-exhausted offers of an approved
+store (platform included, soonest-ending first — the catalog
+summary extended with description, `startsAt`, `targets` and an
+explicit `autoApplied` beside `code: null`); `management=true`
+is the explicit widening (the shelf's `includeInactive` pattern)
+to every offer of the store in every approval state, full shape,
+newest first, for owner/staff/admin — anonymous 401, anyone else
+the ownership 404, and no cache header because the response
+varies by flag and caller. `approval` filters the management
+view only (422 without the flag). Writes are the products
+audience: admin/owner/**manager**, plain staff read the
+management view but get 403 on write, cross-store probes the
+ownership 404, any store status (only deleted/missing refuses).
+Admin PATCH/DELETE is platform-only (a store offer there is
+404 — approve/reject is its admin surface) and admin GET/list
+span every scope, with `scope`/`approval`/`storeId` filters so
+`approval=pending` is the approval queue.
+
+### 6.2 What the guard does, and what the API must add
+
+Verified against the trigger text: `guard_offer_creator` forces
+an owner-created store offer to `pending` **on INSERT only**,
+refuses non-admin creators/approvers, and its UPDATE column list
+(scope/store/creator/approval/approver) does not include title,
+value or targets — so a value edit on an approved offer would
+not even fire it, and an admin-created store offer would start
+approved. The API therefore forces **every** store offer to
+`pending` on create, auto-approves platform offers (admin
+creator and approver of record, which the guard requires), and
+**re-pends on any material edit**: anything except an
+`isActive`-only toggle and except a no-op (decimal spelling and
+target order included) returns `approved → pending` with the
+approver cleared and resubmits `rejected → pending`. Title edits
+count as material — the bilingual title is a customer-facing
+claim. Deactivating must not re-pend, or reactivating would need
+fresh approval for already-approved terms. Decisions:
+approve from `pending`/`rejected`, reject from
+`pending`/`approved` (rejecting an approved offer is the
+takedown the owner cannot undo by reactivating), platform
+offers cannot be decided; illegal transitions are 409
+`OFFER_STATUS_CONFLICT` with `fromStatus`/`toStatus`. `reason`
+is optional on both (the task's `{reason?}`) and audited.
+
+A manager-created store offer records the **store owner** as
+`created_by`: the guard admits only the owner or an admin as
+creator, so `created_by = manager` would be refused by the DB.
+The audit actor (`app.user_id`) is the manager who acted, so the
+trail still names them; `createdBy` is the owner of record,
+documented on the wire. A migration relaxing the guard to admit
+managers was rejected — no planned migration covers offers, and
+the API rule is exact without one.
+
+### 6.3 Fields, codes, targets, funding
+
+Wire names follow the columns and the catalog summary
+(`fixed_amount`, `discountValue`, `maxDiscountAmount`,
+`minOrderAmount`, `usageLimitTotal`/`usageLimitPerUser`) rather
+than new synonyms; money/percent are decimal strings, both
+titles required. Rules are judged on the merged state
+(`offers.rules.ts`, the variant pattern): percentage in
+(0, 100], fixed above 0, free-delivery value exactly 0 **and no
+cap** (§5: a cap cannot partially waive a fee, so the
+combination is refused, not ignored — switching type by PATCH
+must also send `discountValue: "0.00"` and
+`maxDiscountAmount: null`), `endsAt > startsAt` (a past window
+is allowed; it is simply expired), per-user limit at most the
+total and the total never below `used_count` (the emergency
+stop is deactivation). Defaults: `usageLimitPerUser` 1 (the
+column default; explicit `null` is unlimited),
+`minOrderAmount` `"0.00"`, `isActive` true.
+
+Codes are optional, trimmed and upper-cased, 3–40
+`[A-Za-z0-9_-]`; `code: null` is the auto-applied sale.
+Uniqueness is **global** — `uq_offer_code` is on `upper(code)`
+with no scope or active clause — so a taken code is 409
+`COUPON_CODE_TAKEN` even on another store and even after the
+holder is deactivated; the service pre-checks and the index is
+the race backstop (mapped, with the offer CHECKs and the
+guard prose, in `db-error-mapper`).
+
+`targets[]` is `{type: product|category, id}`, at most 100, one
+kind only (mixed is 422: `applies_to` is a single enum and the
+discount service judges one kind, so a mixed list could not mean
+what it says), no duplicates; `appliesTo` is derived, never
+client-set, and PATCH replaces targets wholesale. A store offer
+targets only its own store's live products (another store's is
+422 `target_product_not_in_store`, missing/deleted
+`target_product_not_found`); categories are the global taxonomy
+(`target_category_not_found`), subtree semantics at quote time
+as advertised in §2.3. Platform offers target any live product
+or category. Existing targets are not re-judged on unrelated
+edits. `fundedBy`: store offers are always `store`-funded
+(sending `platform` is 422 — an owner cannot make the platform
+pay); platform offers default to `platform`-funded (the DB
+default `store` would silently charge stores for an admin
+promotion) and an admin may choose `store`. `banner_url` is not
+exposed — no upload purpose or roadmap field asks for it yet.
+
+DELETE deactivates and returns the offer, idempotently; the
+row, targets and redemption history stay, approval is
+untouched, and PATCH `isActive: true` reactivates.
+
+### 6.4 Audit, reconciled with the trigger
+
+`trg_audit_offers_i` snapshots every INSERT and
+`trg_audit_offers_u` fires on approval/is_active/discount_value/
+ends_at/usage_limit_total changes, so per roadmap §3 rule 8
+there is no API `offer.create` or `offer.deactivate` — create
+is `offers.insert`, deactivation the trigger's `offers.update`.
+The API writes `offer.update` only for what the trigger cannot
+capture (none of the watched columns moved, or the targets
+changed — no trigger watches `offer_targets`), and
+`offer.approve`/`offer.reject` as the decision record carrying
+the reason beside the trigger's snapshot (the `store.approve`
+pairing). Entity type `offer` joined `AuditEntityType`; the
+catalog test pins the three new actions. Rate limits:
+`offerMutations`/`adminOfferMutations` 60/15 min per user,
+`offerReads`/`adminOfferReads` 120/min per user, `publicOffers`
+120/min per IP; CSRF guard on every unsafe method.
+
+### 6.5 Tests and verification
+
+New: `offers.rules.test.ts` (14: value rules per type,
+free-delivery cap refusal, window/limit/funding coherence,
+mixed/duplicate targets, material vs toggle vs no-op, decision
+machine, trigger-capture matrix), `offers.service.test.ts`
+(14: pending-on-create for owner/manager/admin, manager records
+owner, staff 403/cross-store 404, platform auto-approve,
+decision conflicts + audit, re-pending/resubmission, audit
+layering, idempotent deactivate, list audiences),
+`offers.schema.test.ts` (8: decimal strings, strictness, code
+charset, target cap, timestamps), mapper backstop cases
+(`uq_offer_code`, offer CHECKs, guard prose), role-matrix
+entries, shared dispatch count 104 → 116, and
+`test/offers.e2e.test.ts` (10: pending invisible in public list
+and generic at quote until approved, then exact quote totals;
+manager/staff/cross-store/customer audiences; the validation
+matrix; category-ancestor and product targets discounting only
+eligible lines; free-delivery waiver and auto-applied listing;
+expired `COUPON_EXPIRED` / exhausted `COUPON_LIMIT_REACHED`
+leaving the public list; platform offer everywhere + edit stays
+approved + deactivate + code still taken; material-edit
+re-pending vs toggle vs resubmission vs decision conflicts;
+DELETE idempotence with exact audit action sequence; cookie
+CSRF). Offers the suite creates are deactivated in `afterAll`
+so no auto sale leaks into later quotes.
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2098 passed / 19 skipped (138
+files; the Redis contract), API e2e 774 passed (27 files),
+shared 85 passed, `shared:check-i18n` 63 codes en+ne,
+`openapi:check` and `check:api-types` clean (75 paths, 116
+operations). No migration, so no `db:verify` in this task.
+`etarkari_test` was refreshed before the full gates
+(`db:test-create`, 6 migrations): the accumulated category
+fixtures from repeated runs had outgrown the categories suite's
+100-row first page — database pollution, not a regression,
+confirmed by the suite passing on the fresh database. Shared
+was built before `openapi:export` (the T4.04 trap).

@@ -135,6 +135,16 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/negative total/i, 'VALIDATION_ERROR'],
   [/discount without an offer/i, 'VALIDATION_ERROR'],
   [/discount must match a redeemed offer/i, 'VALIDATION_ERROR'],
+  // guard_offer_creator / guard_offer_target (T4.06): the service
+  // pre-checks creator, approver and target ownership and answers
+  // first; these are the race backstops and must not be 500s. A
+  // creator/approver refusal is a 403 (the actor may not), a
+  // cross-store target is the 422 field error's backstop.
+  [/platform offers can only be created by an admin/i, 'FORBIDDEN'],
+  [/store offers can only be created by the store owner or an admin/i, 'FORBIDDEN'],
+  [/only an admin can approve offers/i, 'FORBIDDEN'],
+  [/approving an offer requires approved_by/i, 'FORBIDDEN'],
+  [/a store offer can only target its own products/i, 'VALIDATION_ERROR'],
 ];
 
 /**
@@ -201,6 +211,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // writers, so reaching these means a writer outside that lock;
   // a 422 the client can retry beats a 500.
   [/uq_active_cart|cart_items_cart_id_variant_id_key/i, 'VALIDATION_ERROR'],
+  // Offers CRUD (T4.06): the global code unique is its own 409;
+  // the offer CHECKs are validation backstops. Both must precede
+  // the generic offer row below, which is the redemption guard's.
+  [/uq_offer_code/i, 'COUPON_CODE_TAKEN'],
+  [/chk_offer_|offers_.*_check|uq_offer_target|chk_one_target/i, 'VALIDATION_ERROR'],
   [/offer|redemption|coupon/i, 'COUPON_INVALID'],
   // wallets.balance CHECK (balance >= 0): the ledger trigger's
   // prose above normally fires first; this is its backstop and

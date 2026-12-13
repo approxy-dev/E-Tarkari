@@ -137,6 +137,10 @@ const PUBLIC_ALLOWLIST = [
   // store access only (inactive/unapproved), decided in the service.
   'GET /api/v1/stores/{id}/products/{productId}/variants',
   'GET /api/v1/stores/{id}/products/{productId}/variants/{variantId}',
+  // T4.06: anonymous shoppers list a store's approved offers before
+  // login; `management=true` widens only for store access, decided
+  // in the service (anonymous 401 there).
+  'GET /api/v1/stores/{id}/offers',
   'GET /health',
   'GET /ready',
   'POST /api/v1/auth/console/login',
@@ -299,6 +303,21 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // T4.05 checkout quote (customer only). Empty body: the quote
   // needs a store, a selection and a point (422).
   'POST /api/v1/me/checkout/quote': 422,
+  // T4.06 offers. Allowed-role empty body: validation refuses
+  // create/patch bodies (422); the dummy store/offer is nobody's
+  // (404) — including DELETE-deactivate and the admin decisions,
+  // whose bodies may be empty.
+  'POST /api/v1/stores/{id}/offers': 422,
+  'GET /api/v1/stores/{id}/offers/{offerId}': 404,
+  'PATCH /api/v1/stores/{id}/offers/{offerId}': 422,
+  'DELETE /api/v1/stores/{id}/offers/{offerId}': 404,
+  'POST /api/v1/admin/offers': 422,
+  'GET /api/v1/admin/offers': 200,
+  'GET /api/v1/admin/offers/{id}': 404,
+  'PATCH /api/v1/admin/offers/{id}': 422,
+  'DELETE /api/v1/admin/offers/{id}': 404,
+  'POST /api/v1/admin/offers/{id}/approve': 404,
+  'POST /api/v1/admin/offers/{id}/reject': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

@@ -20,6 +20,7 @@ import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
 import { registerFavoritesPaths } from './paths/favorites.paths.js';
 import { registerCartPaths } from './paths/cart.paths.js';
 import { registerCheckoutPaths } from './paths/checkout.paths.js';
+import { registerOffersPaths } from './paths/offers.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -44,6 +45,7 @@ import './schemas/batches.schema.js';
 import './schemas/favorites.schema.js';
 import './schemas/cart.schema.js';
 import './schemas/checkout.schema.js';
+import './schemas/offers.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -100,6 +102,7 @@ function ensurePathsRegistered(): void {
   registerFavoritesPaths(registry);
   registerCartPaths(registry);
   registerCheckoutPaths(registry);
+  registerOffersPaths(registry);
   pathsRegistered = true;
 }
 
@@ -143,6 +146,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'favorites', description: 'The customer’s saved products, price/stock current.' },
       { name: 'cart', description: 'The customer’s cart, one active cart per store.' },
       { name: 'checkout', description: 'Advisory checkout quotes and order placement.' },
+      { name: 'offers', description: 'Store and platform offers, approval and the public list.' },
       {
         name: 'auth',
         description: 'Customer/rider OTP authentication and console password/TOTP authentication.',

@@ -262,6 +262,34 @@ describe('mapDbError', () => {
     );
   });
 
+  it('maps offer CRUD backstops (T4.06)', () => {
+    // The global code unique is its own 409, ahead of the generic
+    // offer row; the offer CHECKs are validation.
+    expect(mapDbError({ code: '23505', constraint: 'uq_offer_code' }).code).toBe(
+      'COUPON_CODE_TAKEN',
+    );
+    for (const constraint of [
+      'chk_offer_value',
+      'chk_offer_dates',
+      'chk_offer_scope',
+      'chk_one_target',
+      'uq_offer_target_prod',
+    ]) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
+    // guard_offer_creator / guard_offer_target prose, verbatim.
+    const prose: Array<[string, string]> = [
+      ['platform offers can only be created by an admin', 'FORBIDDEN'],
+      ['store offers can only be created by the store owner or an admin', 'FORBIDDEN'],
+      ['only an admin can approve offers', 'FORBIDDEN'],
+      ['approving an offer requires approved_by (admin)', 'FORBIDDEN'],
+      ['a store offer can only target its own products', 'VALIDATION_ERROR'],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

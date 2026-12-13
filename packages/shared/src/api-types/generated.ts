@@ -25,6 +25,21 @@ export interface paths {
     delete: operations["deactivateCategory"];
     patch: operations["updateCategory"];
   };
+  "/api/v1/admin/offers": {
+    get: operations["listAdminOffers"];
+    post: operations["createPlatformOffer"];
+  };
+  "/api/v1/admin/offers/{id}": {
+    get: operations["getAdminOffer"];
+    delete: operations["deactivatePlatformOffer"];
+    patch: operations["updatePlatformOffer"];
+  };
+  "/api/v1/admin/offers/{id}/approve": {
+    post: operations["approveStoreOffer"];
+  };
+  "/api/v1/admin/offers/{id}/reject": {
+    post: operations["rejectStoreOffer"];
+  };
   "/api/v1/admin/stores": {
     get: operations["listAdminStores"];
   };
@@ -208,6 +223,15 @@ export interface paths {
     get: operations["getStoreInventoryItem"];
     patch: operations["updateLowStockThreshold"];
   };
+  "/api/v1/stores/{id}/offers": {
+    get: operations["listStoreOffers"];
+    post: operations["createStoreOffer"];
+  };
+  "/api/v1/stores/{id}/offers/{offerId}": {
+    get: operations["getStoreOffer"];
+    delete: operations["deactivateStoreOffer"];
+    patch: operations["updateStoreOffer"];
+  };
   "/api/v1/stores/{id}/open": {
     post: operations["openStore"];
   };
@@ -317,6 +341,38 @@ export interface components {
        */
       updatedAt: string;
       wardNo: number | null;
+    };
+    /**
+     * Admin offer list query: every scope, newest first, keyset-paginated.
+     */
+    AdminOfferListQuery: {
+      /**
+       * Only this approval state (`pending` is the approval queue).
+       */
+      approval?: "pending" | "approved" | "rejected";
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only this scope.
+       */
+      scope?: "platform" | "store";
+      /**
+       * Only this store’s offers.
+       */
+      storeId?: string;
+    };
+    /**
+     * One keyset page of offers (admin view), newest first.
+     */
+    AdminOfferListResponse: {
+      items: Array<components["schemas"]["OfferResponse"]>;
+      nextCursor: string | null;
     };
     /**
      * Admin store list query. Pages are oldest first (`createdAt`, then `id`) — an approval queue is worked front to back. Soft-deleted stores never appear.
@@ -1322,6 +1378,67 @@ export interface components {
       movement: components["schemas"]["MovementResponse"];
     };
     /**
+     * Create an offer. Under `/stores/:id/offers` it is a store offer and always starts `pending` approval (invisible publicly and unredeemable until an admin approves); under `/admin/offers` it is a platform offer and starts `approved`. Both titles are required.
+     */
+    CreateOfferBody: {
+      /**
+       * Coupon code, 3–40 letters/digits/`-`/`_`, stored upper-cased. Globally unique across every offer (409 `COUPON_CODE_TAKEN`); `null`/omitted is an auto-applied sale with no code to present.
+       */
+      code?: string | null;
+      descriptionEn?: string | null;
+      descriptionNe?: string | null;
+      /**
+       * `percentage` (value is a percent), `fixed_amount` (value is NPR off the eligible subtotal) or `free_delivery` (the whole fee is waived; value must be `"0.00"`/omitted and `maxDiscountAmount` must be null — a cap cannot partially waive a fee, phase4-notes §5).
+       */
+      discountType: "percentage" | "fixed_amount" | "free_delivery";
+      /**
+       * Decimal string: percent for `percentage` (above 0, at most 100), NPR for `fixed_amount` (above 0), `"0.00"` for `free_delivery`. Required unless the type is `free_delivery`.
+       */
+      discountValue?: string;
+      /**
+       * ISO 8601 instant the offer stops applying; must be after `startsAt`. Redemption is inclusive of this instant; the public list stops advertising at it.
+       */
+      endsAt: string;
+      /**
+       * Only a customer’s first order qualifies. Default false.
+       */
+      firstOrderOnly?: boolean;
+      /**
+       * Who funds the discount. Store offers are always `store` (sending `platform` is 422); platform offers default to `platform` and an admin may choose `store`.
+       */
+      fundedBy?: "platform" | "store";
+      /**
+       * Default true. An inactive offer is invisible publicly and unredeemable; DELETE deactivates, PATCH `true` reactivates.
+       */
+      isActive?: boolean;
+      /**
+       * Cap on the computed discount, NPR decimal string above 0, or `null` for no cap. Refused with `free_delivery`.
+       */
+      maxDiscountAmount?: string | null;
+      /**
+       * Whole-cart subtotal the offer needs, NPR decimal string. Default `"0.00"` (no minimum). Compared pre-discount, as placement compares it.
+       */
+      minOrderAmount?: string;
+      /**
+       * ISO 8601 instant the offer starts applying (inclusive).
+       */
+      startsAt: string;
+      /**
+       * Targeted products or categories, at most 100, one kind only, no duplicates. Empty/omitted covers every product. On PATCH the array replaces the targets wholesale (`[]` back to all products); omitting it leaves them unchanged.
+       */
+      targets?: Array<components["schemas"]["OfferTargetInput"]>;
+      titleEn: string;
+      titleNe: string;
+      /**
+       * Redemptions per customer. Default 1 (the column default); explicit `null` is unlimited. May not exceed `usageLimitTotal` when both are set.
+       */
+      usageLimitPerUser?: number | null;
+      /**
+       * Total redemptions across all customers, or `null`/omitted for unlimited. May not be set below the already-used count.
+       */
+      usageLimitTotal?: number | null;
+    };
+    /**
      * Create a product in the store. Both names are required; the English name must be unique within the store (case-insensitive, live products only) or the create is 409 `PRODUCT_NAME_TAKEN`. No variant is created with the product — variants are their own resource. An inventory row at zero is created by the database.
      */
     CreateProductBody: {
@@ -1712,7 +1829,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT.
        */
       code: string;
       /**
@@ -2041,6 +2158,69 @@ export interface components {
       limit?: number | null;
     };
     /**
+     * Approve or reject a store offer (admin only). The body may be empty; `reason` is optional and audited when sent. Approve is allowed from `pending`/`rejected`, reject from `pending`/`approved`; anything else — platform offers included — is 409 `OFFER_STATUS_CONFLICT`.
+     */
+    OfferDecisionBody: {
+      /**
+       * Optional decision reason, recorded in the audit log (`offer.approve`/`offer.reject`).
+       */
+      reason?: string;
+    };
+    /**
+     * One offer as its managers see it, every state included.
+     */
+    OfferResponse: {
+      /**
+       * Derived from `targets`; never client-set.
+       */
+      appliesTo: "all_products" | "categories" | "products";
+      approval: "pending" | "approved" | "rejected";
+      approvedBy: string | null;
+      /**
+       * True when `code` is null.
+       */
+      autoApplied: boolean;
+      /**
+       * Upper-cased coupon code, or null for an auto-applied sale.
+       */
+      code: string | null;
+      createdAt: string;
+      /**
+       * The creator of record. A manager-created store offer records the store owner (the DB guard admits only the owner or an admin as creator); the audit actor is the manager who actually acted.
+       */
+      createdBy: string;
+      descriptionEn: string | null;
+      descriptionNe: string | null;
+      discountType: "percentage" | "fixed_amount" | "free_delivery";
+      /**
+       * Decimal string: percent, NPR, or `"0.00"` for free delivery.
+       */
+      discountValue: string;
+      endsAt: string;
+      firstOrderOnly: boolean;
+      fundedBy: "platform" | "store";
+      id: string;
+      isActive: boolean;
+      maxDiscountAmount: string | null;
+      minOrderAmount: string;
+      scope: "platform" | "store";
+      startsAt: string;
+      /**
+       * Null for platform offers.
+       */
+      storeId: string | null;
+      targets: Array<components["schemas"]["OfferTarget"]>;
+      titleEn: string;
+      titleNe: string;
+      updatedAt: string;
+      usageLimitPerUser: number | null;
+      usageLimitTotal: number | null;
+      /**
+       * Redemptions so far (released ones given back).
+       */
+      usedCount: number;
+    };
+    /**
      * An approved, active, in-window offer applicable to this product. Summary only — no discount is computed here.
      */
     OfferSummary: {
@@ -2080,6 +2260,26 @@ export interface components {
       scope: "platform" | "store";
       titleEn: string;
       titleNe: string;
+    };
+    /**
+     * One targeted product or category.
+     */
+    OfferTarget: {
+      id: string;
+      type: "product" | "category";
+    };
+    /**
+     * One offer target. A store offer may target only its own store's products (another store's is 422); categories are the global taxonomy and cover their subtree. A platform offer may target any product or category.
+     */
+    OfferTargetInput: {
+      /**
+       * The product or category id.
+       */
+      id: string;
+      /**
+       * What the target names. One offer targets one kind only.
+       */
+      type: "product" | "category";
     };
     /**
      * Request a one-time code by SMS.
@@ -2275,6 +2475,25 @@ export interface components {
       role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
       status: "pending_verification" | "active" | "suspended" | "deleted";
     };
+    /**
+     * An approved, active, in-window offer a shopper can use at this store (its own, plus platform offers). Summary only — minimum-order, first-order and per-user eligibility are quote-time verdicts.
+     */
+    PublicOffer: components["schemas"]["OfferSummary"] & ({
+      /**
+       * True when `code` is null: the sale applies without a code at checkout.
+       */
+      autoApplied: boolean;
+      descriptionEn: string | null;
+      descriptionNe: string | null;
+      /**
+       * ISO 8601 timestamp the offer started applying.
+       */
+      startsAt: string;
+      /**
+       * Targeted products/categories; empty when `appliesTo` is `all_products`.
+       */
+      targets: Array<components["schemas"]["OfferTarget"]>;
+    });
     /**
      * One active product of an approved store with variants, offers and store summary. Anything else is the same 404 as missing.
      */
@@ -2587,6 +2806,34 @@ export interface components {
      */
     StoreMyRole: "owner" | "manager" | "staff" | "admin";
     /**
+     * Store offer list query (public, or management with the flag).
+     */
+    StoreOfferListQuery: {
+      /**
+       * Management view only: only this approval state.
+       */
+      approval?: "pending" | "approved" | "rejected";
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Management view: every offer of this store in every approval state, full shape, newest first. Requires a signed-in caller with store access (owner, staff or admin); anonymous is 401, anyone else 404. Omit/false is the public list (approved, active, in-window, soonest-ending first, platform offers included).
+       */
+      management?: "true" | "false";
+    };
+    /**
+     * One keyset page of store offers. Items are `PublicOffer` in the public view and `OfferResponse` with `management=true` — the flag the client sent decides.
+     */
+    StoreOfferListResponse: {
+      items: Array<components["schemas"]["PublicOffer"] | components["schemas"]["OfferResponse"]>;
+      nextCursor: string | null;
+    };
+    /**
      * One store as its owner, staff or an admin sees it. The public store profile is discovery by slug (T4.01); this shape is not public.
      */
     StoreResponse: {
@@ -2894,6 +3141,67 @@ export interface components {
        */
       minOrderAmount?: string;
       name?: string;
+    };
+    /**
+     * Partial offer update; at least one field is required and the merged state must satisfy every create rule (so switching to `free_delivery` also sends `discountValue: "0.00"` and `maxDiscountAmount: null`). A material change to a store offer — anything except an `isActive`-only toggle, and except a no-op — returns it to `pending` approval (a `rejected` offer resubmits the same way); platform offers stay `approved`.
+     */
+    UpdateOfferBody: {
+      /**
+       * Coupon code, 3–40 letters/digits/`-`/`_`, stored upper-cased. Globally unique across every offer (409 `COUPON_CODE_TAKEN`); `null`/omitted is an auto-applied sale with no code to present.
+       */
+      code?: string | null;
+      descriptionEn?: string | null;
+      descriptionNe?: string | null;
+      /**
+       * `percentage` (value is a percent), `fixed_amount` (value is NPR off the eligible subtotal) or `free_delivery` (the whole fee is waived; value must be `"0.00"`/omitted and `maxDiscountAmount` must be null — a cap cannot partially waive a fee, phase4-notes §5).
+       */
+      discountType?: "percentage" | "fixed_amount" | "free_delivery";
+      /**
+       * Decimal string: percent for `percentage` (above 0, at most 100), NPR for `fixed_amount` (above 0), `"0.00"` for `free_delivery`. Required unless the type is `free_delivery`.
+       */
+      discountValue?: string;
+      /**
+       * ISO 8601 instant the offer stops applying; must be after `startsAt`. Redemption is inclusive of this instant; the public list stops advertising at it.
+       */
+      endsAt?: string;
+      /**
+       * Only a customer’s first order qualifies. Default false.
+       */
+      firstOrderOnly?: boolean;
+      /**
+       * Who funds the discount. Store offers are always `store` (sending `platform` is 422); platform offers default to `platform` and an admin may choose `store`.
+       */
+      fundedBy?: "platform" | "store";
+      /**
+       * Default true. An inactive offer is invisible publicly and unredeemable; DELETE deactivates, PATCH `true` reactivates.
+       */
+      isActive?: boolean;
+      /**
+       * Cap on the computed discount, NPR decimal string above 0, or `null` for no cap. Refused with `free_delivery`.
+       */
+      maxDiscountAmount?: string | null;
+      /**
+       * Whole-cart subtotal the offer needs, NPR decimal string. Default `"0.00"` (no minimum). Compared pre-discount, as placement compares it.
+       */
+      minOrderAmount?: string;
+      /**
+       * ISO 8601 instant the offer starts applying (inclusive).
+       */
+      startsAt?: string;
+      /**
+       * Targeted products or categories, at most 100, one kind only, no duplicates. Empty/omitted covers every product. On PATCH the array replaces the targets wholesale (`[]` back to all products); omitting it leaves them unchanged.
+       */
+      targets?: Array<components["schemas"]["OfferTargetInput"]>;
+      titleEn?: string;
+      titleNe?: string;
+      /**
+       * Redemptions per customer. Default 1 (the column default); explicit `null` is unlimited. May not exceed `usageLimitTotal` when both are set.
+       */
+      usageLimitPerUser?: number | null;
+      /**
+       * Total redemptions across all customers, or `null`/omitted for unlimited. May not be set below the already-used count.
+       */
+      usageLimitTotal?: number | null;
     };
     /**
      * Partial product update; at least one field is required. `baseUnit` is immutable and is not accepted. `isActive` toggles public visibility. Renaming onto another live product’s English name in the same store is 409 `PRODUCT_NAME_TAKEN`. `imageFileKey: null` clears the main image; `extraImageFileKeys: []` clears the extras.
@@ -3888,6 +4196,95 @@ export interface operations {
       };
       /**
        * `ACCOUNT_STATUS_CONFLICT`: the account is pending verification.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Approve a store offer
+   *
+   * Admin only. `pending`/`rejected` → `approved`, stamping the admin as approver; the offer becomes publicly listed and redeemable in its window. Approving an approved or a platform offer is 409 `OFFER_STATUS_CONFLICT`. The body may be empty; an optional `reason` is recorded in the audit log (`offer.approve`).
+   */
+  approveStoreOffer: {
+    parameters: {
+      path: {
+        /**
+         * The offer id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OfferDecisionBody"];
+      };
+    };
+    responses: {
+      /**
+       * The approved offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `OFFER_STATUS_CONFLICT`: the offer’s approval state does not allow this decision (params carry `fromStatus`/`toStatus`); platform offers cannot be approved/rejected.
        */
       409: {
         content: {
@@ -4998,6 +5395,82 @@ export interface operations {
     };
   };
   /**
+   * Create a platform offer (starts approved)
+   *
+   * Admin only. A platform offer runs at every store and starts `approved` with the admin as approver of record. `fundedBy` defaults to `platform`; choosing `store` charges the discount to each store. Targets may name any product or category. Code uniqueness and validation match store offers. Cookie-authenticated callers must send the CSRF header.
+   */
+  createPlatformOffer: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateOfferBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created platform offer, `approval: approved`.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Create a product
    *
    * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Both names are required; the English name must be unique among the store’s live products (case-insensitive) or the create is 409 `PRODUCT_NAME_TAKEN` — the same name in another store is fine. A `categoryId` must exist and be active through its ancestors (422). Images must be the caller’s own confirmed `product_image` uploads. No variant is created with the product (`minVariantPrice` starts null); an inventory row at zero is.
@@ -5341,6 +5814,95 @@ export interface operations {
     };
   };
   /**
+   * Create a store offer (starts pending approval)
+   *
+   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. The offer always starts `pending` — invisible in the public list and unredeemable at checkout — until an admin approves it. `code: null` is an auto-applied sale; a code is stored upper-cased and must be globally unique (409 `COUPON_CODE_TAKEN`). Targets are one kind (products of this store only, or categories); mixing kinds, a cross-store product, a free-delivery cap, or `fundedBy: platform` is 422. Cookie-authenticated callers must send the CSRF header.
+   */
+  createStoreOffer: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateOfferBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created offer, `approval: pending`.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Request an upload grant
    *
    * Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Cookie-authenticated callers must send the CSRF header.
@@ -5452,6 +6014,146 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such category.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Deactivate a platform offer
+   *
+   * Admin only, platform offers only. DELETE deactivates and returns the offer; history and the code stay. Idempotent.
+   */
+  deactivatePlatformOffer: {
+    parameters: {
+      path: {
+        /**
+         * The offer id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The deactivated platform offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Deactivate a store offer
+   *
+   * Admin, the owner, or a manager; plain staff 403, cross-store 404. DELETE deactivates (`isActive: false`) and returns the offer — the row, targets and redemption history stay, the code stays taken, and approval is untouched. Idempotent: deactivating an inactive offer returns it unchanged. PATCH `isActive: true` reactivates without re-approval.
+   */
+  deactivateStoreOffer: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The offer id.
+         */
+        offerId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The deactivated offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
        */
       404: {
         content: {
@@ -6220,6 +6922,74 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such category.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one offer (admin)
+   *
+   * Admin only. Any scope, every state.
+   */
+  getAdminOffer: {
+    parameters: {
+      path: {
+        /**
+         * The offer id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
        */
       404: {
         content: {
@@ -7364,6 +8134,78 @@ export interface operations {
     };
   };
   /**
+   * Get one store offer (management)
+   *
+   * Admin, the owner, or staff of the store (plain staff included — reads are not manager-only). Another store’s offer, and a platform offer, are the same 404 as missing.
+   */
+  getStoreOffer: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The offer id.
+         */
+        offerId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one product
    *
    * Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone. The detail embeds the variants in creation order — active only publicly, inactive included for store access.
@@ -7566,6 +8408,90 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["CategoryAdminListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List offers (admin, approval queue)
+   *
+   * Admin only. Every scope, newest first, keyset-paginated; filter by `scope`, `approval` (`pending` is the approval queue) and `storeId`.
+   */
+  listAdminOffers: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Only this approval state (`pending` is the approval queue).
+         */
+        approval?: "pending" | "approved" | "rejected";
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only this scope.
+         */
+        scope?: "platform" | "store";
+        /**
+         * Only this store’s offers.
+         */
+        storeId?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of offers.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminOfferListResponse"];
         };
       };
       /**
@@ -8425,6 +9351,91 @@ export interface operations {
     };
   };
   /**
+   * List a store’s offers (public, or management)
+   *
+   * Public: anonymous shoppers list the approved, active, in-window, not-exhausted offers usable at an approved store — its own plus platform offers — soonest-ending first, keyset-paginated. `code: null` (`autoApplied: true`) is a sale that applies without a code; a code offer must be presented at checkout. With `management=true` a signed-in caller with store access (owner, staff, admin) instead gets every offer of this store in every approval state, full shape, newest first (anonymous 401, anyone else 404); `approval` filters that view only. An unapproved store is 404 in the public view.
+   */
+  listStoreOffers: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Management view only: only this approval state.
+         */
+        approval?: "pending" | "approved" | "rejected";
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Management view: every offer of this store in every approval state, full shape, newest first. Requires a signed-in caller with store access (owner, staff or admin); anonymous is 401, anyone else 404. Omit/false is the public list (approved, active, in-window, soonest-ending first, platform offers included).
+         */
+        management?: "true" | "false";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of offers.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreOfferListResponse"];
+        };
+      };
+      /**
+       * `UNAUTHORIZED`: `management=true` needs a signed-in caller.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List a store’s products
    *
    * Public: anonymous shoppers list the active products of an approved store, ordered by `sortOrder`, then `nameEn`, then `id`, keyset-paginated, with optional `categoryId` and `q` (substring over both names and search keywords) filters. Each product carries an `inStock` flag (never a quantity) and `minVariantPrice`, the cheapest active variant’s price or null. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive products included, any store status; anonymous is 401 there, anyone else 404. An unapproved store is 404 to everyone without store access.
@@ -9174,6 +10185,95 @@ export interface operations {
       };
       /**
        * `PHONE_TAKEN` or `EMAIL_TAKEN`: a live account already uses it.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Reject a store offer
+   *
+   * Admin only. `pending`/`approved` → `rejected` (rejecting an approved offer is the takedown the owner cannot undo by reactivating; a material edit resubmits it as `pending`). Rejecting a rejected or a platform offer is 409 `OFFER_STATUS_CONFLICT`. The body may be empty; an optional `reason` is recorded in the audit log (`offer.reject`).
+   */
+  rejectStoreOffer: {
+    parameters: {
+      path: {
+        /**
+         * The offer id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OfferDecisionBody"];
+      };
+    };
+    responses: {
+      /**
+       * The rejected offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `OFFER_STATUS_CONFLICT`: the offer’s approval state does not allow this decision (params carry `fromStatus`/`toStatus`); platform offers cannot be approved/rejected.
        */
       409: {
         content: {
@@ -10095,6 +11195,95 @@ export interface operations {
     };
   };
   /**
+   * Update a platform offer
+   *
+   * Admin only, platform offers only (a store offer here is 404 — approve/reject is its admin surface). The merged state must satisfy every create rule; the offer stays `approved`. Cookie-authenticated callers must send the CSRF header.
+   */
+  updatePlatformOffer: {
+    parameters: {
+      path: {
+        /**
+         * The offer id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateOfferBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated platform offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update a product
    *
    * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update; at least one field is required. `baseUnit` is immutable and not accepted. `isActive` toggles public visibility. Renaming onto another live product’s English name in the same store is 409 `PRODUCT_NAME_TAKEN`. Changing `categoryId` re-validates the category (exists, active through its ancestors); leaving it unchanged keeps a since-deactivated category.
@@ -10539,6 +11728,99 @@ export interface operations {
     };
   };
   /**
+   * Update a store offer (material edits re-pend)
+   *
+   * Admin, the owner, or a manager; plain staff 403, cross-store 404. The merged state must satisfy every create rule. A material change — anything except an `isActive`-only toggle, and except a no-op — returns an approved offer to `pending` approval and resubmits a rejected one, so approved terms cannot be edited under the approval. `targets` replaces wholesale. Cookie-authenticated callers must send the CSRF header.
+   */
+  updateStoreOffer: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The offer id.
+         */
+        offerId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateOfferBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OfferResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Change a staff member’s role
    *
    * Owner only. Promotes to manager or demotes to staff.
@@ -10787,6 +12069,7 @@ export const OPERATION_ROUTES = {
   adminSuspendStore: { method: "POST", path: "/api/v1/admin/stores/{id}/suspend" },
   adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
+  approveStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/approve" },
   clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
@@ -10802,12 +12085,16 @@ export const OPERATION_ROUTES = {
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
   createInventoryMovement: { method: "POST", path: "/api/v1/stores/{id}/inventory/movements" },
+  createPlatformOffer: { method: "POST", path: "/api/v1/admin/offers" },
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
   createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createStoreBatch: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/batches" },
+  createStoreOffer: { method: "POST", path: "/api/v1/stores/{id}/offers" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deactivateCategory: { method: "DELETE", path: "/api/v1/admin/categories/{id}" },
+  deactivatePlatformOffer: { method: "DELETE", path: "/api/v1/admin/offers/{id}" },
+  deactivateStoreOffer: { method: "DELETE", path: "/api/v1/stores/{id}/offers/{offerId}" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
   deleteDeliveryTier: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
@@ -10819,6 +12106,7 @@ export const OPERATION_ROUTES = {
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
+  getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
   getCart: { method: "GET", path: "/api/v1/me/cart" },
@@ -10838,10 +12126,12 @@ export const OPERATION_ROUTES = {
   getStoreCatalog: { method: "GET", path: "/api/v1/stores/{id}/catalog" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
   getStoreInventoryItem: { method: "GET", path: "/api/v1/stores/{id}/inventory/{productId}" },
+  getStoreOffer: { method: "GET", path: "/api/v1/stores/{id}/offers/{offerId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
+  listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
@@ -10852,6 +12142,7 @@ export const OPERATION_ROUTES = {
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },
+  listStoreOffers: { method: "GET", path: "/api/v1/stores/{id}/offers" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
   listStores: { method: "GET", path: "/api/v1/stores" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
@@ -10863,6 +12154,7 @@ export const OPERATION_ROUTES = {
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
+  rejectStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/reject" },
   removeCartItem: { method: "DELETE", path: "/api/v1/me/cart/items/{id}" },
   removeFavorite: { method: "DELETE", path: "/api/v1/me/favorites/{productId}" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
@@ -10875,11 +12167,13 @@ export const OPERATION_ROUTES = {
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   updateLowStockThreshold: { method: "PATCH", path: "/api/v1/stores/{id}/inventory/{productId}" },
+  updatePlatformOffer: { method: "PATCH", path: "/api/v1/admin/offers/{id}" },
   updateProduct: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}" },
   updateProductVariant: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
   updateStore: { method: "PATCH", path: "/api/v1/stores/{id}" },
   updateStoreBatch: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
+  updateStoreOffer: { method: "PATCH", path: "/api/v1/stores/{id}/offers/{offerId}" },
   updateStoreStaff: { method: "PATCH", path: "/api/v1/stores/{id}/staff/{userId}" },
   uploadContent: { method: "PUT", path: "/api/v1/me/uploads/{id}/content" },
   verifyOtp: { method: "POST", path: "/api/v1/auth/otp/verify" },

@@ -30,6 +30,7 @@ import { BatchesModule } from './modules/batches/batches.module.js';
 import { FavoritesModule } from './modules/favorites/favorites.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { CheckoutModule } from './modules/checkout/checkout.module.js';
+import { OffersModule } from './modules/offers/offers.module.js';
 
 @Module({
   imports: [
@@ -96,6 +97,9 @@ import { CheckoutModule } from './modules/checkout/checkout.module.js';
     CartModule,
     // T4.05. Advisory checkout quote + shared offer discount computation.
     CheckoutModule,
+    // T4.06. Offers CRUD + approval (also imported by CheckoutModule
+    // for the discount service; Nest deduplicates the module).
+    OffersModule,
     HealthModule,
     PublicConfigModule,
   ],

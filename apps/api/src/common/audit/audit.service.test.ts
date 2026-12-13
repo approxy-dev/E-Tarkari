@@ -17,7 +17,10 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * under `batch.update`, the expiry job writes `batch.expire` with a
  * null actor) and the T3.10 store-decision actions (the trigger
  * snapshots the status flip as `stores.update`; the API row carries
- * the admin's reason — see phase3-notes §10). A rename here splits the audit trail for one event
+ * the admin's reason — see phase3-notes §10) and the T4.06 offer
+ * actions (the trigger owns create/deactivate/watched updates;
+ * `offer.update` covers the rest, `offer.approve`/`offer.reject`
+ * carry the decision reason). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -41,6 +44,9 @@ describe('AUDIT_ACTIONS catalog', () => {
         'auth.refresh_reuse',
         'category.create',
         'inventory.threshold_update',
+        'offer.approve',
+        'offer.reject',
+        'offer.update',
         'category.deactivate',
         'category.update',
         'product.create',

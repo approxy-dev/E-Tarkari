@@ -295,6 +295,40 @@ export const RATE_LIMITS = {
    * a code-probing oracle). 120/min is the cart-read bound.
    */
   checkoutQuote: { bucket: 'checkoutQuote', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Offer mutations (T4.06): store create/patch/delete share one
+   * per-user bucket, sized like product mutations — setting up a
+   * promotion calendar is a handful of writes; 60 per 15 minutes
+   * bounds a loop minting offers (each squatting a global code).
+   */
+  offerMutations: { bucket: 'offerMutations', key: 'user', limit: 60, windowSeconds: 15 * 60 },
+  /**
+   * Offer management reads (T4.06): the management list/detail.
+   * Bounded per user like store reads.
+   */
+  offerReads: { bucket: 'offerReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Admin offer mutations (T4.06): platform CRUD plus approve/reject
+   * share one per-user bucket, separate from the owner's so an
+   * approval-queue session and store setup do not spend each
+   * other's budget. 60 per 15 minutes: reviewing a queue is more
+   * decisions than store approvals, still loop-bounded.
+   */
+  adminOfferMutations: {
+    bucket: 'adminOfferMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /** Admin offer reads (T4.06): list/detail, bounded per user like admin store reads. */
+  adminOfferReads: { bucket: 'adminOfferReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Public store offers (T4.06): per IP at the global bound, like
+   * `publicCatalog` — shoppers read promotions before login. The
+   * same route serves the management widening, so the bound is
+   * 120/min rather than the quote's tighter 60.
+   */
+  publicOffers: { bucket: 'publicOffers', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

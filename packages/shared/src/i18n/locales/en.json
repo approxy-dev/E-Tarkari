@@ -123,7 +123,9 @@
     "COUPON_MIN_ORDER_NOT_MET": "Your order is below this coupon's minimum.",
     "ITEM_UNAVAILABLE": "An item in your cart is no longer available.",
     "DELIVERY_UNAVAILABLE": "Delivery is not available to this address right now.",
-    "INSUFFICIENT_WALLET_BALANCE": "Your wallet balance is not enough for this payment."
+    "INSUFFICIENT_WALLET_BALANCE": "Your wallet balance is not enough for this payment.",
+    "COUPON_CODE_TAKEN": "That coupon code is already in use.",
+    "OFFER_STATUS_CONFLICT": "This offer's current status does not allow that change."
   },
   "units": {
     "kg": "kg",

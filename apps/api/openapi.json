@@ -73,6 +73,10 @@
       "description": "Advisory checkout quotes and order placement."
     },
     {
+      "name": "offers",
+      "description": "Store and platform offers, approval and the public list."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -138,7 +142,9 @@
     "COUPON_MIN_ORDER_NOT_MET": 422,
     "ITEM_UNAVAILABLE": 409,
     "DELIVERY_UNAVAILABLE": 422,
-    "INSUFFICIENT_WALLET_BALANCE": 402
+    "INSUFFICIENT_WALLET_BALANCE": 402,
+    "COUPON_CODE_TAKEN": 409,
+    "OFFER_STATUS_CONFLICT": 409
   },
   "components": {
     "securitySchemes": {
@@ -288,6 +294,72 @@
           "updatedAt"
         ],
         "description": "One saved delivery address.",
+        "additionalProperties": false
+      },
+      "AdminOfferListQuery": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "store"
+            ],
+            "description": "Only this scope."
+          },
+          "approval": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "description": "Only this approval state (`pending` is the approval queue)."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only this store’s offers."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin offer list query: every scope, newest first, keyset-paginated."
+      },
+      "AdminOfferListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferResponse"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of offers (admin view), newest first.",
         "additionalProperties": false
       },
       "AdminStoreListQuery": {
@@ -2498,6 +2570,144 @@
         "description": "The recorded movement and the product’s stock position after the database trigger applied it, read back in the same transaction.",
         "additionalProperties": false
       },
+      "CreateOfferBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "Coupon code, 3–40 letters/digits/`-`/`_`, stored upper-cased. Globally unique across every offer (409 `COUPON_CODE_TAKEN`); `null`/omitted is an auto-applied sale with no code to present.",
+            "example": "FEST50"
+          },
+          "titleEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "titleNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed_amount",
+              "free_delivery"
+            ],
+            "description": "`percentage` (value is a percent), `fixed_amount` (value is NPR off the eligible subtotal) or `free_delivery` (the whole fee is waived; value must be `\"0.00\"`/omitted and `maxDiscountAmount` must be null — a cap cannot partially waive a fee, phase4-notes §5).",
+            "example": "percentage"
+          },
+          "discountValue": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Decimal string: percent for `percentage` (above 0, at most 100), NPR for `fixed_amount` (above 0), `\"0.00\"` for `free_delivery`. Required unless the type is `free_delivery`.",
+            "example": "10.00"
+          },
+          "maxDiscountAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Cap on the computed discount, NPR decimal string above 0, or `null` for no cap. Refused with `free_delivery`.",
+            "example": "200.00"
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Whole-cart subtotal the offer needs, NPR decimal string. Default `\"0.00\"` (no minimum). Compared pre-discount, as placement compares it.",
+            "example": "500.00"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 instant the offer starts applying (inclusive).",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 instant the offer stops applying; must be after `startsAt`. Redemption is inclusive of this instant; the public list stops advertising at it.",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "usageLimitTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Total redemptions across all customers, or `null`/omitted for unlimited. May not be set below the already-used count.",
+            "example": 100
+          },
+          "usageLimitPerUser": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Redemptions per customer. Default 1 (the column default); explicit `null` is unlimited. May not exceed `usageLimitTotal` when both are set.",
+            "example": 1
+          },
+          "firstOrderOnly": {
+            "type": "boolean",
+            "description": "Only a customer’s first order qualifies. Default false."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Default true. An inactive offer is invisible publicly and unredeemable; DELETE deactivates, PATCH `true` reactivates."
+          },
+          "fundedBy": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "store"
+            ],
+            "description": "Who funds the discount. Store offers are always `store` (sending `platform` is 422); platform offers default to `platform` and an admin may choose `store`."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferTargetInput"
+            },
+            "maxItems": 100,
+            "description": "Targeted products or categories, at most 100, one kind only, no duplicates. Empty/omitted covers every product. On PATCH the array replaces the targets wholesale (`[]` back to all products); omitting it leaves them unchanged."
+          }
+        },
+        "required": [
+          "titleEn",
+          "titleNe",
+          "discountType",
+          "startsAt",
+          "endsAt"
+        ],
+        "additionalProperties": false,
+        "description": "Create an offer. Under `/stores/:id/offers` it is a store offer and always starts `pending` approval (invisible publicly and unredeemable until an admin approves); under `/admin/offers` it is a platform offer and starts `approved`. Both titles are required."
+      },
       "CreateProductBody": {
         "type": "object",
         "properties": {
@@ -3430,7 +3640,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT."
           },
           "messageKey": {
             "type": "string",
@@ -4167,6 +4377,201 @@
         "additionalProperties": false,
         "description": "Near-expiry list query."
       },
+      "OfferDecisionBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Optional decision reason, recorded in the audit log (`offer.approve`/`offer.reject`)."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Approve or reject a store offer (admin only). The body may be empty; `reason` is optional and audited when sent. Approve is allowed from `pending`/`rejected`, reject from `pending`/`approved`; anything else — platform offers included — is 409 `OFFER_STATUS_CONFLICT`."
+      },
+      "OfferResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "store"
+            ]
+          },
+          "storeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null for platform offers."
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The creator of record. A manager-created store offer records the store owner (the DB guard admits only the owner or an admin as creator); the audit actor is the manager who actually acted."
+          },
+          "fundedBy": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "store"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Upper-cased coupon code, or null for an auto-applied sale."
+          },
+          "autoApplied": {
+            "type": "boolean",
+            "description": "True when `code` is null."
+          },
+          "titleEn": {
+            "type": "string"
+          },
+          "titleNe": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed_amount",
+              "free_delivery"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "description": "Decimal string: percent, NPR, or `\"0.00\"` for free delivery."
+          },
+          "maxDiscountAmount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minOrderAmount": {
+            "type": "string"
+          },
+          "appliesTo": {
+            "type": "string",
+            "enum": [
+              "all_products",
+              "categories",
+              "products"
+            ],
+            "description": "Derived from `targets`; never client-set."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferTarget"
+            }
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": "string"
+          },
+          "usageLimitTotal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "usageLimitPerUser": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "usedCount": {
+            "type": "integer",
+            "description": "Redemptions so far (released ones given back)."
+          },
+          "firstOrderOnly": {
+            "type": "boolean"
+          },
+          "approval": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "approvedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "storeId",
+          "createdBy",
+          "fundedBy",
+          "code",
+          "autoApplied",
+          "titleEn",
+          "titleNe",
+          "descriptionEn",
+          "descriptionNe",
+          "discountType",
+          "discountValue",
+          "maxDiscountAmount",
+          "minOrderAmount",
+          "appliesTo",
+          "targets",
+          "startsAt",
+          "endsAt",
+          "usageLimitTotal",
+          "usageLimitPerUser",
+          "usedCount",
+          "firstOrderOnly",
+          "approval",
+          "approvedBy",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "One offer as its managers see it, every state included.",
+        "additionalProperties": false
+      },
       "OfferSummary": {
         "type": "object",
         "properties": {
@@ -4252,6 +4657,52 @@
         ],
         "description": "An approved, active, in-window offer applicable to this product. Summary only — no discount is computed here.",
         "additionalProperties": false
+      },
+      "OfferTarget": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "category"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "description": "One targeted product or category.",
+        "additionalProperties": false
+      },
+      "OfferTargetInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "product",
+              "category"
+            ],
+            "description": "What the target names. One offer targets one kind only."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product or category id."
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "additionalProperties": false,
+        "description": "One offer target. A store offer may target only its own store's products (another store's is 422); categories are the global taxonomy and cover their subtree. A platform offer may target any product or category."
       },
       "OtpRequestBody": {
         "type": "object",
@@ -4755,6 +5206,54 @@
           "phoneVerified"
         ],
         "description": "The signed-in user’s own profile.",
+        "additionalProperties": false
+      },
+      "PublicOffer": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OfferSummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "descriptionEn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "descriptionNe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "startsAt": {
+                "type": "string",
+                "description": "ISO 8601 timestamp the offer started applying."
+              },
+              "autoApplied": {
+                "type": "boolean",
+                "description": "True when `code` is null: the sale applies without a code at checkout."
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OfferTarget"
+                },
+                "description": "Targeted products/categories; empty when `appliesTo` is `all_products`."
+              }
+            },
+            "required": [
+              "descriptionEn",
+              "descriptionNe",
+              "startsAt",
+              "autoApplied",
+              "targets"
+            ]
+          }
+        ],
+        "description": "An approved, active, in-window offer a shopper can use at this store (its own, plus platform offers). Summary only — minimum-order, first-order and per-user eligibility are quote-time verdicts.",
         "additionalProperties": false
       },
       "PublicProductDetail": {
@@ -5569,6 +6068,74 @@
         ],
         "description": "How the caller relates to this store."
       },
+      "StoreOfferListQuery": {
+        "type": "object",
+        "properties": {
+          "management": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "Management view: every offer of this store in every approval state, full shape, newest first. Requires a signed-in caller with store access (owner, staff or admin); anonymous is 401, anyone else 404. Omit/false is the public list (approved, active, in-window, soonest-ending first, platform offers included)."
+          },
+          "approval": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "description": "Management view only: only this approval state."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Store offer list query (public, or management with the flag)."
+      },
+      "StoreOfferListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PublicOffer"
+                },
+                {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              ]
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of store offers. Items are `PublicOffer` in the public view and `OfferResponse` with `management=true` — the flag the client sent decides.",
+        "additionalProperties": false
+      },
       "StoreResponse": {
         "type": "object",
         "properties": {
@@ -6256,6 +6823,137 @@
         },
         "additionalProperties": false,
         "description": "Partial zone update; at least one field. `area` replaces the polygon."
+      },
+      "UpdateOfferBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "Coupon code, 3–40 letters/digits/`-`/`_`, stored upper-cased. Globally unique across every offer (409 `COUPON_CODE_TAKEN`); `null`/omitted is an auto-applied sale with no code to present.",
+            "example": "FEST50"
+          },
+          "titleEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "titleNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed_amount",
+              "free_delivery"
+            ],
+            "description": "`percentage` (value is a percent), `fixed_amount` (value is NPR off the eligible subtotal) or `free_delivery` (the whole fee is waived; value must be `\"0.00\"`/omitted and `maxDiscountAmount` must be null — a cap cannot partially waive a fee, phase4-notes §5).",
+            "example": "percentage"
+          },
+          "discountValue": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Decimal string: percent for `percentage` (above 0, at most 100), NPR for `fixed_amount` (above 0), `\"0.00\"` for `free_delivery`. Required unless the type is `free_delivery`.",
+            "example": "10.00"
+          },
+          "maxDiscountAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Cap on the computed discount, NPR decimal string above 0, or `null` for no cap. Refused with `free_delivery`.",
+            "example": "200.00"
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Whole-cart subtotal the offer needs, NPR decimal string. Default `\"0.00\"` (no minimum). Compared pre-discount, as placement compares it.",
+            "example": "500.00"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 instant the offer starts applying (inclusive).",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 instant the offer stops applying; must be after `startsAt`. Redemption is inclusive of this instant; the public list stops advertising at it.",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "usageLimitTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Total redemptions across all customers, or `null`/omitted for unlimited. May not be set below the already-used count.",
+            "example": 100
+          },
+          "usageLimitPerUser": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "Redemptions per customer. Default 1 (the column default); explicit `null` is unlimited. May not exceed `usageLimitTotal` when both are set.",
+            "example": 1
+          },
+          "firstOrderOnly": {
+            "type": "boolean",
+            "description": "Only a customer’s first order qualifies. Default false."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Default true. An inactive offer is invisible publicly and unredeemable; DELETE deactivates, PATCH `true` reactivates."
+          },
+          "fundedBy": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "store"
+            ],
+            "description": "Who funds the discount. Store offers are always `store` (sending `platform` is 422); platform offers default to `platform` and an admin may choose `store`."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferTargetInput"
+            },
+            "maxItems": 100,
+            "description": "Targeted products or categories, at most 100, one kind only, no duplicates. Empty/omitted covers every product. On PATCH the array replaces the targets wholesale (`[]` back to all products); omitting it leaves them unchanged."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial offer update; at least one field is required and the merged state must satisfy every create rule (so switching to `free_delivery` also sends `discountValue: \"0.00\"` and `maxDiscountAmount: null`). A material change to a store offer — anything except an `isActive`-only toggle, and except a no-op — returns it to `pending` approval (a `rejected` offer resubmits the same way); platform offers stay `approved`."
       },
       "UpdateProductBody": {
         "type": "object",
@@ -18971,6 +19669,1588 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/offers": {
+      "post": {
+        "operationId": "createStoreOffer",
+        "summary": "Create a store offer (starts pending approval)",
+        "description": "Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. The offer always starts `pending` — invisible in the public list and unredeemable at checkout — until an admin approves it. `code: null` is an auto-applied sale; a code is stored upper-cased and must be globally unique (409 `COUPON_CODE_TAKEN`). Targets are one kind (products of this store only, or categories); mixing kinds, a cross-store product, a free-delivery cap, or `fundedBy: platform` is 422. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "offers"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOfferBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created offer, `approval: pending`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listStoreOffers",
+        "summary": "List a store’s offers (public, or management)",
+        "description": "Public: anonymous shoppers list the approved, active, in-window, not-exhausted offers usable at an approved store — its own plus platform offers — soonest-ending first, keyset-paginated. `code: null` (`autoApplied: true`) is a sale that applies without a code; a code offer must be presented at checkout. With `management=true` a signed-in caller with store access (owner, staff, admin) instead gets every offer of this store in every approval state, full shape, newest first (anonymous 401, anyone else 404); `approval` filters that view only. An unapproved store is 404 in the public view.",
+        "tags": [
+          "offers"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Management view: every offer of this store in every approval state, full shape, newest first. Requires a signed-in caller with store access (owner, staff or admin); anonymous is 401, anyone else 404. Omit/false is the public list (approved, active, in-window, soonest-ending first, platform offers included)."
+            },
+            "required": false,
+            "description": "Management view: every offer of this store in every approval state, full shape, newest first. Requires a signed-in caller with store access (owner, staff or admin); anonymous is 401, anyone else 404. Omit/false is the public list (approved, active, in-window, soonest-ending first, platform offers included).",
+            "name": "management",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ],
+              "description": "Management view only: only this approval state."
+            },
+            "required": false,
+            "description": "Management view only: only this approval state.",
+            "name": "approval",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of offers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOfferListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`: `management=true` needs a signed-in caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/offers/{offerId}": {
+      "get": {
+        "operationId": "getStoreOffer",
+        "summary": "Get one store offer (management)",
+        "description": "Admin, the owner, or staff of the store (plain staff included — reads are not manager-only). Another store’s offer, and a platform offer, are the same 404 as missing.",
+        "tags": [
+          "offers"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "offerId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateStoreOffer",
+        "summary": "Update a store offer (material edits re-pend)",
+        "description": "Admin, the owner, or a manager; plain staff 403, cross-store 404. The merged state must satisfy every create rule. A material change — anything except an `isActive`-only toggle, and except a no-op — returns an approved offer to `pending` approval and resubmits a rejected one, so approved terms cannot be edited under the approval. `targets` replaces wholesale. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "offers"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "offerId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOfferBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deactivateStoreOffer",
+        "summary": "Deactivate a store offer",
+        "description": "Admin, the owner, or a manager; plain staff 403, cross-store 404. DELETE deactivates (`isActive: false`) and returns the offer — the row, targets and redemption history stay, the code stays taken, and approval is untouched. Idempotent: deactivating an inactive offer returns it unchanged. PATCH `isActive: true` reactivates without re-approval.",
+        "tags": [
+          "offers"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "offerId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deactivated offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/offers": {
+      "post": {
+        "operationId": "createPlatformOffer",
+        "summary": "Create a platform offer (starts approved)",
+        "description": "Admin only. A platform offer runs at every store and starts `approved` with the admin as approver of record. `fundedBy` defaults to `platform`; choosing `store` charges the discount to each store. Targets may name any product or category. Code uniqueness and validation match store offers. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOfferBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created platform offer, `approval: approved`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listAdminOffers",
+        "summary": "List offers (admin, approval queue)",
+        "description": "Admin only. Every scope, newest first, keyset-paginated; filter by `scope`, `approval` (`pending` is the approval queue) and `storeId`.",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "platform",
+                "store"
+              ],
+              "description": "Only this scope."
+            },
+            "required": false,
+            "description": "Only this scope.",
+            "name": "scope",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ],
+              "description": "Only this approval state (`pending` is the approval queue)."
+            },
+            "required": false,
+            "description": "Only this approval state (`pending` is the approval queue).",
+            "name": "approval",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only this store’s offers."
+            },
+            "required": false,
+            "description": "Only this store’s offers.",
+            "name": "storeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. Restart the walk when the audience or filters change.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of offers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOfferListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/offers/{id}": {
+      "get": {
+        "operationId": "getAdminOffer",
+        "summary": "Get one offer (admin)",
+        "description": "Admin only. Any scope, every state.",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updatePlatformOffer",
+        "summary": "Update a platform offer",
+        "description": "Admin only, platform offers only (a store offer here is 404 — approve/reject is its admin surface). The merged state must satisfy every create rule; the offer stays `approved`. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOfferBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated platform offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`COUPON_CODE_TAKEN`: another offer already holds that code (codes are globally unique).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deactivatePlatformOffer",
+        "summary": "Deactivate a platform offer",
+        "description": "Admin only, platform offers only. DELETE deactivates and returns the offer; history and the code stay. Idempotent.",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deactivated platform offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/offers/{id}/approve": {
+      "post": {
+        "operationId": "approveStoreOffer",
+        "summary": "Approve a store offer",
+        "description": "Admin only. `pending`/`rejected` → `approved`, stamping the admin as approver; the offer becomes publicly listed and redeemable in its window. Approving an approved or a platform offer is 409 `OFFER_STATUS_CONFLICT`. The body may be empty; an optional `reason` is recorded in the audit log (`offer.approve`).",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferDecisionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The approved offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OFFER_STATUS_CONFLICT`: the offer’s approval state does not allow this decision (params carry `fromStatus`/`toStatus`); platform offers cannot be approved/rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/offers/{id}/reject": {
+      "post": {
+        "operationId": "rejectStoreOffer",
+        "summary": "Reject a store offer",
+        "description": "Admin only. `pending`/`approved` → `rejected` (rejecting an approved offer is the takedown the owner cannot undo by reactivating; a material edit resubmits it as `pending`). Rejecting a rejected or a platform offer is 409 `OFFER_STATUS_CONFLICT`. The body may be empty; an optional `reason` is recorded in the audit log (`offer.reject`).",
+        "tags": [
+          "offers",
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OfferDecisionBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rejected offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OFFER_STATUS_CONFLICT`: the offer’s approval state does not allow this decision (params carry `fromStatus`/`toStatus`); platform offers cannot be approved/rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }
