@@ -286,6 +286,15 @@ export const RATE_LIMITS = {
    * many IPs, which the global IP limit cannot see.
    */
   cartMutations: { bucket: 'cartMutations', key: 'user', limit: 300, windowSeconds: 15 * 60 },
+  /**
+   * Checkout quote (T4.05): per authenticated customer, like cart
+   * reads — the quote recomputes on every cart, address and coupon
+   * change on the checkout screen, and each call joins lines,
+   * stock, the delivery quote and offer eligibility (including a
+   * coupon-code lookup, which this bound also keeps from becoming
+   * a code-probing oracle). 120/min is the cart-read bound.
+   */
+  checkoutQuote: { bucket: 'checkoutQuote', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

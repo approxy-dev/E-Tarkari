@@ -187,6 +187,81 @@ describe('mapDbError', () => {
     ).toBe('FORBIDDEN');
   });
 
+  // Placement prose (T4.05, G3): one test per exact string the
+  // 0001 triggers raise, so a quote/placement race answers the
+  // same code the API pre-check would have, never a 500.
+  it('maps placement trigger prose to placement codes', () => {
+    const cases: Array<[string, string]> = [
+      // reserve_item_stock
+      ['insufficient stock for Tomato (available 1.500, needed 2.000)', 'OUT_OF_STOCK'],
+      // enforce_order_transition + item lock + freeze
+      ['Invalid order transition: delivered -> cancelled', 'INVALID_ORDER_STATE'],
+      ['order items are locked once the order is ready_for_pickup', 'INVALID_ORDER_STATE'],
+      ['delivered orders are financially frozen', 'INVALID_ORDER_STATE'],
+      ['online payment is not confirmed yet', 'ORDER_NOT_PAYABLE'],
+      ['handover code has not been verified', 'DELIVERY_CODE_INVALID'],
+      [
+        'confirm/weigh every item (quantity_fulfilled) before marking the order ready',
+        'VALIDATION_ERROR',
+      ],
+      // guard_offer_redemption
+      ['offer 99999999-9999-4999-8999-999999999999 is not redeemable', 'COUPON_INVALID'],
+      [
+        'offer 99999999-9999-4999-8999-999999999999 has reached its usage limit',
+        'COUPON_LIMIT_REACHED',
+      ],
+      [
+        'offer 99999999-9999-4999-8999-999999999999 already used the maximum times by this customer',
+        'COUPON_LIMIT_REACHED',
+      ],
+      [
+        'offer 99999999-9999-4999-8999-999999999999 is for first orders only',
+        'COUPON_FIRST_ORDER_ONLY',
+      ],
+      // orders_validate_money offer backstops
+      ['offer belongs to another store', 'COUPON_INVALID'],
+      ['order below the offer minimum (500.00)', 'COUPON_MIN_ORDER_NOT_MET'],
+      ['discount 60.00 exceeds what the offer allows (50.00)', 'COUPON_INVALID'],
+      ['delivery discount is not justified', 'COUPON_INVALID'],
+      // apply_wallet_txn
+      [
+        'wallet balance cannot go negative (user 11111111-1111-4111-8111-111111111111)',
+        'INSUFFICIENT_WALLET_BALANCE',
+      ],
+      // fill_order_item: the variant quantity rules. 'minimum
+      // order for %' is QTY_MIN_INVALID, not the store minimum.
+      ['minimum order for Tomato is 0.500 kg', 'QTY_MIN_INVALID'],
+      ['maximum order for Tomato is 5.000 kg', 'QTY_MAX_INVALID'],
+      ['quantity of Tomato must be a multiple of 0.250', 'QTY_STEP_INVALID'],
+      ['Tomato is not available', 'ITEM_UNAVAILABLE'],
+      ['variant 66666666-6666-4666-8666-666666666666 not found', 'NOT_FOUND'],
+      // orders_derive_total gates
+      ['customer account is not active', 'ACCOUNT_UNAVAILABLE'],
+      ['scheduled_for must be in the future', 'VALIDATION_ERROR'],
+      ['delivery not available (out_of_range)', 'OUT_OF_RANGE'],
+      ['delivery not available (no_fee_tier)', 'DELIVERY_UNAVAILABLE'],
+      ['delivery not available (store_not_found)', 'STORE_NOT_APPROVED'],
+      // orders_validate_money store minimum + money invariants
+      ['order 22222222-2222-4222-8222-222222222222: minimum order is 200.00', 'MIN_ORDER_NOT_MET'],
+      ['order 22222222-2222-4222-8222-222222222222 has no items', 'VALIDATION_ERROR'],
+      ['order 22222222-2222-4222-8222-222222222222: discount exceeds subtotal', 'VALIDATION_ERROR'],
+      [
+        'order 22222222-2222-4222-8222-222222222222: delivery discount exceeds fee',
+        'VALIDATION_ERROR',
+      ],
+      ['order 22222222-2222-4222-8222-222222222222: negative total', 'VALIDATION_ERROR'],
+      ['discount without an offer', 'VALIDATION_ERROR'],
+      ['discount must match a redeemed offer', 'VALIDATION_ERROR'],
+    ];
+    for (const [message, code] of cases) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    // The wallet balance CHECK is the prose's backstop.
+    expect(mapDbError({ code: '23514', constraint: 'wallets_balance_check' }).code).toBe(
+      'INSUFFICIENT_WALLET_BALANCE',
+    );
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

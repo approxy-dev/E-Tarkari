@@ -71,6 +71,70 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // 422 field error first (T4.04); this is the race backstop and
   // must not be a 500.
   [/belongs to a different store/i, 'VALIDATION_ERROR'],
+
+  // ---- Phase 4: placement prose (T4.05, G3) -------------------------------
+  // The order/offer/wallet triggers raise sentences, not CODE:
+  // prefixes. Quote and placement pre-check every one of these and
+  // answer the same code first; these rows are the race backstops
+  // (stock draining, an offer expiring or being edited, a store
+  // closing between the check and the insert) and must never be a
+  // 500. One unit test per exact string in db-error-mapper.test.ts.
+  // reserve_item_stock: 'insufficient stock for % (available %, needed %)'
+  [/insufficient stock for/i, 'OUT_OF_STOCK'],
+  // enforce_order_transition: 'Invalid order transition: % -> %'
+  [/invalid order transition/i, 'INVALID_ORDER_STATE'],
+  // guard_order_items / freeze_delivered_order.
+  [/order items are locked once the order is/i, 'INVALID_ORDER_STATE'],
+  [/delivered orders are financially frozen/i, 'INVALID_ORDER_STATE'],
+  // enforce_order_transition guards.
+  [/online payment is not confirmed yet/i, 'ORDER_NOT_PAYABLE'],
+  [/handover code has not been verified/i, 'DELIVERY_CODE_INVALID'],
+  [/confirm\/weigh every item/i, 'VALIDATION_ERROR'],
+  // guard_offer_redemption: window/inactive/unapproved are one
+  // sentence in the DB; the API distinguishes COUPON_EXPIRED
+  // before insert, so the backstop is the generic code.
+  [/is not redeemable/i, 'COUPON_INVALID'],
+  [/has reached its usage limit/i, 'COUPON_LIMIT_REACHED'],
+  [/already used the maximum times by this customer/i, 'COUPON_LIMIT_REACHED'],
+  [/is for first orders only/i, 'COUPON_FIRST_ORDER_ONLY'],
+  // orders_validate_money offer backstops (an offer edited between
+  // evaluation and the deferred COMMIT check lands here).
+  [/offer belongs to another store/i, 'COUPON_INVALID'],
+  [/order below the offer minimum/i, 'COUPON_MIN_ORDER_NOT_MET'],
+  [/discount .* exceeds what the offer allows/i, 'COUPON_INVALID'],
+  [/delivery discount is not justified/i, 'COUPON_INVALID'],
+  // apply_wallet_txn: 'wallet balance cannot go negative (user %)'
+  [/wallet balance cannot go negative/i, 'INSUFFICIENT_WALLET_BALANCE'],
+  // fill_order_item quantity prose. 'minimum order for % is % %'
+  // is the variant's quantity minimum, not the store minimum.
+  [/minimum order for .* is/i, 'QTY_MIN_INVALID'],
+  [/maximum order for .* is/i, 'QTY_MAX_INVALID'],
+  [/quantity of .* must be a multiple of/i, 'QTY_STEP_INVALID'],
+  // fill_order_item liveness: '% is not available' (the product
+  // name). 'store is not available' matched above, earlier;
+  // 'rider is not available …' is Phase 6's and excluded.
+  [/^(?!rider\b).* is not available$/i, 'ITEM_UNAVAILABLE'],
+  [/variant .* not found/i, 'NOT_FOUND'],
+  // orders_derive_total placement gates.
+  [/customer account is not active/i, 'ACCOUNT_UNAVAILABLE'],
+  [/scheduled_for must be in the future/i, 'VALIDATION_ERROR'],
+  // delivery_quote reasons, wrapped by orders_derive_total as
+  // 'delivery not available (%)'. Specific reasons first.
+  [/delivery not available \(out_of_range\)/i, 'OUT_OF_RANGE'],
+  [/delivery not available \(store_not_found\)/i, 'STORE_NOT_APPROVED'],
+  [/delivery not available/i, 'DELIVERY_UNAVAILABLE'],
+  // orders_validate_money: 'order %: minimum order is %' is the
+  // store/zone minimum (contrast the variant minimum above).
+  [/: minimum order is/i, 'MIN_ORDER_NOT_MET'],
+  // Money invariants only an app bug or a racing edit reaches;
+  // a 422 the client can retry beats a 500, and the log keeps the
+  // original sentence either way.
+  [/has no items/i, 'VALIDATION_ERROR'],
+  [/discount exceeds subtotal/i, 'VALIDATION_ERROR'],
+  [/delivery discount exceeds fee/i, 'VALIDATION_ERROR'],
+  [/negative total/i, 'VALIDATION_ERROR'],
+  [/discount without an offer/i, 'VALIDATION_ERROR'],
+  [/discount must match a redeemed offer/i, 'VALIDATION_ERROR'],
 ];
 
 /**
@@ -138,6 +202,10 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // a 422 the client can retry beats a 500.
   [/uq_active_cart|cart_items_cart_id_variant_id_key/i, 'VALIDATION_ERROR'],
   [/offer|redemption|coupon/i, 'COUPON_INVALID'],
+  // wallets.balance CHECK (balance >= 0): the ledger trigger's
+  // prose above normally fires first; this is its backstop and
+  // answers the same code (T4.05).
+  [/wallets_.*_check/i, 'INSUFFICIENT_WALLET_BALANCE'],
   [/wallet/i, 'VALIDATION_ERROR'],
 ];
 

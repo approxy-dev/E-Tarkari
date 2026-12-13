@@ -65,6 +65,18 @@ export const ERROR_CODES = [
   // ---- Phase 4: discovery, cart, checkout, orders, offers ----------------
   'FAVORITE_LIMIT_REACHED',
   'CART_LIMIT_REACHED',
+  // Checkout quote verdicts (T4.05). The quote is advisory and answers
+  // 200 with these in `verdicts`; placement (T4.07) throws the same
+  // codes, so a client renders one dictionary entry for both.
+  'COUPON_NOT_APPLICABLE',
+  'COUPON_FIRST_ORDER_ONLY',
+  'COUPON_MIN_ORDER_NOT_MET',
+  'ITEM_UNAVAILABLE',
+  'DELIVERY_UNAVAILABLE',
+  // Named by the roadmap for T5.01; the wallet trigger's prose
+  // (`wallet balance cannot go negative`) is mapped in T4.05 (G3),
+  // so the code lands here and T5.01 reuses it.
+  'INSUFFICIENT_WALLET_BALANCE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -173,6 +185,25 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // The cart line cap (T4.04), same shape: a conflict with the
   // caller's own cart, resolved by removing a line first.
   CART_LIMIT_REACHED: 409,
+  // Coupon verdicts (T4.05), 422 like COUPON_INVALID/COUPON_EXPIRED:
+  // the code is real but this cart/customer cannot use it — no
+  // eligible lines (or a free-delivery code with no fee left to
+  // waive), a first-order-only offer after a prior order, or a
+  // subtotal below the offer's own minimum (distinct from the
+  // store's MIN_ORDER_NOT_MET, so the client can say which bar to
+  // clear and by how much).
+  COUPON_NOT_APPLICABLE: 422,
+  COUPON_FIRST_ORDER_ONLY: 422,
+  COUPON_MIN_ORDER_NOT_MET: 422,
+  // A quoted/placed line whose variant or product stopped being
+  // live (T4.05): a conflict with current state, like OUT_OF_STOCK.
+  ITEM_UNAVAILABLE: 409,
+  // The point prices no delivery for a config reason that is not
+  // distance (`no_fee_tier`, T4.05): 422 like OUT_OF_RANGE.
+  DELIVERY_UNAVAILABLE: 422,
+  // Wallet debit beyond the balance (mapped T4.05, spent T5.04):
+  // 402 like PAYMENT_FAILED — the payment method cannot cover it.
+  INSUFFICIENT_WALLET_BALANCE: 402,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

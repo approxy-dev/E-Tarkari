@@ -29,6 +29,7 @@ import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { BatchesModule } from './modules/batches/batches.module.js';
 import { FavoritesModule } from './modules/favorites/favorites.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
+import { CheckoutModule } from './modules/checkout/checkout.module.js';
 
 @Module({
   imports: [
@@ -93,6 +94,8 @@ import { CartModule } from './modules/cart/cart.module.js';
     FavoritesModule,
     // T4.04. Customer cart, one active cart per store.
     CartModule,
+    // T4.05. Advisory checkout quote + shared offer discount computation.
+    CheckoutModule,
     HealthModule,
     PublicConfigModule,
   ],

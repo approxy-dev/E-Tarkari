@@ -296,6 +296,9 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'PATCH /api/v1/me/cart/items/{id}': 422,
   'DELETE /api/v1/me/cart/items/{id}': 404,
   'DELETE /api/v1/me/cart': 422,
+  // T4.05 checkout quote (customer only). Empty body: the quote
+  // needs a store, a selection and a point (422).
+  'POST /api/v1/me/checkout/quote': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

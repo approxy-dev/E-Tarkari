@@ -620,3 +620,200 @@ for the next task: the OpenAPI export reads `ERROR_CODES` from the
 `pnpm --filter @etarkari/shared build` before `openapi:export`, or
 the document's code list lags and `openapi:check` fails after the
 next build — exactly how it was caught here.
+
+---
+
+## 5. T4.05 — Checkout quote + placement error-prose mapping
+
+`POST /me/checkout/quote` in `src/modules/checkout/`, discount
+computation in `src/modules/offers/` (`offer-discount.rules.ts`
+pure, `OfferDiscountService` + `OffersRepository` reading, shared
+with placement in T4.07), no migration. OpenAPI regenerated (69
+paths, 104 operations) with the shared client; the role matrix
+gained the operation's allowed-empty-body answer (422). Six new
+error codes (en+ne — 61 codes): `COUPON_NOT_APPLICABLE`,
+`COUPON_FIRST_ORDER_ONLY`, `COUPON_MIN_ORDER_NOT_MET`,
+`ITEM_UNAVAILABLE`, `DELIVERY_UNAVAILABLE`, and
+`INSUFFICIENT_WALLET_BALANCE` (the roadmap's T5.01 name, landed
+early because G3's wallet prose is mapped here).
+
+### 5.1 Advisory verdicts; hard errors only for incoherence
+
+The quote answers 200 with itemised totals and `verdicts` naming
+every reason placement would refuse, in a fixed order:
+`STORE_CLOSED`, `OUT_OF_RANGE` / `DELIVERY_UNAVAILABLE` (no fee
+tier), `MIN_ORDER_NOT_MET`, line `ITEM_UNAVAILABLE` /
+`OUT_OF_STOCK` / `QTY_MIN|MAX|STEP_INVALID`, then the coupon
+rejection. `placeable` is `verdicts` empty. Hard errors are only
+what cannot be priced coherently: shape (422 — exactly one of
+`cartId`/`items`, exactly one of `addressId`/coordinates,
+duplicate variants, past `scheduledFor`), missing/unapproved
+store, another customer's cart/address, non-active cart, missing
+variant (404), a variant or cart of another store (422
+`variant_store_mismatch` / `cart_store_mismatch`), an empty cart
+(422 `cart_empty`). This deliberately differs from cart add
+(T4.04 §4.2): there a bad quantity refuses the write; here every
+broken line rule is named at once (a quantity above max and
+off-step carries both) because the checkout screen needs totals
+and guidance from one answer. A non-live variant of _this_ store
+is a priced line with `ITEM_UNAVAILABLE` (the cart view's
+visible-line rule); a non-live variant of _another_ store is
+still the 422 mismatch — pricing it here would be incoherent.
+
+An unpriced point (out of range / no fee tier) answers
+`deliveryFee: null`, `minOrderAmount: null`, `total: null` and
+no minimum verdict (a zone could raise the minimum; the
+geography verdict already refuses). A closed-but-priced store
+keeps its fee and total (the T3.04 rule), `reason` keeps the
+geography-over-closed precedence, and `serviceable` means priced
+and open. `scheduledFor` is accepted now, aligned with T4.07's
+input: store-open is judged at that instant (approved, switched
+on, inside that day's hours in the store timezone — stricter
+than the placement trigger, which checks only approval for
+scheduled orders, G17; T4.07 must reuse this rule), while prices,
+stock and offers are judged now, as placement will judge them.
+Nothing is written, reserved or consumed; `carts.offer_id` is not
+consulted — the request is the authority. CSRF guard on the POST
+(the uniform unsafe-method rule), rate limit `checkoutQuote`
+120/min per user (the cart-read bound; it also bounds coupon-code
+probing).
+
+### 5.2 The discount computation, and where the DB disagrees
+
+One service for quote and placement, arithmetic mirrored from
+`orders_validate_money` / `recalc_order_subtotals` /
+`guard_offer_redemption` so a verdict-free quote totals exactly
+what placement derives:
+
+- **Eligible subtotal** (G9): rounded line totals of targeted
+  lines only — product target, or category target matching the
+  product's category or any ancestor, the catalog summary's walk
+  (T4.02, no active check on ancestors) so advertised is what
+  discounts. Percentage is `round(eligible × value/100, 2)`
+  half-up in BigInt paisa, then `max_discount_amount`; fixed is
+  clamped to eligible, then the cap. The DB caps against the
+  whole subtotal; eligible is the API's tighter rule.
+- **Minimums compare the whole subtotal** — both the store/zone
+  minimum and the offer's `min_order_amount` — because that is
+  what the DB compares (`orders.subtotal`, pre-discount). A
+  targeted offer whose eligible part is below its minimum still
+  applies when the basket clears it.
+- **Free delivery** waives the whole fee or is
+  `COUPON_NOT_APPLICABLE`: the DB only justifies a delivery
+  discount equal to the fee, so `max_discount_amount` cannot
+  partially apply (ignored for this type; T4.06's CRUD should
+  refuse the combination) and a code with no fee left to waive —
+  unpriced, zero fee, or `free_delivery_above` already covering
+  (G10 stacking: threshold + coupon still combine) — is not
+  applied for zero benefit, which would burn a usage. Targeted
+  free delivery still needs an eligible line. A goods discount
+  rounding to zero is likewise not applicable.
+- **Window is the guard's**: redeemable `starts_at` through
+  `ends_at` inclusive, even though the catalog summary stops
+  advertising at `ends_at`. Limits read the guard's counts:
+  total from `used_count`, per-user from unreleased redemptions.
+  First-order is any prior order not cancelled/rejected.
+- **Rejection precedence** is fixed: generic `COUPON_INVALID`
+  (unknown, another store's, inactive, unapproved, not yet
+  started — one answer, no identity leaked, so quoting is not a
+  code oracle), then `COUPON_EXPIRED`, `COUPON_LIMIT_REACHED`,
+  `COUPON_FIRST_ORDER_ONLY`, `COUPON_MIN_ORDER_NOT_MET`,
+  `COUPON_NOT_APPLICABLE`. Named rejections carry the offer's
+  identity and eligible subtotal so the client can explain them.
+- **A supplied code is the offer** — it applies or is rejected,
+  never silently replaced by a better auto offer (placement with
+  the same code must reach the same answer). **No code
+  auto-applies the best eligible sale** (`code IS NULL`): greatest
+  benefit (goods + delivery discount), soonest ending on a tie,
+  then id. One offer per order (G10) stands.
+
+Tax and packaging are `"0.00"` in the response (G12), so the
+breakdown the client renders is the placement breakdown.
+
+### 5.3 Quote == placed, proven before placement exists
+
+The property e2e quotes, then places by direct insert in one
+transaction exactly as T4.07 will — order row carrying the
+quote's `discount_total`/`delivery_discount` and `offer_id`,
+multi-row `order_items` (DB fills snapshots, reserves), an
+`offer_redemptions` row when an offer applied — and compares
+every money field after COMMIT (the deferred validator runs).
+Seven scenarios: plain zone-priced, percentage capped, targeted
+category, fixed clamped to eligible, free-delivery offer,
+threshold-plus-coupon, fractional rounding (2.5 × 99.99 =
+249.98; 12.5% = 31.25). Two facts T4.07 inherits: the redemption
+`discount_amount` is the offer's total benefit (goods discount,
+or the fee for free delivery — `discount_total` stays 0 there,
+and the deferred validator only cross-checks the redemption
+when `discount_total > 0`); and the discount service takes the
+placement transaction client, so evaluation reads its own writes
+while `guard_offer_redemption`'s row lock remains the usage
+authority — but evaluate before inserting the order row, or the
+first-order check counts the order being placed (the guard
+excludes it by id; the quote read cannot).
+
+### 5.4 Error-prose mapping (G3, placement half)
+
+`db-error-mapper` gained the exact 0001 sentences, one unit test
+per string: `insufficient stock for …` → `OUT_OF_STOCK`,
+`Invalid order transition: …` / items-locked / financially
+frozen → `INVALID_ORDER_STATE`, unpaid-online →
+`ORDER_NOT_PAYABLE`, handover → `DELIVERY_CODE_INVALID`, the
+four `guard_offer_redemption` sentences (`is not redeemable` →
+generic `COUPON_INVALID`, since the DB conflates
+window/inactive/unapproved and the API distinguishes expired
+before insert; usage-limit and per-user → `COUPON_LIMIT_REACHED`;
+first-orders → `COUPON_FIRST_ORDER_ONLY`), offer-minimum →
+`COUPON_MIN_ORDER_NOT_MET`, discount-exceeds-offer /
+delivery-discount-unjustified / other-store offer →
+`COUPON_INVALID`, `wallet balance cannot go negative` (and the
+`wallets_balance_check` backstop) → `INSUFFICIENT_WALLET_BALANCE`,
+`minimum/maximum order for % is …` → `QTY_MIN|MAX_INVALID` (the
+variant quantity, not the store minimum — contrast
+`order %: minimum order is %` → `MIN_ORDER_NOT_MET`),
+`quantity of % must be a multiple of %` → `QTY_STEP_INVALID`,
+`% is not available` → `ITEM_UNAVAILABLE` (store/rider sentences
+excluded by order and lookahead), `delivery not available
+(out_of_range|no_fee_tier|store_not_found)` →
+`OUT_OF_RANGE` / `DELIVERY_UNAVAILABLE` / `STORE_NOT_APPROVED`,
+inactive customer → `ACCOUNT_UNAVAILABLE`, and the money
+invariants (`has no items`, discount/delivery-discount exceeds,
+negative total, discount without/mismatched redemption) →
+`VALIDATION_ERROR` rather than 500. Left unmapped on purpose:
+`new orders must start as pending` and its kin are app bugs and
+stay `INTERNAL_ERROR`; rider/payout/refund prose belongs to
+T5.01/T6.01.
+
+### 5.5 Tests and verification
+
+New: `offer-discount.rules.test.ts` (24: eligible matrix,
+half-up/cap/clamp arithmetic, window inclusivity, both limits,
+first-order, whole-subtotal minimum, not-applicable cases,
+precedence, auto best/tie-break), `checkout.service.test.ts`
+(15: totals, stacking, every verdict family, generic vs named
+coupon rejection, hard-error matrix, line issues/verdict order),
+`checkout.schema.test.ts` (5: XORs, duplicates, bounds,
+strictness), mapper placement-prose cases (31 exact strings +
+the wallet CHECK), role-matrix entry, shared dispatch count
+103 → 104, and `test/checkout-quote.e2e.test.ts` (13: itemised
+happy path writing nothing, cart/address ownership, hard
+errors/audience/CSRF, geography/minimum/closed/zone verdicts,
+scheduled hours, line issues, capped percentage with usage
+unconsumed, targeted eligible-only, the coupon rejection matrix,
+first-order/per-user against placed orders, free delivery +
+threshold stacking, auto-apply best vs code override vs platform
+sale, and the quote==placed property). Platform auto offers the
+suite creates are deactivated in-test and in `afterAll` — a live
+platform sale would discount every later suite's no-code quote.
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1985 passed / 19 skipped (134
+files; the Redis contract), API e2e 698 passed (26 files),
+shared 85 passed, `shared:check-i18n` 61 codes en+ne,
+`openapi:check` and `check:api-types` clean (69 paths, 104
+operations). No migration, so no `db:verify` in this task.
+Suites ran against the existing `etarkari_test` (Postgres 16 +
+PostGIS on 127.0.0.1:5433) with token-isolated fixtures, as they
+are designed to. Shared was built before `openapi:export` (the
+T4.04 trap: the export reads `ERROR_CODES` from the built
+package).

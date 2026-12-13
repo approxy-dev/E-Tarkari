@@ -69,6 +69,10 @@
       "description": "The customer’s cart, one active cart per store."
     },
     {
+      "name": "checkout",
+      "description": "Advisory checkout quotes and order placement."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -128,7 +132,13 @@
     "VARIANT_SKU_TAKEN": 409,
     "STORE_STATUS_CONFLICT": 409,
     "FAVORITE_LIMIT_REACHED": 409,
-    "CART_LIMIT_REACHED": 409
+    "CART_LIMIT_REACHED": 409,
+    "COUPON_NOT_APPLICABLE": 422,
+    "COUPON_FIRST_ORDER_ONLY": 422,
+    "COUPON_MIN_ORDER_NOT_MET": 422,
+    "ITEM_UNAVAILABLE": 409,
+    "DELIVERY_UNAVAILABLE": 422,
+    "INSUFFICIENT_WALLET_BALANCE": 402
   },
   "components": {
     "securitySchemes": {
@@ -1313,6 +1323,505 @@
           "$ref": "#/components/schemas/CategoryTreeNode"
         },
         "description": "The public category tree: active roots with nested active children. An inactive category hides its whole subtree."
+      },
+      "CheckoutQuoteItem": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The variant being bought."
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "Quantity in sold units, decimal string (never a JSON number). Judged against the variant’s min/max/step rules as a line issue, not an error, so every problem line is named at once.",
+            "example": "1.500"
+          }
+        },
+        "required": [
+          "variantId",
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "description": "One quoted line, selected directly instead of via a cart."
+      },
+      "CheckoutQuoteLine": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameNe": {
+            "type": "string"
+          },
+          "variantNameEn": {
+            "type": "string"
+          },
+          "variantNameNe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What one sold unit of this variant is."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Line quantity in sold units, decimal string (3dp)."
+          },
+          "unitPrice": {
+            "type": "string",
+            "description": "Current variant price, NPR decimal string."
+          },
+          "lineTotal": {
+            "type": "string",
+            "description": "Unit price × quantity, rounded half-up to the paisa (the `order_items.line_total` arithmetic), NPR decimal string."
+          },
+          "availableUnits": {
+            "type": "string",
+            "description": "Sold units orderable right now, decimal string trimmed. `\"0\"` when out of stock or the line is no longer available. A quote does not reserve stock."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether the variant/product is still live and orderable. False carries `ITEM_UNAVAILABLE` in `issues`."
+          },
+          "stockSufficient": {
+            "type": "boolean",
+            "description": "Whether current stock covers this line’s full quantity."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "STORE_CLOSED",
+                "OUT_OF_RANGE",
+                "DELIVERY_UNAVAILABLE",
+                "MIN_ORDER_NOT_MET",
+                "ITEM_UNAVAILABLE",
+                "OUT_OF_STOCK",
+                "QTY_MIN_INVALID",
+                "QTY_MAX_INVALID",
+                "QTY_STEP_INVALID",
+                "COUPON_INVALID",
+                "COUPON_EXPIRED",
+                "COUPON_LIMIT_REACHED",
+                "COUPON_NOT_APPLICABLE",
+                "COUPON_FIRST_ORDER_ONLY",
+                "COUPON_MIN_ORDER_NOT_MET"
+              ]
+            },
+            "description": "Why placement would refuse this line: `ITEM_UNAVAILABLE`, `OUT_OF_STOCK`, or a `QTY_*` rule. Empty when the line is clean."
+          }
+        },
+        "required": [
+          "variantId",
+          "productId",
+          "productNameEn",
+          "productNameNe",
+          "variantNameEn",
+          "variantNameNe",
+          "unit",
+          "quantity",
+          "unitPrice",
+          "lineTotal",
+          "availableUnits",
+          "available",
+          "stockSufficient",
+          "issues"
+        ],
+        "description": "One quoted line at current price and stock.",
+        "additionalProperties": false
+      },
+      "CheckoutQuoteOffer": {
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean",
+            "description": "Whether this offer discounts the quote."
+          },
+          "offerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The offer’s id, or null when the rejection is generic (`COUPON_INVALID` reveals nothing about the code)."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The applied/rejected offer’s code; null for an applied auto-applied sale. An unknown code echoes what was typed."
+          },
+          "titleEn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "titleNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "platform",
+              "store",
+              null
+            ]
+          },
+          "discountType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "percentage",
+              "fixed_amount",
+              "free_delivery",
+              null
+            ]
+          },
+          "discount": {
+            "type": "string",
+            "description": "Goods discount from this offer, NPR decimal string — the quote’s `discount`. `\"0.00\"` when rejected or free delivery."
+          },
+          "deliveryDiscount": {
+            "type": "string",
+            "description": "Delivery discount from this offer (the whole fee for an applied free-delivery offer), NPR decimal string. The quote’s `deliveryDiscount` may instead come from the store’s free-delivery threshold."
+          },
+          "eligibleSubtotal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of the subtotal this offer targets, NPR decimal string — the whole subtotal unless the offer is targeted. Null on a generic rejection."
+          },
+          "minOrderAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The offer’s own minimum subtotal, NPR decimal string."
+          },
+          "rejectionCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "STORE_CLOSED",
+              "OUT_OF_RANGE",
+              "DELIVERY_UNAVAILABLE",
+              "MIN_ORDER_NOT_MET",
+              "ITEM_UNAVAILABLE",
+              "OUT_OF_STOCK",
+              "QTY_MIN_INVALID",
+              "QTY_MAX_INVALID",
+              "QTY_STEP_INVALID",
+              "COUPON_INVALID",
+              "COUPON_EXPIRED",
+              "COUPON_LIMIT_REACHED",
+              "COUPON_NOT_APPLICABLE",
+              "COUPON_FIRST_ORDER_ONLY",
+              "COUPON_MIN_ORDER_NOT_MET",
+              null
+            ],
+            "description": "Why the code did not apply; null when applied."
+          }
+        },
+        "required": [
+          "applied",
+          "offerId",
+          "code",
+          "titleEn",
+          "titleNe",
+          "scope",
+          "discountType",
+          "discount",
+          "deliveryDiscount",
+          "eligibleSubtotal",
+          "minOrderAmount",
+          "rejectionCode"
+        ],
+        "description": "The offer judged for this quote. Null in the response when no code was supplied and no auto-applied offer applies.",
+        "additionalProperties": false
+      },
+      "CheckoutQuoteRequest": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store being ordered from."
+          },
+          "cartId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The caller’s active cart at this store. Exactly one of `cartId` and `items` — the same choice placement accepts."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutQuoteItem"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Lines selected directly, 1–100 (the cart line cap), each variant once. Exactly one of `cartId` and `items`."
+          },
+          "addressId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A saved address of the caller’s to deliver to. Exactly one of `addressId` and `latitude`+`longitude`. Another customer’s address is the same 404 as a missing one."
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": 26.3,
+            "maximum": 30.5,
+            "description": "Latitude, within Nepal (26.3 to 30.5).",
+            "example": 28.687
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": 80,
+            "maximum": 88.3,
+            "description": "Longitude, within Nepal (80 to 88.3).",
+            "example": 80.589
+          },
+          "offerCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "A coupon code to apply (case-insensitive). With a code, that offer applies or is rejected with its verdict — no silent fallback. Without one, the best eligible auto-applied offer (a sale with no code) applies.",
+            "example": "FEST50"
+          },
+          "scheduledFor": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When delivery is wanted, ISO 8601 with offset, in the future. Store-open is then judged at that time (the store’s hours in its timezone); prices, stock and offers are still judged now, as placement will judge them."
+          }
+        },
+        "required": [
+          "storeId"
+        ],
+        "additionalProperties": false,
+        "description": "A checkout quote request: one store, one selection (cart or items), one delivery point (saved address or coordinates)."
+      },
+      "CheckoutQuoteResponse": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cartId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The quoted cart, or null when `items` were quoted."
+          },
+          "addressId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The quoted saved address, or null for raw coordinates."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutQuoteLine"
+            },
+            "description": "Lines in cart/input order."
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Sum of the rounded line totals, NPR decimal string."
+          },
+          "discount": {
+            "type": "string",
+            "description": "Goods discount from the applied offer, NPR decimal string."
+          },
+          "deliveryFee": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delivery fee for the point, NPR decimal string; null when the point is unpriced (out of range / no fee tier). Present when priced even if the store is closed."
+          },
+          "deliveryDiscount": {
+            "type": "string",
+            "description": "Delivery fee waived — by an applied free-delivery offer or the store’s free-delivery threshold — NPR decimal string."
+          },
+          "taxTotal": {
+            "type": "string",
+            "description": "Always `\"0.00\"` in the pilot (no tax config source)."
+          },
+          "packagingFee": {
+            "type": "string",
+            "description": "Always `\"0.00\"` in the pilot (no packaging config source)."
+          },
+          "total": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`subtotal - discount + deliveryFee - deliveryDiscount`, NPR decimal string — what placement derives at the same prices. Null when the point is unpriced."
+          },
+          "minOrderAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Minimum subtotal for this point (a zone may raise the store’s), NPR decimal string; null when unpriced."
+          },
+          "minOrderMet": {
+            "type": "boolean",
+            "description": "Whether the subtotal reaches `minOrderAmount` (pre-discount)."
+          },
+          "serviceable": {
+            "type": "boolean",
+            "description": "True when the point is priced and the store is open (at `scheduledFor` when given)."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "out_of_range",
+              "no_fee_tier",
+              "store_closed",
+              null
+            ],
+            "description": "Why not serviceable; geography/config reasons win over `store_closed`, and `storeOpen` always says which."
+          },
+          "storeOpen": {
+            "type": "boolean",
+            "description": "Whether the store is open now, or at `scheduledFor` when given."
+          },
+          "distanceM": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Straight-line distance from the store pin, metres."
+          },
+          "feeSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "zone",
+              "tier",
+              null
+            ],
+            "description": "Which config priced the point: a covering zone wins over tiers."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Store free-delivery threshold, NPR decimal string, when set."
+          },
+          "offer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckoutQuoteOffer"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "verdicts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "STORE_CLOSED",
+                "OUT_OF_RANGE",
+                "DELIVERY_UNAVAILABLE",
+                "MIN_ORDER_NOT_MET",
+                "ITEM_UNAVAILABLE",
+                "OUT_OF_STOCK",
+                "QTY_MIN_INVALID",
+                "QTY_MAX_INVALID",
+                "QTY_STEP_INVALID",
+                "COUPON_INVALID",
+                "COUPON_EXPIRED",
+                "COUPON_LIMIT_REACHED",
+                "COUPON_NOT_APPLICABLE",
+                "COUPON_FIRST_ORDER_ONLY",
+                "COUPON_MIN_ORDER_NOT_MET"
+              ]
+            },
+            "description": "Every reason placement would refuse this quote right now, in a fixed order. Empty means placeable as quoted."
+          },
+          "placeable": {
+            "type": "boolean",
+            "description": "Whether `verdicts` is empty. Advisory: placement re-validates."
+          }
+        },
+        "required": [
+          "storeId",
+          "cartId",
+          "addressId",
+          "lines",
+          "subtotal",
+          "discount",
+          "deliveryFee",
+          "deliveryDiscount",
+          "taxTotal",
+          "packagingFee",
+          "total",
+          "minOrderAmount",
+          "minOrderMet",
+          "serviceable",
+          "reason",
+          "storeOpen",
+          "distanceM",
+          "feeSource",
+          "freeDeliveryAbove",
+          "offer",
+          "verdicts",
+          "placeable"
+        ],
+        "description": "The itemised checkout estimate. Advisory only — placement re-validates everything against the database.",
+        "additionalProperties": false
       },
       "CloseStoreBody": {
         "type": "object",
@@ -2921,7 +3430,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE."
           },
           "messageKey": {
             "type": "string",
@@ -18359,6 +18868,105 @@
           },
           "404": {
             "description": "`NOT_FOUND`: no such line in the caller’s active cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/checkout/quote": {
+      "post": {
+        "operationId": "quoteCheckout",
+        "summary": "Quote a checkout (advisory, writes nothing)",
+        "description": "Itemised estimate for one store, one selection (`cartId` xor `items`) and one delivery point (`addressId` xor coordinates), shaped as placement (T4.07) will accept it. State placement would refuse — closed store, out-of-range or unpriced point, minimum not met, unavailable/short/mis-quantitied lines, a rejected coupon — is a 200 body whose `verdicts` name every reason; totals are still itemised, with `total: null` when the point is unpriced. A supplied `offerCode` applies or is rejected (no fallback); without one the best eligible auto-applied offer applies. `scheduledFor` judges store-open at that time. Nothing is written, reserved or consumed, and placement re-validates everything. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "checkout"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutQuoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The itemised quote with its verdicts (empty when placeable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutQuoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no approved store with that id, no such cart or address of the caller’s (another customer’s is the same), a non-active cart, or a missing variant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: malformed shape, both/neither of `cartId`/`items` or `addressId`/coordinates, duplicate variants, a variant or cart of another store (`variant_store_mismatch` / `cart_store_mismatch`), an empty cart (`cart_empty`), or a past `scheduledFor`.",
             "content": {
               "application/json": {
                 "schema": {

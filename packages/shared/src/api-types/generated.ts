@@ -119,6 +119,9 @@ export interface paths {
     delete: operations["removeCartItem"];
     patch: operations["patchCartItem"];
   };
+  "/api/v1/me/checkout/quote": {
+    post: operations["quoteCheckout"];
+  };
   "/api/v1/me/devices": {
     put: operations["registerDevice"];
     delete: operations["unregisterDevice"];
@@ -781,6 +784,227 @@ export interface components {
      * The public category tree: active roots with nested active children. An inactive category hides its whole subtree.
      */
     CategoryTreeResponse: Array<components["schemas"]["CategoryTreeNode"]>;
+    /**
+     * One quoted line, selected directly instead of via a cart.
+     */
+    CheckoutQuoteItem: {
+      /**
+       * Quantity in sold units, decimal string (never a JSON number). Judged against the variant’s min/max/step rules as a line issue, not an error, so every problem line is named at once.
+       */
+      quantity: string;
+      /**
+       * The variant being bought.
+       */
+      variantId: string;
+    };
+    /**
+     * One quoted line at current price and stock.
+     */
+    CheckoutQuoteLine: {
+      /**
+       * Whether the variant/product is still live and orderable. False carries `ITEM_UNAVAILABLE` in `issues`.
+       */
+      available: boolean;
+      /**
+       * Sold units orderable right now, decimal string trimmed. `"0"` when out of stock or the line is no longer available. A quote does not reserve stock.
+       */
+      availableUnits: string;
+      /**
+       * Why placement would refuse this line: `ITEM_UNAVAILABLE`, `OUT_OF_STOCK`, or a `QTY_*` rule. Empty when the line is clean.
+       */
+      issues: Array<"STORE_CLOSED" | "OUT_OF_RANGE" | "DELIVERY_UNAVAILABLE" | "MIN_ORDER_NOT_MET" | "ITEM_UNAVAILABLE" | "OUT_OF_STOCK" | "QTY_MIN_INVALID" | "QTY_MAX_INVALID" | "QTY_STEP_INVALID" | "COUPON_INVALID" | "COUPON_EXPIRED" | "COUPON_LIMIT_REACHED" | "COUPON_NOT_APPLICABLE" | "COUPON_FIRST_ORDER_ONLY" | "COUPON_MIN_ORDER_NOT_MET">;
+      /**
+       * Unit price × quantity, rounded half-up to the paisa (the `order_items.line_total` arithmetic), NPR decimal string.
+       */
+      lineTotal: string;
+      productId: string;
+      productNameEn: string;
+      productNameNe: string;
+      /**
+       * Line quantity in sold units, decimal string (3dp).
+       */
+      quantity: string;
+      /**
+       * Whether current stock covers this line’s full quantity.
+       */
+      stockSufficient: boolean;
+      /**
+       * What one sold unit of this variant is.
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Current variant price, NPR decimal string.
+       */
+      unitPrice: string;
+      variantId: string;
+      variantNameEn: string;
+      variantNameNe: string;
+    };
+    /**
+     * The offer judged for this quote. Null in the response when no code was supplied and no auto-applied offer applies.
+     */
+    CheckoutQuoteOffer: {
+      /**
+       * Whether this offer discounts the quote.
+       */
+      applied: boolean;
+      /**
+       * The applied/rejected offer’s code; null for an applied auto-applied sale. An unknown code echoes what was typed.
+       */
+      code: string | null;
+      /**
+       * Delivery discount from this offer (the whole fee for an applied free-delivery offer), NPR decimal string. The quote’s `deliveryDiscount` may instead come from the store’s free-delivery threshold.
+       */
+      deliveryDiscount: string;
+      /**
+       * Goods discount from this offer, NPR decimal string — the quote’s `discount`. `"0.00"` when rejected or free delivery.
+       */
+      discount: string;
+      discountType: "percentage" | "fixed_amount" | "free_delivery" | null;
+      /**
+       * The part of the subtotal this offer targets, NPR decimal string — the whole subtotal unless the offer is targeted. Null on a generic rejection.
+       */
+      eligibleSubtotal: string | null;
+      /**
+       * The offer’s own minimum subtotal, NPR decimal string.
+       */
+      minOrderAmount: string | null;
+      /**
+       * The offer’s id, or null when the rejection is generic (`COUPON_INVALID` reveals nothing about the code).
+       */
+      offerId: string | null;
+      /**
+       * Why the code did not apply; null when applied.
+       */
+      rejectionCode: "STORE_CLOSED" | "OUT_OF_RANGE" | "DELIVERY_UNAVAILABLE" | "MIN_ORDER_NOT_MET" | "ITEM_UNAVAILABLE" | "OUT_OF_STOCK" | "QTY_MIN_INVALID" | "QTY_MAX_INVALID" | "QTY_STEP_INVALID" | "COUPON_INVALID" | "COUPON_EXPIRED" | "COUPON_LIMIT_REACHED" | "COUPON_NOT_APPLICABLE" | "COUPON_FIRST_ORDER_ONLY" | "COUPON_MIN_ORDER_NOT_MET" | null;
+      scope: "platform" | "store" | null;
+      titleEn: string | null;
+      titleNe: string | null;
+    };
+    /**
+     * A checkout quote request: one store, one selection (cart or items), one delivery point (saved address or coordinates).
+     */
+    CheckoutQuoteRequest: {
+      /**
+       * A saved address of the caller’s to deliver to. Exactly one of `addressId` and `latitude`+`longitude`. Another customer’s address is the same 404 as a missing one.
+       */
+      addressId?: string;
+      /**
+       * The caller’s active cart at this store. Exactly one of `cartId` and `items` — the same choice placement accepts.
+       */
+      cartId?: string;
+      /**
+       * Lines selected directly, 1–100 (the cart line cap), each variant once. Exactly one of `cartId` and `items`.
+       */
+      items?: Array<components["schemas"]["CheckoutQuoteItem"]>;
+      /**
+       * Latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude?: number;
+      /**
+       * Longitude, within Nepal (80 to 88.3).
+       */
+      longitude?: number;
+      /**
+       * A coupon code to apply (case-insensitive). With a code, that offer applies or is rejected with its verdict — no silent fallback. Without one, the best eligible auto-applied offer (a sale with no code) applies.
+       */
+      offerCode?: string;
+      /**
+       * When delivery is wanted, ISO 8601 with offset, in the future. Store-open is then judged at that time (the store’s hours in its timezone); prices, stock and offers are still judged now, as placement will judge them.
+       */
+      scheduledFor?: string;
+      /**
+       * The store being ordered from.
+       */
+      storeId: string;
+    };
+    /**
+     * The itemised checkout estimate. Advisory only — placement re-validates everything against the database.
+     */
+    CheckoutQuoteResponse: {
+      /**
+       * The quoted saved address, or null for raw coordinates.
+       */
+      addressId: string | null;
+      /**
+       * The quoted cart, or null when `items` were quoted.
+       */
+      cartId: string | null;
+      /**
+       * Delivery fee waived — by an applied free-delivery offer or the store’s free-delivery threshold — NPR decimal string.
+       */
+      deliveryDiscount: string;
+      /**
+       * Delivery fee for the point, NPR decimal string; null when the point is unpriced (out of range / no fee tier). Present when priced even if the store is closed.
+       */
+      deliveryFee: string | null;
+      /**
+       * Goods discount from the applied offer, NPR decimal string.
+       */
+      discount: string;
+      /**
+       * Straight-line distance from the store pin, metres.
+       */
+      distanceM: number | null;
+      /**
+       * Which config priced the point: a covering zone wins over tiers.
+       */
+      feeSource: "zone" | "tier" | null;
+      /**
+       * Store free-delivery threshold, NPR decimal string, when set.
+       */
+      freeDeliveryAbove: string | null;
+      /**
+       * Lines in cart/input order.
+       */
+      lines: Array<components["schemas"]["CheckoutQuoteLine"]>;
+      /**
+       * Minimum subtotal for this point (a zone may raise the store’s), NPR decimal string; null when unpriced.
+       */
+      minOrderAmount: string | null;
+      /**
+       * Whether the subtotal reaches `minOrderAmount` (pre-discount).
+       */
+      minOrderMet: boolean;
+      offer: components["schemas"]["CheckoutQuoteOffer"] & Record<string, unknown> | null;
+      /**
+       * Always `"0.00"` in the pilot (no packaging config source).
+       */
+      packagingFee: string;
+      /**
+       * Whether `verdicts` is empty. Advisory: placement re-validates.
+       */
+      placeable: boolean;
+      /**
+       * Why not serviceable; geography/config reasons win over `store_closed`, and `storeOpen` always says which.
+       */
+      reason: "out_of_range" | "no_fee_tier" | "store_closed" | null;
+      /**
+       * True when the point is priced and the store is open (at `scheduledFor` when given).
+       */
+      serviceable: boolean;
+      storeId: string;
+      /**
+       * Whether the store is open now, or at `scheduledFor` when given.
+       */
+      storeOpen: boolean;
+      /**
+       * Sum of the rounded line totals, NPR decimal string.
+       */
+      subtotal: string;
+      /**
+       * Always `"0.00"` in the pilot (no tax config source).
+       */
+      taxTotal: string;
+      /**
+       * `subtotal - discount + deliveryFee - deliveryDiscount`, NPR decimal string — what placement derives at the same prices. Null when the point is unpriced.
+       */
+      total: string | null;
+      /**
+       * Every reason placement would refuse this quote right now, in a fixed order. Empty means placeable as quoted.
+       */
+      verdicts: Array<"STORE_CLOSED" | "OUT_OF_RANGE" | "DELIVERY_UNAVAILABLE" | "MIN_ORDER_NOT_MET" | "ITEM_UNAVAILABLE" | "OUT_OF_STOCK" | "QTY_MIN_INVALID" | "QTY_MAX_INVALID" | "QTY_STEP_INVALID" | "COUPON_INVALID" | "COUPON_EXPIRED" | "COUPON_LIMIT_REACHED" | "COUPON_NOT_APPLICABLE" | "COUPON_FIRST_ORDER_ONLY" | "COUPON_MIN_ORDER_NOT_MET">;
+    };
     /**
      * Close a `pending` (rejected application), `approved` or `suspended` store, forcing `isOpen` false in the same statement. Closing is not deletion: the row, catalog and history remain, and an admin may reopen with approve. Closing a `closed` store is 409 `STORE_STATUS_CONFLICT`. `reason` is required.
      */
@@ -1488,7 +1712,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE.
        */
       code: string;
       /**
@@ -8711,6 +8935,82 @@ export interface operations {
     };
   };
   /**
+   * Quote a checkout (advisory, writes nothing)
+   *
+   * Itemised estimate for one store, one selection (`cartId` xor `items`) and one delivery point (`addressId` xor coordinates), shaped as placement (T4.07) will accept it. State placement would refuse — closed store, out-of-range or unpriced point, minimum not met, unavailable/short/mis-quantitied lines, a rejected coupon — is a 200 body whose `verdicts` name every reason; totals are still itemised, with `total: null` when the point is unpriced. A supplied `offerCode` applies or is rejected (no fallback); without one the best eligible auto-applied offer applies. `scheduledFor` judges store-open at that time. Nothing is written, reserved or consumed, and placement re-validates everything. Cookie-authenticated callers must send the CSRF header.
+   */
+  quoteCheckout: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CheckoutQuoteRequest"];
+      };
+    };
+    responses: {
+      /**
+       * The itemised quote with its verdicts (empty when placeable).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CheckoutQuoteResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no approved store with that id, no such cart or address of the caller’s (another customer’s is the same), a non-active cart, or a missing variant.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VALIDATION_ERROR`: malformed shape, both/neither of `cartId`/`items` or `addressId`/coordinates, duplicate variants, a variant or cart of another store (`variant_store_mismatch` / `cart_store_mismatch`), an empty cart (`cart_empty`), or a past `scheduledFor`.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Rotate a refresh token
    *
    * Each refresh token is single-use. Presenting an already-rotated token is treated as theft: the whole session family is revoked and the answer is 401 `REFRESH_REUSED`. Clients must serialize refresh calls.
@@ -10559,6 +10859,7 @@ export const OPERATION_ROUTES = {
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
   openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
   patchCartItem: { method: "PATCH", path: "/api/v1/me/cart/items/{id}" },
+  quoteCheckout: { method: "POST", path: "/api/v1/me/checkout/quote" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },

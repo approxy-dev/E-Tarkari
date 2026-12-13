@@ -117,7 +117,13 @@
     "VARIANT_SKU_TAKEN": "This product already has an option with that SKU.",
     "STORE_STATUS_CONFLICT": "This store's current status does not allow that change.",
     "FAVORITE_LIMIT_REACHED": "You have reached the maximum number of saved favorites. Remove one to save another.",
-    "CART_LIMIT_REACHED": "Your cart is full. Remove an item to add another."
+    "CART_LIMIT_REACHED": "Your cart is full. Remove an item to add another.",
+    "COUPON_NOT_APPLICABLE": "This coupon does not apply to the items in your cart.",
+    "COUPON_FIRST_ORDER_ONLY": "This coupon is for your first order only.",
+    "COUPON_MIN_ORDER_NOT_MET": "Your order is below this coupon's minimum.",
+    "ITEM_UNAVAILABLE": "An item in your cart is no longer available.",
+    "DELIVERY_UNAVAILABLE": "Delivery is not available to this address right now.",
+    "INSUFFICIENT_WALLET_BALANCE": "Your wallet balance is not enough for this payment."
   },
   "units": {
     "kg": "kg",
