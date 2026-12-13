@@ -17,6 +17,7 @@ import { registerCatalogPaths } from './paths/catalog.paths.js';
 import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
+import { registerFavoritesPaths } from './paths/favorites.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -38,6 +39,7 @@ import './schemas/variants.schema.js';
 import './schemas/catalog.schema.js';
 import './schemas/inventory.schema.js';
 import './schemas/batches.schema.js';
+import './schemas/favorites.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -91,6 +93,7 @@ function ensurePathsRegistered(): void {
   registerInventoryPaths(registry);
   registerBatchPaths(registry);
   registerAdminStoresPaths(registry);
+  registerFavoritesPaths(registry);
   pathsRegistered = true;
 }
 
@@ -131,6 +134,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'products', description: 'Store catalog products and the public shelf.' },
       { name: 'inventory', description: 'Store stock positions, movements and thresholds.' },
       { name: 'batches', description: 'Store stock batches: receiving, expiry and near-expiry.' },
+      { name: 'favorites', description: 'The customer’s saved products, price/stock current.' },
       {
         name: 'auth',
         description: 'Customer/rider OTP authentication and console password/TOTP authentication.',

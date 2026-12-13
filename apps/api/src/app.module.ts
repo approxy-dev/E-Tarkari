@@ -27,6 +27,7 @@ import { CategoriesModule } from './modules/categories/categories.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { BatchesModule } from './modules/batches/batches.module.js';
+import { FavoritesModule } from './modules/favorites/favorites.module.js';
 
 @Module({
   imports: [
@@ -87,6 +88,8 @@ import { BatchesModule } from './modules/batches/batches.module.js';
     InventoryModule,
     // T3.09. Stock batches + near-expiry list; the expiry job is in JobsModule.
     BatchesModule,
+    // T4.03. Customer favorites with live price/stock.
+    FavoritesModule,
     HealthModule,
     PublicConfigModule,
   ],

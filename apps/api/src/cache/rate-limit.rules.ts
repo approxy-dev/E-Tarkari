@@ -248,6 +248,27 @@ export const RATE_LIMITS = {
    * the console list reads under (and the reverse).
    */
   publicCatalog: { bucket: 'publicCatalog', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Favorites list (T4.03): per authenticated customer, like store
+   * reads — the list is private saved state, and a stolen session
+   * should not page through it (joining live price/stock per row)
+   * faster than this; the global IP limit is the outer bound.
+   */
+  favoriteReads: { bucket: 'favoriteReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Favorite save/remove (T4.03): PUT and DELETE share one per-user
+   * bucket, because the budget is for list curation, not each verb.
+   * Heart-toggling through a catalog is dozens of calls in a sitting,
+   * so 120 per 15 minutes is generous headroom that still bounds a
+   * loop churning rows against the 500 cap from one account across
+   * many IPs, which the global IP limit cannot see.
+   */
+  favoriteMutations: {
+    bucket: 'favoriteMutations',
+    key: 'user',
+    limit: 120,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

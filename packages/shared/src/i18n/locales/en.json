@@ -115,7 +115,8 @@
     "PRODUCT_NAME_TAKEN": "This store already has a product with that name.",
     "VARIANT_NAME_TAKEN": "This product already has an option with that name.",
     "VARIANT_SKU_TAKEN": "This product already has an option with that SKU.",
-    "STORE_STATUS_CONFLICT": "This store's current status does not allow that change."
+    "STORE_STATUS_CONFLICT": "This store's current status does not allow that change.",
+    "FAVORITE_LIMIT_REACHED": "You have reached the maximum number of saved favorites. Remove one to save another."
   },
   "units": {
     "kg": "kg",

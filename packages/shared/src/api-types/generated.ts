@@ -112,6 +112,13 @@ export interface paths {
     put: operations["registerDevice"];
     delete: operations["unregisterDevice"];
   };
+  "/api/v1/me/favorites": {
+    get: operations["listFavorites"];
+  };
+  "/api/v1/me/favorites/{productId}": {
+    put: operations["addFavorite"];
+    delete: operations["removeFavorite"];
+  };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
   };
@@ -1327,7 +1334,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED.
        */
       code: string;
       /**
@@ -1346,6 +1353,85 @@ export interface components {
        * HTTP status, repeated in the body so a client need not read the header.
        */
       statusCode: number;
+    };
+    /**
+     * One favorited product with current price and stock. Products that are no longer live (inactive, deleted, store not approved) never appear.
+     */
+    FavoriteItem: {
+      bestVariant: components["schemas"]["FavoriteVariant"] & Record<string, unknown> | null;
+      /**
+       * When the customer saved this product, ISO 8601. A repeat save keeps the original time — the list order does not move.
+       */
+      favoritedAt: string;
+      /**
+       * Public URL of the main image, when one is set.
+       */
+      imageUrl: string | null;
+      /**
+       * Whether some active variant can still be ordered right now (the catalog’s verdict). False means everything is out of stock, or nothing is sellable yet.
+       */
+      inStock: boolean;
+      /**
+       * Cheapest active variant’s current price, NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer.
+       */
+      minVariantPrice: string | null;
+      nameEn: string;
+      nameNe: string;
+      productId: string;
+      storeId: string;
+      storeNameEn: string;
+      storeNameNe: string;
+      /**
+       * The selling store’s public slug, for linking to it.
+       */
+      storeSlug: string;
+    };
+    /**
+     * The cheapest active variant of a favorited product — the one `minVariantPrice` comes from — with live availability.
+     */
+    FavoriteVariant: {
+      /**
+       * Sold units of this variant that can still be ordered right now (`v_variant_stock.available_units`), decimal string with trailing zeros trimmed. `"0"` is this variant out of stock; the product-level `inStock` is the card’s verdict.
+       */
+      availableUnits: string;
+      id: string;
+      /**
+       * Maximum retail price when set, NPR decimal string, for strikethrough display.
+       */
+      mrp: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Current price per sold unit, NPR decimal string (2dp).
+       */
+      price: string;
+      /**
+       * What one sold unit of this variant is.
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+    };
+    /**
+     * Favorites list query: newest saved first.
+     */
+    FavoritesQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+    };
+    /**
+     * One keyset page of the caller’s favorites, newest saved first.
+     */
+    FavoritesResponse: {
+      items: Array<components["schemas"]["FavoriteItem"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
     };
     /**
      * A GeoJSON Polygon.
@@ -2761,6 +2847,82 @@ export interface components {
 }
 
 export interface operations {
+  /**
+   * Save a product to favorites
+   *
+   * Idempotent: saving an already-saved product answers the same 200 with the same favorite (original `favoritedAt`, current price/stock), so a retry is safe and the list order does not move. The product must be live — active, not deleted, of an approved store — or the answer is the same 404 as a missing product. At most 500 favorites per customer; saving a new one beyond that is 409 `FAVORITE_LIMIT_REACHED` (a repeat save at the cap still succeeds). Cookie-authenticated callers must send the CSRF header.
+   */
+  addFavorite: {
+    parameters: {
+      path: {
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The favorite, as the list renders it.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["FavoriteItem"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live product with that id (inactive, deleted and unapproved-store products included).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FAVORITE_LIMIT_REACHED`: 500 favorites already saved.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   /**
    * Provision a staff member
    *
@@ -7080,6 +7242,78 @@ export interface operations {
     };
   };
   /**
+   * List saved favorites with current price and stock
+   *
+   * The caller’s saved products across stores, newest saved first, keyset-paginated. Price and stock are read live on every list — `minVariantPrice`, `inStock` and the cheapest variant’s `availableUnits` are current, never snapshotted at save time. A product that is no longer live (inactive, deleted, or its store not approved) drops out of the list; the save itself is kept and the item returns, in its original position, if the product is restored.
+   */
+  listFavorites: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One keyset page of the caller’s favorites.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["FavoritesResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List inventory movement history
    *
    * Admin, the store owner, or any staff of the store; cross-store 404. Newest first in ledger order, keyset-paginated, optionally filtered by `productId` (another store’s product is 404; a soft-deleted product of this store keeps its history) and by `reason` — every reason, including the database-written `sale` / `reservation` / `reservation_release` order movements.
@@ -8170,6 +8404,64 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Remove a product from favorites
+   *
+   * Removes only the caller’s own save. Answers 204 whether or not a row was removed — a product saved by another customer, one never saved, and one no longer live (hidden from the list) are indistinguishable, so the endpoint cannot probe anyone’s list and a retry is safe. Cookie-authenticated callers must send the CSRF header.
+   */
+  removeFavorite: {
+    parameters: {
+      path: {
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The product is not in the caller’s favorites. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -9639,6 +9931,7 @@ export interface operations {
 
 /** Runtime dispatch table for the typed client: operationId -> method + path template. */
 export const OPERATION_ROUTES = {
+  addFavorite: { method: "PUT", path: "/api/v1/me/favorites/{productId}" },
   addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
   adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
   adminCloseStore: { method: "POST", path: "/api/v1/admin/stores/{id}/close" },
@@ -9701,6 +9994,7 @@ export const OPERATION_ROUTES = {
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
+  listFavorites: { method: "GET", path: "/api/v1/me/favorites" },
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
@@ -9716,6 +10010,7 @@ export const OPERATION_ROUTES = {
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
+  removeFavorite: { method: "DELETE", path: "/api/v1/me/favorites/{productId}" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
   replaceStoreHours: { method: "PUT", path: "/api/v1/stores/{id}/hours" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },

@@ -61,6 +61,10 @@
       "description": "Store stock batches: receiving, expiry and near-expiry."
     },
     {
+      "name": "favorites",
+      "description": "The customer’s saved products, price/stock current."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -118,7 +122,8 @@
     "PRODUCT_NAME_TAKEN": 409,
     "VARIANT_NAME_TAKEN": 409,
     "VARIANT_SKU_TAKEN": 409,
-    "STORE_STATUS_CONFLICT": 409
+    "STORE_STATUS_CONFLICT": 409,
+    "FAVORITE_LIMIT_REACHED": 409
   },
   "components": {
     "securitySchemes": {
@@ -2641,7 +2646,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED."
           },
           "messageKey": {
             "type": "string",
@@ -2679,6 +2684,187 @@
           "requestId"
         ],
         "description": "The single error shape, used by every non-2xx response. The status code is always derived from the code, so the two cannot disagree.",
+        "additionalProperties": false
+      },
+      "FavoriteItem": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeSlug": {
+            "type": "string",
+            "description": "The selling store’s public slug, for linking to it."
+          },
+          "storeNameEn": {
+            "type": "string"
+          },
+          "storeNameNe": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the main image, when one is set."
+          },
+          "minVariantPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cheapest active variant’s current price, NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer."
+          },
+          "inStock": {
+            "type": "boolean",
+            "description": "Whether some active variant can still be ordered right now (the catalog’s verdict). False means everything is out of stock, or nothing is sellable yet."
+          },
+          "bestVariant": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FavoriteVariant"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The cheapest active variant with its live availability, or null when the product has no active variant."
+              }
+            ]
+          },
+          "favoritedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the customer saved this product, ISO 8601. A repeat save keeps the original time — the list order does not move."
+          }
+        },
+        "required": [
+          "productId",
+          "storeId",
+          "storeSlug",
+          "storeNameEn",
+          "storeNameNe",
+          "nameEn",
+          "nameNe",
+          "imageUrl",
+          "minVariantPrice",
+          "inStock",
+          "bestVariant",
+          "favoritedAt"
+        ],
+        "description": "One favorited product with current price and stock. Products that are no longer live (inactive, deleted, store not approved) never appear.",
+        "additionalProperties": false
+      },
+      "FavoritesQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Favorites list query: newest saved first."
+      },
+      "FavoritesResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FavoriteItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the caller’s favorites, newest saved first.",
+        "additionalProperties": false
+      },
+      "FavoriteVariant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What one sold unit of this variant is."
+          },
+          "price": {
+            "type": "string",
+            "description": "Current price per sold unit, NPR decimal string (2dp)."
+          },
+          "mrp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Maximum retail price when set, NPR decimal string, for strikethrough display."
+          },
+          "availableUnits": {
+            "type": "string",
+            "description": "Sold units of this variant that can still be ordered right now (`v_variant_stock.available_units`), decimal string with trailing zeros trimmed. `\"0\"` is this variant out of stock; the product-level `inStock` is the card’s verdict."
+          }
+        },
+        "required": [
+          "id",
+          "nameEn",
+          "nameNe",
+          "unit",
+          "price",
+          "mrp",
+          "availableUnits"
+        ],
+        "description": "The cheapest active variant of a favorited product — the one `minVariantPrice` comes from — with live availability.",
         "additionalProperties": false
       },
       "GeoJsonPolygon": {
@@ -17022,6 +17208,312 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/favorites": {
+      "get": {
+        "operationId": "listFavorites",
+        "summary": "List saved favorites with current price and stock",
+        "description": "The caller’s saved products across stores, newest saved first, keyset-paginated. Price and stock are read live on every list — `minVariantPrice`, `inStock` and the cheapest variant’s `availableUnits` are current, never snapshotted at save time. A product that is no longer live (inactive, deleted, or its store not approved) drops out of the list; the save itself is kept and the item returns, in its original position, if the product is restored.",
+        "tags": [
+          "favorites"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of the caller’s favorites.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoritesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/favorites/{productId}": {
+      "put": {
+        "operationId": "addFavorite",
+        "summary": "Save a product to favorites",
+        "description": "Idempotent: saving an already-saved product answers the same 200 with the same favorite (original `favoritedAt`, current price/stock), so a retry is safe and the list order does not move. The product must be live — active, not deleted, of an approved store — or the answer is the same 404 as a missing product. At most 500 favorites per customer; saving a new one beyond that is 409 `FAVORITE_LIMIT_REACHED` (a repeat save at the cap still succeeds). Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "favorites"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The favorite, as the list renders it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live product with that id (inactive, deleted and unapproved-store products included).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`FAVORITE_LIMIT_REACHED`: 500 favorites already saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFavorite",
+        "summary": "Remove a product from favorites",
+        "description": "Removes only the caller’s own save. Answers 204 whether or not a row was removed — a product saved by another customer, one never saved, and one no longer live (hidden from the list) are indistinguishable, so the endpoint cannot probe anyone’s list and a retry is safe. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "favorites"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The product is not in the caller’s favorites. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

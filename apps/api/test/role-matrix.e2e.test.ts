@@ -281,6 +281,12 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/admin/stores/{id}/suspend': 422,
   'POST /api/v1/admin/stores/{id}/close': 422,
   'PATCH /api/v1/admin/stores/{id}/commission': 422,
+  // T4.03 favorites (customer only). Empty body: the list is a valid
+  // first page (200); the dummy product is not live (404 on PUT);
+  // DELETE is idempotent 204 whether or not a row went.
+  'GET /api/v1/me/favorites': 200,
+  'PUT /api/v1/me/favorites/{productId}': 404,
+  'DELETE /api/v1/me/favorites/{productId}': 204,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

@@ -327,3 +327,140 @@ and `check:api-types` clean (63 paths, 95 operations). No
 migration, so no `db:verify` in this task. `etarkari_test` was
 refreshed first (`db:test-create`, 6 migrations, superuser
 password now set in `.env`).
+
+---
+
+## 3. T4.03 — Favorites
+
+`src/modules/favorites/favorites.{controller,service,repository,rules}.ts`,
+three customer-only operations, no migration: the `favorites` primary
+key `(customer_id, product_id)` plus `created_at` already carry the
+rules, and price/stock join live exactly as the catalog reads them
+(§2). OpenAPI regenerated (65 paths, 98 operations) with the shared
+client; the role matrix gained the three operations' allowed-empty-
+body answers (list 200, PUT dummy 404, DELETE dummy 204). One new
+error code, `FAVORITE_LIMIT_REACHED` (409, en+ne — 54 codes).
+
+### 3.1 The item: catalog lite, plus the best variant
+
+One shape serves the list and the `PUT` answer: `productId`,
+`storeId`, `storeSlug`, `storeNameEn/Ne`, `nameEn/Ne`, `imageUrl`,
+`minVariantPrice`, `inStock`, `bestVariant`, `favoritedAt`. It is
+the catalog item reduced to what a card renders — no variant list,
+no offers summary (a favorites page spans stores; embedding every
+variant of every saved product would make it the heaviest read in
+the shop for data the card does not show, and the product page is
+one tap away). `minVariantPrice` and `inStock` keep the catalog's
+meanings verbatim (cheapest active variant; some active variant
+orderable), so a client renders both surfaces with one rule.
+
+There is no product-level `availableUnits`: variants sell in
+different units (per-kg beside 500 g packs), so a summed quantity
+would be a number in no unit. Instead `bestVariant` is the cheapest
+active variant — the one `minVariantPrice` comes from, ties by
+creation order, the catalog's variant order — with its own live
+`availableUnits` (and `mrp` for strikethrough). `inStock: true`
+beside a best variant at `"0"` therefore means the cheapest pack is
+gone but another variant is orderable; the card renders from
+`inStock`. No active variant is `bestVariant: null`,
+`minVariantPrice: null`, `inStock: false`, said plainly. Nothing is
+snapshotted at save time — the table has no snapshot columns — so a
+price edit or stock drain after saving is simply what the next list
+shows, best variant recomputed.
+
+Ordering is newest saved first, `(created_at, product_id)` desc,
+keyset with the timestamp formatted in SQL at microsecond precision
+(the batches shape): two saves in the same millisecond — a bulk
+import, a fast double-tap — must not skip or repeat, and a
+JavaScript `Date` cursor would do both. A repeat `PUT` does not
+touch `created_at`, so re-saving never moves an item to the top;
+the list is "when I saved it", not "when I last tapped".
+
+### 3.2 Live means live; hidden rows are kept, not cleaned
+
+"Live" is the catalog's definition, stated once in the repository
+and shared by the list filter and the `PUT` admission check: product
+active and not deleted, store approved and not deleted. `PUT` of
+anything else — inactive, deleted, unapproved-store, missing,
+malformed — is the one 404 and saves nothing; a customer cannot
+save what shoppers cannot see. Liveness is checked at admission and
+again on every read, with no product-row lock: a product deactivated
+in the instant after the check leaves a row that does not render
+until restored, the same state as deactivating it a second after a
+successful save.
+
+The list filters rather than cleans up. A favorite whose product or
+store stops being live keeps its row and drops out of the list (and
+out of page slots — the cursor walks only rendered rows); restore
+brings it back in its original position with its original
+`favoritedAt`, and a repeat `PUT` after the restore is the same
+idempotent success. Deleting rows on read would let a store's
+temporary suspension permanently erase its customers' saved lists —
+exactly when they would want them back. `DELETE` removes hidden
+rows too, so a customer can always free the slot. The one cost is
+that hidden rows count toward the cap (§3.3): they are saved state
+that returns on restore, and exempting them would let the cap be
+outrun by favoriting a store about to be suspended.
+
+`PUT` answers 200 for a first save and a repeat alike, with the
+favorite as the list renders it (the devices rule, phase2-notes
+§21 — the answer never distinguishes them, and a retry is safe).
+`DELETE` answers 204 whether or not a row went — another
+customer's favorite, a never-saved product and a malformed id are
+indistinguishable, so the endpoint cannot probe anyone's list.
+Mutations carry `CsrfGuard` for cookie callers and serialise on the
+caller's user row (the address book's lock), so the cap is decided
+against a stable set and a save cannot race account deletion; a
+dead account is 401, a non-customer the guard's 403 before the
+service. No audit rows: saving a favorite is not consequential (the
+cart's roadmap line makes the same call) and no trigger watches the
+table. Rate limits: `favoriteReads` 120/min per user,
+`favoriteMutations` 120/15 min per user shared by PUT+DELETE
+(heart-toggling through a catalog is dozens of calls in a sitting).
+
+### 3.3 The cap refuses; it does not prune
+
+At most 500 favorite rows per customer. Beyond that, saving a
+**new** product is 409 `FAVORITE_LIMIT_REACHED` (`params.max`),
+while a repeat save at the cap still succeeds — it adds no row, and
+the existence check runs before the count for exactly that reason.
+Refusing rather than pruning the oldest (contrast device tokens,
+where the device in hand must win) because a favorite is a
+deliberate save: silently dropping the oldest would lose data the
+customer chose to keep, while a refusal lets the client ask them to
+remove one. Five hundred is far beyond a grocery list anyone
+curates; the bound exists so one account cannot accumulate
+unbounded rows that every list read joins against.
+
+### 3.4 Tests and verification
+
+New: `favorites.rules.test.ts` (id shape, microsecond cursor
+round-trip, millisecond/foreign/garbage cursors 422),
+`favorites.service.test.ts` (lock→liveness→exists→count→insert
+ordering, repeat-at-cap succeeds, new-at-cap 409, non-live/malformed
+404 before the database, silent malformed delete, dead-account 401,
+rider 403, cursor minted from the last returned row), role-matrix
+entries, shared dispatch count 95 → 98, and
+`test/favorites.e2e.test.ts` (10 tests: idempotent PUT with rendered
+shape and newest-first cross-store list, repeat save unmoved;
+current price/stock after a price edit flips the best variant and a
+spoilage drain empties it; out-of-stock and variant-less rendering;
+inactive/deleted/suspended-store/missing/malformed PUT 404s saving
+nothing; deactivate and store-suspend drop the item while the row
+remains, restore returns it with the original `favoritedAt`, repeat
+PUT after restore idempotent, DELETE of a hidden row; other-customer
+isolation incl. their DELETE removing nothing; anonymous 401 and
+rider/owner 403 on every verb; cookie CSRF on PUT/DELETE; exact-once
+keyset walk with two saves pinned to the same microsecond, limit
+clamping, garbage/strict 422s; the 500 cap refusing a new save,
+admitting a repeat, and freeing on delete — cap rows bulk-inserted
+and cascaded away with their fixture products).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1846 passed / 19 skipped (126
+files; the Redis contract), API e2e 636 passed (24 files), shared
+85 passed, `shared:check-i18n` 54 codes en+ne, `openapi:check`
+and `check:api-types` clean (65 paths, 98 operations). No
+migration, so no `db:verify` in this task. Suites ran against the
+existing `etarkari_test` (Postgres 16 + PostGIS on 127.0.0.1:5433)
+with token-isolated fixtures, as they are designed to.
