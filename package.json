@@ -32,7 +32,9 @@
     "concurrency": "node scripts/db.mjs concurrency",
     "secrets:scan": "node scripts/secrets-scan.mjs",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
-    "clean": "turbo run clean && rimraf node_modules .turbo apps/*/.next apps/*/dist packages/*/dist"
+    "clean": "turbo run clean && rimraf node_modules .turbo apps/*/.next apps/*/dist packages/*/dist",
+    "db:test-create": "node scripts/db.mjs test-create",
+    "db:test-drop": "node scripts/db.mjs test-drop"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

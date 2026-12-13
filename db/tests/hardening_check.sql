@@ -24,6 +24,9 @@ REVOKE UPDATE, DELETE ON audit_logs, inventory_movements, order_status_history, 
 REVOKE INSERT, UPDATE, DELETE ON inventory FROM app_backend;
 REVOKE INSERT, UPDATE, DELETE ON wallets FROM app_backend;
 REVOKE DELETE ON rider_earnings, rider_payouts, store_payouts, store_payout_items FROM app_backend;
+-- 0003: keep this list in lockstep with db/migrations/0003_auth_additions.sql.
+REVOKE UPDATE, DELETE ON user_recovery_codes FROM app_backend;
+REVOKE DELETE ON user_mfa FROM app_backend;
 
 CREATE FUNCTION public.hc_denied(p_label text, p_stmt text) RETURNS text AS $$
 BEGIN
@@ -71,5 +74,9 @@ SELECT public.hc_denied('H8 wallet ledger cannot be edited',             $q$UPDA
 SELECT public.hc_denied('H9 wallet balance cannot be set directly',      $q$UPDATE wallets SET balance = 1000000$q$);
 SELECT public.hc_denied('H10 delivered order money is frozen',           $q$UPDATE orders SET rider_fee = 500 WHERE id = '00000000-0000-0000-0000-00000000e001'$q$);
 SELECT public.hc_denied('H11 earnings cannot be deleted',                $q$DELETE FROM rider_earnings$q$);
+-- Phase 2 (0003): MFA and recovery-code tables are closed to the same standard.
+SELECT public.hc_denied('H12 MFA secrets cannot be deleted',          $q$DELETE FROM user_mfa$q$);
+SELECT public.hc_denied('H13 recovery codes cannot be rewritten',      $q$UPDATE user_recovery_codes SET used_at = NULL$q$);
+SELECT public.hc_denied('H14 recovery codes cannot be deleted',        $q$DELETE FROM user_recovery_codes$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

@@ -373,6 +373,35 @@ so nobody "fixes" it by granting DELETE back. Also: `user_mfa` is `PRIMARY KEY R
 `INSERT` is the only write path for a first enrolment ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â `REVOKE UPDATE` on it would break rotation, which is
 why only `DELETE` is revoked there.
 
+**AS BUILT (two draft defects fixed).** The SQL sketch above is not what shipped. Both fixes are
+load-bearing; do not revert them.
+
+1. **`REVOKE UPDATE` on `user_recovery_codes` breaks the feature.** Consuming a code _is_ an UPDATE of
+   `used_at`, so a blanket revoke makes single-use codes impossible. Verified by experiment. The shipped
+   migration keeps the revoke and adds `consume_recovery_code(user_id, code_hash)` as a
+   `SECURITY DEFINER` function with `search_path` pinned. It returns true only for the caller that flips
+   `used_at` from NULL, so two concurrent redemptions cannot both succeed and "single use" is a database
+   guarantee rather than an application convention. `REVOKE ALL ... FROM PUBLIC` then `GRANT EXECUTE` to
+   `app_backend` only.
+2. **`replaced_by` needs `ON DELETE SET NULL`.** With the default `NO ACTION`, any token-cleanup job that
+   prunes an expired row fails as soon as a newer row points at it. This is exactly the job that runs on a
+   schedule, so it would break in production rather than in tests.
+
+Two more decisions made while building it:
+
+- **No audit triggers on `user_mfa` / `user_recovery_codes`.** `audit_row_change()` copies whole rows, so
+  attaching it would copy the encrypted TOTP secret and code hashes into `audit_logs` - a table that is more
+  widely readable and retained for years. Auth events (`auth.mfa_enrolled`, `auth.recovery_code_used`) are
+  written by the API as explicit rows with no credential material in them. Asserted by test A1.
+- **`secret_enc` has `CHECK (octet_length(secret_enc) >= 29)`** (1 version + 12 nonce + 16 tag, minimum).
+  AES-GCM always writes more than this; the check catches a truncated or plaintext column before it
+  reaches production.
+
+**The hardening script must be kept in lockstep.** `db/tests/hardening_check.sql` blanket-`GRANT`s every
+table so it also works on a freshly created role - which means it silently _undoes_ each migration's
+REVOKEs. Its revoke list therefore has to repeat every migration's revokes. This was caught the hard way:
+H12-H14 initially failed because the script re-granted what `0002`/`0003` had revoked. Hardening is now
+**14 checks**, not 11 (H12 MFA delete denied, H13 recovery rewrite denied, H14 recovery delete denied).
 **Also:**
 
 - Add `db/tests/0003_auth_additions.test.sql` in the style of `sql_tests_v5.sql` (it uses `pg_temp` helpers and
@@ -388,7 +417,7 @@ why only `DELETE` is revoked there.
 - No `db/schema.sql` dump exists in this repo ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â do not create one (R12).
 
 **Acceptance:** `pnpm db:reset` succeeds (3 migrations); `pnpm db:test` green including the new file;
-`pnpm hardening` still 11/11; `pnpm concurrency` still 9/9.
+`pnpm hardening` 14/14 (H12-H14 added in this task); `pnpm concurrency` still 9/9.
 **Commit:** `feat(db): 0003 refresh-token family and MFA tables`
 
 ---
@@ -1106,7 +1135,7 @@ Stop and write a short note (what you found, options, your recommendation) inste
 
 ## 12. Definition of done for Phase 2
 
-- [ ] Migration `0003` applied; SQL tests (including new ones) green; hardening check still 11/11
+- [ ] Migration `0003` applied; SQL tests (including new ones) green; hardening check 14/14
 - [ ] Config validation blocks unsafe production settings
 - [ ] Login works for all five roles (customer/rider by OTP; store_owner/store_staff/admin by password, admin with mandatory TOTP)
 - [ ] Refresh rotation with reuse detection; logout and logout-all effective immediately via deny-list

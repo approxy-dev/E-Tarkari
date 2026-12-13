@@ -6,9 +6,12 @@
  *   pnpm db:status    prove the app role can connect
  *   pnpm db:migrate   apply db/migrations/*.sql in order (forward-only)
  *   pnpm db:seed      load db/seeds/*.sql (refuses in production)
- *   pnpm db:test      run db/tests/sql_tests_v5.sql, fail unless "0 failed"
+ *   pnpm db:test      run every db/tests suite, fail unless "0 failed"
+ *                     (needs a freshly reset DB: sql_tests_v5.sql is not re-runnable)
  *   pnpm db:reset     drop and rebuild schema, then migrate + seed
- *   pnpm db:verify    migrate -> seed -> sql tests -> hardening
+ *   pnpm db:verify    reset -> migrate -> seed -> all sql suites -> hardening -> concurrency
+ *   pnpm db:test-create  create etarkari_test (schema only, no seed)
+ *   pnpm db:test-drop    drop etarkari_test
  *   pnpm harden      least-privilege proof (app_backend cannot touch ledgers)
  *   pnpm concurrency  parallel-session race tests (needs bash: Git Bash on Windows)
  *   pnpm db:down      stop the container (no-op for a local server)
@@ -348,7 +351,7 @@ function status() {
   console.log(`  public tables: ${tables ?? '0'}`);
 }
 
-function migrate() {
+function migrate({ database = cfg.database } = {}) {
   const files = migrations();
   if (files.length === 0) {
     note('db/migrations is empty — Phase 1 adds 0001_baseline.sql.');
@@ -364,7 +367,7 @@ function migrate() {
          checksum   TEXT NOT NULL
        );`,
     ],
-    { asOwner: true, database: cfg.database },
+    { asOwner: true, database },
   );
 
   let appliedCount = 0;
@@ -372,7 +375,7 @@ function migrate() {
     const version = file.replace(/\.sql$/, '');
     const already = query(`SELECT 1 FROM schema_migrations WHERE version = '${version}'`, {
       asOwner: true,
-      database: cfg.database,
+      database,
     });
     if (already === '1') {
       note(`skip ${version} (already applied)`);
@@ -382,7 +385,7 @@ function migrate() {
     step(`applying ${version}`);
     psql(['-1', '-f', path.join(root, 'db', 'migrations', file)], {
       asOwner: true,
-      database: cfg.database,
+      database,
     });
     const checksum = createHash('sha256')
       .update(readFileSync(path.join(root, 'db', 'migrations', file)))
@@ -392,7 +395,7 @@ function migrate() {
         '-c',
         `INSERT INTO schema_migrations(version, checksum) VALUES ('${version}', '${checksum ?? 'n/a'}')`,
       ],
-      { asOwner: true, database: cfg.database },
+      { asOwner: true, database },
     );
     appliedCount += 1;
   }
@@ -400,7 +403,7 @@ function migrate() {
   console.log(`\n${c.green('✔')} migrations: ${appliedCount} applied, ${files.length} total`);
 }
 
-function seed() {
+function seed({ database = cfg.database } = {}) {
   if (process.env.NODE_ENV === 'production') {
     fail('Refusing to load seeds with NODE_ENV=production (Playbook 1.3).');
   }
@@ -411,36 +414,81 @@ function seed() {
   }
   for (const file of files) {
     step(`seeding ${file}`);
-    runSqlFile(path.join(root, 'db', 'seeds', file), { asOwner: true, database: cfg.database });
+    runSqlFile(path.join(root, 'db', 'seeds', file), { asOwner: true, database });
   }
   console.log(`\n${c.green('✔')} seeds loaded`);
 }
 
+/**
+ * Runs every SQL suite in db/tests.
+ *
+ * Each suite is a standalone psql script that prints its own
+ *   "N passed, M failed, T total"
+ * summary line (Phase 1 established that format; the Phase 2 suites reuse the
+ * same harness rather than inventing a second one). Suites are independent
+ * files, so one file having a bad day cannot hide another file's result: every
+ * file is run, every summary is parsed, and the command fails if *any* file
+ * fails or prints no summary.
+ *
+ * `sql_tests_v5.sql` writes test orders and payouts into the database it runs
+ * against (see its header). That is why the e2e suite uses a separate database.
+ */
 function test() {
-  const file = path.join(root, 'db', 'tests', 'sql_tests_v5.sql');
-  if (!existsSync(file)) {
-    note('db/tests/sql_tests_v5.sql not present yet — Phase 1 adds it.');
+  const dir = path.join(root, 'db', 'tests');
+  const files = existsSync(dir)
+    ? readdirSync(dir)
+        // Only the assertion suites belong here. hardening_check.sql and
+        // concurrency.mjs are separate commands with their own reporting, so
+        // they must not be pulled in by a blanket *.sql glob.
+        .filter((file) => file === 'sql_tests_v5.sql' || file.endsWith('.test.sql'))
+        // sql_tests_v5.sql is the Phase 1 suite; 000N_*.test.sql files are the
+        // migration-specific suites added from Phase 2 onwards.
+        .sort((a, b) => a.localeCompare(b))
+    : [];
+
+  if (files.length === 0) {
+    note('db/tests is empty — Phase 1 adds sql_tests_v5.sql.');
     return;
   }
-  step('running the SQL test suite');
-  const result = psql(['-f', file], {
-    asOwner: true,
-    database: cfg.database,
-    quiet: true,
-    allowFailure: true,
-  });
-  const output = `${result.stdout}\n${result.stderr}`;
-  const summary = output.match(/(\d+)\s+passed,\s*(\d+)\s+failed,\s*(\d+)\s+total/i);
-  const lines = output.trim().split('\n');
-  const failures = lines.filter((line) => /^FAIL\b/.test(line.trim()));
-  if (failures.length > 0) console.log(failures.join('\n'));
-  console.log(summary ? summary[0] : lines.slice(-6).join('\n'));
 
-  if (!result.ok || !summary) {
-    fail('The SQL suite did not print a summary line (expected "N passed, M failed, T total").');
+  let passed = 0;
+  const problems = [];
+
+  for (const name of files) {
+    step(`running ${name}`);
+    const result = psql(['-f', path.join(dir, name)], {
+      asOwner: true,
+      database: cfg.database,
+      quiet: true,
+      allowFailure: true,
+    });
+    const output = `${result.stdout}\n${result.stderr}`;
+    const summary = output.match(/(\d+)\s+passed,\s*(\d+)\s+failed,\s*(\d+)\s+total/i);
+    const lines = output.trim().split('\n');
+    const failLines = lines.filter((line) => /^FAIL\b/.test(line.trim()));
+    if (failLines.length > 0) {
+      console.log(`${c.red(name)}`);
+      console.log(failLines.join('\n'));
+    }
+    console.log(`  ${summary ? summary[0] : lines.slice(-6).join('\n')}`);
+
+    if (!result.ok) {
+      problems.push(`${name}: psql exited non-zero`);
+    }
+    if (!summary) {
+      problems.push(`${name}: no summary line (expected "N passed, M failed, T total")`);
+      continue;
+    }
+    passed += Number(summary[1]);
+    if (Number(summary[2]) !== 0) problems.push(`${name}: ${summary[2]} failures`);
   }
-  if (Number(summary[2]) !== 0) fail(`SQL tests failed: ${summary[2]} failures.`);
-  console.log(`\n${c.green('✔')} SQL tests green (0 failed, ${summary[1]} passed)`);
+
+  if (problems.length > 0) {
+    fail(`SQL tests failed:\n  ${problems.join('\n  ')}`);
+  }
+  console.log(
+    `\n${c.green('✔')} SQL tests green (0 failed, ${passed} passed across ${files.length} suites)`,
+  );
 }
 
 function hardening() {
@@ -513,6 +561,93 @@ async function reset() {
   seed();
 }
 
+/**
+ * Test database: `etarkari_test`.
+ *
+ * The e2e suite must never run against the development database. Two reasons,
+ * both verified in T2.00:
+ *   - `db/tests/sql_tests_v5.sql` permanently mutates whatever database it runs
+ *     against (it approves a rider and suspends a store).
+ *   - e2e specs truncate tables between cases, which would destroy seed data a
+ *     human is looking at.
+ *
+ * Creating and dropping a database needs the superuser connection: neither
+ * `etarkari_owner` nor `app_backend` has CREATEDB, which is deliberate.
+ */
+const testDatabase = process.env.TEST_DATABASE ?? 'etarkari_test';
+
+async function testCreate() {
+  if (process.env.NODE_ENV === 'production') {
+    fail('Refusing to create a test database with NODE_ENV=production.');
+  }
+  if (testDatabase === cfg.database) {
+    fail(
+      `TEST_DATABASE (${testDatabase}) must differ from DATABASE (${cfg.database}); ` +
+        'the e2e suite truncates tables.',
+    );
+  }
+
+  step(`creating database "${testDatabase}"`);
+  const exists = query(`SELECT 1 FROM pg_database WHERE datname = '${testDatabase}'`);
+  if (exists === '1') {
+    note('already exists - dropping it first so every run starts clean');
+    psql(['-c', `DROP DATABASE IF EXISTS ${testDatabase} WITH (FORCE)`]);
+  }
+  // Owned by the migration role so migrations can create objects in it.
+  psql(['-c', `CREATE DATABASE ${testDatabase} OWNER ${cfg.ownerUser}`]);
+
+  step('installing extensions (superuser only)');
+  psql(
+    [
+      '-c',
+      'CREATE EXTENSION IF NOT EXISTS postgis',
+      '-c',
+      'CREATE EXTENSION IF NOT EXISTS citext',
+      '-c',
+      'CREATE EXTENSION IF NOT EXISTS pg_trgm',
+    ],
+    { database: testDatabase },
+  );
+
+  step('applying schema grants');
+  psql(
+    [
+      '-c',
+      `GRANT ALL ON SCHEMA public TO ${cfg.ownerUser};
+       GRANT USAGE ON SCHEMA public TO ${cfg.appUser};
+       ALTER DEFAULT PRIVILEGES FOR ROLE ${cfg.ownerUser} IN SCHEMA public
+         GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${cfg.appUser};
+       ALTER DEFAULT PRIVILEGES FOR ROLE ${cfg.ownerUser} IN SCHEMA public
+         GRANT USAGE, SELECT ON SEQUENCES TO ${cfg.appUser};`,
+    ],
+    { database: testDatabase },
+  );
+
+  migrate({ database: testDatabase });
+
+  console.log(`\n${c.green('OK')} test database ready: ${testDatabase} (schema only, no seed)`);
+  note('point the e2e suite at it:');
+  note(
+    `  TEST_DATABASE_URL=postgres://${cfg.appUser}:<pw>@${cfg.host}:${cfg.port}/${testDatabase}`,
+  );
+  note(
+    `  TEST_MIGRATION_DATABASE_URL=postgres://${cfg.ownerUser}:<pw>@${cfg.host}:${cfg.port}/${testDatabase}`,
+  );
+  note('the e2e helper seeds its own users through the owner connection.');
+}
+
+function testDrop() {
+  if (process.env.NODE_ENV === 'production') {
+    fail('Refusing to drop a test database with NODE_ENV=production.');
+  }
+  if (testDatabase === cfg.database) {
+    fail(`TEST_DATABASE (${testDatabase}) must differ from DATABASE (${cfg.database}).`);
+  }
+  step(`dropping database "${testDatabase}"`);
+  psql(['-c', `DROP DATABASE IF EXISTS ${testDatabase} WITH (FORCE)`]);
+  console.log(`\n${c.green('OK')} test database dropped: ${testDatabase}`);
+}
+
 async function down() {
   if (usingDocker) {
     step('stopping the PostGIS container');
@@ -557,6 +692,8 @@ const commands = {
   verify,
   hardening: async () => hardening(),
   concurrency: async () => concurrency(),
+  'test-create': testCreate,
+  'test-drop': testDrop,
   help: async () => {
     console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0]);
   },
