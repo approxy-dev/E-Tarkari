@@ -1894,3 +1894,196 @@ pnpm format:check: 2 pre-existing failures on HEAD, none introduced (24.3)
 
 No routes, schemas or error codes changed, so `apps/api/openapi.json` is
 untouched; no migrations; no dependency or lockfile changes.
+
+---
+
+#### T2.20 — Documentation and final verification (Phase 2 exit)
+
+### 25.1 What was written
+
+- `apps/api/README.md` (new): how to run, the full 44-variable env table
+  checked against `env.schema.ts` and `.env.example` (the two lists are
+  identical, pinned by test), Mermaid sequence diagrams for mobile OTP,
+  console password+MFA and refresh rotation, the rate-limit table from
+  `rate-limit.rules.ts` plus the env-tuned OTP/SMS caps, the error-code
+  table generated from `packages/shared` constants + `en.json` (46 codes,
+  verified complete against `API_ERROR_STATUS` and both dictionaries),
+  create-admin, tests (unit/e2e/db, `TEST_DATABASE_URL`, skip behaviour),
+  jobs, and OpenAPI/client regeneration.
+- Root `README.md`: rewritten from Phase 0 to the actual Phase 2 state —
+  status table with test counts, an explicit "does not exist yet" list
+  (catalog/orders/payments, real SMS, client UI, push sending, live-Redis
+  verification), actual requirements (Node 26 pinned, pnpm 9.12.0, CI
+  PostgreSQL 15/16 + PostGIS 3.4, Redis required only in production), the
+  full quality-gate list including `format:check`, `shared:check-i18n`,
+  `openapi:check` and `check:api-types`, and the ground rules unchanged.
+  The duplicated API env table was replaced by a pointer to
+  `apps/api/README.md#environment` so the two cannot drift.
+- ADRs `0007`–`0020` in `docs/decisions/`, existing format
+  (Context/Decision/Consequences/Alternatives rejected): D1 `pg` no ORM,
+  D2 Zod validation, D3 pino, D4 `jose` (divergence from `@nestjs/jwt`
+  recorded), D5 refresh rotation, D8 TOTP on `node:crypto` (divergence
+  from `otplib` recorded), D9 cache port, D10 cookie-vs-bearer, D11 signup
+  roles, D12 Vitest, plus guards/`x-roles` single source, the vendored
+  api-types generator, the BullMQ/timer job runner, and D7 OTP HMAC storage
+  (ADR 0006 already covered D6 Argon2id and primitive selection, so it is
+  cross-referenced, not duplicated). `docs/README.md` indexes all twenty
+  ADRs and maps D1–D12 to them.
+
+### 25.2 One Phase 2 bug found by verification, fixed
+
+The first forced full test run failed one test:
+`jobs.integration > drift-check alerts when inventory disagrees with the
+ledger` — `expected undefined to be defined` picking an inventory row.
+Cause: the test assumed a seeded/existing inventory row, but
+`pnpm db:test-create` leaves an empty, unseeded schema (spec §9); it had
+been passing only when a seed or another suite created inventory first —
+an order dependence, i.e. a Phase 2 test bug. Fix (test only, no product
+code): when no non-drifted inventory row exists, the test builds its own
+fixture (store owner + store + product via the owner connection; inventory
+auto-created at zero), bumps it, and deletes the store in `finally`
+(cascading to product/inventory). Proven standalone on the empty test
+database (5/5) and in the forced full run below on a freshly created
+`etarkari_test`.
+
+### 25.3 Final verification matrix (exact results)
+
+Environment: PostgreSQL 16 + PostGIS at `127.0.0.1:5433`, `etarkari` +
+`etarkari_test` present, **no Redis**, Node v24.22.1, pnpm 9.12.0.
+`pnpm install` was not run (filesystem `EPERM`, §22.1/§24.1); the existing
+`node_modules` was used. Turbo caches were bypassed for test and build
+(`--force`) so counts are real runs, not replays; lint/typecheck replayed
+unchanged packages from cache (5/6) and re-ran the API.
+
+| Command                                                       | Result                                                                                                                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                                   | exit 0, 6/6 tasks                                                                                                                                                               |
+| `pnpm typecheck`                                              | exit 0, 6/6 tasks                                                                                                                                                               |
+| `pnpm format:check`                                           | exit 0, "All matched files use Prettier code style!"                                                                                                                            |
+| `pnpm exec turbo run test --force` (on fresh `etarkari_test`) | exit 0; `@etarkari/api` 85 files **1105 passed, 19 skipped** (1124); `@etarkari/shared` 8 files **85 passed**; admin/web/mobile **no test files** (`--passWithNoTests`, exit 0) |
+| `pnpm db:test-create && pnpm --filter @etarkari/api test:e2e` | exit 0; 11 files **196 passed**                                                                                                                                                 |
+| `pnpm shared:check-i18n`                                      | exit 0, "46 error codes, each with en + ne strings"                                                                                                                             |
+| `pnpm --filter @etarkari/api openapi:check`                   | exit 0, "openapi.json is up to date" (22 paths, 28 operations)                                                                                                                  |
+| `pnpm --filter @etarkari/shared check:api-types`              | exit 0, "generated.ts is up to date"                                                                                                                                            |
+| `pnpm secrets:scan`                                           | exit 0, built-in pattern scan (gitleaks not installed), 8 rules, **0 findings**                                                                                                 |
+| `pnpm db:verify`                                              | exit 0; 3 migrations, seed, **157 SQL assertions passed, 0 failed** (135 `sql_tests_v5` + 22 `0003_auth_additions`), **hardening 14/14**, **concurrency 9/9**                   |
+| `pnpm exec turbo run build --force`                           | exit 0, 5/5 tasks uncached: shared, api, admin, web, mobile (Expo web export, 795 modules)                                                                                      |
+| `pnpm build` (final tree, after docs)                         | exit 0, 5/5 tasks                                                                                                                                                               |
+
+The 19 skipped API tests are exactly the Redis cache-adapter contract
+(`cache-store.contract.test.ts`: 35 tests, 19 skipped, log line "Redis at
+redis://127.0.0.1:6379 unreachable; the Redis adapter contract is
+skipped"). No database suite skipped: PostgreSQL was reachable throughout.
+`pnpm db:verify` rebuilt and reseeded the dev database as intended; it is
+left in the clean seeded state. `etarkari_test` was recreated fresh for the
+e2e and full-test runs and left as a clean schema-only database.
+
+### 25.4 Manual smoke (spec §9 sequence, real HTTP)
+
+Built API (`node apps/api/dist/main.js`) booted against a freshly created
+`etarkari_test` with `DEV_FIXED_OTP` set, `SMS_PROVIDER=log`,
+`RUN_JOBS=false`, no Redis; driven by a script over HTTP; statuses only
+recorded, no secrets printed; server killed afterwards (port verified
+closed). Logout was proven on a second session so the first session remained
+live for the suspend check.
+
+```
+GET  /health                                            -> 200
+POST /api/v1/auth/otp/request (signup)                  -> 200
+POST /api/v1/auth/otp/verify (signup customer)          -> 200
+GET  /api/v1/me                                         -> 200
+POST /api/v1/me/addresses                               -> 201
+POST /api/v1/auth/refresh (rotation)                    -> 200
+POST /api/v1/auth/otp/request (login, 2nd session)      -> 200
+POST /api/v1/auth/otp/verify (login)                    -> 200
+POST /api/v1/auth/logout (2nd session)                  -> 204
+GET  /api/v1/me with logged-out token                   -> 401
+create-admin CLI (password via stdin)                   -> exit 0
+POST /api/v1/auth/console/login                         -> 200 mfaEnrollmentRequired=true
+POST /api/v1/auth/console/totp/enroll/start             -> 200
+POST /api/v1/auth/console/totp/enroll/confirm           -> 200 recoveryCodes=10
+POST /api/v1/auth/console/login                         -> 200 mfaRequired=true
+POST /api/v1/auth/console/login/totp                    -> 200 cookies et_at,et_csrf,et_rt
+PATCH /api/v1/admin/users/:id/status (suspend)          -> 200
+GET  /api/v1/me as suspended customer                   -> 401
+SMOKE: ALL PASS
+```
+
+The TOTP codes were computed from the enrollment secret with `node:crypto`
+(HMAC-SHA1, RFC 6238); the login code used the next step, inside the ±1
+window and not a replay of the confirming code. The API log from the smoke
+contains no unmasked phone number and no OTP code (checked by grep).
+
+### 25.5 Definition of done (§12) audit
+
+- [x] **Migration `0003` applied; SQL tests green; hardening 14/14** —
+      `pnpm db:verify`: 3 migrations, 157/157 SQL assertions, hardening 14/14,
+      concurrency 9/9 (§25.3).
+- [x] **Config validation blocks unsafe production settings** — env schema
+      cross-field refusals (§25.1, API README env table), covered by
+      `env.schema.test.ts`; staging is treated as production-shaped.
+- [x] **Login works for all five roles** — customer/rider OTP and
+      store_owner/admin console flows in e2e; store_staff console login in
+      unit + e2e fixtures; admin mandatory TOTP proven in e2e and the smoke
+      (§25.4). Note: no route creates `store_staff` yet (Phase 3, ADR 0015) —
+      the login path exists, the provisioning path does not.
+- [x] **Refresh rotation with reuse detection; logout/logout-all immediate
+      via deny-list** — session integration + mobile/console e2e; smoke logout
+      → next call 401.
+- [x] **OTP cooldown, per-phone/IP caps, SMS budget guard, brute-force
+      lock, anti-enumeration** — OTP service/repository integration and mobile
+      e2e (byte-identical request bodies); budget guard unit-tested including
+      the Kathmandu-midnight boundary.
+- [x] **Role-matrix test green over every route; missing `x-roles` fails
+      the build** — matrix derives 28 operations from the generated document
+      (196-test e2e gate); drift check at test time and boot (ADR 0017).
+- [x] **Every write through `withTx`, audit rows carry the actor** — audit
+      integration + role-matrix audit-actor checks (actor never null on user
+      changes; secret-free rows). This is enforced by convention, tests and
+      review, not by a type-level guarantee (ADR 0007).
+- [x] **No secrets or unmasked phone numbers in logs, proven by test** —
+      logger redaction test with sentinels against the real pino config;
+      smoke log grep clean (§25.4). Caveat: redaction paths are enumerated, so
+      a future secret-bearing field needs its paths added with a sentinel
+      (ADR 0009).
+- [x] **Profile, address book, device tokens, account deletion, admin
+      suspend** — users-addresses and devices e2e; smoke covers address create
+      and suspend → 401.
+- [x] **Job runner active with OTP/refresh cleanup and drift check** —
+      jobs integration against real PostgreSQL (timer mode here); ops docs in
+      `docs/ops-jobs.md`. **Gap:** BullMQ mode has never run against a live
+      Redis in this environment (fake-queue contract tests only, ADR 0019).
+- [x] **OpenAPI exported; typed client and error dictionaries in shared;
+      CI drift check on** — `openapi:check`, `check:api-types`,
+      `shared:check-i18n` all green (§25.3); CI steps present in
+      `.github/workflows/ci.yml`. **Gap:** CI itself was not run from here, and
+      `pnpm install --frozen-lockfile` could not be verified in this workspace
+      (filesystem `EPERM`, §22.1) — first CI run on the pushed branch is the
+      proof.
+- [x] **README and ADRs written; final verification commands all pass** —
+      §25.1 and §25.3. The one failure found was fixed and re-proven (§25.2).
+
+### 25.6 Honest gaps carried out of Phase 2
+
+1. **Redis unverified live.** Cache adapter contract (19 tests) and BullMQ
+   scheduling have never run against a real Redis here or in CI (no Redis
+   service in the workflow). Production requires Redis, so the first
+   staging deploy is also the first live test unless CI gains a service.
+2. **SMS is a stub.** Only the `log` provider exists; vendor choice,
+   sender id and delivery reports are owner decisions (spec §11). OTP
+   delivery to a real phone has never happened.
+3. **Nepali copy unreviewed.** All `errors.*` strings and the OTP template
+   exist in Nepali and are completeness-checked, but no human Nepali review
+   has happened (spec §11).
+4. **Recovery codes accumulate across TOTP rotation** — previous
+   enrollment's codes cannot be revoked by `app_backend`; needs a migration
+   with a `SECURITY DEFINER` revoke function (ADR 0012, §18.5).
+5. **Frozen install / CI unproven from this workspace** — lockfile was
+   transplanted for BullMQ (§22.1) and the generator vendored to avoid
+   touching it (§24.1); `pnpm install --frozen-lockfile` and the full CI
+   pipeline must pass on a normal filesystem.
+6. **Clients are shells.** Admin/web/mobile build and typecheck but contain
+   no product screens and no tests; the typed client has no consumer yet.
+7. **Owner decisions still open** (spec §11): admin bootstrap handover,
+   retention periods, rider/store-owner account-deletion policy, hosting
+   and who runs the owner-role partition cron.

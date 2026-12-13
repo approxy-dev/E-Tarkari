@@ -1,0 +1,466 @@
+# E-Tarkari API
+
+NestJS REST API (ES modules, ADR 0002) for the customer app, rider app,
+admin/store console and web store. As of Phase 2 it implements identity and
+access end to end — mobile OTP auth, console password auth with TOTP MFA,
+rotating refresh sessions, role/ownership authorization, profile, address
+book, device tokens, account deletion, admin suspend, audit events and
+maintenance jobs — plus health/readiness and the public app config. Catalog,
+cart, orders, payments and rider operations are Phase 3+ and do not exist
+yet; there are no routes for them.
+
+The machine-readable contract is [`openapi.json`](openapi.json) (OpenAPI 3.1,
+22 paths, 28 operations), generated from the same Zod schemas the routes
+validate with (ADR 0005). Every operation carries an `x-roles` extension
+naming its audience; the guards enforce that same declaration (ADR 0017).
+
+## Run
+
+Prerequisites are in the [root README](../../README.md#requirements). From
+the repository root:
+
+```bash
+pnpm install
+cp .env.example .env                 # database tooling (roles, passwords)
+cp apps/api/.env.example apps/api/.env
+pnpm db:up                           # roles + database + extensions
+pnpm db:migrate                      # applies db/migrations in order
+pnpm db:seed                         # demo data (dev only)
+pnpm dev:api                         # nest start --watch, http://localhost:4000
+```
+
+Other ways to run the same build:
+
+```bash
+pnpm --filter @etarkari/api build    # nest build -> apps/api/dist
+pnpm --filter @etarkari/api start    # node dist/main.js
+```
+
+Surfaces once it is up:
+
+| URL                                           | What                                                 |
+| --------------------------------------------- | ---------------------------------------------------- |
+| `GET http://localhost:4000/health`            | liveness; no dependencies checked                    |
+| `GET http://localhost:4000/ready`             | readiness (database, cache); 503 when not ready      |
+| `http://localhost:4000/docs`                  | Swagger UI (only when `SWAGGER_ENABLED`, never prod) |
+| `GET http://localhost:4000/api/v1/...`        | the versioned API; everything below is under it      |
+| `GET http://localhost:4000/api/v1/app/config` | public client config (delivery tiers, flags)         |
+
+Boot is fail-fast: the environment is validated before Nest is constructed
+and a bad deployment exits naming the offending variables — never their
+values. With Swagger enabled the generated OpenAPI document is also verified
+against the routes actually served, so an undocumented route or a route
+whose declared audience disagrees with the document fails the boot.
+
+## Environment
+
+Validated at startup by `src/config/env.schema.ts` (44 variables;
+`.env.example` lists exactly the same set, pinned by a test). "Required"
+below means the schema refuses to boot without it in that environment;
+several secrets are optional in development so the API can boot before auth
+is configured, and the feature that needs one then fails loudly instead.
+
+| Variable                           | Default                                       | Notes                                                                                                                                                          |
+| ---------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                         | `development`                                 | `development` / `test` / `staging` / `production`                                                                                                              |
+| `PORT`                             | `4000`                                        | 1–65535                                                                                                                                                        |
+| `APP_URL`                          | `http://localhost:4000`                       | public base URL                                                                                                                                                |
+| `DATABASE_URL`                     | —                                             | runtime connection as `app_backend` (least privilege). Required in staging/production                                                                          |
+| `MIGRATION_DATABASE_URL`           | —                                             | owner role, for migration/test tooling and `create-admin` only. Must differ from `DATABASE_URL`; the API never serves traffic with it                          |
+| `DB_POOL_MAX`                      | `10`                                          | 1–100                                                                                                                                                          |
+| `DB_SSL`                           | `false`                                       | `true`/`false` only                                                                                                                                            |
+| `DB_STATEMENT_TIMEOUT_MS`          | `10000`                                       | Postgres `statement_timeout`; `0` disables                                                                                                                     |
+| `DB_IDLE_TX_TIMEOUT_MS`            | `15000`                                       | kills a transaction left open by a bug; `0` disables                                                                                                           |
+| `REDIS_URL`                        | —                                             | **required in production**. Unset = in-process memory cache (one instance only, ADR 0013)                                                                      |
+| `REDIS_KEY_PREFIX`                 | `etarkari:`                                   | namespace for every Redis key; empty string disables it                                                                                                        |
+| `JWT_ACCESS_SECRET`                | —                                             | ≥32 chars, must differ from the other secrets. Required in staging/production                                                                                  |
+| `JWT_REFRESH_SECRET`               | —                                             | ≥32 chars, distinct. Required in staging/production                                                                                                            |
+| `JWT_ACCESS_TTL_SECONDS`           | `900`                                         | access-token lifetime (15 min)                                                                                                                                 |
+| `JWT_REFRESH_TTL_DAYS`             | `30`                                          | refresh-token family lifetime                                                                                                                                  |
+| `JWT_ISSUER`                       | `etarkari-api`                                | checked on every token; differ per environment                                                                                                                 |
+| `JWT_AUDIENCE`                     | `etarkari-clients`                            | checked on every token                                                                                                                                         |
+| `ENCRYPTION_KEY`                   | —                                             | exactly 32 bytes, base64. AES-256-GCM for TOTP secrets/KYC (ADR 0006). Required in staging/production                                                          |
+| `ENCRYPTION_KEY_VERSION`           | `1`                                           | 1–255; bump on rotation, old ciphertext keeps its version byte                                                                                                 |
+| `ENCRYPTION_KEY_PREVIOUS`          | empty                                         | comma-separated previous keys kept only to decrypt pre-rotation rows                                                                                           |
+| `ENCRYPTION_KEY_PREVIOUS_VERSIONS` | empty                                         | their versions, same order; a misaligned keyring refuses to boot                                                                                               |
+| `HMAC_KEY`                         | —                                             | ≥32 chars, distinct. HMAC-SHA256 for OTP and recovery-code hashes. Required in staging/production                                                              |
+| `CORS_ORIGINS`                     | `http://localhost:3000,http://localhost:3001` | comma-separated allowlist; no `*` in staging/production                                                                                                        |
+| `CONSOLE_ORIGINS`                  | `http://localhost:3001`                       | subset of `CORS_ORIGINS` that may send cookies; only these get `Access-Control-Allow-Credentials`                                                              |
+| `SMS_PROVIDER`                     | `log`                                         | `log` records in memory and never delivers (refused in staging/production). `sparrow`/`aakash` are stubs that throw `NOT_IMPLEMENTED` until a vendor is chosen |
+| `SMS_API_KEY`                      | —                                             | provider credential (unused while `log`)                                                                                                                       |
+| `SMS_SENDER_ID`                    | —                                             | provider sender id (unused while `log`)                                                                                                                        |
+| `SMS_DAILY_BUDGET`                 | `500`                                         | global daily send cap; warns at 80 %, stops at 100 %                                                                                                           |
+| `TZ`                               | `Asia/Kathmandu`                              | IANA zone for day boundaries the API computes (SMS budget, OTP caps)                                                                                           |
+| `DEV_FIXED_OTP`                    | —                                             | exactly 6 digits; refused in staging/production                                                                                                                |
+| `OTP_TTL_SECONDS`                  | `300`                                         | code lifetime                                                                                                                                                  |
+| `OTP_RESEND_COOLDOWN_SECONDS`      | `60`                                          | per phone + purpose                                                                                                                                            |
+| `OTP_MAX_VERIFY_ATTEMPTS`          | `5`                                           | 1–10; the database has `CHECK (attempts <= 10)`                                                                                                                |
+| `OTP_DAILY_CAP_PER_PHONE`          | `10`                                          | issued codes per phone per local day                                                                                                                           |
+| `OTP_DAILY_CAP_PER_IP`             | `30`                                          | issued codes per IP per local day                                                                                                                              |
+| `COOKIE_DOMAIN`                    | —                                             | console cookie domain; unset = host-only (safer default)                                                                                                       |
+| `COOKIE_SECURE`                    | `false`                                       | **must be `true` in production**                                                                                                                               |
+| `TRUST_PROXY_HOPS`                 | `0`                                           | reverse proxies in front of the API; `0` = do not trust `X-Forwarded-*`                                                                                        |
+| `PHONE_ALLOWED_REGEX`              | `^\+9779[6-8][0-9]{8}$`                       | app-side phone gate; must stay a subset of the DB `CHECK`                                                                                                      |
+| `RUN_JOBS`                         | `true`                                        | `true` on exactly one instance (see Jobs)                                                                                                                      |
+| `TOTP_ISSUER`                      | `E-Tarkari`                                   | label in the authenticator app                                                                                                                                 |
+| `LOG_LEVEL`                        | `info`                                        | pino level: `trace`…`fatal`                                                                                                                                    |
+| `SENTRY_DSN`                       | —                                             | optional, validated as a URL; nothing consumes it yet                                                                                                          |
+| `SWAGGER_ENABLED`                  | `true`                                        | **must be `false` in production**                                                                                                                              |
+
+Cross-field boot refusals, all in the schema: staging/production require
+`DATABASE_URL`, both JWT secrets, `ENCRYPTION_KEY` and `HMAC_KEY`, and refuse
+`DEV_FIXED_OTP`, `SMS_PROVIDER=log` and CORS wildcards; production
+additionally requires `REDIS_URL`, `COOKIE_SECURE=true` and
+`SWAGGER_ENABLED=false`; `CONSOLE_ORIGINS` must be a subset of
+`CORS_ORIGINS` everywhere; the three long secrets must be pairwise distinct;
+`MIGRATION_DATABASE_URL` must differ from `DATABASE_URL`; the encryption
+keyring must be internally consistent.
+
+## Auth flows
+
+Five roles, two surfaces (ADR 0014, ADR 0015). Customers and riders sign in
+with a phone OTP and hold tokens in the JSON body. Store owners, store staff
+and admins sign in with a password on the console surface and hold
+httpOnly cookies. Admins must additionally enroll TOTP; store owners/staff
+may. Public signup can only ever create `customer`, `rider` (OTP) or
+`store_owner` (console register); `admin` exists only via the
+[create-admin CLI](#create-an-admin), `store_staff` is created by a store
+owner in Phase 3.
+
+Access tokens are HS256 JWTs (`jose`, ADR 0010) with claims
+`sub, role, sid, jti, iss, aud, iat, exp`, 15 minutes by default. `sid` is
+the refresh-token family id, which is what makes logout and suspension take
+effect immediately: ending a session deny-lists its family (or the whole
+user, for logout-all) in the cache until the access token would have
+expired anyway.
+
+### Mobile OTP (customer / rider)
+
+`POST /auth/otp/request` always answers the same
+`{ ok: true, resendAfterSeconds }` whether or not the phone is registered,
+suspended, on cooldown, or the send was suppressed — the response is not an
+enumeration oracle. Codes are 6 digits, stored only as
+`HMAC-SHA256(HMAC_KEY, phone|purpose|code)` (ADR 0006), single-use, with a
+per-code attempt budget enforced in the database.
+
+```mermaid
+sequenceDiagram
+    participant App as Mobile app
+    participant API
+    participant DB as PostgreSQL
+    participant SMS as SMS provider
+    App->>API: POST /auth/otp/request {phone, purpose: signup|login}
+    API->>API: cooldown + daily caps (phone, IP) + SMS budget
+    API->>DB: store HMAC(phone|purpose|code), replacing any active code
+    API->>SMS: send code (log provider in dev; DEV_FIXED_OTP pins it)
+    API-->>App: 200 {ok: true, resendAfterSeconds} (identical in every branch)
+    App->>API: POST /auth/otp/verify {phone, purpose, code, fullName?, role?}
+    API->>API: shape first (422 burns nothing), then verify + consume code
+    API->>DB: create account (signup: customer|rider only) or load it
+    Note over API,DB: suspended is named (403) only after the code is proved;<br/>unknown/console-role/non-active are one 401 OTP_INVALID
+    API->>DB: insert refresh-token family (SHA-256 hash only), audit auth.login
+    API-->>App: 200 {accessToken, refreshToken, expiresIn, user} (phone masked)
+    App->>API: GET /me  Authorization: Bearer <accessToken>
+    API-->>App: 200 profile
+```
+
+`reset_password` codes are requestable here but verifiable only by the
+console password reset; a mobile verify naming that purpose is a 422 before
+the code is touched, so a reset credential can never become a login
+credential.
+
+### Console password + MFA (admin / store owner / store staff)
+
+Login answers exactly one of three shapes, all `200`: a session
+(`{user, expiresIn}` plus cookies), `{mfaRequired: true, mfaToken}` (5-minute
+purpose token, no session yet), or
+`{mfaEnrollmentRequired: true, enrollToken}` (10-minute purpose token, for
+an admin with no confirmed second factor). Purpose tokens carry no role or
+session id and are refused as access tokens, and vice versa. Unknown
+identifier, wrong password, locked account (5 failures → 15 minutes) and a
+missing password hash are indistinguishable in body and timing — every
+branch spends an Argon2id verification (ADR 0006). Suspension is named only
+after a correct password.
+
+```mermaid
+sequenceDiagram
+    participant Web as Console (browser)
+    participant API
+    participant DB as PostgreSQL
+    Web->>API: POST /auth/console/login {identifier, password}
+    API->>DB: load account, Argon2id verify (dummy verify if unknown/locked)
+    alt admin without confirmed TOTP
+        API-->>Web: 200 {mfaEnrollmentRequired: true, enrollToken} (no cookies)
+        Web->>API: POST /auth/console/totp/enroll/start {enrollToken}
+        API->>DB: store pending secret AES-256-GCM-encrypted
+        API-->>Web: 200 {otpauthUri, secretBase32} (shown once)
+        Web->>API: POST /auth/console/totp/enroll/confirm {enrollToken, code}
+        API->>DB: enable MFA, mint 10 recovery codes (HMAC hashes only), audit
+        API-->>Web: 200 {user, expiresIn, recoveryCodes} + Set-Cookie et_at/et_rt/et_csrf
+    else MFA enabled
+        API-->>Web: 200 {mfaRequired: true, mfaToken} (no cookies)
+        Web->>API: POST /auth/console/login/totp {mfaToken, code|recoveryCode}
+        API->>DB: verify TOTP (replay-guarded) or consume recovery code, audit
+        API-->>Web: 200 {user, expiresIn} + Set-Cookie et_at/et_rt/et_csrf
+    else no MFA (store owner/staff)
+        API-->>Web: 200 {user, expiresIn} + Set-Cookie et_at/et_rt/et_csrf
+    end
+    Web->>API: PATCH /api/v1/...  Cookie: et_at=...  X-CSRF-Token: <et_csrf value>
+    API-->>Web: 200 (403 CSRF_INVALID without the matching header)
+```
+
+Cookies: `et_at` (access, httpOnly, path `/`), `et_rt` (refresh, httpOnly,
+path `/api/v1/auth/console` so it is sent only to the console auth routes)
+and `et_csrf` (readable, path `/`); all `SameSite=Strict`, `Secure` from
+`COOKIE_SECURE`. Unsafe cookie-authenticated requests must echo `et_csrf` in
+the `X-CSRF-Token` header; bearer-authenticated requests are exempt.
+Store-owner registration (`POST /auth/console/register`) proves the phone
+with a `signup` OTP first, then sets the password; password reset consumes a
+`reset_password` OTP, revokes every session and issues none; password change
+keeps the current session and revokes the others.
+
+### Refresh rotation
+
+Both surfaces rotate on every use (ADR 0011). The refresh token is 32 random
+bytes, base64url; only its SHA-256 hex is stored, in a family row chain.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant API
+    participant DB as PostgreSQL
+    Client->>API: POST /auth/refresh {refreshToken}  (console: et_rt cookie)
+    API->>DB: lock family row, check hash, expiry, account still active
+    alt token already rotated (reuse)
+        API->>DB: revoke the whole family, audit auth.refresh_reuse
+        API-->>Client: 401 REFRESH_REUSED (every session in the family is dead)
+    else valid
+        API->>DB: mark presented token used, insert successor in same family
+        API-->>Client: 200 new access + refresh pair (console: fresh cookies + CSRF)
+    end
+    Client->>API: POST /auth/logout  (or /auth/console/logout)
+    API->>DB: revoke family, deny-list sid until access expiry
+    API-->>Client: 204 (console also clears all three cookies)
+```
+
+`POST /auth/logout-all` ends every family of the caller and deny-lists the
+user, so live access tokens die on their next request rather than at expiry.
+
+## Rate limits
+
+Policy lives in `src/cache/rate-limit.rules.ts`; OTP/SMS numbers come from
+the environment. Exceeding a limit answers `429 RATE_LIMITED` with
+`Retry-After`. The coarse global limit is Express middleware (so unmatched
+paths count too); narrower limits are guards or service checks where the key
+needs a normalized identifier or a verified identity. `/health` and `/ready`
+are exempt from the global limit — a 429 there would read as "not ready".
+
+| Route / action                                     | Key                 | Limit (default)                                                                                            |
+| -------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Global (every route except health/ready)           | IP                  | 120 / min                                                                                                  |
+| `POST /auth/otp/request`                           | phone + purpose     | 1 per `OTP_RESEND_COOLDOWN_SECONDS` (60 s); a resend inside cooldown sends nothing and answers identically |
+| `POST /auth/otp/request`                           | phone               | `OTP_DAILY_CAP_PER_PHONE` (10) issued / local day                                                          |
+| `POST /auth/otp/request`                           | IP                  | `OTP_DAILY_CAP_PER_IP` (30) issued / local day                                                             |
+| SMS sends (all purposes)                           | global              | `SMS_DAILY_BUDGET` (500) / local day; warn 80 %, stop 100 %                                                |
+| `POST /auth/otp/verify`                            | phone               | 10 / 15 min, plus `OTP_MAX_VERIFY_ATTEMPTS` (5) per code in the DB                                         |
+| `POST /auth/console/login`                         | IP                  | 20 / 15 min                                                                                                |
+| `POST /auth/console/login`                         | identifier (hashed) | 10 / 15 min, plus account lockout: 5 failures → 15 min                                                     |
+| `POST /auth/console/login/totp`                    | user                | 5 / 5 min                                                                                                  |
+| `POST /auth/console/totp/enroll/start`             | user                | 10 / 15 min                                                                                                |
+| `POST /auth/console/totp/enroll/confirm`           | user                | 5 / 5 min (shares the MFA bucket)                                                                          |
+| `POST /auth/console/password/reset`                | phone               | 5 / hour                                                                                                   |
+| `POST /auth/console/password/change`               | user                | 10 / 15 min (failed attempts do not feed the login lockout)                                                |
+| `POST /auth/refresh`, `POST /auth/console/refresh` | IP                  | 60 / min                                                                                                   |
+| `PUT`/`DELETE /me/devices`                         | user                | 30 / 15 min, one shared bucket for both verbs                                                              |
+| `GET /app/config`                                  | IP                  | 60 / min                                                                                                   |
+
+`TRUST_PROXY_HOPS` decides whose IP these keys see: `0` ignores
+`X-Forwarded-For` entirely, so set it to the real proxy count in deployment
+or per-IP limits key on the proxy (or on a spoofed header).
+
+## Errors
+
+Every error uses one envelope:
+`{ statusCode, code, messageKey, params?, requestId }`. `messageKey` is
+`errors.<CODE>`; clients render text from their own English/Nepali
+dictionary (`packages/shared`), never from the API. The status is derived
+from the code via `API_ERROR_STATUS` in `packages/shared` — the single
+source of truth — so code and status cannot disagree. Validation failures
+are **422** `VALIDATION_ERROR` (with `params.fields: [{field, rule}]` naming
+fields and rules, never submitted values); 400 is reserved for syntactically
+unparseable bodies.
+
+All 46 codes in `ERROR_CODES`, with the English string clients show (every
+code also has a Nepali string; `pnpm shared:check-i18n` enforces both).
+Codes for catalog/cart/orders/payments/KYC are defined ahead of the phases
+that will emit them.
+
+| Code                        | HTTP | messageKey                         | English string                                                     |
+| --------------------------- | ---- | ---------------------------------- | ------------------------------------------------------------------ |
+| `INTERNAL_ERROR`            | 500  | `errors.INTERNAL_ERROR`            | Something went wrong. Please try again.                            |
+| `VALIDATION_ERROR`          | 422  | `errors.VALIDATION_ERROR`          | Please check the details you entered.                              |
+| `UNAUTHORIZED`              | 401  | `errors.UNAUTHORIZED`              | Please log in to continue.                                         |
+| `FORBIDDEN`                 | 403  | `errors.FORBIDDEN`                 | You do not have permission to do that.                             |
+| `NOT_FOUND`                 | 404  | `errors.NOT_FOUND`                 | We could not find that.                                            |
+| `RATE_LIMITED`              | 429  | `errors.RATE_LIMITED`              | Too many attempts. Please wait and try again.                      |
+| `OUT_OF_STOCK`              | 409  | `errors.OUT_OF_STOCK`              | Not enough stock for this item.                                    |
+| `STORE_CLOSED`              | 409  | `errors.STORE_CLOSED`              | This store is closed right now.                                    |
+| `STORE_NOT_APPROVED`        | 409  | `errors.STORE_NOT_APPROVED`        | This store is not accepting orders yet.                            |
+| `OUT_OF_RANGE`              | 422  | `errors.OUT_OF_RANGE`              | This address is outside the delivery area.                         |
+| `MIN_ORDER_NOT_MET`         | 422  | `errors.MIN_ORDER_NOT_MET`         | Your order is below the store minimum.                             |
+| `QTY_STEP_INVALID`          | 422  | `errors.QTY_STEP_INVALID`          | Choose a valid quantity for this item.                             |
+| `QTY_MIN_INVALID`           | 422  | `errors.QTY_MIN_INVALID`           | Quantity is below the minimum.                                     |
+| `QTY_MAX_INVALID`           | 422  | `errors.QTY_MAX_INVALID`           | Quantity is above the maximum.                                     |
+| `PRICE_CHANGED`             | 409  | `errors.PRICE_CHANGED`             | A price changed. Please review your cart.                          |
+| `COUPON_INVALID`            | 422  | `errors.COUPON_INVALID`            | This coupon cannot be used.                                        |
+| `COUPON_EXPIRED`            | 422  | `errors.COUPON_EXPIRED`            | This coupon has expired.                                           |
+| `COUPON_LIMIT_REACHED`      | 409  | `errors.COUPON_LIMIT_REACHED`      | This coupon has reached its limit.                                 |
+| `PAYMENT_FAILED`            | 402  | `errors.PAYMENT_FAILED`            | Payment failed. Please try again.                                  |
+| `PAYMENT_AMOUNT_MISMATCH`   | 409  | `errors.PAYMENT_AMOUNT_MISMATCH`   | Payment amount did not match the order.                            |
+| `ORDER_NOT_PAYABLE`         | 409  | `errors.ORDER_NOT_PAYABLE`         | This order cannot be paid now.                                     |
+| `INVALID_ORDER_STATE`       | 409  | `errors.INVALID_ORDER_STATE`       | This order cannot change to that state.                            |
+| `WEIGHT_TOLERANCE_EXCEEDED` | 422  | `errors.WEIGHT_TOLERANCE_EXCEEDED` | The entered weight is outside the allowed range.                   |
+| `DELIVERY_CODE_INVALID`     | 422  | `errors.DELIVERY_CODE_INVALID`     | The delivery code is not correct.                                  |
+| `ACCOUNT_SUSPENDED`         | 403  | `errors.ACCOUNT_SUSPENDED`         | Your account is suspended. Contact support.                        |
+| `OTP_LOCKED`                | 429  | `errors.OTP_LOCKED`                | Too many wrong codes. Request a new one shortly.                   |
+| `KYC_REQUIRED`              | 403  | `errors.KYC_REQUIRED`              | Your rider account is not approved yet.                            |
+| `EMAIL_TAKEN`               | 409  | `errors.EMAIL_TAKEN`               | That email is already in use.                                      |
+| `PHONE_TAKEN`               | 409  | `errors.PHONE_TAKEN`               | That phone number is already in use.                               |
+| `INVALID_CREDENTIALS`       | 401  | `errors.INVALID_CREDENTIALS`       | The phone/email or password is not correct.                        |
+| `OTP_INVALID`               | 401  | `errors.OTP_INVALID`               | That code is not correct or has expired.                           |
+| `REFRESH_INVALID`           | 401  | `errors.REFRESH_INVALID`           | Your session has ended. Please log in again.                       |
+| `REFRESH_REUSED`            | 401  | `errors.REFRESH_REUSED`            | Your session was ended for security. Please log in again.          |
+| `ACCOUNT_UNAVAILABLE`       | 401  | `errors.ACCOUNT_UNAVAILABLE`       | This account is no longer available.                               |
+| `MFA_REQUIRED`              | 401  | `errors.MFA_REQUIRED`              | Enter your authenticator code to continue.                         |
+| `MFA_INVALID`               | 401  | `errors.MFA_INVALID`               | That authenticator or recovery code is not correct.                |
+| `CSRF_INVALID`              | 403  | `errors.CSRF_INVALID`              | Your session could not be verified. Please reload and try again.   |
+| `ACCOUNT_HAS_ACTIVE_ORDERS` | 409  | `errors.ACCOUNT_HAS_ACTIVE_ORDERS` | You still have orders in progress. Please wait until they finish.  |
+| `ACCOUNT_STATUS_CONFLICT`   | 409  | `errors.ACCOUNT_STATUS_CONFLICT`   | This account cannot change to that status.                         |
+| `ADDRESS_LIMIT_REACHED`     | 409  | `errors.ADDRESS_LIMIT_REACHED`     | You have reached the maximum number of saved addresses.            |
+| `ADDRESS_DEFAULT_CONFLICT`  | 409  | `errors.ADDRESS_DEFAULT_CONFLICT`  | Another address was set as default at the same time. Please retry. |
+| `ROLE_IMMUTABLE`            | 409  | `errors.ROLE_IMMUTABLE`            | An account role cannot be changed.                                 |
+| `ROLE_MISMATCH`             | 409  | `errors.ROLE_MISMATCH`             | This account type cannot be used here.                             |
+| `RELATED_RECORD_NOT_FOUND`  | 409  | `errors.RELATED_RECORD_NOT_FOUND`  | Something this refers to no longer exists.                         |
+| `DB_TIMEOUT`                | 503  | `errors.DB_TIMEOUT`                | The server is busy. Please try again.                              |
+| `NOT_IMPLEMENTED`           | 501  | `errors.NOT_IMPLEMENTED`           | This feature is not available yet.                                 |
+
+## Create an admin
+
+Admins are created only by CLI — there is no signup path (ADR 0015):
+
+```bash
+pnpm --filter @etarkari/api create-admin -- \
+  --phone +97798XXXXXXXX --email admin@example.com --name "Full Name"
+```
+
+It prompts for the password with echo disabled (plus confirmation), or reads
+the first stdin line when piped, for provisioning automation. It refuses
+`--password` outright (argv is visible in process listings and shell
+history — treat a typed one as exposed), never reads the password from the
+environment, enforces the password policy with the phone in context,
+connects only via `MIGRATION_DATABASE_URL` (never falling back to
+`DATABASE_URL`), refuses `NODE_ENV=production` without
+`--confirm-production` before reading any password, and inserts an active,
+phone-verified admin with an `auth.admin_created` audit row. It prints the
+new id with the phone masked, never the password. The admin's first console
+login then requires TOTP enrollment before any session is issued (see the
+console flow above) — hand the authenticator enrollment over in person.
+
+## Tests
+
+Vitest + Supertest against real PostgreSQL; no database mocks for
+integration tests (ADR 0016).
+
+```bash
+pnpm --filter @etarkari/api test        # unit + integration + e2e files (vitest.config.ts)
+pnpm --filter @etarkari/api test:unit   # src/ only, no database needed
+pnpm --filter @etarkari/api test:e2e    # test/*.e2e.test.ts, sequential, 30 s timeouts
+pnpm --filter @etarkari/api test:db     # db:test-create, then the whole test/ tree
+```
+
+Database suites run against `etarkari_test`, never the dev database:
+
+```bash
+pnpm db:test-create                     # fresh schema-only etarkari_test (no seed)
+pnpm --filter @etarkari/api test:e2e
+pnpm db:test-drop
+```
+
+The helper (`test/db-test-helper.ts`) reads `TEST_DATABASE_URL`
+(`app_backend` role) and `TEST_MIGRATION_DATABASE_URL` (owner, for fixtures
+the app role must not create), falling back to URLs built from the root
+`.env` (`PGHOST`/`PGPORT`, role names/passwords, `TEST_DATABASE` defaulting
+to `etarkari_test`). Suites arrange their own fixtures; nothing assumes seed
+data.
+
+Skip behaviour is deliberate and visible in the counts:
+
+- **No test database reachable:** DB suites skip (`describe.skip`) instead of
+  failing, so `pnpm test` works on a machine that has only built the
+  TypeScript. A green run with skips is not proof the DB behaviour holds —
+  check the skipped count.
+- **No Redis reachable:** the Redis cache adapter's contract suite skips
+  (19 tests); the memory adapter runs the same contract. Set `REDIS_URL` to
+  a reachable Redis to run both halves.
+- The role-matrix suite's deny side runs even without a database (guards
+  never read the user row); its allowed-role and audit sides need one.
+
+At Phase 2 exit, with PostgreSQL reachable and Redis absent:
+`@etarkari/api` 85 files, **1105 passed, 19 skipped** (the Redis contract),
+of which the e2e gate is 11 files, **196 passed**. See
+`docs/phase2-notes.md` §25 for the full final-verification record.
+
+## Jobs
+
+Maintenance jobs run inside the API process when `RUN_JOBS=true` — on
+**exactly one** instance. With `REDIS_URL` they are BullMQ repeatable
+schedulers on the `maintenance` queue; without it, in-process timers calling
+the same definitions (ADR 0019). Production cannot be in timer mode: the env
+schema refuses production without `REDIS_URL`.
+
+| Job               | Cadence      | Work                                                            |
+| ----------------- | ------------ | --------------------------------------------------------------- |
+| `otp-cleanup`     | daily        | delete `otp_codes` older than 1 day                             |
+| `refresh-cleanup` | daily        | delete `refresh_tokens` expired over 7 days ago                 |
+| `drift-check`     | every 15 min | count `v_inventory_drift`; non-zero logs at `error` (the alert) |
+
+There is no HTTP endpoint to trigger a job. Partition maintenance for
+`rider_location_history` is deliberately **not** an API job — it needs DDL
+the runtime role does not have, and runs monthly as the owner role from ops
+cron. Full details: [`docs/ops-jobs.md`](../../docs/ops-jobs.md).
+
+## OpenAPI and the typed client
+
+```bash
+pnpm --filter @etarkari/api openapi:export   # regenerate apps/api/openapi.json (no listener, no DB)
+pnpm --filter @etarkari/api openapi:check    # fail if the committed document is stale
+pnpm --filter @etarkari/shared generate:api-types  # regenerate the typed client from openapi.json
+pnpm --filter @etarkari/shared check:api-types     # fail if generated.ts is stale
+pnpm shared:check-i18n                       # every error code has en + ne strings
+```
+
+After changing a route or schema, run `openapi:export` then
+`generate:api-types` and commit both generated files with the change; CI
+regenerates both and fails on a dirty diff. The client
+(`@etarkari/shared/api-types`, `createApiClient`) is generated by a vendored
+generator, not `openapi-typescript` (ADR 0018). Adding an endpoint means
+declaring its audience (`@Public()` / `@Roles(...)` / `@AnyRole()`), its Zod
+schemas and its OpenAPI path registration together — the drift test and the
+boot-time verification fail if any one of the three is missing or disagrees.
+
+## Layout
+
+```
+src/
+  config/     env schema + AppConfig (fail-fast boot)
+  db/         pg pool, withTx (actor + audit), DB error mapping (ADR 0007)
+  cache/      CacheStore port, memory/Redis adapters, rate-limit policy
+  crypto/     Argon2id, AES-256-GCM keyring, HMAC, password policy (ADR 0006)
+  auth/       OTP, tokens/sessions, mobile + console auth, TOTP
+  common/     guards, decorators, error envelope, pino logging, validation pipe
+  modules/    users, addresses, devices, admin, ownership, health, app-config, jobs
+  openapi/    Zod registry, path registrations, document build + verification
+  sms/        provider port, log provider, budget guard, bilingual templates
+scripts/      create-admin CLI, openapi-export
+test/         e2e + integration suites and the test-database helper
+```

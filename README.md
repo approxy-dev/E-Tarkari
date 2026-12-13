@@ -1,4 +1,4 @@
-﻿# E-Tarkari
+# E-Tarkari
 
 Hyperlocal vegetable delivery for Nepal. One platform, four surfaces:
 customer web store, admin console, customer mobile app, rider app.
@@ -6,26 +6,58 @@ customer web store, admin console, customer mobile app, rider app.
 Everything is bilingual (English + Nepali) by rule, not by feature flag:
 no user-visible string may be hardcoded in a component.
 
-## What exists today: Phase 0
+## What exists today: Phase 2 (backend foundation and identity)
 
-Phase 0 is the foundation only. There is no business logic yet; there is a
-monorepo that builds, lints, type-checks and tests, connects to a PostGIS
-database, and ships a health-checked API.
+Phase 2 is complete: the API authenticates and authorizes all five roles,
+and the contract, typed client and error dictionaries are generated and
+drift-checked. There is still no commerce — catalog, cart, orders, payments
+and rider operations are Phase 3+, and the three clients are shells that
+build but contain no product screens yet.
 
-| Package           | What it is                                                            | Status                     |
-| ----------------- | --------------------------------------------------------------------- | -------------------------- |
-| `apps/api`        | NestJS REST API, ESM, Zod env validation, pino logs, health + Swagger | boots, 12 tests            |
-| `apps/admin`      | Next.js admin console                                                 | builds                     |
-| `apps/web`        | Next.js customer store                                                | builds                     |
-| `apps/mobile`     | Expo (React Native) customer + rider app                              | bundles for web and native |
-| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo                | 40 tests                   |
-| `db/`             | PostGIS schema baseline, seeds, SQL test suite                        | 139 assertions             |
+| Package           | What it is                                                                                                      | Status                                                                                                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, sessions, guards, profile/addresses/devices, audit, jobs, OpenAPI | identity complete (T2.12–T2.19); 85 test files, 1105 passed, 19 skipped (Redis contract, no Redis here); e2e gate 196 passed |
+| `apps/admin`      | Next.js admin console                                                                                           | shell only (one placeholder page); builds, no tests yet                                                                      |
+| `apps/web`        | Next.js customer store                                                                                          | shell only (one placeholder page); builds, no tests yet                                                                      |
+| `apps/mobile`     | Expo (React Native) customer + rider app                                                                        | shell only (placeholder index/rider screens); web export builds, no tests yet                                                |
+| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries               | 85 tests passed                                                                                                              |
+| `db/`             | PostGIS schema (migrations `0001`–`0003`), seeds, SQL test suite                                                | 157 SQL assertions, 14/14 hardening, 9/9 concurrency (see `pnpm db:verify`)                                                  |
+
+What does **not** exist yet, so nobody goes looking for it:
+
+- No catalog, cart, checkout, orders, payments, offers, delivery or rider
+  endpoints — the API surface is identity, profile/addresses/devices, admin
+  user-status, health/readiness and public app config (22 paths, 28
+  operations in `apps/api/openapi.json`).
+- No real SMS delivery: `SMS_PROVIDER=log` records messages in memory;
+  `sparrow`/`aakash` are stubs that throw `NOT_IMPLEMENTED` until a vendor
+  is chosen. Production boot refuses the log provider.
+- No client product UI: admin, web and mobile are Phase 0 shells. The typed
+  client in `packages/shared` is ready for them; nothing consumes it yet.
+- No push-notification sending (device tokens are registered and pruned;
+  nothing sends to them), no Sentry wiring (`SENTRY_DSN` is validated but
+  unused), and Redis-backed paths (cache adapter, BullMQ) are
+  contract-tested but not yet verified against a live Redis.
+
+Design decisions are recorded as ADRs in
+[`docs/decisions/`](docs/README.md); the API's own guide (run, env, auth
+flows, rate limits, error codes, tests) is
+[`apps/api/README.md`](apps/api/README.md). Phase 2's final verification
+record is `docs/phase2-notes.md` §25.
 
 ## Requirements
 
-- **Node 26** (see `.nvmrc`) and **pnpm 9**
-- **PostgreSQL 18 with PostGIS 3.6**, or Docker Desktop if you prefer Compose
-- No Git Bash required: the concurrency suite runs on Node and drives `psql` directly
+- **Node 26** (pinned in `.nvmrc` / `.node-version` 26.4.0; `engines`
+  allows ≥20) and **pnpm 9.12.0** (pinned by `packageManager`)
+- **PostgreSQL with PostGIS**: CI runs the database suite on PostgreSQL
+  **15 and 16** (PostGIS 3.4); `docker-compose.yml` defaults to 16-3.4 with
+  a 15 profile. A local PostgreSQL service works instead of Docker — the
+  tooling detects which is available.
+- **Redis**: optional in development/test (in-process memory cache and
+  timer jobs), **required in production** — the API refuses to boot there
+  without `REDIS_URL`.
+- No Git Bash required: the concurrency suite runs on Node and drives `psql`
+  directly.
 
 ## Install
 
@@ -44,8 +76,8 @@ Copy-Item .env.example .env                     # database tooling only
 Copy-Item apps/api/.env.example apps/api/.env
 ```
 
-Real `.env` files are gitignored. Only `*.example` files belong in the repo, and
-they must never hold a working credential.
+Real `.env` files are gitignored. Only `*.example` files belong in the repo,
+and they must never hold a working credential.
 
 ### Root `.env` (database tooling)
 
@@ -58,53 +90,14 @@ they must never hold a working credential.
 
 ### `apps/api/.env`
 
-The API validates every variable below at boot (`src/config/env.schema.ts`) and
-refuses to start if any is missing or malformed. It prints the **names** of the
-bad variables, never their values.
-
-| Variable                        | Default                             | Notes                                                                                 |
-| ------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `NODE_ENV`                      | `development`                       | `development` / `test` / `staging` / `production`                                     |
-| `PORT`                          | `4000`                              |                                                                                       |
-| `APP_URL`                       | `http://localhost:4000`             | public base URL                                                                       |
-| `DATABASE_URL`                  | —                                   | must connect as `app_backend`                                                         |
-| `MIGRATION_DATABASE_URL`        | —                                   | owner role. Must differ from `DATABASE_URL`                                           |
-| `DB_POOL_MAX`                   | `10`                                |                                                                                       |
-| `DB_SSL`                        | `false`                             |                                                                                       |
-| `DB_STATEMENT_TIMEOUT_MS`       | `10000`                             | `0` disables                                                                          |
-| `DB_IDLE_TX_TIMEOUT_MS`         | `15000`                             | kills a transaction left open by a bug                                                |
-| `REDIS_URL`                     | —                                   | **required in production**; without it the cache is per-process                       |
-| `JWT_ACCESS_SECRET`             | —                                   | ≥32 chars, distinct from every other secret                                           |
-| `JWT_REFRESH_SECRET`            | —                                   | ≥32 chars                                                                             |
-| `JWT_ACCESS_TTL_SECONDS`        | `900`                               |                                                                                       |
-| `JWT_REFRESH_TTL_DAYS`          | `30`                                |                                                                                       |
-| `JWT_ISSUER` / `JWT_AUDIENCE`   | `etarkari-api` / `etarkari-clients` | checked on every token                                                                |
-| `ENCRYPTION_KEY`                | —                                   | exactly 32 bytes, base64. AES-256-GCM for TOTP secrets and KYC                        |
-| `ENCRYPTION_KEY_VERSION`        | `1`                                 | bump on rotation                                                                      |
-| `HMAC_KEY`                      | —                                   | ≥32 chars. OTP and recovery-code hashing                                              |
-| `CORS_ORIGINS`                  | `http://localhost:3000,3001`        | no wildcard in production or staging                                                  |
-| `SMS_PROVIDER`                  | `log`                               | `log` only; `sparrow`/`aakash` are not implemented yet. Refused in production/staging |
-| `SMS_API_KEY` / `SMS_SENDER_ID` | —                                   | provider credentials                                                                  |
-| `SMS_DAILY_BUDGET`              | `500`                               | global daily send cap                                                                 |
-| `DEV_FIXED_OTP`                 | —                                   | 6 digits. Refused outside development and test                                        |
-| `OTP_TTL_SECONDS`               | `300`                               |                                                                                       |
-| `OTP_RESEND_COOLDOWN_SECONDS`   | `60`                                |                                                                                       |
-| `OTP_MAX_VERIFY_ATTEMPTS`       | `5`                                 | must stay ≤10: the database has `CHECK (attempts <= 10)`                              |
-| `OTP_DAILY_CAP_PER_PHONE`       | `10`                                |                                                                                       |
-| `OTP_DAILY_CAP_PER_IP`          | `30`                                |                                                                                       |
-| `COOKIE_DOMAIN`                 | —                                   | console cookies                                                                       |
-| `COOKIE_SECURE`                 | `false`                             | **required `true` in production**                                                     |
-| `TRUST_PROXY_HOPS`              | `0`                                 | `0` means do not trust `X-Forwarded-*`                                                |
-| `PHONE_ALLOWED_REGEX`           | `^\+9779[6-8][0-9]{8}$`             | app-side phone gate; must stay a subset of the DB `CHECK`                             |
-| `RUN_JOBS`                      | `true`                              | `true` on exactly one instance                                                        |
-| `TOTP_ISSUER`                   | `E-Tarkari`                         | label in the authenticator app                                                        |
-| `LOG_LEVEL`                     | `info`                              |                                                                                       |
-| `SENTRY_DSN`                    | —                                   | optional                                                                              |
-| `SWAGGER_ENABLED`               | `true`                              | **must be `false` in production**                                                     |
-
-Production boot additionally refuses: a `DEV_FIXED_OTP`, `SMS_PROVIDER=log`, a
-CORS wildcard, `COOKIE_SECURE` false, no `REDIS_URL`, Swagger enabled, and any
-two secrets sharing a value.
+The API validates all 44 variables at boot (`src/config/env.schema.ts`) and
+refuses to start if any is missing or malformed, naming the variables, never
+their values. The full table — defaults, production requirements and the
+cross-field refusals (no `DEV_FIXED_OTP`, no `SMS_PROVIDER=log`, no CORS
+wildcard, `COOKIE_SECURE` required, `REDIS_URL` required, Swagger off,
+secrets pairwise distinct) — lives in
+[`apps/api/README.md`](apps/api/README.md#environment), next to the code it
+describes, so the two cannot drift apart in separate files.
 
 Details and the two-role model: `docs/runbooks/local-database.md`.
 
@@ -114,12 +107,14 @@ The tooling supports a local PostgreSQL server **and** Docker Compose. It
 detects which is available; you use the same commands either way.
 
 ```powershell
-pnpm db:up         # roles + database + extensions
-pnpm db:status     # proves the app role can connect
-pnpm db:migrate    # applies db/migrations in order
-pnpm db:seed       # demo data; refuses when NODE_ENV=production
-pnpm db:test       # SQL assertions; must report "0 failed"
-pnpm db:verify     # rebuild from scratch, then all checks (dev only)
+pnpm db:up            # roles + database + extensions
+pnpm db:status        # proves the app role can connect
+pnpm db:migrate       # applies db/migrations in order (0001-0003)
+pnpm db:seed          # demo data; refuses when NODE_ENV=production
+pnpm db:test          # SQL assertions; must report "0 failed"
+pnpm db:verify        # rebuild from scratch, then all checks (dev only)
+pnpm db:test-create   # fresh schema-only etarkari_test for the API suites
+pnpm db:test-drop     # drop it again
 ```
 
 With Docker installed, `pnpm db:up` prefers Compose and runs
@@ -127,13 +122,13 @@ With Docker installed, `pnpm db:up` prefers Compose and runs
 local server. See `docs/runbooks/local-database.md` if the `postgres`
 superuser password is lost.
 
-`pnpm db:verify` is the whole exit check in one command. It **rebuilds the
-database** (drop schema, migrate, seed), so it is destructive by design and
-refuses to run when `NODE_ENV=production`:
+`pnpm db:verify` is the database exit check in one command. It **rebuilds
+the database** (drop schema, migrate, seed), so it is destructive by design
+and refuses to run when `NODE_ENV=production`:
 
 ```
-reset -> 2 migrations -> seed -> 135 SQL assertions
-      -> 11 least-privilege checks -> 9 concurrency races
+reset -> 3 migrations -> seed -> 157 SQL assertions (135 + 22)
+      -> 14 least-privilege checks -> 9 concurrency races
 ```
 
 ## Run
@@ -141,23 +136,43 @@ reset -> 2 migrations -> seed -> 135 SQL assertions
 ```powershell
 pnpm dev           # API + admin, in parallel
 pnpm dev:api       # API only, http://localhost:4000
-pnpm dev:admin     # admin only, http://localhost:3000
-pnpm dev:web       # customer store
+pnpm dev:admin     # admin only, http://localhost:3001
+pnpm dev:web       # customer store, http://localhost:3000
 pnpm dev:mobile    # Expo
 ```
 
-API developer surfaces: `http://localhost:4000/health`, `/ready`, `/docs`.
+API developer surfaces: `http://localhost:4000/health`, `/ready`, `/docs`
+(Swagger UI, development only). The versioned API is under `/api/v1`.
+Creating the first admin is a CLI, not a signup:
+`pnpm --filter @etarkari/api create-admin -- --phone … --email … --name …`
+(see `apps/api/README.md`).
 
 ## Quality gates
 
 ```powershell
-pnpm check         # lint + typecheck + test
-pnpm format        # Prettier write
-pnpm secrets:scan  # gitleaks (falls back to a built-in pattern scan)
+pnpm lint                              # eslint, all packages + scripts
+pnpm typecheck                         # tsc --noEmit, all packages
+pnpm format:check                      # Prettier (generated files excluded)
+pnpm test                              # Vitest, all packages (DB suites need etarkari_test, else they skip visibly)
+pnpm --filter @etarkari/api test:e2e    # e2e gate: sequential, real database
+pnpm build                             # shared, api, admin, web, mobile (web export)
+pnpm shared:check-i18n                 # every error code has en + ne strings
+pnpm --filter @etarkari/api openapi:check        # committed openapi.json is current
+pnpm --filter @etarkari/shared check:api-types   # committed generated client is current
+pnpm secrets:scan                      # gitleaks (falls back to a built-in pattern scan)
+pnpm db:verify                         # destructive dev-DB rebuild + SQL/hardening/concurrency
+pnpm check                             # lint + typecheck + test
 ```
 
-The same gates run in CI (`.github/workflows/ci.yml`): a quality job plus a
-database job against PostGIS 15 and 16.
+After changing a route or schema, regenerate the contract and client and
+commit both: `pnpm --filter @etarkari/api openapi:export`, then
+`pnpm --filter @etarkari/shared generate:api-types`.
+
+The same gates run in CI (`.github/workflows/ci.yml`): a quality job
+(frozen-lockfile install, format, lint, typecheck, tests, OpenAPI and
+client drift checks, i18n check, secret scan) plus a database job against
+PostGIS 15 and 16 that also runs the API e2e suite. CI has no Redis service
+yet, so the Redis contract tests skip there too.
 
 Commits are checked by commitlint (Conventional Commits) and staged files by
 lint-staged. Both run from husky hooks.
@@ -166,18 +181,18 @@ lint-staged. Both run from husky hooks.
 
 ```
 apps/
-  api/       NestJS: config, health, error envelope, request ids, logging
-  admin/     Next.js admin console
-  web/       Next.js customer store
-  mobile/    Expo: customer + rider
+  api/       NestJS: auth, sessions, guards, users/addresses/devices, jobs, OpenAPI
+  admin/     Next.js admin console (shell)
+  web/       Next.js customer store (shell)
+  mobile/    Expo: customer + rider (shell)
 packages/
-  shared/    the only place strings, money and enums may be defined
+  shared/    the only place strings, money and enums may be defined; generated API client
 db/
-  migrations/  numbering: 0001 baseline, then 0002+
+  migrations/  numbering: 0001 baseline, 0002 least privilege, 0003 auth additions
   seeds/       demo data
   tests/       SQL assertions + hardening + concurrency races
 scripts/     db tooling and secret scanning
-docs/        roadmap, playbook, runbooks, decisions
+docs/        decisions (ADRs), runbooks, ops jobs, phase specs/notes
 ```
 
 ## Ground rules
