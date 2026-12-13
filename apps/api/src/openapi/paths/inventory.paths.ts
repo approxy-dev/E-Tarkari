@@ -67,7 +67,9 @@ export function registerInventoryPaths(registry: OpenAPIRegistry): void {
       'people get 404. One keyset page of the store’s live products ' +
       '(inactive included) in shelf order, each with on-hand, reserved and ' +
       'available quantities as decimal strings in the product’s `baseUnit`, ' +
-      'the low-stock threshold and flag, and `inStock`. Exact stock is ' +
+      'the low-stock threshold and flag, and `inStock`. `?lowStock=true` ' +
+      'is the console’s low-stock list (only products at or below a ' +
+      'positive threshold); `false` lists the rest. Exact stock is ' +
       'never public.',
     tags: ['inventory'],
     'x-roles': [...ROLES],

@@ -1,14 +1,17 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value (ADR 0002).
 import { DbService } from '../../db/db.service.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
+import { kathmanduDate } from '../batches/batch-rules.js';
 import type { JobDefinition, JobResult } from './job-runner.js';
 
 /**
- * The maintenance jobs themselves (T2.17, upload expiry added T3.02):
- * three cleanups and one reconciliation check, as plain functions
- * over the database (plus the storage port for upload bytes).
+ * The maintenance jobs themselves (T2.17, upload expiry added T3.02,
+ * batch expiry T3.09): three cleanups, one reconciliation check and
+ * one lifecycle flip, as plain functions over the database (plus
+ * the storage port for upload bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
  * this file decides *what*, and the same definitions run under BullMQ in
@@ -18,9 +21,10 @@ import type { JobDefinition, JobResult } from './job-runner.js';
  *
  * Privileges, verified against `etarkari_test` before writing this: migration
  * `0002` revokes writes on the ledgers, stock and wallets, but **not** on
- * `otp_codes` or `refresh_tokens`, so `app_backend` holds `DELETE` on both
- * and these cleanups run as the normal runtime role. No role switch, no new
- * grant, no migration. The one job family that cannot run here — rider
+ * `otp_codes`, `refresh_tokens` or `stock_batches`, so `app_backend` holds
+ * `DELETE`/`UPDATE` on them and these jobs run as the normal runtime role.
+ * No role switch, no new grant, no migration. The one job family that
+ * cannot run here — rider
  * location partition maintenance, whose functions are not `SECURITY DEFINER`
  * — stays an owner-role ops cron; see `docs/ops-jobs.md`.
  *
@@ -44,6 +48,8 @@ export const REFRESH_CLEANUP_JOB = 'refresh-cleanup';
 export const DRIFT_CHECK_JOB = 'drift-check';
 /** Unconfirmed upload grants past their one-hour window, hourly (T3.02). */
 export const UPLOAD_CLEANUP_JOB = 'upload-cleanup';
+/** Available batches past their expiry date (Kathmandu day), daily (T3.09). */
+export const BATCH_EXPIRY_JOB = 'batch-expiry';
 
 /**
  * Where a non-zero drift count is reported.
@@ -92,7 +98,15 @@ export class MaintenanceJobs {
     // Without it the cleanup still deletes rows and reports the bytes
     // it could not delete as failed, rather than skipping the job.
     @Optional() @Inject(STORAGE_PORT) private readonly storage?: StoragePort,
-  ) {}
+    // Optional for the same reason; AuditService is stateless (a
+    // logger and the INSERT), so the fallback is the real thing,
+    // not a stub — batch expiry must audit even in a bare harness.
+    @Optional() audit?: AuditService,
+  ) {
+    this.audit = audit ?? new AuditService();
+  }
+
+  private readonly audit: AuditService;
 
   /**
    * The job definitions, in schedule order.
@@ -130,6 +144,16 @@ export class MaintenanceJobs {
         intervalMs: HOUR_MS,
         initialDelayMs: 7 * 60 * 1000,
         run: () => this.deleteExpiredUploads(clock()),
+      },
+      {
+        name: BATCH_EXPIRY_JOB,
+        // Daily: expiry is a calendar-date boundary (Kathmandu), so
+        // one run a day flips everything that crossed it; the
+        // near-expiry list already surfaces overdue batches between
+        // runs. First run staggered after the cleanups.
+        intervalMs: DAY_MS,
+        initialDelayMs: 8 * 60 * 1000,
+        run: () => this.expireBatches(clock()),
       },
     ];
   }
@@ -213,6 +237,77 @@ export class MaintenanceJobs {
       rowsAffected: keys.length,
       detail: `filesDeleted=${filesDeleted} filesFailed=${filesFailed}`,
     };
+  }
+
+  /**
+   * Flips `available` batches past their expiry date to `expired`
+   * (T3.09): `expiry_date < today` where today is the **Kathmandu**
+   * calendar date — a batch expiring today is sellable through
+   * today and flips tomorrow, the same boundary the batch API
+   * refuses to create past. The date is computed from the injected
+   * clock and bound as a parameter (the cleanup pattern), so the
+   * boundary is unit-testable.
+   *
+   * Only `available` batches flip: `depleted`/`discarded` are
+   * already out of circulation, undated batches have nothing to
+   * cross, and an already-`expired` batch is not re-flipped — which
+   * is also what makes the job idempotent and twice-run safe (the
+   * second run matches nothing the first took, audits nothing).
+   *
+   * **No spoilage movement is written (G8).** Batches are
+   * visibility, not stock; auto-writing spoilage would move
+   * `quantity_on_hand` for stock the batch ledger never added, and
+   * double-count whatever a human already wrote off. Each flip
+   * audits `batch.expire` (actor null — no user behind a scheduled
+   * job) inside the same transaction, remainder included, so the
+   * console/human reconciliation has the waste quantity on record.
+   * The finish log carries the count (`rows=<n>`, plus `expired=<n>`
+   * in the detail); a non-zero run also logs at `warn` here, since
+   * expired stock sitting on a shelf is an operator-visible event,
+   * not routine cleanup.
+   */
+  async expireBatches(nowMs: number): Promise<JobResult> {
+    const today = kathmanduDate(new Date(nowMs));
+    const flipped = await this.db.withTx(null, async (client) => {
+      const result = await client.query<{
+        id: string;
+        product_id: string;
+        expiry_date: string;
+        remaining_qty: string;
+      }>(
+        `UPDATE stock_batches
+            SET status = 'expired'
+          WHERE status = 'available'
+            AND expiry_date IS NOT NULL
+            AND expiry_date < $1::date
+          RETURNING id, product_id, expiry_date::text AS expiry_date, remaining_qty`,
+        [today],
+      );
+      for (const row of result.rows) {
+        await this.audit.record(client, {
+          actorUserId: null,
+          action: AUDIT_ACTIONS.batchExpire,
+          entityType: 'batch',
+          entityId: row.id,
+          oldData: { status: 'available' },
+          data: {
+            productId: row.product_id,
+            status: 'expired',
+            expiryDate: row.expiry_date,
+            remainingQty: row.remaining_qty,
+          },
+        });
+      }
+      return result.rows.length;
+    });
+    if (flipped > 0) {
+      this.logger.warn(
+        `batch-expiry flipped ${flipped} available batch(es) past expiry ` +
+          `(before ${today}, Asia/Kathmandu) to expired. No spoilage ` +
+          'movement was written (G8): stores reconcile stock by hand.',
+      );
+    }
+    return { rowsAffected: flipped, detail: `expired=${flipped}` };
   }
 
   /**

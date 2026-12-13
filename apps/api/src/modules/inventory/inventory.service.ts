@@ -99,7 +99,11 @@ export class InventoryService {
     if (cursor !== null && !UUID_SHAPE.test(cursor.id)) {
       throw Errors.validation([{ field: 'cursor', rule: 'cursor_invalid' }]);
     }
-    const rows = await this.repo.listItems(storeId, { cursor, fetchLimit: limit + 1 });
+    const rows = await this.repo.listItems(storeId, {
+      cursor,
+      fetchLimit: limit + 1,
+      lowStock: query.lowStock,
+    });
     return cursorPage(rows, limit, toInventoryItemResponse, (row) => ({
       s: row.sort_order,
       n: row.name_en,

@@ -12,7 +12,10 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * actions (the DB trigger owns price/mrp/is_active updates, so only
  * create and non-trigger updates are API-written; there is no
  * `variant.delete` — DELETE deactivates via the trigger) and the T3.08
- * threshold action (movements audit themselves in the ledger). A rename here splits the audit trail for one event
+ * threshold action (movements audit themselves in the ledger) and the
+ * T3.09 batch actions (no trigger on `stock_batches`; DELETE discards
+ * under `batch.update`, the expiry job writes `batch.expire` with a
+ * null actor). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -30,6 +33,9 @@ describe('AUDIT_ACTIONS catalog', () => {
         'auth.password_change',
         'auth.password_reset',
         'auth.recovery_code_used',
+        'batch.create',
+        'batch.expire',
+        'batch.update',
         'auth.refresh_reuse',
         'category.create',
         'inventory.threshold_update',

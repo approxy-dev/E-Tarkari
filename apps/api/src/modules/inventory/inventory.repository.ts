@@ -138,11 +138,16 @@ export class InventoryRepository {
     options: {
       cursor: { s: number; n: string; id: string } | null;
       fetchLimit: number;
+      /** T3.09 console low-stock list: true = only low, false = only not-low. */
+      lowStock?: boolean;
     },
   ): Promise<InventoryItemRow[]> {
     return this.db.query<InventoryItemRow>(
       `SELECT ${ITEM_COLUMNS} ${ITEM_FROM}
         WHERE p.store_id = $1 AND p.deleted_at IS NULL
+          AND ($6::boolean IS NULL
+               OR (i.low_stock_threshold > 0
+                   AND i.quantity_on_hand <= i.low_stock_threshold) = $6::boolean)
           AND ($2::int IS NULL OR (p.sort_order, p.name_en, p.id) > ($2::int, $3::text, $4::uuid))
         ORDER BY p.sort_order ASC, p.name_en ASC, p.id ASC
         LIMIT $5`,
@@ -152,6 +157,7 @@ export class InventoryRepository {
         options.cursor?.n ?? null,
         options.cursor?.id ?? null,
         options.fetchLimit,
+        options.lowStock ?? null,
       ],
     );
   }

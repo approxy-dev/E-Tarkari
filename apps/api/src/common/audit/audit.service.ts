@@ -169,6 +169,30 @@ export const AUDIT_ACTIONS = {
    * threshold.
    */
   inventoryThresholdUpdate: 'inventory.threshold_update',
+  /**
+   * A stock batch was recorded (T3.09). No trigger exists on
+   * `stock_batches`, so batch events are API-written (entity
+   * `batch`). Data: store/product ids, quantity, remainder, status,
+   * expiry. Cost price and supplier are margin data and stay out —
+   * the trail records that a batch arrived, not what it cost.
+   */
+  batchCreate: 'batch.create',
+  /**
+   * A batch changed through PATCH, or was discarded through DELETE
+   * (T3.09; DELETE discards — there is no `batch.delete`, the row
+   * stays as the disposal record). Changed field names plus old/new
+   * status, quantity and remainder; cost/supplier changes are named
+   * in the field list without their values.
+   */
+  batchUpdate: 'batch.update',
+  /**
+   * The daily expiry job flipped an `available` batch past its
+   * expiry date to `expired` (T3.09). Actor is null (no user behind
+   * a scheduled job); one row per batch, inside the job's
+   * transaction. No spoilage movement is written (G8) — the audit
+   * row and the status are the record until a human reconciles.
+   */
+  batchExpire: 'batch.expire',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -177,12 +201,20 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 /**
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
- * T3.07). Note the DB triggers write entity_type as the table name
- * (`stores`, `product_variants`) for their rows; API-written events
- * use the singular (`store`, `variant`).
+ * T3.07, `batch` at T3.09). Note the DB triggers write entity_type
+ * as the table name (`stores`, `product_variants`) for their rows;
+ * API-written events use the singular (`store`, `variant`).
  */
 export type AuditEntityType =
-  'user' | 'session' | 'upload' | 'store' | 'category' | 'product' | 'variant' | 'inventory';
+  | 'user'
+  | 'session'
+  | 'upload'
+  | 'store'
+  | 'category'
+  | 'product'
+  | 'variant'
+  | 'inventory'
+  | 'batch';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

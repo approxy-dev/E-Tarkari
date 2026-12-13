@@ -9,12 +9,13 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 
 ## API maintenance jobs
 
-| Job               | Cadence      | Work                                                                                 |
-| ----------------- | ------------ | ------------------------------------------------------------------------------------ |
-| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                             |
-| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                       |
-| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                        |
-| `upload-cleanup`  | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02) |
+| Job               | Cadence      | Work                                                                                                                                                                 |
+| ----------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                             |
+| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                       |
+| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                        |
+| `upload-cleanup`  | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                 |
+| `batch-expiry`    | daily        | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09) |
 
 (The SQL binds the cutoff as a parameter computed from the app clock; the
 effect is the statement above. The seven-day grace on refresh tokens keeps
@@ -37,7 +38,8 @@ worker.
   the env schema refuses production without `REDIS_URL`.
 
 First runs after boot are staggered minutes out (drift-check ~1 min,
-otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup ~7 min) rather than a full interval
+otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup ~7 min,
+batch-expiry ~8 min) rather than a full interval
 later, so a frequently restarted deployment still cleans up. The jobs are
 idempotent; an extra run is harmless.
 
@@ -45,8 +47,13 @@ idempotent; an extra run is harmless.
 
 Every run logs `job <name> started`, then
 `job <name> finished rows=<n> durationMs=<ms>` (drift-check adds
-`drift=<n>`), or `job <name> failed durationMs=<ms>: <error>` at `error`.
+`drift=<n>`, batch-expiry `expired=<n>`), or
+`job <name> failed durationMs=<ms>: <error>` at `error`.
 
+- A non-zero batch-expiry count additionally logs at `warn`: expired
+  stock was sitting on a shelf. The job writes no spoilage movement
+  (G8) — each flip's `batch.expire` audit row carries the remainder,
+  and the store reconciles stock by hand.
 - A non-zero drift count additionally logs at `error` through the
   `DriftAlertHook` seam. Stock is written only through
   `inventory_movements`, so drift means a bug or a manual edit: investigate

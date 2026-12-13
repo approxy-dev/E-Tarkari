@@ -250,6 +250,17 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/stores/{id}/inventory/movements': 422,
   'GET /api/v1/stores/{id}/inventory/{productId}': 404,
   'PATCH /api/v1/stores/{id}/inventory/{productId}': 422,
+  // T3.09 batches (reads admin/owner/staff; manager split and
+  // ownership are the service's). Empty body: validation refuses
+  // create/patch bodies (422); the dummy store/product/batch is
+  // nobody's (404), including the list/near-expiry reads and the
+  // DELETE-discard.
+  'GET /api/v1/stores/{id}/batches/near-expiry': 404,
+  'POST /api/v1/stores/{id}/products/{productId}/batches': 422,
+  'GET /api/v1/stores/{id}/products/{productId}/batches': 404,
+  'GET /api/v1/stores/{id}/products/{productId}/batches/{batchId}': 404,
+  'PATCH /api/v1/stores/{id}/products/{productId}/batches/{batchId}': 422,
+  'DELETE /api/v1/stores/{id}/products/{productId}/batches/{batchId}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

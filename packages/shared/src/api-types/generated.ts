@@ -120,6 +120,9 @@ export interface paths {
     delete: operations["deleteStore"];
     patch: operations["updateStore"];
   };
+  "/api/v1/stores/{id}/batches/near-expiry": {
+    get: operations["listNearExpiryBatches"];
+  };
   "/api/v1/stores/{id}/close": {
     post: operations["closeStore"];
   };
@@ -170,6 +173,15 @@ export interface paths {
     get: operations["getStoreProduct"];
     delete: operations["deleteProduct"];
     patch: operations["updateProduct"];
+  };
+  "/api/v1/stores/{id}/products/{productId}/batches": {
+    get: operations["listStoreBatches"];
+    post: operations["createStoreBatch"];
+  };
+  "/api/v1/stores/{id}/products/{productId}/batches/{batchId}": {
+    get: operations["getStoreBatch"];
+    delete: operations["discardStoreBatch"];
+    patch: operations["updateStoreBatch"];
   };
   "/api/v1/stores/{id}/products/{productId}/variants": {
     get: operations["listProductVariants"];
@@ -279,6 +291,67 @@ export interface components {
          */
         ios: string;
       };
+    };
+    /**
+     * Batch list query.
+     */
+    BatchListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only batches in this status. Omit for every status.
+       */
+      status?: "available" | "depleted" | "expired" | "discarded";
+    };
+    /**
+     * One keyset page of a product’s batches in expiry order (soonest first, undated last, then received order).
+     */
+    BatchListResponse: {
+      items: Array<components["schemas"]["BatchResponse"]>;
+      nextCursor: string | null;
+    };
+    /**
+     * One stock batch. Quantities and cost are decimal strings, never JSON numbers; dates are calendar dates.
+     */
+    BatchResponse: {
+      /**
+       * Supplier lot code, when recorded.
+       */
+      batchNumber: string | null;
+      /**
+       * NPR cost per baseUnit, decimal string (2dp), when recorded.
+       */
+      costPrice: string | null;
+      /**
+       * Calendar date YYYY-MM-DD, when recorded.
+       */
+      expiryDate: string | null;
+      /**
+       * Calendar date YYYY-MM-DD, when recorded.
+       */
+      harvestDate: string | null;
+      id: string;
+      productId: string;
+      /**
+       * Amount received, decimal string (3dp) in baseUnit.
+       */
+      quantity: string;
+      /**
+       * ISO 8601 timestamp the batch was recorded.
+       */
+      receivedAt: string;
+      /**
+       * Believed remainder, decimal string (3dp). Not decremented by sales (G8).
+       */
+      remainingQty: string;
+      status: "available" | "depleted" | "expired" | "discarded";
+      supplierName: string | null;
     };
     /**
      * Admin category list query.
@@ -529,6 +602,43 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Record one received batch of the product. Visibility only: inventory balances do not change (record a restock movement for stock). `receivedAt` is stamped by the server.
+     */
+    CreateBatchBody: {
+      /**
+       * The supplier’s lot/batch code, when the delivery carries one. Free text, not unique. `null` clears it.
+       */
+      batchNumber?: string | null;
+      /**
+       * Cost per one `baseUnit`, NPR decimal string, zero or more, or `null` when unknown. Never public.
+       */
+      costPrice?: string | null;
+      /**
+       * Expiry calendar date, `YYYY-MM-DD`, or `null` for no recorded expiry. Must not precede `harvestDate`. An `available` batch may not already be past expiry (Kathmandu day; expiring today is fine) — record an expired delivery with `status: "expired"`. The daily expiry job flips `available` batches past this date to `expired`.
+       */
+      expiryDate?: string | null;
+      /**
+       * Harvest (or packing) calendar date, `YYYY-MM-DD`, or `null`.
+       */
+      harvestDate?: string | null;
+      /**
+       * How much arrived, in the product’s `baseUnit`, decimal string above zero (a JSON number is refused). Recording a batch does not change inventory — record a restock movement for the stock itself.
+       */
+      quantity: string;
+      /**
+       * How much of the batch is believed left, decimal string within `0..quantity`. Defaults to `quantity` on create. Sales do not decrement it (pilot, G8) — correct it by PATCH as the batch is used. `available` requires it positive, `depleted` requires zero.
+       */
+      remainingQty?: string;
+      /**
+       * Default `available`. `expired` records a delivery that arrived already past expiry (its `expiryDate` may then be in the past). `depleted`/`discarded` are reached by PATCH, not at creation.
+       */
+      status?: "available" | "expired";
+      /**
+       * Who supplied this batch, free text. `null` clears it.
+       */
+      supplierName?: string | null;
     };
     /**
      * Create a category (admin only). Both names are required. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`.
@@ -1094,6 +1204,10 @@ export interface components {
        * Page size, default 20, clamped to 1–100.
        */
       limit?: number | null;
+      /**
+       * The console’s low-stock list (T3.09): `true` lists only products at or below a positive threshold (the `lowStock` flag’s definition); `false` lists only the rest. Omit for every product. The literal `true`/`false` spelling only.
+       */
+      lowStock?: "true" | "false";
     };
     /**
      * One keyset page of the store’s live products (inactive included) in shelf order, with their stock positions.
@@ -1217,6 +1331,41 @@ export interface components {
        */
       quantity: string;
       reason: "restock" | "sale" | "reservation" | "reservation_release" | "spoilage" | "return" | "adjustment";
+    };
+    /**
+     * One `available` batch near (or past) expiry, with its product’s names and base unit so the console list needs no second call.
+     */
+    NearExpiryItemResponse: components["schemas"]["BatchResponse"] & ({
+      /**
+       * The unit the quantities count in.
+       */
+      baseUnit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      nameEn: string;
+      nameNe: string;
+    });
+    /**
+     * One keyset page of the store’s `available` batches expiring within the horizon, soonest expiry first (overdue first).
+     */
+    NearExpiryListResponse: {
+      items: Array<components["schemas"]["NearExpiryItemResponse"]>;
+      nextCursor: string | null;
+    };
+    /**
+     * Near-expiry list query.
+     */
+    NearExpiryQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Horizon in calendar days from today (Asia/Kathmandu), default 7, at most 365. `available` batches expiring on or before today + `days` are listed — already-overdue batches included, first. `days=0` lists what expires today or earlier.
+       */
+      days?: number | null;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
     };
     /**
      * Request a one-time code by SMS.
@@ -1704,6 +1853,43 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Partial batch update; at least one field is required. Rules are checked on the merged state, so lowering `quantity` below the stored `remainingQty`, or moving `expiryDate` before the stored `harvestDate`, is 422 even though the body alone looks fine. A no-op PATCH writes nothing and audits nothing.
+     */
+    UpdateBatchBody: {
+      /**
+       * The supplier’s lot/batch code, when the delivery carries one. Free text, not unique. `null` clears it.
+       */
+      batchNumber?: string | null;
+      /**
+       * Cost per one `baseUnit`, NPR decimal string, zero or more, or `null` when unknown. Never public.
+       */
+      costPrice?: string | null;
+      /**
+       * Expiry calendar date, `YYYY-MM-DD`, or `null` for no recorded expiry. Must not precede `harvestDate`. An `available` batch may not already be past expiry (Kathmandu day; expiring today is fine) — record an expired delivery with `status: "expired"`. The daily expiry job flips `available` batches past this date to `expired`.
+       */
+      expiryDate?: string | null;
+      /**
+       * Harvest (or packing) calendar date, `YYYY-MM-DD`, or `null`.
+       */
+      harvestDate?: string | null;
+      /**
+       * How much arrived, in the product’s `baseUnit`, decimal string above zero (a JSON number is refused). Recording a batch does not change inventory — record a restock movement for the stock itself.
+       */
+      quantity?: string;
+      /**
+       * How much of the batch is believed left, decimal string within `0..quantity`. Defaults to `quantity` on create. Sales do not decrement it (pilot, G8) — correct it by PATCH as the batch is used. `available` requires it positive, `depleted` requires zero.
+       */
+      remainingQty?: string;
+      /**
+       * Lifecycle move: `available` → `depleted`/`expired`/`discarded`; `depleted`/`expired` → `available` (a correction — the merged remainder/expiry must then be coherent) or `discarded`. `discarded` is terminal and the batch becomes immutable. Illegal moves are 422 (`illegal_status_transition`).
+       */
+      status?: "available" | "depleted" | "expired" | "discarded";
+      /**
+       * Who supplied this batch, free text. `null` clears it.
+       */
+      supplierName?: string | null;
     };
     /**
      * Partial category update (admin only). At least one field is required. `parentId: null` moves the category to the root; reparenting under itself or a descendant is 422 (`category_cycle`), and the moved subtree must still fit within three levels (`category_depth_exceeded`). `imageFileKey: null` clears the image.
@@ -3534,6 +3720,91 @@ export interface operations {
     };
   };
   /**
+   * Record a stock batch
+   *
+   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Records one received batch: `quantity` (decimal string in the product’s `baseUnit`, above zero), `remainingQty` (defaults to `quantity`), `costPrice` (NPR per base unit, money string), `harvestDate`/`expiryDate` (calendar dates, expiry not before harvest), `supplierName`, `batchNumber`. An `available` batch may not already be past expiry (Kathmandu day) — record an expired delivery with `status: "expired"`. Visibility only: inventory balances do not change (record a restock movement for stock; sales do not decrement `remainingQty` in the pilot). Allowed in any store status and on an inactive product. Audited (`batch.create`).
+   */
+  createStoreBatch: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateBatchBody"];
+      };
+    };
+    responses: {
+      /**
+       * The recorded batch.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["BatchResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Request an upload grant
    *
    * Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Cookie-authenticated callers must send the CSRF header.
@@ -4134,6 +4405,82 @@ export interface operations {
        * `STORE_HAS_OPEN_ORDERS`: orders are still in progress.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Discard a stock batch
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. DELETE discards (`status: "discarded"`) and returns the row — the table has no soft-delete and order history references batches, so the row stays as the disposal record, remainder included. Idempotent: discarding a discarded batch answers it unchanged. No spoilage movement is written; reconcile stock with a spoilage movement. Audited (`batch.update`).
+   */
+  discardStoreBatch: {
+    parameters: {
+      path: {
+        /**
+         * The batch id.
+         */
+        batchId: string;
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The discarded batch.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BatchResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -4940,6 +5287,82 @@ export interface operations {
     };
   };
   /**
+   * Get one stock batch
+   *
+   * Admin, the store owner, or any staff of the store; cross-store 404, including a batch named under the wrong product.
+   */
+  getStoreBatch: {
+    parameters: {
+      path: {
+        /**
+         * The batch id.
+         */
+        batchId: string;
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The batch.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BatchResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get the weekly hours grid
    *
    * Admin, the owner, or any staff of the store. Another owner’s store is 404. Always the full seven-day grid; `configured: false` means no hours are stored and the store counts as open whenever switched on.
@@ -5645,6 +6068,95 @@ export interface operations {
     };
   };
   /**
+   * List batches near expiry
+   *
+   * Admin, the store owner, or any staff of the store; another store’s people get 404. The console’s expiry list: `available` batches expiring within `days` (default 7, max 365) of today (Asia/Kathmandu), already-overdue included and first, soonest expiry first, keyset-paginated, each with its product’s names and `baseUnit`. Undated and non-`available` batches are absent; a soft-deleted product’s batches are absent with it. (Low stock is the inventory list’s `?lowStock=true` filter.)
+   */
+  listNearExpiryBatches: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Horizon in calendar days from today (Asia/Kathmandu), default 7, at most 365. `available` batches expiring on or before today + `days` are listed — already-overdue batches included, first. `days=0` lists what expires today or earlier.
+         */
+        days?: number | null;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The near-expiry page.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["NearExpiryListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List a product’s variants
    *
    * Public: anonymous shoppers list the active variants of an active product of an approved store, in creation order. A signed-in caller with access to the store (owner, staff, admin) may pass `includeInactive=true` for the management view — inactive variants included, any store/product status; anonymous is 401 there, anyone else 404. An unapproved store or inactive product is 404 to everyone without store access.
@@ -5722,9 +6234,102 @@ export interface operations {
     };
   };
   /**
+   * List a product’s batches
+   *
+   * Admin, the store owner, or any staff of the store; cross-store 404. One keyset page in expiry order (soonest first, undated last, then received order — FEFO order), optionally filtered by `status`. Every status is listed without the filter, discarded included: the list is the batch history.
+   */
+  listStoreBatches: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only batches in this status. Omit for every status.
+         */
+        status?: "available" | "depleted" | "expired" | "discarded";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The batch page.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BatchListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List a store’s inventory
    *
-   * Admin, the store owner, or any staff of the store; another store’s people get 404. One keyset page of the store’s live products (inactive included) in shelf order, each with on-hand, reserved and available quantities as decimal strings in the product’s `baseUnit`, the low-stock threshold and flag, and `inStock`. Exact stock is never public.
+   * Admin, the store owner, or any staff of the store; another store’s people get 404. One keyset page of the store’s live products (inactive included) in shelf order, each with on-hand, reserved and available quantities as decimal strings in the product’s `baseUnit`, the low-stock threshold and flag, and `inStock`. `?lowStock=true` is the console’s low-stock list (only products at or below a positive threshold); `false` lists the rest. Exact stock is never public.
    */
   listStoreInventory: {
     parameters: {
@@ -5743,6 +6348,10 @@ export interface operations {
          * Page size, default 20, clamped to 1–100.
          */
         limit?: number | null;
+        /**
+         * The console’s low-stock list (T3.09): `true` lists only products at or below a positive threshold (the `lowStock` flag’s definition); `false` lists only the rest. Omit for every product. The literal `true`/`false` spelling only.
+         */
+        lowStock?: "true" | "false";
       };
       header: Record<string, never>;
       cookie: Record<string, never>;
@@ -7469,6 +8078,95 @@ export interface operations {
     };
   };
   /**
+   * Update a stock batch
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update judged on the merged state: `remainingQty` within `0..quantity`, expiry not before harvest, an `available` batch neither empty nor past expiry, a `depleted` batch empty. Status moves: `available` → `depleted`/`expired`/`discarded`; `depleted`/`expired` → `available` (correction) or `discarded`; `discarded` is terminal and immutable (422). Illegal moves are 422 (`illegal_status_transition`). Audited (`batch.update`); a no-op PATCH writes and audits nothing. Inventory does not change.
+   */
+  updateStoreBatch: {
+    parameters: {
+      path: {
+        /**
+         * The batch id.
+         */
+        batchId: string;
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateBatchBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated batch.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BatchResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Change a staff member’s role
    *
    * Owner only. Promotes to manager or demotes to staff.
@@ -7728,6 +8426,7 @@ export const OPERATION_ROUTES = {
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
   createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   createStore: { method: "POST", path: "/api/v1/stores" },
+  createStoreBatch: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deactivateCategory: { method: "DELETE", path: "/api/v1/admin/categories/{id}" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
@@ -7737,6 +8436,7 @@ export const OPERATION_ROUTES = {
   deleteProduct: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}" },
   deleteProductVariant: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
+  discardStoreBatch: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
@@ -7751,6 +8451,7 @@ export const OPERATION_ROUTES = {
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
+  getStoreBatch: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
   getStoreInventoryItem: { method: "GET", path: "/api/v1/stores/{id}/inventory/{productId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
@@ -7761,7 +8462,9 @@ export const OPERATION_ROUTES = {
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
+  listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
+  listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
@@ -7785,6 +8488,7 @@ export const OPERATION_ROUTES = {
   updateProductVariant: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
   updateStore: { method: "PATCH", path: "/api/v1/stores/{id}" },
+  updateStoreBatch: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   updateStoreStaff: { method: "PATCH", path: "/api/v1/stores/{id}/staff/{userId}" },
   uploadContent: { method: "PUT", path: "/api/v1/me/uploads/{id}/content" },
   verifyOtp: { method: "POST", path: "/api/v1/auth/otp/verify" },

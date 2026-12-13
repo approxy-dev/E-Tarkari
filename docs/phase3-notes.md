@@ -1157,3 +1157,160 @@ files; the Redis contract), API e2e 505 passed (18 files), shared
 `check:api-types` clean (51 paths, 79 operations), `db:verify`
 green: 6 migrations, 215 SQL assertions across 5 suites (24 from
 0006), hardening 32/32, concurrency 11/11.
+
+## 9. T3.09 — Stock batches (receiving/expiry visibility, expiry job)
+
+`src/modules/batches/` (controller/service/repository plus the
+pure `batch-rules.ts`), six operations — CRUD under
+`/stores/:id/products/:productId/batches` and the store-level
+`GET /stores/:id/batches/near-expiry` — the `batch-expiry` job in
+the maintenance registry, and the inventory list's
+`?lowStock=true` filter for the console's other list. **No
+migration**: `stock_batches` (0001) already carries everything
+(`quantity`/`remaining_qty` `NUMERIC(12,3)`, `cost_price`
+`NUMERIC(12,2)` per base unit, `harvest_date`/`expiry_date`,
+`supplier_name`, `batch_number`, `batch_status`, `received_at`;
+no `deleted_at`, no `created_at`/`updated_at`), and `app_backend`
+holds full CRUD on it — 0002 revokes writes on `inventory`, the
+ledgers and wallets, not on batches, because batches are
+visibility, not stock (below). OpenAPI regenerated (54 paths, 85
+operations) with the shared client. No new error codes.
+
+### 9.1 Audience: staff read, manager writes, nothing public
+
+Reads (list, detail, near-expiry) are admin, the owner, or **any
+staff** of the store — plain staff check expiry dates on the
+shelf. Writes (create, patch, discard) are admin, owner or
+**manager**; plain staff get 403, a cross-store probe the
+ownership 404 on every verb, including a product or batch id
+under the wrong store/product. Nothing is public: cost price and
+supplier are the store's margin data. Writes are allowed in any
+store status and on an inactive product (receiving before
+approval/activation); a soft-deleted product's batches are 404
+and absent from near-expiry. Rate limits: `batchMutations`
+120/15 min and `batchReads` 120/min per user, separate buckets
+sized like inventory's. CSRF guard on the three unsafe verbs.
+All six routes joined the role-matrix expectations.
+
+### 9.2 No inventory coupling (G8) — the decision to warn about
+
+Creating, editing, expiring or discarding a batch **never**
+changes `inventory.quantity_on_hand`, and sales never decrement
+`remaining_qty` (order sale movements carry no `batch_id` in the
+pilot). The roadmap's batch CRUD is separate from movements, and
+half-coupling it — auto-restock on batch create without FEFO
+decrement on sale — would make the two ledgers disagree in a way
+neither could explain. So the console records a restock movement
+for stock and a batch for expiry, reconciles by eye, and writes
+spoilage movements for write-offs. This is stated in the schema
+descriptions, the service header and `batch-rules.ts` so nobody
+"fixes" it inside a later task; true FEFO allocation is
+post-pilot (§13) and needs its own spec. `remainingQty` is
+therefore a believed remainder, corrected by PATCH as the batch
+is used; it defaults to `quantity` on create and may be set
+lower (a partly-used delivery).
+
+### 9.3 Lifecycle, dates, and where the rules live
+
+`batch_status` is `available|depleted|expired|discarded` — there
+is no `sold_out`; selling through a batch is `depleted`.
+Transitions: `available` → `depleted`/`expired`/`discarded`;
+`depleted`/`expired` → `available` (a correction) or
+`discarded`; `discarded` is terminal. **DELETE discards** and
+returns the row, idempotent (the variants pattern): no
+`deleted_at`, and `order_items.batch_id` references the row, so
+the disposal record — remainder included, it is the waste
+quantity — stays. A discarded batch is immutable: every PATCH
+is 422 (`batch_discarded`). Illegal moves are 422
+(`illegal_status_transition`); create accepts only
+`available` (default) or `expired`, so `depleted`/`discarded`
+are reached through the lifecycle, not minted.
+
+Rules are checked on the merged state (`batch-rules.ts`, the
+variant pattern), mirroring the CHECKs where they exist
+(`quantity > 0`, `remainingQty <= quantity`,
+`expiryDate >= harvestDate` — the CHECKs stay the race backstop,
+mapped to 422) and extending where the schema is silent:
+`available` requires a positive remainder, `depleted` requires
+zero, and an `available` batch may not already be past expiry.
+That last one is the create decision: a past-expiry delivery is
+recorded with `status: 'expired'` so the row tells the truth,
+instead of sitting sellable-but-expired until the next job run.
+Dates are real calendar dates (`YYYY-MM-DD`; `2026-02-30` is
+422 at the schema), selected `::text` so `pg` never turns them
+into local-midnight `Date`s, and judged on the **Kathmandu
+day**: expiring today is still available, it flips tomorrow.
+Quantities reuse the inventory `NUMERIC(12,3)` string, cost the
+variant money string (zero allowed — a free sample has a cost of
+record); `batchNumber` is the column's name for the supplier lot
+code, free text and deliberately not unique. `receivedAt` is
+server-stamped, not writable. A no-op PATCH (equal values, any
+spelling) writes and audits nothing. Audit: no trigger on
+`stock_batches`, so `batch.create`/`batch.update` (entity
+`batch`) are API-written inside the write transaction, DELETE
+included (`via: 'delete'` — there is no `batch.delete`);
+cost/supplier values stay out of the payload, named in the
+changed-field list only.
+
+### 9.4 The console lists and the expiry job
+
+The per-product list is expiry order — `expiryDate` ascending,
+undated last (`COALESCE(expiry_date, 'infinity')`, so the keyset
+predicate stays a plain row comparison), then received order —
+FEFO order, the order the console picks in, optionally filtered
+by `status`, discarded included (the list is the history).
+Near-expiry is store-level: `available` batches expiring within
+`days` (default 7, max 365) of the Kathmandu today, **overdue
+included and first** (the job runs daily; between runs the list
+must still surface them), each item carrying the product's
+names and `baseUnit`. Low stock is not a new endpoint: the
+inventory list gained `?lowStock=true|false` (the T3.08 flag's
+own definition, literal spelling only), so each console list
+stays on its own surface.
+
+`batch-expiry` joins the maintenance registry (daily, first run
+~8 min after boot, staggered after the cleanups): one UPDATE
+flips `available` batches with `expiry_date < today
+(Asia/Kathmandu)`, the date computed from the injected clock
+and bound as a parameter like the cleanups, so the boundary is
+unit-testable. Only `available` flips — depleted/discarded are
+already out of circulation, undated has nothing to cross — which
+is also what makes it idempotent: a second run matches nothing
+and audits nothing. **No spoilage movement is written (G8)**;
+each flip audits `batch.expire` (actor null, remainder and
+expiry on record) inside the job's transaction, the finish log
+carries `expired=<n>`, and a non-zero run additionally logs at
+`warn` — expired stock on a shelf is operator-visible, not
+routine cleanup. `docs/ops-jobs.md` lists the job. One
+constructor note: `MaintenanceJobs` takes an optional
+`AuditService` (provided directly in `JobsModule`, not via
+`SessionModule`'s auth graph) with a stateless real fallback, so
+the job audits even in a bare test harness.
+
+### 9.5 Tests and verification
+
+New: `batch-rules.test.ts` (transition table, merged coherence,
+past-expiry boundary, Kathmandu day, calendar honesty),
+`batches.schema.test.ts` (decimal strings, create-status
+narrowing, impossible dates, horizon bounds, the `lowStock`
+spelling), `batches.service.test.ts` (staff read / manager
+write / cross-store 404 / admin, defaults, refusals before any
+write, discarded terminal, no-op, audit without cost/supplier),
+maintenance-jobs cases (five-job registry, Kathmandu boundary
+bound as a parameter, per-batch audit, no-op second run), the
+audit-catalog pin extended with the three batch actions, the
+shared dispatch count 79 → 85, and `test/batches.e2e.test.ts`
+(7 tests: lifecycle with inventory provably untouched and the
+audit trail, validation incl. recording an expired delivery,
+list ordering/filter/keyset, near-expiry ordering/horizon plus
+the low-stock list, the job via manual `runJob` flipping only
+overdue `available` batches twice-run safe with no spoilage
+movement, audience matrix, cookie CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1687 passed / 19 skipped (113
+files; the Redis contract), API e2e 548 passed (19 files),
+shared 85 passed, `shared:check-i18n` 52 codes en+ne,
+`openapi:check` and `check:api-types` clean (54 paths, 85
+operations). No migration, so `db:verify` is untouched by this
+task.

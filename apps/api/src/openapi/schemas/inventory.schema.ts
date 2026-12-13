@@ -52,7 +52,22 @@ const limitSchema = z.coerce.number().int().optional().openapi({
 export const InventoryListQuerySchema = registry.register(
   'InventoryListQuery',
   z
-    .object({ cursor: cursorSchema, limit: limitSchema })
+    .object({
+      cursor: cursorSchema,
+      limit: limitSchema,
+      lowStock: z
+        .enum(['true', 'false'])
+        .transform((value) => value === 'true')
+        .optional()
+        .openapi({
+          description:
+            'The console’s low-stock list (T3.09): `true` lists only ' +
+            'products at or below a positive threshold (the `lowStock` ' +
+            'flag’s definition); `false` lists only the rest. Omit for ' +
+            'every product. The literal `true`/`false` spelling only.',
+          example: 'true',
+        }),
+    })
     .strict()
     .openapi({ description: 'Inventory list query.', additionalProperties: false }),
 );

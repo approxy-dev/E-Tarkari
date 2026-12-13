@@ -26,6 +26,7 @@ import { StoresModule } from './modules/stores/stores.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
+import { BatchesModule } from './modules/batches/batches.module.js';
 
 @Module({
   imports: [
@@ -84,6 +85,8 @@ import { InventoryModule } from './modules/inventory/inventory.module.js';
     // T3.06. Products: store catalog CRUD + the public shelf.
     ProductsModule,
     InventoryModule,
+    // T3.09. Stock batches + near-expiry list; the expiry job is in JobsModule.
+    BatchesModule,
     HealthModule,
     PublicConfigModule,
   ],

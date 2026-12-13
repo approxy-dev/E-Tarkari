@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DbService, TxClient } from '../../db/db.service.js';
 import type { StoragePort } from '../../storage/storage.port.js';
+import type { AuditService } from '../../common/audit/audit.service.js';
 import {
+  BATCH_EXPIRY_JOB,
   DRIFT_CHECK_JOB,
   MaintenanceJobs,
   OTP_CLEANUP_JOB,
@@ -58,7 +60,7 @@ function build(options: { rowCount?: number; driftCount?: string } = {}): Fakes 
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the four jobs with their cadences and staggered first runs', () => {
+  it('registers the five jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -66,6 +68,7 @@ describe('MaintenanceJobs definitions', () => {
       [REFRESH_CLEANUP_JOB, DAY_MS, 6 * 60 * 1000],
       [DRIFT_CHECK_JOB, 15 * 60 * 1000, 60 * 1000],
       [UPLOAD_CLEANUP_JOB, 60 * 60 * 1000, 7 * 60 * 1000],
+      [BATCH_EXPIRY_JOB, DAY_MS, 8 * 60 * 1000],
     ]);
   });
 
@@ -214,5 +217,81 @@ describe('upload-cleanup (T3.02)', () => {
       detail: 'filesDeleted=0 filesFailed=0',
     });
     expect(deleted).toEqual([]);
+  });
+});
+
+describe('batch-expiry (T3.09)', () => {
+  function buildExpiry(rows: Array<Record<string, string>>) {
+    const queries: Array<{ text: string; params: readonly unknown[] }> = [];
+    const txActors: Array<string | null> = [];
+    const audits: Array<Record<string, unknown>> = [];
+    const client = {
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return { rows, rowCount: rows.length };
+      },
+    } as unknown as TxClient;
+    const db = {
+      withTx: async <T>(actor: string | null, fn: (c: TxClient) => Promise<T>): Promise<T> => {
+        txActors.push(actor);
+        return fn(client);
+      },
+    } as unknown as DbService;
+    const hook: DriftAlertHook = { onInventoryDrift: () => undefined };
+    const audit = {
+      record: async (_client: TxClient, event: Record<string, unknown>) => {
+        audits.push(event);
+        return true;
+      },
+    } as unknown as AuditService;
+    return {
+      jobs: new MaintenanceJobs(db, hook, undefined, audit),
+      queries,
+      txActors,
+      audits,
+    };
+  }
+
+  it('flips only available batches before the Kathmandu today, auditing each', async () => {
+    const fakes = buildExpiry([
+      {
+        id: '99999999-9999-4999-8999-999999999999',
+        product_id: '88888888-8888-4888-8888-888888888888',
+        expiry_date: '2026-12-13',
+        remaining_qty: '3.500',
+      },
+    ]);
+    // 2026-12-13T19:00Z is already 2026-12-14 in Kathmandu (UTC+05:45):
+    // the boundary bound is the Kathmandu date, not the UTC date.
+    const result = await fakes.jobs.expireBatches(Date.parse('2026-12-13T19:00:00.000Z'));
+    expect(result).toEqual({ rowsAffected: 1, detail: 'expired=1' });
+    expect(fakes.txActors).toEqual([null]);
+    expect(fakes.queries).toHaveLength(1);
+    expect(fakes.queries[0]?.text).toContain("status = 'available'");
+    expect(fakes.queries[0]?.text).toContain('expiry_date < $1::date');
+    // No spoilage movement: the one statement touches stock_batches only.
+    expect(fakes.queries[0]?.text).not.toContain('inventory_movements');
+    expect(fakes.queries[0]?.params).toEqual(['2026-12-14']);
+    expect(fakes.audits).toEqual([
+      expect.objectContaining({
+        actorUserId: null,
+        action: 'batch.expire',
+        entityType: 'batch',
+        entityId: '99999999-9999-4999-8999-999999999999',
+        oldData: { status: 'available' },
+        data: expect.objectContaining({ status: 'expired', remainingQty: '3.500' }),
+      }),
+    ]);
+  });
+
+  it('nothing past expiry is a clean no-op (twice-run safe)', async () => {
+    const fakes = buildExpiry([]);
+    await expect(fakes.jobs.expireBatches(NOW)).resolves.toEqual({
+      rowsAffected: 0,
+      detail: 'expired=0',
+    });
+    expect(fakes.audits).toEqual([]);
+    // NOW is midday UTC on the 13th, still the 13th in Kathmandu.
+    expect(fakes.queries[0]?.params).toEqual(['2026-12-13']);
   });
 });

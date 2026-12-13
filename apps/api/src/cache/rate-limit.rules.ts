@@ -195,6 +195,21 @@ export const RATE_LIMITS = {
    * bound.
    */
   inventoryReads: { bucket: 'inventoryReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Batch mutations (T3.09): create/patch/discard share one
+   * per-user bucket, sized like inventory mutations — recording a
+   * morning delivery is one batch per product, dozens in a sitting.
+   * A separate bucket so receiving movements and recording batches
+   * do not spend each other's budget.
+   */
+  batchMutations: { bucket: 'batchMutations', key: 'user', limit: 120, windowSeconds: 15 * 60 },
+  /**
+   * Batch reads (T3.09): list, detail and the near-expiry list.
+   * Bounded per user like inventory reads — cost price and supplier
+   * are margin data a stolen console session should not scrape
+   * faster than this; the global IP limit is the outer bound.
+   */
+  batchReads: { bucket: 'batchReads', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -57,6 +57,10 @@
       "description": "Store stock positions, movements and thresholds."
     },
     {
+      "name": "batches",
+      "description": "Store stock batches: receiving, expiry and near-expiry."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -326,6 +330,144 @@
           "maintenance"
         ],
         "description": "Configuration a client reads before authenticating.",
+        "additionalProperties": false
+      },
+      "BatchListQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "depleted",
+              "expired",
+              "discarded"
+            ],
+            "description": "Only batches in this status. Omit for every status.",
+            "example": "available"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Batch list query."
+      },
+      "BatchListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchResponse"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of a product’s batches in expiry order (soonest first, undated last, then received order).",
+        "additionalProperties": false
+      },
+      "BatchResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batchNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Supplier lot code, when recorded."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Amount received, decimal string (3dp) in baseUnit."
+          },
+          "remainingQty": {
+            "type": "string",
+            "description": "Believed remainder, decimal string (3dp). Not decremented by sales (G8)."
+          },
+          "costPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "NPR cost per baseUnit, decimal string (2dp), when recorded."
+          },
+          "harvestDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calendar date YYYY-MM-DD, when recorded."
+          },
+          "expiryDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calendar date YYYY-MM-DD, when recorded."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "depleted",
+              "expired",
+              "discarded"
+            ]
+          },
+          "supplierName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receivedAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp the batch was recorded."
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "batchNumber",
+          "quantity",
+          "remainingQty",
+          "costPrice",
+          "harvestDate",
+          "expiryDate",
+          "status",
+          "supplierName",
+          "receivedAt"
+        ],
+        "description": "One stock batch. Quantities and cost are decimal strings, never JSON numbers; dates are calendar dates.",
         "additionalProperties": false
       },
       "CategoryAdminListQuery": {
@@ -912,6 +1054,84 @@
         ],
         "additionalProperties": false,
         "description": "Save a delivery address. At most 10 active addresses per customer."
+      },
+      "CreateBatchBody": {
+        "type": "object",
+        "properties": {
+          "batchNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The supplier’s lot/batch code, when the delivery carries one. Free text, not unique. `null` clears it.",
+            "example": "KAL-2026-1214-A"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,3})?$",
+            "description": "How much arrived, in the product’s `baseUnit`, decimal string above zero (a JSON number is refused). Recording a batch does not change inventory — record a restock movement for the stock itself.",
+            "example": "25.500"
+          },
+          "remainingQty": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,3})?$",
+            "description": "How much of the batch is believed left, decimal string within `0..quantity`. Defaults to `quantity` on create. Sales do not decrement it (pilot, G8) — correct it by PATCH as the batch is used. `available` requires it positive, `depleted` requires zero.",
+            "example": "25.500"
+          },
+          "costPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Cost per one `baseUnit`, NPR decimal string, zero or more, or `null` when unknown. Never public.",
+            "example": "42.50"
+          },
+          "harvestDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Harvest (or packing) calendar date, `YYYY-MM-DD`, or `null`.",
+            "example": "2026-12-13"
+          },
+          "expiryDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Expiry calendar date, `YYYY-MM-DD`, or `null` for no recorded expiry. Must not precede `harvestDate`. An `available` batch may not already be past expiry (Kathmandu day; expiring today is fine) — record an expired delivery with `status: \"expired\"`. The daily expiry job flips `available` batches past this date to `expired`.",
+            "example": "2026-12-20"
+          },
+          "supplierName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Who supplied this batch, free text. `null` clears it.",
+            "example": "Kalimati Wholesale"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "expired"
+            ],
+            "description": "Default `available`. `expired` records a delivery that arrived already past expiry (its `expiryDate` may then be in the past). `depleted`/`discarded` are reached by PATCH, not at creation.",
+            "example": "available"
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "description": "Record one received batch of the product. Visibility only: inventory balances do not change (record a restock movement for stock). `receivedAt` is stamped by the server."
       },
       "CreateCategoryBody": {
         "type": "object",
@@ -2178,6 +2398,15 @@
             ],
             "description": "Page size, default 20, clamped to 1–100.",
             "example": 20
+          },
+          "lowStock": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "The console’s low-stock list (T3.09): `true` lists only products at or below a positive threshold (the `lowStock` flag’s definition); `false` lists only the rest. Omit for every product. The literal `true`/`false` spelling only.",
+            "example": "true"
           }
         },
         "additionalProperties": false,
@@ -2465,6 +2694,98 @@
         ],
         "description": "One append-only inventory movement.",
         "additionalProperties": false
+      },
+      "NearExpiryItemResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BatchResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "nameEn": {
+                "type": "string"
+              },
+              "nameNe": {
+                "type": "string"
+              },
+              "baseUnit": {
+                "type": "string",
+                "enum": [
+                  "kg",
+                  "g",
+                  "piece",
+                  "dozen",
+                  "bunch",
+                  "litre",
+                  "pack"
+                ],
+                "description": "The unit the quantities count in."
+              }
+            },
+            "required": [
+              "nameEn",
+              "nameNe",
+              "baseUnit"
+            ]
+          }
+        ],
+        "description": "One `available` batch near (or past) expiry, with its product’s names and base unit so the console list needs no second call.",
+        "additionalProperties": false
+      },
+      "NearExpiryListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NearExpiryItemResponse"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the store’s `available` batches expiring within the horizon, soonest expiry first (overdue first).",
+        "additionalProperties": false
+      },
+      "NearExpiryQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 365,
+            "description": "Horizon in calendar days from today (Asia/Kathmandu), default 7, at most 365. `available` batches expiring on or before today + `days` are listed — already-overdue batches included, first. `days=0` lists what expires today or earlier.",
+            "example": 7
+          }
+        },
+        "additionalProperties": false,
+        "description": "Near-expiry list query."
       },
       "OtpRequestBody": {
         "type": "object",
@@ -3672,6 +3993,83 @@
         },
         "additionalProperties": false,
         "description": "Partial address update. At least one field is required; `latitude` and `longitude` must be sent together. Optional text fields accept `null` to clear them."
+      },
+      "UpdateBatchBody": {
+        "type": "object",
+        "properties": {
+          "batchNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The supplier’s lot/batch code, when the delivery carries one. Free text, not unique. `null` clears it.",
+            "example": "KAL-2026-1214-A"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,3})?$",
+            "description": "How much arrived, in the product’s `baseUnit`, decimal string above zero (a JSON number is refused). Recording a batch does not change inventory — record a restock movement for the stock itself.",
+            "example": "25.500"
+          },
+          "remainingQty": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,3})?$",
+            "description": "How much of the batch is believed left, decimal string within `0..quantity`. Defaults to `quantity` on create. Sales do not decrement it (pilot, G8) — correct it by PATCH as the batch is used. `available` requires it positive, `depleted` requires zero.",
+            "example": "25.500"
+          },
+          "costPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^(?:0|[1-9]\\d{0,9})(?:\\.\\d{1,2})?$",
+            "description": "Cost per one `baseUnit`, NPR decimal string, zero or more, or `null` when unknown. Never public.",
+            "example": "42.50"
+          },
+          "harvestDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Harvest (or packing) calendar date, `YYYY-MM-DD`, or `null`.",
+            "example": "2026-12-13"
+          },
+          "expiryDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Expiry calendar date, `YYYY-MM-DD`, or `null` for no recorded expiry. Must not precede `harvestDate`. An `available` batch may not already be past expiry (Kathmandu day; expiring today is fine) — record an expired delivery with `status: \"expired\"`. The daily expiry job flips `available` batches past this date to `expired`.",
+            "example": "2026-12-20"
+          },
+          "supplierName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Who supplied this batch, free text. `null` clears it.",
+            "example": "Kalimati Wholesale"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "depleted",
+              "expired",
+              "discarded"
+            ],
+            "description": "Lifecycle move: `available` → `depleted`/`expired`/`discarded`; `depleted`/`expired` → `available` (a correction — the merged remainder/expiry must then be coherent) or `discarded`. `discarded` is terminal and the batch becomes immutable. Illegal moves are 422 (`illegal_status_transition`).",
+            "example": "depleted"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial batch update; at least one field is required. Rules are checked on the merged state, so lowering `quantity` below the stored `remainingQty`, or moving `expiryDate` before the stored `harvestDate`, is 422 even though the body alone looks fine. A no-op PATCH writes nothing and audits nothing."
       },
       "UpdateCategoryBody": {
         "type": "object",
@@ -12667,7 +13065,7 @@
       "get": {
         "operationId": "listStoreInventory",
         "summary": "List a store’s inventory",
-        "description": "Admin, the store owner, or any staff of the store; another store’s people get 404. One keyset page of the store’s live products (inactive included) in shelf order, each with on-hand, reserved and available quantities as decimal strings in the product’s `baseUnit`, the low-stock threshold and flag, and `inStock`. Exact stock is never public.",
+        "description": "Admin, the store owner, or any staff of the store; another store’s people get 404. One keyset page of the store’s live products (inactive included) in shelf order, each with on-hand, reserved and available quantities as decimal strings in the product’s `baseUnit`, the low-stock threshold and flag, and `inStock`. `?lowStock=true` is the console’s low-stock list (only products at or below a positive threshold); `false` lists the rest. Exact stock is never public.",
         "tags": [
           "inventory"
         ],
@@ -12717,6 +13115,21 @@
             "required": false,
             "description": "Page size, default 20, clamped to 1–100.",
             "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "The console’s low-stock list (T3.09): `true` lists only products at or below a positive threshold (the `lowStock` flag’s definition); `false` lists only the rest. Omit for every product. The literal `true`/`false` spelling only.",
+              "example": "true"
+            },
+            "required": false,
+            "description": "The console’s low-stock list (T3.09): `true` lists only products at or below a positive threshold (the `lowStock` flag’s definition); `false` lists only the rest. Omit for every product. The literal `true`/`false` spelling only.",
+            "name": "lowStock",
             "in": "query"
           }
         ],
@@ -13366,6 +13779,887 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/batches/near-expiry": {
+      "get": {
+        "operationId": "listNearExpiryBatches",
+        "summary": "List batches near expiry",
+        "description": "Admin, the store owner, or any staff of the store; another store’s people get 404. The console’s expiry list: `available` batches expiring within `days` (default 7, max 365) of today (Asia/Kathmandu), already-overdue included and first, soonest expiry first, keyset-paginated, each with its product’s names and `baseUnit`. Undated and non-`available` batches are absent; a soft-deleted product’s batches are absent with it. (Low stock is the inventory list’s `?lowStock=true` filter.)",
+        "tags": [
+          "batches"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 365,
+              "description": "Horizon in calendar days from today (Asia/Kathmandu), default 7, at most 365. `available` batches expiring on or before today + `days` are listed — already-overdue batches included, first. `days=0` lists what expires today or earlier.",
+              "example": 7
+            },
+            "required": false,
+            "description": "Horizon in calendar days from today (Asia/Kathmandu), default 7, at most 365. `available` batches expiring on or before today + `days` are listed — already-overdue batches included, first. `days=0` lists what expires today or earlier.",
+            "name": "days",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The near-expiry page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NearExpiryListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or batch — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/products/{productId}/batches": {
+      "post": {
+        "operationId": "createStoreBatch",
+        "summary": "Record a stock batch",
+        "description": "Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Records one received batch: `quantity` (decimal string in the product’s `baseUnit`, above zero), `remainingQty` (defaults to `quantity`), `costPrice` (NPR per base unit, money string), `harvestDate`/`expiryDate` (calendar dates, expiry not before harvest), `supplierName`, `batchNumber`. An `available` batch may not already be past expiry (Kathmandu day) — record an expired delivery with `status: \"expired\"`. Visibility only: inventory balances do not change (record a restock movement for stock; sales do not decrement `remainingQty` in the pilot). Allowed in any store status and on an inactive product. Audited (`batch.create`).",
+        "tags": [
+          "batches"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBatchBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The recorded batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or batch — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listStoreBatches",
+        "summary": "List a product’s batches",
+        "description": "Admin, the store owner, or any staff of the store; cross-store 404. One keyset page in expiry order (soonest first, undated last, then received order — FEFO order), optionally filtered by `status`. Every status is listed without the filter, discarded included: the list is the batch history.",
+        "tags": [
+          "batches"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "available",
+                "depleted",
+                "expired",
+                "discarded"
+              ],
+              "description": "Only batches in this status. Omit for every status.",
+              "example": "available"
+            },
+            "required": false,
+            "description": "Only batches in this status. Omit for every status.",
+            "name": "status",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The batch page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or batch — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/products/{productId}/batches/{batchId}": {
+      "get": {
+        "operationId": "getStoreBatch",
+        "summary": "Get one stock batch",
+        "description": "Admin, the store owner, or any staff of the store; cross-store 404, including a batch named under the wrong product.",
+        "tags": [
+          "batches"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The batch id."
+            },
+            "required": true,
+            "description": "The batch id.",
+            "name": "batchId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or batch — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateStoreBatch",
+        "summary": "Update a stock batch",
+        "description": "Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update judged on the merged state: `remainingQty` within `0..quantity`, expiry not before harvest, an `available` batch neither empty nor past expiry, a `depleted` batch empty. Status moves: `available` → `depleted`/`expired`/`discarded`; `depleted`/`expired` → `available` (correction) or `discarded`; `discarded` is terminal and immutable (422). Illegal moves are 422 (`illegal_status_transition`). Audited (`batch.update`); a no-op PATCH writes and audits nothing. Inventory does not change.",
+        "tags": [
+          "batches"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The batch id."
+            },
+            "required": true,
+            "description": "The batch id.",
+            "name": "batchId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBatchBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or batch — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardStoreBatch",
+        "summary": "Discard a stock batch",
+        "description": "Admin, the store owner, or a manager; plain staff 403, cross-store 404. DELETE discards (`status: \"discarded\"`) and returns the row — the table has no soft-delete and order history references batches, so the row stays as the disposal record, remainder included. Idempotent: discarding a discarded batch answers it unchanged. No spoilage movement is written; reconcile stock with a spoilage movement. Audited (`batch.update`).",
+        "tags": [
+          "batches"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The batch id."
+            },
+            "required": true,
+            "description": "The batch id.",
+            "name": "batchId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The discarded batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, product or batch — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
