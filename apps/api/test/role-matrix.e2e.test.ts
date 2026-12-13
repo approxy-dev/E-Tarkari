@@ -261,6 +261,16 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/stores/{id}/products/{productId}/batches/{batchId}': 404,
   'PATCH /api/v1/stores/{id}/products/{productId}/batches/{batchId}': 422,
   'DELETE /api/v1/stores/{id}/products/{productId}/batches/{batchId}': 404,
+  // T3.10 admin store approval (admin only). Empty body: the queue
+  // list is a valid first page (200); approve accepts an empty body
+  // so the dummy store 404s; suspend/close require a reason and
+  // commission requires the rate, so validation refuses first (422).
+  'GET /api/v1/admin/stores': 200,
+  'GET /api/v1/admin/stores/{id}': 404,
+  'POST /api/v1/admin/stores/{id}/approve': 404,
+  'POST /api/v1/admin/stores/{id}/suspend': 422,
+  'POST /api/v1/admin/stores/{id}/close': 422,
+  'PATCH /api/v1/admin/stores/{id}/commission': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

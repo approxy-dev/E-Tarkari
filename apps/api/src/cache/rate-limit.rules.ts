@@ -210,6 +210,25 @@ export const RATE_LIMITS = {
    * faster than this; the global IP limit is the outer bound.
    */
   batchReads: { bucket: 'batchReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Admin store decisions (T3.10): approve/suspend/close and
+   * commission edits share one per-user bucket, separate from the
+   * owner's `storeMutations` so store setup and platform decisions
+   * do not spend each other's budget. Reviewing an approval queue
+   * is a handful of decisions; 30 per 15 minutes bounds a loop
+   * flipping store statuses with a stolen admin session.
+   */
+  adminStoreMutations: {
+    bucket: 'adminStoreMutations',
+    key: 'user',
+    limit: 30,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Admin store reads (T3.10): the approval queue list and detail,
+   * owner phone included. Bounded per user like store reads.
+   */
+  adminStoreReads: { bucket: 'adminStoreReads', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

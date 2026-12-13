@@ -40,6 +40,8 @@ export interface StoreRow extends Row {
   banner_url: string | null;
   registration_number: string | null;
   status: 'pending' | 'approved' | 'suspended' | 'closed';
+  approved_by: string | null;
+  approved_at: Date | null;
   is_open: boolean;
   min_order_amount: string;
   free_delivery_above: string | null;
@@ -108,7 +110,8 @@ const STORE_COLUMNS = `s.id, s.owner_id, s.name_en, s.name_ne, s.slug,
   s.address_text, s.address_text_ne, s.district, s.municipality, s.ward_no,
   ST_Y(s.location::geometry) AS latitude,
   ST_X(s.location::geometry) AS longitude,
-  s.logo_url, s.banner_url, s.registration_number, s.status, s.is_open,
+  s.logo_url, s.banner_url, s.registration_number, s.status,
+  s.approved_by, s.approved_at, s.is_open,
   s.min_order_amount, s.free_delivery_above, s.max_delivery_distance_m,
   s.avg_prep_minutes, s.timezone, s.commission_rate, s.rating_avg,
   s.rating_count, ss.role AS staff_role, s.created_at, s.updated_at`;

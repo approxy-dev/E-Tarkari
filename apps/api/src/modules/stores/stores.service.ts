@@ -430,70 +430,86 @@ export class StoresService {
     }
   }
 
-  private myRole(row: StoreRow, caller: AuthenticatedUser): StoreMyRole {
-    if (row.owner_id === caller.id) return 'owner';
-    if (row.staff_role !== null) return row.staff_role;
-    return 'admin';
-  }
-
-  /** Row to wire shape, field by field — never a spread of the row. */
   private toStore(row: StoreRow, caller: AuthenticatedUser): StoreResponse {
-    const logo = this.imageFields(row.logo_url, 'store_logo');
-    const banner = this.imageFields(row.banner_url, 'store_banner');
-    return {
-      id: row.id,
-      ownerId: row.owner_id,
-      nameEn: row.name_en,
-      nameNe: row.name_ne,
-      slug: row.slug,
-      descriptionEn: row.description_en,
-      descriptionNe: row.description_ne,
-      phone: row.phone,
-      email: row.email,
-      addressText: row.address_text,
-      addressTextNe: row.address_text_ne,
-      district: row.district,
-      municipality: row.municipality,
-      wardNo: row.ward_no,
-      latitude: row.latitude,
-      longitude: row.longitude,
-      logoFileKey: logo.fileKey,
-      logoUrl: logo.url,
-      bannerFileKey: banner.fileKey,
-      bannerUrl: banner.url,
-      registrationNumber: row.registration_number,
-      status: row.status,
-      isOpen: row.is_open,
-      minOrderAmount: row.min_order_amount,
-      freeDeliveryAbove: row.free_delivery_above,
-      maxDeliveryDistanceM: row.max_delivery_distance_m,
-      avgPrepMinutes: row.avg_prep_minutes,
-      timezone: row.timezone,
-      commissionRate: row.commission_rate,
-      ratingAvg: row.rating_avg,
-      ratingCount: row.rating_count,
-      myRole: this.myRole(row, caller),
-      createdAt: row.created_at.toISOString(),
-      updatedAt: row.updated_at.toISOString(),
-    };
+    return toStoreResponse(row, caller, this.storage);
   }
+}
 
-  /**
-   * A stored `logo_url`/`banner_url` is normally an attached fileKey;
-   * the public URL is derived through the storage port (local route
-   * today, CDN base at T11.04). A value that is not a key of this
-   * purpose — a legacy external URL — passes through as the URL.
-   */
-  private imageFields(
-    stored: string | null,
-    purpose: UploadPurpose,
-  ): { fileKey: string | null; url: string | null } {
-    if (stored === null) return { fileKey: null, url: null };
-    if (stored.startsWith(`${purpose}/`)) {
-      return { fileKey: stored, url: this.storage.publicUrl(stored, purpose) };
-    }
-    return { fileKey: null, url: stored };
+function myRole(row: StoreRow, caller: AuthenticatedUser): StoreMyRole {
+  if (row.owner_id === caller.id) return 'owner';
+  if (row.staff_role !== null) return row.staff_role;
+  return 'admin';
+}
+
+/**
+ * Row to wire shape, field by field — never a spread of the row.
+ * Exported for the admin store surfaces (T3.10), which render the
+ * same profile plus owner/counts rather than a second mapping that
+ * could drift from this one.
+ */
+export function toStoreResponse(
+  row: StoreRow,
+  caller: AuthenticatedUser,
+  storage: StoragePort,
+): StoreResponse {
+  const logo = imageFields(row.logo_url, 'store_logo', storage);
+  const banner = imageFields(row.banner_url, 'store_banner', storage);
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    nameEn: row.name_en,
+    nameNe: row.name_ne,
+    slug: row.slug,
+    descriptionEn: row.description_en,
+    descriptionNe: row.description_ne,
+    phone: row.phone,
+    email: row.email,
+    addressText: row.address_text,
+    addressTextNe: row.address_text_ne,
+    district: row.district,
+    municipality: row.municipality,
+    wardNo: row.ward_no,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    logoFileKey: logo.fileKey,
+    logoUrl: logo.url,
+    bannerFileKey: banner.fileKey,
+    bannerUrl: banner.url,
+    registrationNumber: row.registration_number,
+    status: row.status,
+    approvedBy: row.approved_by,
+    approvedAt: row.approved_at?.toISOString() ?? null,
+    isOpen: row.is_open,
+    minOrderAmount: row.min_order_amount,
+    freeDeliveryAbove: row.free_delivery_above,
+    maxDeliveryDistanceM: row.max_delivery_distance_m,
+    avgPrepMinutes: row.avg_prep_minutes,
+    timezone: row.timezone,
+    commissionRate: row.commission_rate,
+    ratingAvg: row.rating_avg,
+    ratingCount: row.rating_count,
+    myRole: myRole(row, caller),
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+/**
+ * A stored `logo_url`/`banner_url` is normally an attached fileKey;
+ * the public URL is derived through the storage port (local route
+ * today, CDN base at T11.04). A value that is not a key of this
+ * purpose — a legacy external URL — passes through as the URL.
+ */
+function imageFields(
+  stored: string | null,
+  purpose: UploadPurpose,
+  storage: StoragePort,
+): { fileKey: string | null; url: string | null } {
+  if (stored === null) return { fileKey: null, url: null };
+  if (stored.startsWith(`${purpose}/`)) {
+    return { fileKey: stored, url: storage.publicUrl(stored, purpose) };
   }
+  return { fileKey: null, url: stored };
 }
 
 function toStaff(row: StoreStaffRow): StoreStaffResponse {

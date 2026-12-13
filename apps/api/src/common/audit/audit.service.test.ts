@@ -15,7 +15,9 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * threshold action (movements audit themselves in the ledger) and the
  * T3.09 batch actions (no trigger on `stock_batches`; DELETE discards
  * under `batch.update`, the expiry job writes `batch.expire` with a
- * null actor). A rename here splits the audit trail for one event
+ * null actor) and the T3.10 store-decision actions (the trigger
+ * snapshots the status flip as `stores.update`; the API row carries
+ * the admin's reason — see phase3-notes §10). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -44,7 +46,10 @@ describe('AUDIT_ACTIONS catalog', () => {
         'product.create',
         'product.delete',
         'product.update',
+        'store.approve',
+        'store.close',
         'store.hours_update',
+        'store.suspend',
         'store.staff_add',
         'store.staff_remove',
         'store.staff_update',

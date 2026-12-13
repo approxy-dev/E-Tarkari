@@ -1314,3 +1314,159 @@ shared 85 passed, `shared:check-i18n` 52 codes en+ne,
 `openapi:check` and `check:api-types` clean (54 paths, 85
 operations). No migration, so `db:verify` is untouched by this
 task.
+
+---
+
+## 10. T3.10 — Admin store approval
+
+`src/modules/admin/admin-stores.{controller,service,repository,rules}.ts`,
+six operations, no migration: `store_status`
+(pending/approved/suspended/closed), `approved_by`/`approved_at`,
+`commission_rate NUMERIC(5,2) CHECK 0–100`,
+`chk_store_open_only_when_approved` and the audit trigger already
+carry everything. OpenAPI regenerated (60 paths, 91 operations)
+with the shared client; role matrix gained the six expectations.
+One error code joined `ERROR_CODES` with en/ne strings (53 codes;
+the Nepali is unreviewed, as before): `STORE_STATUS_CONFLICT`, 409.
+`StoreResponse` gained `approvedBy`/`approvedAt` (null until first
+approval) so owners see the provenance admins stamp. The seed grew
+a pending store (`pending-pasal-dhangadhi`, `…1003`) so the approval
+queue is never empty in dev.
+
+### 10.1 The state machine (roadmap was silent on the edges)
+
+There is no DB state machine for stores, so
+`admin-stores.rules.ts` is the authority, enforced under the store
+row lock (two admins deciding at once serialize; the second gets
+the conflict, never a double decision), with a
+`status = ANY(from)` predicate on the UPDATE as the race backstop:
+
+| Action    | From                         | To        | Reason   |
+| --------- | ---------------------------- | --------- | -------- |
+| `approve` | pending, suspended, closed   | approved  | optional |
+| `suspend` | approved                     | suspended | required |
+| `close`   | pending, approved, suspended | closed    | required |
+
+- **Approve covers reinstate and reopen.** A suspended store is
+  reinstated by approving it; a closed store is reopened the same
+  way. Closing is not deletion (the row, catalog and history
+  remain; owner soft-delete is the terminal act), so a mistaken or
+  remediated closure must be reversible — and every transition is
+  admin-only, so reopen needs no extra gate. Each approve restamps
+  `approved_by`/`approved_at`; earlier approvals live in the audit
+  trail.
+- **Suspend is only from approved.** A pending application is
+  rejected by closing it, not suspended — "suspended" means a live
+  store was stopped, and the queue semantics stay clean.
+- **Same-state repeats are 409, not idempotent successes.**
+  Re-approving an approved store would silently rewrite
+  `approved_by`/`approved_at`; a repeated suspend/close with a new
+  reason would mint a second decision row for a decision already
+  taken. Contrast admin user status (T2.15), where same-state
+  succeeds: there the reason is the only payload and no provenance
+  columns move. Illegal transitions answer
+  `STORE_STATUS_CONFLICT` with `fromStatus`/`toStatus` params.
+- **Approval never opens the store.** `is_open` stays false; the
+  owner opens explicitly once hours/tiers are ready. Suspend and
+  close force `is_open = false` in the same UPDATE statement that
+  flips the status — the roadmap's "forces is_open=false first" is
+  satisfied by the new row (`chk_store_open_only_when_approved`
+  checks the result, not the path), and one statement means the
+  audit trigger fires exactly once, not once per column.
+- **Commission is editable in any status** (a rate can be agreed
+  before approval), decimal string 0–100 mirroring the column
+  CHECK. Sending the current rate is a no-op success.
+- **The queue is oldest-first.** `GET /admin/stores?status=` keysets
+  on `(created_at, id)` ascending — an approval queue is worked
+  front to back — with owner account facts and live product/staff
+  counts in the same statement (no per-store fan-out). Detail is
+  the same shape. Soft-deleted stores are 404/absent on admin
+  surfaces too: deletion is terminal, the audit trail is where a
+  deleted store is reviewed.
+- **No owner notification.** Notifications are Phase 7; until then
+  the owner sees the new status on `GET /stores/mine`.
+- Rate limits: `adminStoreMutations` 30/15 min per user (decisions
+  - commission, separate from the owner's `storeMutations` so setup
+    and platform decisions do not spend each other's budget),
+    `adminStoreReads` 120/min. CSRF guard on every mutation.
+
+### 10.2 Audit: the decision row and the trigger snapshot
+
+A status flip fires `audit_row_change()` as `stores.update`
+(entity `stores`, full old/new row, actor from `app.user_id`). That
+row cannot carry the admin's reason, and the roadmap names
+`store.approve/suspend/close` — so the API writes the decision row
+(entity `store`, from/to status, reason, IP) in the same
+transaction. This is the one deliberate exception to T3.03's
+one-row-per-event, reconciled by payload: the trigger snapshots
+state, the API row records the decision, and neither duplicates
+the other's content. The alternatives were worse: suppressing or
+renaming the trigger row from the API needs a GUC the trigger
+trusts, which would let any application SQL forge audit action
+names; dropping the API row loses the reason, which is the part a
+future dispute actually needs. E2E counts both rows exactly (one
+of each per transition). Commission edits write no API row at all:
+the trigger's `stores.update` already carries old/new rate and
+there is no reason to record (roadmap: "audited by trigger"); a
+same-value edit fires no trigger row either (the WHEN clause), so
+it leaves no audit trace — correct, because nothing changed.
+
+### 10.3 Tests and verification
+
+New: `admin-stores.rules.test.ts` (the full action × status table,
+reason requirements, no same-state transitions),
+`admin-stores.service.test.ts` (approve stamps/audits, suspend
+forces closed, conflict writes nothing, commission writes no API
+row, non-admin refused first, forged cursor), the audit-catalog
+pin extended with the three decision actions, the shared
+dispatch count 85 → 91, and
+`test/admin-stores.e2e.test.ts` (7 tests: queue order/filter/keyset
+with owner/counts and non-admin 403 on every route,
+pending-cannot-open/quote/shelf then approve with audit pairing
+counted and re-approve 409, suspend reason-required + forced
+closed + quote/shelf 404 + reinstate, close-reject/reopen/shut-live,
+commission trigger-only audit + same-value silence + range 422s,
+soft-deleted gone, cookie CSRF through TOTP enrollment).
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1755 passed / 19 skipped (117
+files; the Redis contract), API e2e 592 passed (21 files), shared
+85 passed, `shared:check-i18n` 53 codes en+ne, `openapi:check`
+and `check:api-types` clean (60 paths, 91 operations), and
+`db:verify` green (below) — the seed change is exercised by it.
+No migration.
+
+---
+
+## 11. Phase 3 exit
+
+Roadmap §5 exit, item by item:
+
+- **`db:verify` green incl. 0004/0005** — green: 6 migrations applied (0001–0006, so 0004/0005 included),
+  seed loaded (pending store included), SQL tests 215 passed across
+  5 suites, hardening 32 checks, concurrency 11 checks.
+- **Role matrix covers all new routes** — the matrix is derived
+  from the OpenAPI document, so every Phase 3 operation (stores,
+  config, categories, products, variants, inventory, batches, admin
+  stores) is in it with an explicit empty-body expectation; the
+  public allowlist names exactly the anonymous surfaces (quote,
+  category tree, shelf, variants). It runs in both the API test
+  gate and the e2e gate.
+- **Scripted smoke** — `test/phase3-smoke.e2e.test.ts`, a
+  permanent e2e test rather than a one-off script, so the exit
+  criteria stay proven: owner registers (pending: cannot open,
+  quote 404) → admin finds it in the pending queue and approves →
+  category + product + variant → batch recorded and restock
+  movement → hours covering now + delivery tier + owner opens →
+  public catalog lists it in stock with `minVariantPrice`, detail
+  embeds the variant → `delivery_quote` at the pin answers
+  serviceable, tier-priced. No row is flipped behind the API's
+  back. (In the day's last Kathmandu minute no hours window
+  contains now — hours never cross midnight — so that one minute
+  asserts priced-but-`store_closed` instead; the store-config e2e
+  pattern.)
+
+Out of scope, as the roadmap left it: customer discovery ranking
+(Phase 4), offers (T4.06), FEFO allocation (G8), bulk import.
+Phase 4 inherits: an approval-gated store lifecycle with an audit
+trail, a public shelf and quote that already hide non-approved
+stores, and a catalog whose stock the ledger owns.

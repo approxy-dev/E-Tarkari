@@ -25,6 +25,24 @@ export interface paths {
     delete: operations["deactivateCategory"];
     patch: operations["updateCategory"];
   };
+  "/api/v1/admin/stores": {
+    get: operations["listAdminStores"];
+  };
+  "/api/v1/admin/stores/{id}": {
+    get: operations["getAdminStore"];
+  };
+  "/api/v1/admin/stores/{id}/approve": {
+    post: operations["adminApproveStore"];
+  };
+  "/api/v1/admin/stores/{id}/close": {
+    post: operations["adminCloseStore"];
+  };
+  "/api/v1/admin/stores/{id}/commission": {
+    patch: operations["adminUpdateStoreCommission"];
+  };
+  "/api/v1/admin/stores/{id}/suspend": {
+    post: operations["adminSuspendStore"];
+  };
   "/api/v1/admin/users/{id}/status": {
     patch: operations["adminUpdateUserStatus"];
   };
@@ -253,6 +271,56 @@ export interface components {
       wardNo: number | null;
     };
     /**
+     * Admin store list query. Pages are oldest first (`createdAt`, then `id`) — an approval queue is worked front to back. Soft-deleted stores never appear.
+     */
+    AdminStoreListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      status?: components["schemas"]["StoreStatus"];
+    };
+    /**
+     * One keyset page of stores, oldest first.
+     */
+    AdminStoreListResponse: {
+      items: Array<components["schemas"]["AdminStoreResponse"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * The store owner’s account facts.
+     */
+    AdminStoreOwner: {
+      fullName: string;
+      id: string;
+      /**
+       * E.164. Shown to admins so they can reach the owner.
+       */
+      phone: string;
+      status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * One store as an admin sees it: the full store profile plus the owner and catalog/staff counts. `myRole` is `admin`.
+     */
+    AdminStoreResponse: components["schemas"]["StoreResponse"] & ({
+      owner: components["schemas"]["AdminStoreOwner"];
+      /**
+       * Live (not soft-deleted) products in the store’s catalog.
+       */
+      productCount: number;
+      /**
+       * Provisioned staff rows for the store.
+       */
+      staffCount: number;
+    });
+    /**
      * Suspend or reactivate an account, with the reason for the audit log.
      */
     AdminUserStatusBody: {
@@ -291,6 +359,15 @@ export interface components {
          */
         ios: string;
       };
+    };
+    /**
+     * Approve a `pending` store, reinstate a `suspended` one, or reopen a `closed` one. Sets `approvedBy`/`approvedAt` to the acting admin and now; the store stays closed (`isOpen` false) until the owner opens it. Approving an already-`approved` store is 409 `STORE_STATUS_CONFLICT`. The body may be empty; `reason` is optional here and recorded in the audit log when sent.
+     */
+    ApproveStoreBody: {
+      /**
+       * Why the change is being made. Recorded verbatim in the audit log, so it must not contain secrets.
+       */
+      reason?: string;
     };
     /**
      * Batch list query.
@@ -420,6 +497,15 @@ export interface components {
      * The public category tree: active roots with nested active children. An inactive category hides its whole subtree.
      */
     CategoryTreeResponse: Array<components["schemas"]["CategoryTreeNode"]>;
+    /**
+     * Close a `pending` (rejected application), `approved` or `suspended` store, forcing `isOpen` false in the same statement. Closing is not deletion: the row, catalog and history remain, and an admin may reopen with approve. Closing a `closed` store is 409 `STORE_STATUS_CONFLICT`. `reason` is required.
+     */
+    CloseStoreBody: {
+      /**
+       * Why the change is being made. Recorded verbatim in the audit log, so it must not contain secrets.
+       */
+      reason: string;
+    };
     /**
      * The bytes were verified (existence, exact size, magic bytes) and the upload is confirmed. Confirming again returns the same answer.
      */
@@ -1118,7 +1204,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT.
        */
       code: string;
       /**
@@ -1662,6 +1748,14 @@ export interface components {
     StoreResponse: {
       addressText: string;
       addressTextNe: string | null;
+      /**
+       * ISO 8601 timestamp of that approval; null while never approved.
+       */
+      approvedAt: string | null;
+      /**
+       * Admin who last approved/reinstated/reopened the store; null while never approved.
+       */
+      approvedBy: string | null;
       avgPrepMinutes: number;
       bannerFileKey: string | null;
       /**
@@ -1749,6 +1843,19 @@ export interface components {
       userCreated?: boolean;
       userId: string;
       userStatus: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * Store lifecycle status, decided by admins (T3.10).
+     */
+    StoreStatus: "pending" | "approved" | "suspended" | "closed";
+    /**
+     * Suspend an `approved` store, forcing `isOpen` false in the same statement. A suspended store disappears from public discovery, the shelf and delivery quotes. Suspending from any other status is 409 `STORE_STATUS_CONFLICT` (a pending application is closed, not suspended). `reason` is required.
+     */
+    SuspendStoreBody: {
+      /**
+       * Why the change is being made. Recorded verbatim in the audit log, so it must not contain secrets.
+       */
+      reason: string;
     };
     /**
      * A fresh token pair. The previous refresh token is now revoked.
@@ -2088,6 +2195,15 @@ export interface components {
       wardNo?: number | null;
     };
     /**
+     * Set the store’s commission percentage (decimal string, 0–100, the column CHECK). Allowed in any status, so a rate can be agreed before approval. A changed rate is audited by the DB trigger (`stores.update`); sending the current rate is a no-op success.
+     */
+    UpdateStoreCommissionBody: {
+      /**
+       * Commission percentage as a decimal string, 0–100. Admin only.
+       */
+      commissionRate: string;
+    };
+    /**
      * Change a staff member’s store-level role (owner only).
      */
     UpdateStoreStaffBody: {
@@ -2333,6 +2449,354 @@ export interface operations {
        * `ROLE_MISMATCH`, `STORE_STAFF_EXISTS` or `ACCOUNT_STATUS_CONFLICT`.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Approve, reinstate or reopen a store
+   *
+   * Admin only. `pending` → `approved` (first approval), `suspended` → `approved` (reinstate), `closed` → `approved` (reopen). Sets `approvedBy`/`approvedAt`; the store stays closed until the owner opens it. Approving an already-approved store is 409. An optional `reason` is recorded in the audit log (`store.approve`).
+   */
+  adminApproveStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApproveStoreBody"];
+      };
+    };
+    responses: {
+      /**
+       * The approved store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminStoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such live store (soft-deleted stores are gone from admin surfaces too).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `STORE_STATUS_CONFLICT`: the store’s current status does not allow this transition (params carry `fromStatus`/`toStatus`).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Close a store (reject, shut or make suspension permanent)
+   *
+   * Admin only. `pending`/`approved`/`suspended` → `closed`, forcing `isOpen` false in the same statement. Closing is not deletion: the row, catalog and history remain, and approve reopens. Closing a closed store is 409. `reason` is required and audited (`store.close`).
+   */
+  adminCloseStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CloseStoreBody"];
+      };
+    };
+    responses: {
+      /**
+       * The closed store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminStoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such live store (soft-deleted stores are gone from admin surfaces too).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `STORE_STATUS_CONFLICT`: the store’s current status does not allow this transition (params carry `fromStatus`/`toStatus`).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Suspend an approved store
+   *
+   * Admin only. `approved` → `suspended`, forcing `isOpen` false in the same statement. The store disappears from public discovery, the shelf and delivery quotes (404, like a missing store). Suspending from any other status is 409 — a pending application is closed, not suspended. `reason` is required and audited (`store.suspend`).
+   */
+  adminSuspendStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SuspendStoreBody"];
+      };
+    };
+    responses: {
+      /**
+       * The suspended store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminStoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such live store (soft-deleted stores are gone from admin surfaces too).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `STORE_STATUS_CONFLICT`: the store’s current status does not allow this transition (params carry `fromStatus`/`toStatus`).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Set a store’s commission rate
+   *
+   * Admin only. Decimal-string percentage, 0–100. Allowed in any status. A changed rate is audited by the DB trigger (`stores.update`); sending the current rate is a no-op success.
+   */
+  adminUpdateStoreCommission: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateStoreCommissionBody"];
+      };
+    };
+    responses: {
+      /**
+       * The store with its new commission rate.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminStoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such live store (soft-deleted stores are gone from admin surfaces too).
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -4709,6 +5173,74 @@ export interface operations {
     };
   };
   /**
+   * Get one store (admin)
+   *
+   * Admin only. Full profile plus owner and product/staff counts.
+   */
+  getAdminStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminStoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such live store (soft-deleted stores are gone from admin surfaces too).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Startup configuration for mobile clients
    *
    * The force-update gate and maintenance switch. Public because a client must read this before it can authenticate.
@@ -5705,6 +6237,82 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["CategoryAdminListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List stores (admin approval queue)
+   *
+   * Admin only. Keyset pages oldest first; `status=pending` is the approval queue in application order. Each row carries the owner and live product/staff counts. Soft-deleted stores never appear.
+   */
+  listAdminStores: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only stores in this status. Omit for every live store; `status=pending` is the approval queue.
+         */
+        status?: components["schemas"]["StoreStatus"];
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of stores.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminStoreListResponse"];
         };
       };
       /**
@@ -8408,6 +9016,10 @@ export interface operations {
 /** Runtime dispatch table for the typed client: operationId -> method + path template. */
 export const OPERATION_ROUTES = {
   addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
+  adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
+  adminCloseStore: { method: "POST", path: "/api/v1/admin/stores/{id}/close" },
+  adminSuspendStore: { method: "POST", path: "/api/v1/admin/stores/{id}/suspend" },
+  adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
@@ -8440,6 +9052,7 @@ export const OPERATION_ROUTES = {
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
+  getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
   getCategoryTree: { method: "GET", path: "/api/v1/categories" },
   getDeliveryQuote: { method: "GET", path: "/api/v1/stores/{id}/delivery-quote" },
@@ -8458,6 +9071,7 @@ export const OPERATION_ROUTES = {
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
+  listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },

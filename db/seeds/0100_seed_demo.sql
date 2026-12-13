@@ -25,7 +25,15 @@ INSERT INTO stores(id, owner_id, name_en, name_ne, slug, description_en, descrip
   ('00000000-0000-0000-0000-000000001002', '00000000-0000-0000-0000-000000000003',
    'Green Basket (no delivery tiers yet)', 'ग्रीन बास्केट', 'green-basket',
    NULL, NULL, '+9779800000003', 'Attariya Road', 'अत्तरिया सडक', 'Kailali', 'Dhangadhi Sub-Metropolitan City', 3,
-   ST_SetSRID(ST_MakePoint(80.6000, 28.7000), 4326)::geography, 'approved', true, 12.00, NULL, 5000);
+   ST_SetSRID(ST_MakePoint(80.6000, 28.7000), 4326)::geography, 'approved', true, 12.00, NULL, 5000),
+  -- T3.10: a pending application, so the admin approval queue is never
+  -- empty in dev and approve/suspend/close have a fixture to act on.
+  -- Pending means closed (chk_store_open_only_when_approved) and no
+  -- approved_by/approved_at yet.
+  ('00000000-0000-0000-0000-000000001003', '00000000-0000-0000-0000-000000000002',
+   'Pending Pasal (awaiting approval)', 'पेन्डिङ पसल', 'pending-pasal-dhangadhi',
+   NULL, NULL, '+9779800000002', 'Campus Road, Dhangadhi', 'क्याम्पस सडक, धनगढी', 'Kailali', 'Dhangadhi Sub-Metropolitan City', 8,
+   ST_SetSRID(ST_MakePoint(80.5750, 28.6800), 4326)::geography, 'pending', false, 10.00, NULL, 5000);
 
 INSERT INTO delivery_fee_tiers(store_id, up_to_distance_m, fee) VALUES
   ('00000000-0000-0000-0000-000000001001', 2000, 30), ('00000000-0000-0000-0000-000000001001', 5000, 60);

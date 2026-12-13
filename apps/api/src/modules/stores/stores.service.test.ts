@@ -57,6 +57,8 @@ function storeRow(overrides: Partial<StoreRow> = {}): StoreRow {
     banner_url: null,
     registration_number: null,
     status: 'pending',
+    approved_by: null,
+    approved_at: null,
     is_open: false,
     min_order_amount: '0.00',
     free_delivery_above: null,

@@ -98,6 +98,20 @@ export const AUDIT_ACTIONS = {
   /** A staff member was removed from a store (T3.03). The account remains. */
   storeStaffRemove: 'store.staff_remove',
   /**
+   * An admin approved (or reinstated/reopened) a store (T3.10). The
+   * status flip itself is also snapshotted by the DB trigger as
+   * `stores.update` (entity `stores`, full old/new row) — that row
+   * cannot carry the admin's reason, so this API row is the decision
+   * record: from/to status plus the optional reason. The two rows
+   * have non-overlapping payloads; neither duplicates the other.
+   * See phase3-notes §10 for the reconciliation.
+   */
+  storeApprove: 'store.approve',
+  /** An admin suspended an approved store (T3.10). Reason required; same trigger pairing as `storeApprove`. */
+  storeSuspend: 'store.suspend',
+  /** An admin closed a store (T3.10). Reason required; same trigger pairing as `storeApprove`. */
+  storeClose: 'store.close',
+  /**
    * The weekly hours grid was replaced (T3.04). No trigger exists on
    * `store_hours`, `delivery_fee_tiers` or `delivery_zones`, so these
    * config events are API-written (entity `store`, the config row id in

@@ -60,6 +60,7 @@ export const ERROR_CODES = [
   'PRODUCT_NAME_TAKEN',
   'VARIANT_NAME_TAKEN',
   'VARIANT_SKU_TAKEN',
+  'STORE_STATUS_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -156,6 +157,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // same name or SKU on another product is fine.
   VARIANT_NAME_TAKEN: 409,
   VARIANT_SKU_TAKEN: 409,
+  // An admin store-status transition the state machine does not allow
+  // from the store's current status (T3.10): approving an approved
+  // store, suspending a pending one, closing a closed one.
+  STORE_STATUS_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

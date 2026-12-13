@@ -231,6 +231,17 @@ export const StoreResponseSchema = registry.register(
       bannerUrl: z.string().nullable().describe('Public URL of the banner, when one is set.'),
       registrationNumber: z.string().nullable(),
       status: z.enum(['pending', 'approved', 'suspended', 'closed']),
+      approvedBy: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe(
+          'Admin who last approved/reinstated/reopened the store; null while never approved.',
+        ),
+      approvedAt: z
+        .string()
+        .nullable()
+        .describe('ISO 8601 timestamp of that approval; null while never approved.'),
       isOpen: z.boolean(),
       minOrderAmount: z.string().describe('Decimal string, NPR.'),
       freeDeliveryAbove: z.string().nullable().describe('Decimal string, NPR.'),
@@ -323,3 +334,177 @@ export const StoreStaffListResponseSchema = registry.register(
   z.array(StoreStaffResponseSchema).openapi({ description: 'Staff of the store, oldest first.' }),
 );
 export type StoreStaffListResponse = z.infer<typeof StoreStaffListResponseSchema>;
+
+// ---- admin store approval (T3.10) -------------------------------------------
+
+/** The store status vocabulary, as the `store_status` enum spells it. */
+export const StoreStatusSchema = registry.register(
+  'StoreStatus',
+  z
+    .enum(['pending', 'approved', 'suspended', 'closed'])
+    .openapi({ description: 'Store lifecycle status, decided by admins (T3.10).' }),
+);
+export type StoreStatus = z.infer<typeof StoreStatusSchema>;
+
+export const AdminStoreListQuerySchema = registry.register(
+  'AdminStoreListQuery',
+  z
+    .object({
+      status: StoreStatusSchema.optional().openapi({
+        description:
+          'Only stores in this status. Omit for every live store; ' +
+          '`status=pending` is the approval queue.',
+      }),
+      cursor: z
+        .string()
+        .min(1)
+        .max(512)
+        .optional()
+        .openapi({
+          description:
+            'Opaque keyset cursor from a previous response’s `nextCursor`. ' +
+            'Omit for the first page; never construct one.',
+        }),
+      limit: z.coerce.number().int().optional().openapi({
+        description: 'Page size, default 20, clamped to 1–100.',
+        example: 20,
+      }),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Admin store list query. Pages are oldest first (`createdAt`, then ' +
+        '`id`) — an approval queue is worked front to back. Soft-deleted ' +
+        'stores never appear.',
+      additionalProperties: false,
+    }),
+);
+export type AdminStoreListQuery = z.infer<typeof AdminStoreListQuerySchema>;
+
+/** The store owner as an admin reviewing the store sees them. */
+export const AdminStoreOwnerSchema = registry.register(
+  'AdminStoreOwner',
+  z
+    .object({
+      id: z.string().uuid(),
+      fullName: z.string(),
+      phone: z.string().describe('E.164. Shown to admins so they can reach the owner.'),
+      status: z.enum(['pending_verification', 'active', 'suspended', 'deleted']),
+    })
+    .openapi({ description: 'The store owner’s account facts.', additionalProperties: false }),
+);
+export type AdminStoreOwner = z.infer<typeof AdminStoreOwnerSchema>;
+
+export const AdminStoreResponseSchema = registry.register(
+  'AdminStoreResponse',
+  StoreResponseSchema.extend({
+    owner: AdminStoreOwnerSchema,
+    productCount: z
+      .number()
+      .int()
+      .describe('Live (not soft-deleted) products in the store’s catalog.'),
+    staffCount: z.number().int().describe('Provisioned staff rows for the store.'),
+  }).openapi({
+    description:
+      'One store as an admin sees it: the full store profile plus the owner ' +
+      'and catalog/staff counts. `myRole` is `admin`.',
+    additionalProperties: false,
+  }),
+);
+export type AdminStoreResponse = z.infer<typeof AdminStoreResponseSchema>;
+
+export const AdminStoreListResponseSchema = registry.register(
+  'AdminStoreListResponse',
+  z
+    .object({
+      items: z.array(AdminStoreResponseSchema),
+      nextCursor: z
+        .string()
+        .nullable()
+        .describe('Cursor for the next page, or null on the last page.'),
+    })
+    .openapi({
+      description: 'One keyset page of stores, oldest first.',
+      additionalProperties: false,
+    }),
+);
+export type AdminStoreListResponse = z.infer<typeof AdminStoreListResponseSchema>;
+
+const adminReasonSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .openapi({
+    description:
+      'Why the change is being made. Recorded verbatim in the audit log, ' +
+      'so it must not contain secrets.',
+  });
+
+export const ApproveStoreBodySchema = registry.register(
+  'ApproveStoreBody',
+  z
+    .object({ reason: adminReasonSchema.optional() })
+    .strict()
+    .openapi({
+      description:
+        'Approve a `pending` store, reinstate a `suspended` one, or reopen a ' +
+        '`closed` one. Sets `approvedBy`/`approvedAt` to the acting admin and ' +
+        'now; the store stays closed (`isOpen` false) until the owner opens ' +
+        'it. Approving an already-`approved` store is 409 ' +
+        '`STORE_STATUS_CONFLICT`. The body may be empty; `reason` is optional ' +
+        'here and recorded in the audit log when sent.',
+      additionalProperties: false,
+    }),
+);
+export type ApproveStoreBody = z.infer<typeof ApproveStoreBodySchema>;
+
+export const SuspendStoreBodySchema = registry.register(
+  'SuspendStoreBody',
+  z
+    .object({ reason: adminReasonSchema })
+    .strict()
+    .openapi({
+      description:
+        'Suspend an `approved` store, forcing `isOpen` false in the same ' +
+        'statement. A suspended store disappears from public discovery, the ' +
+        'shelf and delivery quotes. Suspending from any other status is 409 ' +
+        '`STORE_STATUS_CONFLICT` (a pending application is closed, not ' +
+        'suspended). `reason` is required.',
+      additionalProperties: false,
+    }),
+);
+export type SuspendStoreBody = z.infer<typeof SuspendStoreBodySchema>;
+
+export const CloseStoreBodySchema = registry.register(
+  'CloseStoreBody',
+  z
+    .object({ reason: adminReasonSchema })
+    .strict()
+    .openapi({
+      description:
+        'Close a `pending` (rejected application), `approved` or `suspended` ' +
+        'store, forcing `isOpen` false in the same statement. Closing is not ' +
+        'deletion: the row, catalog and history remain, and an admin may ' +
+        'reopen with approve. Closing a `closed` store is 409 ' +
+        '`STORE_STATUS_CONFLICT`. `reason` is required.',
+      additionalProperties: false,
+    }),
+);
+export type CloseStoreBody = z.infer<typeof CloseStoreBodySchema>;
+
+export const UpdateStoreCommissionBodySchema = registry.register(
+  'UpdateStoreCommissionBody',
+  z
+    .object({ commissionRate: commissionSchema })
+    .strict()
+    .openapi({
+      description:
+        'Set the store’s commission percentage (decimal string, 0–100, the ' +
+        'column CHECK). Allowed in any status, so a rate can be agreed ' +
+        'before approval. A changed rate is audited by the DB trigger ' +
+        '(`stores.update`); sending the current rate is a no-op success.',
+      additionalProperties: false,
+    }),
+);
+export type UpdateStoreCommissionBody = z.infer<typeof UpdateStoreCommissionBodySchema>;

@@ -14,6 +14,7 @@ import { registerProductsPaths } from './paths/products.paths.js';
 import { registerVariantsPaths } from './paths/variants.paths.js';
 import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
+import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -83,6 +84,7 @@ function ensurePathsRegistered(): void {
   registerVariantsPaths(registry);
   registerInventoryPaths(registry);
   registerBatchPaths(registry);
+  registerAdminStoresPaths(registry);
   pathsRegistered = true;
 }
 
