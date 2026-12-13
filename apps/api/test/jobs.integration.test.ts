@@ -1,0 +1,192 @@
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AppConfig } from '../src/config/config.module.js';
+import { DbService } from '../src/db/db.service.js';
+import { JobsService } from '../src/modules/jobs/jobs.service.js';
+import {
+  DRIFT_CHECK_JOB,
+  MaintenanceJobs,
+  OTP_CLEANUP_JOB,
+  REFRESH_CLEANUP_JOB,
+} from '../src/modules/jobs/maintenance-jobs.js';
+import {
+  databaseAvailable,
+  insertUser,
+  openTestDb,
+  releaseUsers,
+  testDatabaseUrl,
+  testOwnerDatabaseUrl,
+  uniquePhone,
+  type TestDb,
+} from './db-test-helper.js';
+
+/**
+ * T2.17 acceptance, against real PostgreSQL: enqueue each maintenance job
+ * manually and assert the SQL effect.
+ *
+ * The service is built with `RUN_JOBS=false` on purpose. No processors
+ * start — that is asserted — and `enqueueJob` therefore runs the job
+ * in-process through the same definition and log contract a scheduled run
+ * uses. With Redis present the same call would put the job on the
+ * `maintenance` queue instead; the BullMQ adapter's registration contract
+ * is unit-tested against a fake queue, because no test may require Redis.
+ *
+ * Everything runs as `app_backend`, the runtime role. That is the privilege
+ * proof: migration `0002` does not revoke `DELETE` on `otp_codes` or
+ * `refresh_tokens`, so the cleanups need no owner role and no new grant.
+ * The drift fixture is the one exception — only the owner can write
+ * `inventory` directly — and it restores the row it touched.
+ */
+
+const available = await databaseAvailable();
+const describeDb = available ? describe : describe.skip;
+
+describeDb('maintenance jobs (integration)', () => {
+  let db: DbService;
+  let helper: TestDb;
+  let service: JobsService;
+  let driftAlerts: number[];
+  const createdUsers: string[] = [];
+  const createdPhones: string[] = [];
+
+  beforeAll(async () => {
+    helper = openTestDb();
+    db = new DbService({
+      DATABASE_URL: testDatabaseUrl,
+      DB_POOL_MAX: 3,
+      DB_SSL: false,
+      DB_STATEMENT_TIMEOUT_MS: 10_000,
+      DB_IDLE_TX_TIMEOUT_MS: 15_000,
+    } as unknown as AppConfig);
+    driftAlerts = [];
+    const maintenance = new MaintenanceJobs(db, {
+      onInventoryDrift: (n) => driftAlerts.push(n),
+    });
+    service = new JobsService({ RUN_JOBS: false } as unknown as AppConfig, maintenance);
+    await service.onModuleInit();
+  });
+
+  afterAll(async () => {
+    await service.onApplicationShutdown();
+    for (const phone of createdPhones) {
+      await helper.query('DELETE FROM otp_codes WHERE phone = $1', [phone]);
+    }
+    for (const id of createdUsers) {
+      await helper.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
+    }
+    await releaseUsers(helper, createdUsers);
+    await db.onApplicationShutdown();
+    await helper.close();
+  });
+
+  it('RUN_JOBS=false starts no processors', () => {
+    expect(service.isRunning).toBe(false);
+    expect(service.mode).toBeNull();
+  });
+
+  it('otp-cleanup deletes codes older than a day and keeps recent ones', async () => {
+    const phone = uniquePhone();
+    createdPhones.push(phone);
+    await helper.query(
+      `INSERT INTO otp_codes (phone, purpose, code_hash, expires_at, created_at)
+       VALUES ($1, 'login', 'old', now() - interval '2 days', now() - interval '2 days'),
+              ($1, 'login', 'recent', now() + interval '5 minutes', now() - interval '1 hour')`,
+      [phone],
+    );
+
+    const result = await service.enqueueJob(OTP_CLEANUP_JOB);
+    expect(result).not.toBeNull();
+    expect(result?.rowsAffected).toBeGreaterThanOrEqual(1);
+
+    const remaining = await helper.query<{ code_hash: string }>(
+      'SELECT code_hash FROM otp_codes WHERE phone = $1',
+      [phone],
+    );
+    expect(remaining.map((r) => r.code_hash)).toEqual(['recent']);
+  });
+
+  it('refresh-cleanup deletes tokens expired over seven days ago and keeps the rest', async () => {
+    const userId = await insertUser(helper);
+    createdUsers.push(userId);
+    const oldHash = `test-old-${randomUUID()}`;
+    const graceHash = `test-grace-${randomUUID()}`;
+    const liveHash = `test-live-${randomUUID()}`;
+    await helper.query(
+      `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, now() - interval '8 days'),
+              ($1, $3, now() - interval '1 day'),
+              ($1, $4, now() + interval '30 days')`,
+      [userId, oldHash, graceHash, liveHash],
+    );
+
+    const result = await service.enqueueJob(REFRESH_CLEANUP_JOB);
+    expect(result?.rowsAffected).toBeGreaterThanOrEqual(1);
+
+    const remaining = await helper.query<{ token_hash: string }>(
+      'SELECT token_hash FROM refresh_tokens WHERE user_id = $1 ORDER BY expires_at',
+      [userId],
+    );
+    // The one-day-expired row stays: seven days of grace for reuse forensics.
+    expect(remaining.map((r) => r.token_hash)).toEqual([graceHash, liveHash]);
+  });
+
+  it('drift-check reports the view count and alerts only when non-zero', async () => {
+    const baseline = await helper.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM v_inventory_drift',
+    );
+    const baselineCount = Number(baseline[0]?.count);
+    driftAlerts = [];
+
+    const result = await service.enqueueJob(DRIFT_CHECK_JOB);
+    expect(result?.rowsAffected).toBe(baselineCount);
+    expect(driftAlerts).toEqual(baselineCount > 0 ? [baselineCount] : []);
+  });
+
+  it('drift-check alerts when inventory disagrees with the ledger', async () => {
+    const baseline = await helper.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM v_inventory_drift',
+    );
+    const baselineCount = Number(baseline[0]?.count);
+
+    // Only the owner may write inventory directly (0002 revokes it from
+    // app_backend — which is the point of the drift check). Bump one
+    // product's on-hand by one with no ledger movement, then restore it.
+    const owner = new pg.Pool({ connectionString: testOwnerDatabaseUrl, max: 1 });
+    let productId: string | undefined;
+    try {
+      const picked = await owner.query<{ product_id: string }>(
+        `SELECT i.product_id FROM inventory i
+          WHERE NOT EXISTS (
+            SELECT 1 FROM v_inventory_drift d WHERE d.product_id = i.product_id
+          )
+          LIMIT 1`,
+      );
+      productId = picked.rows[0]?.product_id;
+      expect(productId).toBeDefined();
+      await owner.query(
+        'UPDATE inventory SET quantity_on_hand = quantity_on_hand + 1 WHERE product_id = $1',
+        [productId],
+      );
+
+      driftAlerts = [];
+      const result = await service.enqueueJob(DRIFT_CHECK_JOB);
+      expect(result?.rowsAffected).toBe(baselineCount + 1);
+      expect(driftAlerts).toEqual([baselineCount + 1]);
+    } finally {
+      if (productId) {
+        await owner.query(
+          'UPDATE inventory SET quantity_on_hand = quantity_on_hand - 1 WHERE product_id = $1',
+          [productId],
+        );
+      }
+      await owner.end();
+    }
+
+    // Restored: the count is back to baseline.
+    const after = await helper.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM v_inventory_drift',
+    );
+    expect(Number(after[0]?.count)).toBe(baselineCount);
+  });
+});

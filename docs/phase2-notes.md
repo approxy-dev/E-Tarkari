@@ -1482,3 +1482,154 @@ delete of one's own via the `DELETE` body, every role registering (customer, rid
 whitespace-bearing token, the 20-device cap pruning the oldest (including the all-tied
 case), cookie CSRF on both handlers, and logout unregistration for the owner only. CI must
 still verify the same suite in its own database setup; nothing in T2.16 needs Redis.
+
+---
+
+#### T2.17 — Background job runner
+
+### 22.1 BullMQ is installed, but nothing here can prove it against a server
+
+`bullmq@6.7.14` is a dependency of `@etarkari/api`. The evaluation: ESM-clean
+(`dist/esm` types; named imports resolve under NodeNext and at runtime),
+`ioredis` peer is the client the cache already uses, five transitive packages
+(`cron-parser`, `msgpackr`, `node-abort-controller`, plus `semver`/`tslib`
+already in the tree). It is only ever constructed when `REDIS_URL` is set;
+importing the module opens no socket, and selecting the BullMQ runner does not
+dial Redis — the factory runs at `start()`. There is still no Redis server on
+this machine (port closed, no `redis-server`), so the adapter is tested
+through an injected fake queue/worker factory that asserts the registration
+contract, and no test requires Redis. CI with a Redis service should add one
+live queue round-trip; until then the Lua-side behaviour is BullMQ's problem,
+not ours, and the seam is where a regression would show.
+
+One environment wrinkle worth recording: `pnpm add` cannot rewrite
+`pnpm-lock.yaml` in this workspace — the filesystem refuses the `chown` pnpm
+uses to preserve lockfile ownership (`EPERM`). The add was run in a scratch
+copy (which then hit `ENOSPC` on the 512 MB `/tmp` while linking, after the
+lockfile was written), the resulting lockfile diff (134 added lines, nothing
+else moved) and the `package.json` line were applied here, and the new
+packages were placed into `node_modules` manually with tarball integrities
+verified against the lockfile. A clean `pnpm install --frozen-lockfile` on a
+normal filesystem should be verified by whoever commits this.
+
+### 22.2 Fixed scheduler ids are `upsertJobScheduler`, not `repeat` + `jobId`
+
+The spec asks for repeatable jobs with fixed `jobId`s, idempotent across
+restarts. The literal BullMQ spelling, `add(name, data, { repeat, jobId })`,
+does not deliver that: the repeatable key is derived from the repeat options,
+so changing an interval strands the old schedule in Redis and both run.
+`upsertJobScheduler(jobName, { every }, template)` keys the scheduler by the
+job name and updates it in place on every boot, which is the property the
+spec actually wants. Worker concurrency is 1: maintenance jobs are light, and
+serial execution makes overlap between a manual enqueue and a scheduled run
+impossible rather than merely idempotent. Attempts are 3 with exponential
+backoff from 60 s; completed/failed jobs are kept in bounded numbers (50/100)
+for inspection. Keys live under `${REDIS_KEY_PREFIX}bull`, so environments
+sharing one Redis cannot run each other's jobs. Two ioredis connections
+(queue and worker) with `maxRetriesPerRequest: null`, which BullMQ requires
+for blocking commands and the cache store deliberately does not use.
+
+A Redis outage at boot does not fail the boot, mirroring the cache module:
+registration is raced against a 10 s timeout, failures log at `error`, and the
+queued upserts land when Redis returns. Until then no maintenance job runs,
+and the log line says so.
+
+### 22.3 Timer mode: staggered first runs, no jitter, no overlap, unrefed
+
+Without Redis the same definitions run on `setInterval`. Decisions where the
+spec was silent:
+
+- **First run shortly after boot, staggered** (drift-check ~1 min,
+  otp-cleanup ~5 min, refresh-cleanup ~6 min), not after a full interval. A
+  deployment that restarts more often than daily would otherwise postpone a
+  daily cleanup forever; the jobs are idempotent, so an extra run costs one
+  small DELETE. The stagger also keeps the jobs out of boot-time traffic —
+  and, in the e2e suites that boot the real `AppModule` with `RUN_JOBS`
+  defaulting to true, out of the test window.
+- **No jitter.** `RUN_JOBS=true` belongs on exactly one instance, so there is
+  no fleet to herd, and deterministic timing is what makes the schedule
+  testable with fake timers.
+- **Overlap is skipped, not stacked.** A run that outlasts its interval logs
+  a warning and the tick is dropped; the next tick is the retry. Failure
+  likewise logs at `error` and the schedule continues. Under BullMQ the same
+  failure is rethrown so attempts/backoff apply — swallowing there would
+  report success for work that never happened. One `executeJob` wrapper owns
+  the start/rows/duration/failure log contract for both modes.
+- **Timers are `unref`ed** and cleared on `OnApplicationShutdown`, which also
+  waits for an in-flight run (bounded by the DB statement timeout). A pending
+  daily cleanup must never be why a process refuses to exit.
+
+`RUN_JOBS=false` builds no runner at all — asserted in unit and integration
+tests. Manual `runJob`/`enqueueJob` still work with processors off: an
+explicit trigger is not a processor starting itself. With BullMQ,
+`enqueueJob` puts the job on the `maintenance` queue; with timers it runs
+in-process and returns the result. That is the acceptance test's "enqueue
+each job manually and assert the SQL effect".
+
+### 22.4 The cleanups needed no privilege change — verified, not assumed
+
+Migration `0002` revokes writes on the ledgers, stock, wallets and payouts,
+but not on `otp_codes` or `refresh_tokens`. Checked against `etarkari_test`
+before writing code: `app_backend` holds `DELETE` on both, and `SELECT` on
+`v_inventory_drift` (columns `product_id, quantity_on_hand, reserved_qty,
+ledger_on_hand, ledger_reserved`; count was 0). So the jobs run as the normal
+runtime role — no role switch, no grant, no migration. Deletes run in
+`withTx(null, ...)` (null actor is documented as exactly the scheduled-job
+case) because `DbService.query` returns rows only and the finish log needs
+`rowCount`. No audit rows are written for job runs; the log line is the
+record, and neither table has an audit trigger to fire.
+
+Cutoffs are bound parameters computed from an injected clock
+(`created_at < $1` with `now - 1 day`), not `now() - interval` in the SQL.
+That makes the boundary unit-testable and the clock injectable, at the price
+of trusting the app clock — which OTP and token expiry already do. Both
+cutoffs sit far behind the rows' own expiry, so clock skew shifts a cleanup
+boundary, it does not delete live rows. The drift count is `count(*)::text`
+parsed to a number, because `bigint` arrives as a string and a silent `NaN`
+would read as "no drift"; an unreadable count throws.
+
+The drift fixture in the integration suite is real: the owner bumps one
+product's `quantity_on_hand` by one with no ledger movement (only the owner
+can write `inventory` — which is the point of the check), the job reports
+baseline+1 and alerts through the hook, and the row is restored in a
+`finally`. The alert seam is `DriftAlertHook`/`DRIFT_ALERT_HOOK`; the default
+implementation logs at `error`. `SENTRY_DSN` is validated in config but
+nothing consumes it yet, and a cleanup job is the wrong place to start a
+Sentry integration — when observability lands it replaces the hook class, not
+the call site.
+
+### 22.5 Partition maintenance stays outside, and now says so in ops docs
+
+`ensure_rlh_partition()` and `drop_old_rlh_partitions()` are plain
+`LANGUAGE plpgsql`, `prosecdef = false` (verified in `pg_proc`), executing
+DDL the API role does not have. `docs/ops-jobs.md` records the monthly
+owner-role cron with the exact calls, why granting DDL to `app_backend` is
+not the fix, and the missed-cron trap: rows land silently in the default
+partition, and once it holds a month's rows, creating that month's partition
+fails until they are moved. Phase-5 jobs (licence expiry, stale offers) are
+documented there and in `job-runner.ts` as a new definition in
+`maintenance-jobs.ts` — nothing else changes. No HTTP routes were added, so
+the OpenAPI document is untouched (`openapi:check` green, 22 paths).
+
+### 22.6 Test counts at the end of T2.17
+
+PostgreSQL was reachable, so the integration suite ran for real; it skips
+cleanly without `etarkari_test`. No Redis was reachable and none was needed.
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     83 files           994 passed, 19 skipped
+  of which         maintenance-jobs (unit, fake db)        9
+                   job-runner (unit, fake timers)         10
+                   bullmq-job-runner (unit, fake queue)    9
+                   jobs.service (unit, selection)         10
+                   jobs.integration (real database)        5
+pnpm lint, pnpm typecheck, test:e2e (87 passed), openapi:check: all green
+```
+
+Verified on a real boot after `nest build` with `RUN_JOBS=true` and no Redis:
+`JobsModule dependencies initialized`, the exactly-one-instance and timer-mode
+warnings, `job runner started (timer): otp-cleanup, refresh-cleanup,
+drift-check`, `/health` 200, and `job runner stopped (timer)` on SIGTERM.
+CI must still verify the BullMQ path against a real Redis and a clean
+`pnpm install --frozen-lockfile` (see 22.1).

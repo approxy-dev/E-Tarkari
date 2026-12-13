@@ -20,6 +20,7 @@ import { UsersModule } from './modules/users/users.module.js';
 import { AddressesModule } from './modules/addresses/addresses.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
+import { JobsModule } from './modules/jobs/jobs.module.js';
 
 @Module({
   imports: [
@@ -65,9 +66,12 @@ import { DevicesModule } from './modules/devices/devices.module.js';
     AdminModule,
     // T2.16. Push-token registration for any signed-in role.
     DevicesModule,
+    // T2.17. Maintenance jobs: BullMQ with Redis, timers without; processors
+    // only when RUN_JOBS=true. No HTTP surface.
+    JobsModule,
     HealthModule,
     PublicConfigModule,
-    // Phase 2+: JobsModule (T2.17), StoresModule, ...
+    // Phase 2+: StoresModule, ...
   ],
   providers: [
     // The global guard chain, in execution order (T2.14). Nest runs
