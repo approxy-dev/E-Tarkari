@@ -1,4 +1,5 @@
 import { Errors } from '../../common/errors/app-error.js';
+import { decodeCursor, type CursorPayload } from '../../common/pagination/pagination.js';
 import { hmacSha256Hex } from '../../crypto/hex.js';
 import { quantityToMilli } from '../products/variant-rules.js';
 
@@ -130,4 +131,57 @@ export function sameFingerprint(a: OrderFingerprint, b: OrderFingerprint): boole
  */
 export function deliveryCodeHash(hmacKey: string, orderId: string, code: string): string {
   return hmacSha256Hex(hmacKey, `delivery-code|${orderId}|${code}`);
+}
+
+/**
+ * Customer order reads + cancel (T4.08), phase4-notes §8.
+ *
+ * The list cursor is (`placedAt` desc, `id` desc) — newest first,
+ * the order-history reading order. The timestamp carries
+ * microsecond precision from SQL for the same reason favorites'
+ * does: a millisecond cursor would skip or repeat orders placed
+ * in the same millisecond. `id` is the unique tiebreaker.
+ */
+export interface OrdersCursor {
+  /** `orders.placed_at`, microseconds, UTC — as the repository formats it. */
+  t: string;
+  id: string;
+}
+
+const CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether a path segment can be an order id at all; else the ownership 404. */
+export function isOrderIdShape(segment: string): boolean {
+  return UUID_SHAPE.test(segment);
+}
+
+export function decodeOrdersCursor(raw: string): OrdersCursor {
+  const cursor = decodeCursor<OrdersCursor & CursorPayload>(raw, {
+    t: 'string',
+    id: 'string',
+  });
+  if (!CURSOR_TIMESTAMP.test(cursor.t) || !UUID_SHAPE.test(cursor.id)) {
+    throw Errors.validation([{ field: 'cursor', rule: 'cursor_invalid' }]);
+  }
+  return cursor;
+}
+
+/**
+ * The statuses a customer may cancel from (roadmap T4.08):
+ * `pending`, `accepted`, `preparing`. The DB transition table is
+ * wider — it also allows cancelling from `ready_for_pickup`,
+ * `rider_assigned` and `picked_up`, which are the store's, the
+ * rider's and the failed-delivery paths, not the customer's: once
+ * the order is packed the goods are weighed and the reservation
+ * has become a sale, so a customer cancel there would strand
+ * packed perishables. Anything else — including a repeat cancel
+ * of an already-cancelled order — is 409 `INVALID_ORDER_STATE`;
+ * cancel is deliberately not idempotent-200, because the second
+ * call carries a reason that would silently be discarded.
+ */
+export const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'accepted', 'preparing'] as const;
+
+export function canCustomerCancel(status: string): boolean {
+  return (CUSTOMER_CANCELLABLE_STATUSES as readonly string[]).includes(status);
 }

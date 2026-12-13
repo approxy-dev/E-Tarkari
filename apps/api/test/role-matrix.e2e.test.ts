@@ -321,6 +321,13 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // T4.07 order placement (customer only). Empty body and no
   // Idempotency-Key: validation refuses before any state is read.
   'POST /api/v1/me/orders': 422,
+  // T4.08 customer order reads + cancel (customer only). The list
+  // is a valid first page (200); the dummy order is nobody's
+  // (404 on detail); cancel's empty body lacks the required
+  // reason, so validation refuses first (422).
+  'GET /api/v1/me/orders': 200,
+  'GET /api/v1/me/orders/{id}': 404,
+  'POST /api/v1/me/orders/{id}/cancel': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

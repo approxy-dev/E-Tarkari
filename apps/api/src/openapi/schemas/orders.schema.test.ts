@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PlaceOrderRequestSchema } from './orders.schema.js';
+import {
+  CancelOrderRequestSchema,
+  OrdersQuerySchema,
+  PlaceOrderRequestSchema,
+} from './orders.schema.js';
 
 /**
  * Order-placement wire shape (T4.07): the quote's selection
@@ -91,5 +95,27 @@ describe('place order schema', () => {
     expect(
       PlaceOrderRequestSchema.safeParse({ ...BASE, items: ITEMS, total: '1.00' }).success,
     ).toBe(false);
+  });
+});
+
+describe('order reads + cancel schemas (T4.08)', () => {
+  it('list query: optional status filter, cursor and clamped limit inputs', () => {
+    expect(OrdersQuerySchema.parse({})).toEqual({});
+    expect(OrdersQuerySchema.parse({ status: 'preparing', limit: '5' })).toEqual({
+      status: 'preparing',
+      limit: 5,
+    });
+    expect(OrdersQuerySchema.safeParse({ status: 'shipped' }).success).toBe(false);
+    expect(OrdersQuerySchema.safeParse({ sort: 'total' }).success).toBe(false);
+  });
+
+  it('cancel requires a bounded reason and nothing else', () => {
+    expect(CancelOrderRequestSchema.parse({ reason: '  Ordered by mistake  ' })).toEqual({
+      reason: 'Ordered by mistake',
+    });
+    expect(CancelOrderRequestSchema.safeParse({}).success).toBe(false);
+    expect(CancelOrderRequestSchema.safeParse({ reason: '   ' }).success).toBe(false);
+    expect(CancelOrderRequestSchema.safeParse({ reason: 'x'.repeat(501) }).success).toBe(false);
+    expect(CancelOrderRequestSchema.safeParse({ reason: 'x', force: true }).success).toBe(false);
   });
 });

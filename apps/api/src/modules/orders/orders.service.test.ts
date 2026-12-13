@@ -15,6 +15,10 @@ import type { OfferEvaluation } from '../offers/offer-discount.rules.js';
 import type {
   AddressSnapshotRow,
   LockedCustomerRow,
+  OrderDetailRow,
+  OrderHistoryRow,
+  OrderRefundRow,
+  OrderSummaryRow,
   OrdersRepository,
   PlacedOrderItemRow,
   PlacedOrderRow,
@@ -69,6 +73,7 @@ function storeRow(overrides: Partial<StoreQuoteRow> = {}): StoreQuoteRow {
 
 function lineRow(overrides: Partial<QuoteLineRow> = {}): QuoteLineRow {
   return {
+    id: '66666666-6666-4666-8666-666666666667',
     variant_id: VARIANT_ID,
     product_id: PRODUCT_ID,
     store_id: STORE_ID,
@@ -118,6 +123,7 @@ function placedRow(overrides: Partial<PlacedOrderRow> = {}): PlacedOrderRow {
 
 function placedItem(overrides: Partial<PlacedOrderItemRow> = {}): PlacedOrderItemRow {
   return {
+    id: '66666666-6666-4666-8666-666666666667',
     variant_id: VARIANT_ID,
     product_name_en: 'Tomato',
     product_name_ne: 'गोलभेडा',
@@ -125,8 +131,13 @@ function placedItem(overrides: Partial<PlacedOrderItemRow> = {}): PlacedOrderIte
     variant_name_ne: 'प्रति केजी',
     unit: 'kg',
     quantity: '2.000',
+    quantity_fulfilled: null,
     unit_price: '100.00',
+    discount_amount: '0.00',
     line_total: '200.00',
+    is_returnable: true,
+    is_refundable: true,
+    return_window_hours: 24,
     ...overrides,
   };
 }
@@ -167,7 +178,65 @@ function evaluation(overrides: Partial<OfferEvaluation> = {}): OfferEvaluation {
   };
 }
 
+function summaryRow(overrides: Partial<OrderSummaryRow> = {}): OrderSummaryRow {
+  return {
+    id: ORDER_ID,
+    order_number: '100001',
+    status: 'pending',
+    payment_method: 'cod',
+    payment_status: 'pending',
+    total: '250.00',
+    item_count: 1,
+    placed_at: '2026-12-14T00:00:00.000Z',
+    placed_at_cursor: '2026-12-14T00:00:00.000000Z',
+    scheduled_for: null,
+    store_id: STORE_ID,
+    store_slug: 'test-store',
+    store_name_en: 'Test Store',
+    store_name_ne: 'परीक्षण पसल',
+    store_logo_url: null,
+    store_phone: '+9779812345678',
+    ...overrides,
+  };
+}
+
+function detailRow(overrides: Partial<OrderDetailRow> = {}): OrderDetailRow {
+  return {
+    ...summaryRow(),
+    delivery_address_id: ADDRESS_ID,
+    subtotal: '200.00',
+    discount_total: '0.00',
+    delivery_fee: '50.00',
+    delivery_discount: '0.00',
+    tax_total: '0.00',
+    packaging_fee: '0.00',
+    offer_id: null,
+    offer_code: null,
+    recipient_name: 'Test User',
+    recipient_phone: '+9779812345678',
+    delivery_address_text: 'Main Road, Dhangadhi',
+    latitude: 28.687,
+    longitude: 80.589,
+    delivery_instructions: null,
+    delivery_distance_m: 812,
+    cancellation_reason: null,
+    accepted_at: null,
+    ready_at: null,
+    picked_up_at: null,
+    delivered_at: null,
+    cancelled_at: null,
+    updated_at: '2026-12-14T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
 interface BuildOptions {
+  summaries?: OrderSummaryRow[];
+  detail?: OrderDetailRow | null;
+  history?: OrderHistoryRow[];
+  refundRows?: OrderRefundRow[];
+  lockedOrder?: { status: string; payment_method: string; total: string } | null;
+  cancelUpdated?: number;
   customer?: LockedCustomerRow | null;
   existing?: PlacedOrderRow | null;
   existingItems?: PlacedOrderItemRow[];
@@ -220,6 +289,26 @@ function build(options: BuildOptions = {}) {
     convertCart: vi.fn(async () => {
       calls.push('convertCart');
       return 1;
+    }),
+    listOrders: vi.fn(async () => options.summaries ?? [summaryRow()]),
+    findOwnedOrderDetail: vi.fn(async (): Promise<OrderDetailRow | null> =>
+      options.detail === undefined ? detailRow() : options.detail,
+    ),
+    statusHistory: vi.fn(
+      async (): Promise<OrderHistoryRow[]> =>
+        options.history ?? [
+          { from_status: null, to_status: 'pending', at: '2026-12-14T00:00:00.000Z' },
+        ],
+    ),
+    refunds: vi.fn(async (): Promise<OrderRefundRow[]> => options.refundRows ?? []),
+    lockOwnedOrder: vi.fn(async () =>
+      options.lockedOrder === undefined
+        ? { status: 'pending', payment_method: 'cod', total: '250.00' }
+        : options.lockedOrder,
+    ),
+    cancelOrder: vi.fn(async () => {
+      calls.push('cancelOrder');
+      return options.cancelUpdated ?? 1;
     }),
   };
   const checkoutRepo = {
@@ -658,5 +747,179 @@ describe('order placement', () => {
     expect((await codeOf(missingVariant.service.place(CUSTOMER, BODY, KEY))).code).toBe(
       'NOT_FOUND',
     );
+  });
+});
+
+describe('customer order reads + cancel (T4.08)', () => {
+  const RIDER: AuthenticatedUser = { ...CUSTOMER, role: 'rider' };
+
+  it('lists newest-first cards and mints the cursor from the last returned row', async () => {
+    const rows = [
+      summaryRow(),
+      summaryRow({ id: '99999999-9999-4999-8999-999999999998', order_number: '100000' }),
+    ];
+    const { service, repo } = build({ summaries: rows });
+    const page = await service.list(CUSTOMER, { status: 'pending', limit: 1 });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      id: ORDER_ID,
+      orderNumber: '100001',
+      itemCount: 1,
+      store: { slug: 'test-store', nameEn: 'Test Store' },
+    });
+    expect(page.items[0]).not.toHaveProperty('deliveryCode');
+    expect(page.nextCursor).not.toBeNull();
+    expect(repo.listOrders).toHaveBeenCalledWith(CUSTOMER.id, {
+      status: 'pending',
+      cursor: null,
+      fetchLimit: 2,
+    });
+
+    const last = await build({ summaries: rows }).service.list(CUSTOMER, { limit: 2 });
+    expect(last.nextCursor).toBeNull();
+    // A malformed cursor is a 422 before the database; a rider is a 403.
+    expect((await codeOf(service.list(CUSTOMER, { cursor: 'garbage!!' }))).code).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect((await codeOf(service.list(RIDER, {}))).code).toBe('FORBIDDEN');
+  });
+
+  it('detail renders snapshots, history and refunds — never a delivery code', async () => {
+    const { service } = build({
+      detail: detailRow({ status: 'cancelled', cancellation_reason: 'Changed my mind' }),
+      history: [
+        { from_status: null, to_status: 'pending', at: '2026-12-14T00:00:00.000Z' },
+        { from_status: 'pending', to_status: 'cancelled', at: '2026-12-14T00:05:00.000Z' },
+      ],
+      refundRows: [
+        {
+          id: '99999999-9999-4999-8999-999999999997',
+          amount: '250.00',
+          status: 'pending',
+          reason: 'order cancelled',
+          created_at: '2026-12-14T00:05:00.000Z',
+          processed_at: null,
+        },
+      ],
+    });
+    const detail = await service.detail(CUSTOMER, ORDER_ID);
+    expect(detail).toMatchObject({
+      status: 'cancelled',
+      cancellationReason: 'Changed my mind',
+      subtotal: '200.00',
+      delivery: { addressText: 'Main Road, Dhangadhi', distanceM: 812 },
+    });
+    expect(detail.items[0]).toMatchObject({ quantityFulfilled: null, lineTotal: '200.00' });
+    expect(detail.statusHistory.map((entry) => entry.toStatus)).toEqual(['pending', 'cancelled']);
+    expect(detail.refunds[0]).toMatchObject({ amount: '250.00', status: 'pending' });
+    expect(detail).not.toHaveProperty('deliveryCode');
+    expect(JSON.stringify(detail)).not.toContain('deliveryCode');
+  });
+
+  it('detail and cancel hide foreign, missing and malformed ids behind one 404', async () => {
+    const { service, repo } = build({ detail: null, lockedOrder: null });
+    expect((await codeOf(service.detail(CUSTOMER, ORDER_ID))).code).toBe('NOT_FOUND');
+    expect((await codeOf(service.detail(CUSTOMER, 'not-a-uuid'))).code).toBe('NOT_FOUND');
+    expect((await codeOf(service.cancel(CUSTOMER, ORDER_ID, { reason: 'x' }))).code).toBe(
+      'NOT_FOUND',
+    );
+    expect((await codeOf(service.cancel(CUSTOMER, 'not-a-uuid', { reason: 'x' }))).code).toBe(
+      'NOT_FOUND',
+    );
+    expect(repo.cancelOrder).not.toHaveBeenCalled();
+    expect((await codeOf(service.detail(RIDER, ORDER_ID))).code).toBe('FORBIDDEN');
+    expect((await codeOf(service.cancel(RIDER, ORDER_ID, { reason: 'x' }))).code).toBe('FORBIDDEN');
+  });
+
+  it('cancels from preparing, audits the decision with the queued refund', async () => {
+    const { service, repo, audit } = build({
+      lockedOrder: { status: 'preparing', payment_method: 'wallet', total: '250.00' },
+      detail: detailRow({
+        status: 'cancelled',
+        payment_method: 'wallet',
+        cancellation_reason: 'Ordered by mistake',
+        cancelled_at: '2026-12-14T00:05:00.000Z',
+      }),
+      refundRows: [
+        {
+          id: '99999999-9999-4999-8999-999999999997',
+          amount: '250.00',
+          status: 'pending',
+          reason: 'order cancelled',
+          created_at: '2026-12-14T00:05:00.000Z',
+          processed_at: null,
+        },
+      ],
+    });
+    const detail = await service.cancel(
+      CUSTOMER,
+      ORDER_ID,
+      { reason: '  Ordered by mistake  ' },
+      { ip: '198.51.100.1' },
+    );
+    expect(detail.status).toBe('cancelled');
+    expect(detail.refunds).toHaveLength(1);
+    // The reason is stored trimmed, against this customer.
+    expect(repo.cancelOrder).toHaveBeenCalledWith(expect.anything(), {
+      orderId: ORDER_ID,
+      customerId: CUSTOMER.id,
+      reason: 'Ordered by mistake',
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'order.cancel',
+        entityType: 'order',
+        entityId: ORDER_ID,
+        data: expect.objectContaining({
+          fromStatus: 'preparing',
+          reason: 'Ordered by mistake',
+          paymentMethod: 'wallet',
+          refundQueued: '250.00',
+        }),
+      }),
+    );
+  });
+
+  it('refuses ready and repeat cancels with INVALID_ORDER_STATE naming the status', async () => {
+    for (const status of ['ready_for_pickup', 'rider_assigned', 'delivered', 'cancelled']) {
+      const { service, repo, audit } = build({
+        lockedOrder: { status, payment_method: 'cod', total: '250.00' },
+      });
+      const error = await codeOf(service.cancel(CUSTOMER, ORDER_ID, { reason: 'x' }));
+      expect(error.code).toBe('INVALID_ORDER_STATE');
+      expect(error.statusCode).toBe(409);
+      expect(error.params).toMatchObject({ fromStatus: status, toStatus: 'cancelled' });
+      expect(repo.cancelOrder).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a suspended customer may cancel; a deleted account is 401', async () => {
+    const suspended = build({
+      customer: {
+        status: 'suspended',
+        full_name: 'Test User',
+        phone: '+9779812345678',
+        deleted_at: null,
+      },
+      detail: detailRow({ status: 'cancelled', cancellation_reason: 'x' }),
+    });
+    await expect(
+      suspended.service.cancel(CUSTOMER, ORDER_ID, { reason: 'x' }),
+    ).resolves.toMatchObject({ status: 'cancelled' });
+
+    const deleted = build({
+      customer: {
+        status: 'active',
+        full_name: 'Test User',
+        phone: '+9779812345678',
+        deleted_at: new Date(),
+      },
+    });
+    expect((await codeOf(deleted.service.cancel(CUSTOMER, ORDER_ID, { reason: 'x' }))).code).toBe(
+      'UNAUTHORIZED',
+    );
+    expect(deleted.repo.cancelOrder).not.toHaveBeenCalled();
   });
 });

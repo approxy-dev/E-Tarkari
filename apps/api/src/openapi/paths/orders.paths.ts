@@ -2,17 +2,26 @@ import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { servedPath } from '../../http/routing.js';
 import { z } from '../registry.js';
 import { ErrorEnvelopeSchema } from '../schemas/common.schema.js';
-import { PlaceOrderRequestSchema, PlaceOrderResponseSchema } from '../schemas/orders.schema.js';
+import {
+  CancelOrderRequestSchema,
+  OrderDetailSchema,
+  OrdersQuerySchema,
+  OrdersResponseSchema,
+  PlaceOrderRequestSchema,
+  PlaceOrderResponseSchema,
+} from '../schemas/orders.schema.js';
 import {
   COMMON_ERROR_RESPONSES,
   FORBIDDEN_RESPONSE,
   UNAUTHORIZED_RESPONSE,
+  VALIDATION_ERROR_RESPONSE,
 } from './health.paths.js';
 
 /**
- * Registers the order-placement operation (T4.07). The `x-roles`
- * value duplicates the controller's `@Roles('customer')`;
- * `compareRoutes` checks the two agree at boot.
+ * Registers the customer order operations (T4.07 placement,
+ * T4.08 reads + cancel). The `x-roles` values duplicate the
+ * controller's `@Roles('customer')`; `compareRoutes` checks the
+ * two agree at boot.
  */
 
 function errorResponse(description: string) {
@@ -106,6 +115,112 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
         '`NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist ' +
           'until Phase 5; use `cod` or `wallet`.',
       ),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('me/orders', ''),
+    operationId: 'listOrders',
+    summary: 'List my orders, newest first',
+    description:
+      'The caller’s orders as summary cards, newest placed first, ' +
+      'keyset-paginated, optionally filtered to one `status`. Only ' +
+      'the caller’s own orders ever appear. The delivery code is ' +
+      'not on the card — it was returned once by placement and ' +
+      'only its HMAC is stored, so no read can redisplay it.',
+    tags: ['orders'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: { query: OrdersQuerySchema },
+    responses: {
+      200: {
+        description: 'One keyset page of the caller’s orders.',
+        content: { 'application/json': { schema: OrdersResponseSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('me/orders', '{id}'),
+    operationId: 'getOrder',
+    summary: 'Read one of my orders in full',
+    description:
+      'The caller’s order with its snapshot lines (including ' +
+      'fulfilled quantities once packed), money breakdown, store ' +
+      'summary, delivery snapshot, status history, payment ' +
+      'method/status, schedule and any refunds. Another ' +
+      'customer’s order, a missing id and a malformed id are the ' +
+      'same 404. The delivery code is never returned: only its ' +
+      'HMAC is stored, so the code from the placement 201 is the ' +
+      'only copy and the client stores it.',
+    tags: ['orders'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The order id.' }),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'The order in full.',
+        content: { 'application/json': { schema: OrderDetailSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: no such order of the caller’s.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me/orders', '{id}/cancel'),
+    operationId: 'cancelOrder',
+    summary: 'Cancel one of my orders',
+    description:
+      'Cancels the caller’s order from `pending`, `accepted` or ' +
+      '`preparing` — once packed (`ready_for_pickup` and beyond) ' +
+      'the customer can no longer cancel. The `reason` is ' +
+      'required and stored on the order. The database releases ' +
+      'the stock reservation and any coupon usage and queues a ' +
+      'pending refund for prepaid money (wallet orders included); ' +
+      'the answer is the order detail as cancelled, refund row ' +
+      'included. Cancelling an order in any other state — a ' +
+      'repeat cancel included — is 409 `INVALID_ORDER_STATE` ' +
+      'naming the current status; it is not idempotent. Another ' +
+      'customer’s order is the same 404 as a missing one. ' +
+      'Cookie-authenticated callers must send the CSRF header.',
+    tags: ['orders'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The order id.' }),
+      }),
+      body: { content: { 'application/json': { schema: CancelOrderRequestSchema } } },
+    },
+    responses: {
+      200: {
+        description: 'The order as cancelled, with any queued refund.',
+        content: { 'application/json': { schema: OrderDetailSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: no such order of the caller’s.'),
+      409: errorResponse(
+        '`INVALID_ORDER_STATE`: the order is not `pending`, ' +
+          '`accepted` or `preparing` (already cancelled included). ' +
+          'Nothing changed.',
+      ),
+      422: VALIDATION_ERROR_RESPONSE,
       ...COMMON_ERROR_RESPONSES,
     },
   });

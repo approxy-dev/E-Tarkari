@@ -338,6 +338,19 @@ export const RATE_LIMITS = {
    * consuming coupon usage) from one account across many IPs.
    */
   orderPlacement: { bucket: 'orderPlacement', key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Customer order reads (T4.08): list + detail share one per-user
+   * bucket at the offer/favorite-read bound. Status polling (the
+   * T4.10 default) is a detail read every few seconds while an
+   * order is live; 120/min leaves that room while bounding a loop.
+   */
+  orderReads: { bucket: 'orderReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Customer order cancel (T4.08): per user, sized like placement
+   * — a real customer cancels rarely, a loop flipping orders
+   * (each releasing stock and queueing refunds) is bounded.
+   */
+  orderCancel: { bucket: 'orderCancel', key: 'user', limit: 30, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -2,12 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
+import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AuditService } from '../../common/audit/audit.service.js';
 import { AppConfig } from '../../config/config.module.js';
 import { randomDigits } from '../../crypto/random.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
-import type { PlaceOrderRequest, PlaceOrderResponse } from '../../openapi/schemas/orders.schema.js';
+import type {
+  CancelOrderRequest,
+  OrderDetail,
+  OrderSummary,
+  OrdersQuery,
+  PlaceOrderRequest,
+  PlaceOrderResponse,
+} from '../../openapi/schemas/orders.schema.js';
 import { formatMilli, formatPaisa, lineTotalPaisa, trimMilli } from '../cart/cart.rules.js';
 import { CheckoutRepository, type QuoteLineRow } from '../checkout/checkout.repository.js';
 import { lineIssues, orderVerdicts } from '../checkout/checkout.rules.js';
@@ -15,12 +23,19 @@ import { OfferDiscountService } from '../offers/offer-discount.service.js';
 import { moneyToPaisa, quantityToMilli } from '../products/variant-rules.js';
 import {
   OrdersRepository,
+  type OrderDetailRow,
+  type OrderHistoryRow,
+  type OrderRefundRow,
+  type OrderSummaryRow,
   type PlacedOrderItemRow,
   type PlacedOrderRow,
 } from './orders.repository.js';
 import {
   assertScheduledWindow,
+  canCustomerCancel,
+  decodeOrdersCursor,
   deliveryCodeHash,
+  isOrderIdShape,
   fingerprintItems,
   normalizeInstructions,
   normalizeOfferCode,
@@ -322,6 +337,118 @@ export class OrdersService {
     );
   }
 
+  /** `GET /me/orders`: the caller's orders, newest first, keyset-paged. */
+  async list(caller: AuthenticatedUser, query: OrdersQuery): Promise<CursorPage<OrderSummary>> {
+    if (caller.role !== 'customer') throw Errors.forbidden();
+    // Decode before the database: a malformed cursor is a 422
+    // about the request, answered the same for every caller.
+    const cursor = query.cursor === undefined ? null : decodeOrdersCursor(query.cursor);
+    const limit = clampLimit(query.limit);
+    const rows = await this.repo.listOrders(caller.id, {
+      status: query.status ?? null,
+      cursor,
+      fetchLimit: limit + 1,
+    });
+    return cursorPage(rows, limit, toSummary, (row) => ({
+      t: row.placed_at_cursor,
+      id: row.id,
+    }));
+  }
+
+  /** `GET /me/orders/:id`: the caller's order in full, or the ownership 404. */
+  async detail(caller: AuthenticatedUser, orderId: string): Promise<OrderDetail> {
+    if (caller.role !== 'customer') throw Errors.forbidden();
+    if (!isOrderIdShape(orderId)) throw Errors.notFound('order');
+    const row = await this.repo.findOwnedOrderDetail(caller.id, orderId);
+    if (row === null) throw Errors.notFound('order');
+    const [items, history, refunds] = await Promise.all([
+      this.repo.orderItems(undefined, orderId),
+      this.repo.statusHistory(orderId),
+      this.repo.refunds(orderId),
+    ]);
+    return toDetail(row, items, history, refunds);
+  }
+
+  /**
+   * `POST /me/orders/:id/cancel`: cancel from
+   * `pending`/`accepted`/`preparing` with a required reason.
+   * Customer row locked first (the placement serialisation
+   * point), then the order row, so a concurrent store transition
+   * or double-tap is decided by whoever locks first and the
+   * loser re-reads the decided status. The update's triggers do
+   * the rest — stock and coupon released, prepaid refund queued,
+   * history written with this caller as actor (`withTx` sets
+   * `app.user_id`) — and the answer is the detail re-read inside
+   * the same transaction, refund row included.
+   */
+  async cancel(
+    caller: AuthenticatedUser,
+    orderId: string,
+    body: CancelOrderRequest,
+    options: { ip?: string | null } = {},
+  ): Promise<OrderDetail> {
+    if (caller.role !== 'customer') throw Errors.forbidden();
+    if (!isOrderIdShape(orderId)) throw Errors.notFound('order');
+    const reason = body.reason.trim();
+    return this.db.withTx(
+      caller.id,
+      async (client) => {
+        const customer = await this.repo.lockCustomer(client, caller.id);
+        if (customer === null || customer.deleted_at !== null) throw Errors.unauthorized();
+        // A suspended customer may still cancel: it only releases
+        // stock and queues their money back. Placement refuses
+        // them; trapping their reservation would help nobody.
+        const locked = await this.repo.lockOwnedOrder(client, caller.id, orderId);
+        if (locked === null) throw Errors.notFound('order');
+        if (!canCustomerCancel(locked.status)) {
+          throw new AppError('INVALID_ORDER_STATE', {
+            fromStatus: locked.status,
+            toStatus: 'cancelled',
+          });
+        }
+        const updated = await this.repo.cancelOrder(client, {
+          orderId,
+          customerId: caller.id,
+          reason,
+        });
+        if (updated !== 1) {
+          throw new AppError('INVALID_ORDER_STATE', {
+            fromStatus: locked.status,
+            toStatus: 'cancelled',
+          });
+        }
+        const row = await this.repo.findOwnedOrderDetail(caller.id, orderId, client);
+        const items = await this.repo.orderItems(client, orderId);
+        const history = await this.repo.statusHistory(orderId, client);
+        const refunds = await this.repo.refunds(orderId, client);
+        // The refund this cancel queued, if prepaid money existed:
+        // the pending row the trigger just wrote for the full
+        // paid remainder. Named in the audit so support can follow
+        // the money without joining.
+        const queued = refunds.filter((refund) => refund.status === 'pending').at(-1);
+        await this.audit.record(client, {
+          actorUserId: caller.id,
+          action: 'order.cancel',
+          entityType: 'order',
+          entityId: orderId,
+          data: {
+            fromStatus: locked.status,
+            reason,
+            paymentMethod: locked.payment_method,
+            total: locked.total,
+            refundQueued: queued?.amount ?? null,
+          },
+          ip: options.ip ?? null,
+        });
+        return toDetail(row!, items, history, refunds);
+      },
+      // A deadlock against a store transition rolls back whole;
+      // the re-run re-judges the status under the locks, so it
+      // answers the decided state instead of cancelling twice.
+      { retries: 2 },
+    );
+  }
+
   /**
    * The request's semantic fingerprint for replay judgement. A
    * cart selection reads the cart's lines in whatever state the
@@ -523,5 +650,95 @@ function toWire(
     })),
     placedAt: order.placed_at,
     scheduledFor: order.scheduled_for,
+  };
+}
+
+/** One list card from its row. */
+function toSummary(row: OrderSummaryRow): OrderSummary {
+  return {
+    id: row.id,
+    orderNumber: row.order_number,
+    store: {
+      id: row.store_id,
+      slug: row.store_slug,
+      nameEn: row.store_name_en,
+      nameNe: row.store_name_ne,
+      logoUrl: row.store_logo_url,
+      phone: row.store_phone,
+    },
+    status: row.status as OrderSummary['status'],
+    paymentMethod: row.payment_method as OrderSummary['paymentMethod'],
+    paymentStatus: row.payment_status as OrderSummary['paymentStatus'],
+    total: row.total,
+    itemCount: row.item_count,
+    placedAt: row.placed_at,
+    scheduledFor: row.scheduled_for,
+  };
+}
+
+/** The detail from its rows — snapshots as stored, no delivery code (decision 6). */
+function toDetail(
+  row: OrderDetailRow,
+  items: readonly PlacedOrderItemRow[],
+  history: readonly OrderHistoryRow[],
+  refunds: readonly OrderRefundRow[],
+): OrderDetail {
+  return {
+    ...toSummary(row),
+    subtotal: row.subtotal,
+    discount: row.discount_total,
+    deliveryFee: row.delivery_fee,
+    deliveryDiscount: row.delivery_discount,
+    taxTotal: row.tax_total,
+    packagingFee: row.packaging_fee,
+    offerId: row.offer_id,
+    offerCode: row.offer_code,
+    items: items.map((item) => ({
+      id: item.id,
+      variantId: item.variant_id,
+      productNameEn: item.product_name_en,
+      productNameNe: item.product_name_ne,
+      variantNameEn: item.variant_name_en,
+      variantNameNe: item.variant_name_ne,
+      unit: item.unit as OrderDetail['items'][number]['unit'],
+      quantity: item.quantity,
+      quantityFulfilled: item.quantity_fulfilled,
+      unitPrice: item.unit_price,
+      discountAmount: item.discount_amount,
+      lineTotal: item.line_total,
+      isReturnable: item.is_returnable,
+      isRefundable: item.is_refundable,
+      returnWindowHours: item.return_window_hours,
+    })),
+    delivery: {
+      addressId: row.delivery_address_id,
+      recipientName: row.recipient_name,
+      recipientPhone: row.recipient_phone,
+      addressText: row.delivery_address_text,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      instructions: row.delivery_instructions,
+      distanceM: row.delivery_distance_m,
+    },
+    statusHistory: history.map((entry) => ({
+      fromStatus: entry.from_status as OrderDetail['statusHistory'][number]['fromStatus'],
+      toStatus: entry.to_status as OrderDetail['statusHistory'][number]['toStatus'],
+      at: entry.at,
+    })),
+    refunds: refunds.map((refund) => ({
+      id: refund.id,
+      amount: refund.amount,
+      status: refund.status as OrderDetail['refunds'][number]['status'],
+      reason: refund.reason,
+      createdAt: refund.created_at,
+      processedAt: refund.processed_at,
+    })),
+    cancellationReason: row.cancellation_reason,
+    acceptedAt: row.accepted_at,
+    readyAt: row.ready_at,
+    pickedUpAt: row.picked_up_at,
+    deliveredAt: row.delivered_at,
+    cancelledAt: row.cancelled_at,
+    updatedAt: row.updated_at,
   };
 }

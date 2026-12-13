@@ -724,6 +724,23 @@
         "description": "One stock batch. Quantities and cost are decimal strings, never JSON numbers; dates are calendar dates.",
         "additionalProperties": false
       },
+      "CancelOrderRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the customer is cancelling, required, stored verbatim (trimmed) on the order. A client may send a canned choice or free text; the column is text, not an enum.",
+            "example": "Ordered by mistake"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "A customer cancellation: the reason is the whole body."
+      },
       "CartItem": {
         "type": "object",
         "properties": {
@@ -4705,6 +4722,635 @@
         ],
         "additionalProperties": false,
         "description": "One offer target. A store offer may target only its own store's products (another store's is 422); categories are the global taxonomy and cover their subtree. A platform offer may target any product or category."
+      },
+      "OrderDelivery": {
+        "type": "object",
+        "properties": {
+          "addressId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The saved address the snapshot came from, when it still exists."
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "recipientPhone": {
+            "type": "string"
+          },
+          "addressText": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "instructions": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rider instructions given at placement."
+          },
+          "distanceM": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Store-to-door distance the DB measured at placement, metres."
+          }
+        },
+        "required": [
+          "addressId",
+          "recipientName",
+          "recipientPhone",
+          "addressText",
+          "latitude",
+          "longitude",
+          "instructions",
+          "distanceM"
+        ],
+        "description": "Where the order is going, snapshotted at placement.",
+        "additionalProperties": false
+      },
+      "OrderDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "store": {
+            "$ref": "#/components/schemas/OrderStoreSummary"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Sum of the rounded line totals, NPR decimal string."
+          },
+          "discount": {
+            "type": "string",
+            "description": "Goods discount from the applied offer, NPR decimal string."
+          },
+          "deliveryFee": {
+            "type": "string",
+            "description": "Delivery fee the DB derived, NPR decimal string."
+          },
+          "deliveryDiscount": {
+            "type": "string",
+            "description": "Delivery fee waived, NPR decimal string."
+          },
+          "taxTotal": {
+            "type": "string",
+            "description": "NPR decimal string; `\"0.00\"` in the pilot."
+          },
+          "packagingFee": {
+            "type": "string",
+            "description": "NPR decimal string; `\"0.00\"` in the pilot."
+          },
+          "total": {
+            "type": "string",
+            "description": "`subtotal - discount + deliveryFee - deliveryDiscount + taxTotal + packagingFee`."
+          },
+          "offerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The applied offer, or null."
+          },
+          "offerCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The applied offer’s code; null for none or an auto-applied sale."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderDetailItem"
+            },
+            "description": "Snapshot lines, name-ordered."
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/OrderDelivery"
+          },
+          "statusHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusHistoryEntry"
+            },
+            "description": "Every transition, oldest first; placement is the first entry."
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderRefund"
+            },
+            "description": "Refunds against the order, oldest first."
+          },
+          "cancellationReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the order was cancelled or rejected; null otherwise."
+          },
+          "placedAt": {
+            "type": "string",
+            "description": "When the order was placed, ISO 8601 UTC."
+          },
+          "scheduledFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Scheduled delivery, ISO 8601 UTC, or null."
+          },
+          "acceptedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "readyAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pickedUpAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deliveredAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When cancelled or rejected, or null."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "Last change to the order row, ISO 8601 UTC — a polling client’s version."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "store",
+          "status",
+          "paymentMethod",
+          "paymentStatus",
+          "subtotal",
+          "discount",
+          "deliveryFee",
+          "deliveryDiscount",
+          "taxTotal",
+          "packagingFee",
+          "total",
+          "offerId",
+          "offerCode",
+          "items",
+          "delivery",
+          "statusHistory",
+          "refunds",
+          "cancellationReason",
+          "placedAt",
+          "scheduledFor",
+          "acceptedAt",
+          "readyAt",
+          "pickedUpAt",
+          "deliveredAt",
+          "cancelledAt",
+          "updatedAt"
+        ],
+        "description": "The caller’s order in full: snapshot lines with fulfilled quantities, money breakdown, delivery snapshot, status history and refunds. The delivery code is never returned here — only its HMAC is stored, so the code from the placement 201 is the only copy; the client stores it.",
+        "additionalProperties": false
+      },
+      "OrderDetailItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `order_items` row id (returns address lines by it)."
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameNe": {
+            "type": "string"
+          },
+          "variantNameEn": {
+            "type": "string"
+          },
+          "variantNameNe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What one sold unit of this variant is."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Ordered quantity in sold units, decimal string (3dp)."
+          },
+          "quantityFulfilled": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Actually weighed/packed quantity once the store packs the order, decimal string; null until then. `lineTotal` follows it."
+          },
+          "unitPrice": {
+            "type": "string",
+            "description": "Price at placement, NPR decimal string."
+          },
+          "discountAmount": {
+            "type": "string",
+            "description": "Line-level sale discount snapshot, NPR decimal string."
+          },
+          "lineTotal": {
+            "type": "string",
+            "description": "Unit price × fulfilled (else ordered) quantity, rounded half-up, minus `discountAmount`, NPR decimal string."
+          },
+          "isReturnable": {
+            "type": "boolean",
+            "description": "Return policy frozen at placement."
+          },
+          "isRefundable": {
+            "type": "boolean",
+            "description": "Refund policy frozen at placement."
+          },
+          "returnWindowHours": {
+            "type": "integer",
+            "description": "Return window frozen at placement."
+          }
+        },
+        "required": [
+          "id",
+          "variantId",
+          "productNameEn",
+          "productNameNe",
+          "variantNameEn",
+          "variantNameNe",
+          "unit",
+          "quantity",
+          "quantityFulfilled",
+          "unitPrice",
+          "discountAmount",
+          "lineTotal",
+          "isReturnable",
+          "isRefundable",
+          "returnWindowHours"
+        ],
+        "description": "One order line at its placement snapshot, with fulfilment.",
+        "additionalProperties": false
+      },
+      "OrderRefund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Refund amount, NPR decimal string."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processed",
+              "failed"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the refund exists, as the DB recorded it (e.g. \"order cancelled\")."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the refund was queued, ISO 8601 UTC."
+          },
+          "processedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the refund was processed, ISO 8601 UTC, or null while pending."
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "status",
+          "reason",
+          "createdAt",
+          "processedAt"
+        ],
+        "description": "A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; processing is Phase 5.",
+        "additionalProperties": false
+      },
+      "OrdersQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ],
+            "description": "Only orders in this status. Omit for every status; clients group active vs past orders themselves.",
+            "example": "pending"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Order list query: newest placed first, optionally one status."
+      },
+      "OrdersResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the caller’s orders, newest placed first.",
+        "additionalProperties": false
+      },
+      "OrderStatusHistoryEntry": {
+        "type": "object",
+        "properties": {
+          "fromStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled",
+              null
+            ],
+            "description": "Null on the placement entry."
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "description": "When the transition happened, ISO 8601 UTC."
+          }
+        },
+        "required": [
+          "fromStatus",
+          "toStatus",
+          "at"
+        ],
+        "description": "One `order_status_history` transition. The actor is not exposed to the customer; the cancellation/rejection reason rides the detail’s `cancellationReason`.",
+        "additionalProperties": false
+      },
+      "OrderStoreSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The store’s public slug, for linking to it."
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the store logo, when set."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The store’s contact phone."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameEn",
+          "nameNe",
+          "logoUrl",
+          "phone"
+        ],
+        "description": "The store an order was placed at. Names, slug, logo and phone are the store’s current values — orders snapshot the delivery address and the lines, not the storefront.",
+        "additionalProperties": false
+      },
+      "OrderSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "store": {
+            "$ref": "#/components/schemas/OrderStoreSummary"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "total": {
+            "type": "string",
+            "description": "Current order total, NPR decimal string."
+          },
+          "itemCount": {
+            "type": "integer",
+            "description": "Snapshot lines on the order."
+          },
+          "placedAt": {
+            "type": "string",
+            "description": "When the order was placed, ISO 8601 UTC."
+          },
+          "scheduledFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scheduled delivery time, ISO 8601 UTC, or null."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "store",
+          "status",
+          "paymentMethod",
+          "paymentStatus",
+          "total",
+          "itemCount",
+          "placedAt",
+          "scheduledFor"
+        ],
+        "description": "One of the caller’s orders as a list card.",
+        "additionalProperties": false
       },
       "OtpRequestBody": {
         "type": "object",
@@ -21680,6 +22326,391 @@
           },
           "501": {
             "description": "`NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist until Phase 5; use `cod` or `wallet`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listOrders",
+        "summary": "List my orders, newest first",
+        "description": "The caller’s orders as summary cards, newest placed first, keyset-paginated, optionally filtered to one `status`. Only the caller’s own orders ever appear. The delivery code is not on the card — it was returned once by placement and only its HMAC is stored, so no read can redisplay it.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "accepted",
+                "rejected",
+                "preparing",
+                "ready_for_pickup",
+                "rider_assigned",
+                "picked_up",
+                "delivered",
+                "cancelled"
+              ],
+              "description": "Only orders in this status. Omit for every status; clients group active vs past orders themselves.",
+              "example": "pending"
+            },
+            "required": false,
+            "description": "Only orders in this status. Omit for every status; clients group active vs past orders themselves.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of the caller’s orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders/{id}": {
+      "get": {
+        "operationId": "getOrder",
+        "summary": "Read one of my orders in full",
+        "description": "The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order in full.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order of the caller’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders/{id}/cancel": {
+      "post": {
+        "operationId": "cancelOrder",
+        "summary": "Cancel one of my orders",
+        "description": "Cancels the caller’s order from `pending`, `accepted` or `preparing` — once packed (`ready_for_pickup` and beyond) the customer can no longer cancel. The `reason` is required and stored on the order. The database releases the stock reservation and any coupon usage and queues a pending refund for prepaid money (wallet orders included); the answer is the order detail as cancelled, refund row included. Cancelling an order in any other state — a repeat cancel included — is 409 `INVALID_ORDER_STATE` naming the current status; it is not idempotent. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order as cancelled, with any queued refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order of the caller’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not `pending`, `accepted` or `preparing` (already cancelled included). Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
             "content": {
               "application/json": {
                 "schema": {

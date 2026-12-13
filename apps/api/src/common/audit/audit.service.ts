@@ -241,6 +241,17 @@ export const AUDIT_ACTIONS = {
    * writes no second row.
    */
   orderPlace: 'order.place',
+  /**
+   * A customer cancelled their order (T4.08). The status history
+   * already records the transition and its actor
+   * (`log_order_status`, from `app.user_id`); this row is the
+   * decision record beside it — the `offer.approve` pairing, not a
+   * duplicate — carrying what history cannot: the reason, the
+   * status cancelled from, and the refund the DB queued for
+   * prepaid money. Data: from status, reason, payment method,
+   * total, queued refund amount (null when nothing was prepaid).
+   */
+  orderCancel: 'order.cancel',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

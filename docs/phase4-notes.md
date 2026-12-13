@@ -1166,3 +1166,120 @@ operations). No migration, so no `db:verify` in this task.
 `etarkari_test` was refreshed first (`db:test-create`, 6
 migrations). Shared was built before `openapi:export` (the T4.04
 trap).
+
+## 8. T4.08 — Customer order reads + cancel
+
+Three operations on the placement controller, no migration, no new
+error codes (`INVALID_ORDER_STATE` already existed, 409):
+`GET /me/orders`, `GET /me/orders/:id`, `POST /me/orders/:id/cancel`.
+OpenAPI regenerated (78 paths, 120 operations) with the shared
+client; the role matrix gained the three allowed-role answers
+(list 200, dummy detail 404, empty-body cancel 422). Rate limits:
+`orderReads` 120/min per user (list + detail; status polling
+headroom for T4.10), `orderCancel` 30/15 min per user. CSRF on
+cancel, as everywhere.
+
+### 8.1 The delivery code is never redisplayed (roadmap deviation)
+
+The roadmap line shows the delivery code on detail "only while
+undelivered", but §7.2 stored only its HMAC, so redisplay is
+impossible. The alternative — regenerate the code on read —
+invalidates the copy the placement 201 handed the client every
+time any session reads the order, and lets a stolen session rotate
+the handover secret at will; a customer who screenshotted the
+code would find it silently wrong at the door. **Decision: no
+read returns the code at all** (the field is absent, not null);
+the client stores it from the placement response, exactly as it
+already must for an idempotent replay (§7.2). Recorded as a
+deliberate deviation, in the schema and path descriptions too,
+so no client is built expecting it.
+
+### 8.2 Reads: summary cards, one full snapshot detail
+
+The list is keyset-paged (`placed_at` desc, `id` desc,
+microsecond cursor — the favorites pattern), optionally filtered
+to one `status`, and renders cards: order number, store summary
+(id, slug, bilingual names, logo, phone — live storefront values;
+orders snapshot the address and lines, not the store), status,
+payment method/status, total, line count, placed/scheduled times.
+The detail is the whole record: snapshot lines including
+`quantityFulfilled`, line discount and the frozen return policy,
+money breakdown with `offerCode`, delivery snapshot (recipient,
+text, pin, instructions, DB-measured distance), status history
+oldest-first (actor not exposed to the customer; the reason rides
+`cancellationReason`), refunds oldest-first, every lifecycle
+timestamp and `updatedAt` as a polling version. Another
+customer's order, a missing id and a malformed id are the one
+ownership 404, on detail and cancel alike; every statement is
+scoped by `customer_id`.
+
+### 8.3 Cancel: narrow, reasoned, not idempotent
+
+Allowed from `pending`/`accepted`/`preparing` only — deliberately
+narrower than the DB transition table, which also permits
+cancelling from `ready_for_pickup`/`rider_assigned`/`picked_up`
+(the store's, rider's and failed-delivery paths). Once packed,
+the reservation has become a sale of weighed perishables; the
+customer's window closes. Anything else, **a repeat cancel
+included, is 409 `INVALID_ORDER_STATE`** with `fromStatus`/
+`toStatus` params — cancel is not idempotent-200, because the
+second call carries a reason that would silently be discarded;
+a client unsure whether its cancel landed reads the detail.
+
+`reason` is required free text (trimmed, 1–500, the offer-decision
+bound), stored verbatim on `orders.cancellation_reason` with
+`cancelled_by` = the customer; the column is `TEXT`, there is no
+cancel-reason enum to honour, and a client may send a canned
+choice as the string (T4.10's `store_timeout` fits the same
+column). `cancelled_at` is the transition trigger's stamp, the
+history note stays null (G14). The customer row locks first (the
+placement serialisation point), then the order row `FOR UPDATE`,
+so a concurrent store transition or double-tap is decided by
+whoever locks first and the loser re-reads the decided status;
+the UPDATE repeats the status predicate as backstop. A suspended
+customer may still cancel — it only releases stock and queues
+their money back — while a deleted account is 401, as placement.
+
+Everything consequential is the DB's, verified not
+reimplemented: `order_status_effects` releases the stock
+reservation and the coupon usage (`used_count` back down,
+redemption `released_at` set — the coupon is usable again even
+at a per-user limit of 1) and queues a `pending` refund for
+prepaid money, linked to the payment; a wallet order's balance is
+not re-credited until Phase 5 processes the refund, and
+`payment_status` stays `paid` meanwhile. COD queues nothing —
+no cash existed. The answer is the detail re-read inside the
+cancelling transaction, refund row included, at 200.
+
+Audit `order.cancel` beside the history row, not instead of it:
+`log_order_status` already records the transition with the
+customer as actor (from `app.user_id`, set by `withTx` — proven
+in e2e), so the audit row is the decision record history cannot
+carry, the `offer.approve` pairing: from-status, reason, payment
+method, total, and the queued refund amount (null when nothing
+was prepaid).
+
+### 8.4 Tests and verification
+
+New: rules +3 (cancellable set narrower than the DB table,
+microsecond cursor round-trip/foreign shapes, id shape), schema
++2 (list query, cancel reason bounds/strictness), service +6
+(list cursor/filter/no-code, detail snapshots/history/refunds,
+ownership 404s, preparing cancel + audit with queued refund,
+ready/repeat 409s, suspended-may-cancel vs deleted 401), audit
+catalog entry, role-matrix entries, shared dispatch count
+117 → 120, and `test/order-reads-cancel.e2e.test.ts` (7:
+detail snapshot + fulfilled qty + isolation; list order/cursor
+walk/filter; cancel restores reserved stock with
+reason/by/at, history actor, audit, no COD refund, repeat 409;
+coupon release and reuse at per-user limit 1; wallet refund
+queued pending for the total, balance untouched; ready 409
+untouched; anonymous/rider/CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2182 passed / 19 skipped (143
+files), API e2e 817 passed (29 files), shared 85 passed,
+`shared:check-i18n` 65 codes en+ne, `openapi:check` and
+`check:api-types` clean (78 paths, 120 operations). No
+migration, so no `db:verify` in this task. Shared was built
+before `openapi:export` (the T4.04 trap).

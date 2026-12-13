@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../common/errors/app-error.js';
+import { encodeCursor } from '../../common/pagination/pagination.js';
 import {
   assertScheduledWindow,
+  canCustomerCancel,
+  decodeOrdersCursor,
   deliveryCodeHash,
+  isOrderIdShape,
   fingerprintItems,
   normalizeInstructions,
   normalizeOfferCode,
@@ -156,5 +160,48 @@ describe('deliveryCodeHash', () => {
     expect(deliveryCodeHash('hmac-key', 'order-2', '1234')).not.toBe(hash);
     expect(deliveryCodeHash('other-key', 'order-1', '1234')).not.toBe(hash);
     expect(deliveryCodeHash('hmac-key', 'order-1', '1235')).not.toBe(hash);
+  });
+});
+
+describe('customer cancel + list cursor (T4.08)', () => {
+  it('allows pending/accepted/preparing only — narrower than the DB table', () => {
+    for (const status of ['pending', 'accepted', 'preparing']) {
+      expect(canCustomerCancel(status)).toBe(true);
+    }
+    // The DB also permits cancelling these (store/rider/failed
+    // delivery); the customer may not, and a repeat cancel is out.
+    for (const status of [
+      'ready_for_pickup',
+      'rider_assigned',
+      'picked_up',
+      'delivered',
+      'cancelled',
+      'rejected',
+    ]) {
+      expect(canCustomerCancel(status)).toBe(false);
+    }
+  });
+
+  it('round-trips the microsecond cursor and refuses foreign shapes', () => {
+    const id = '99999999-9999-4999-8999-999999999999';
+    const cursor = encodeCursor({ t: '2026-12-14T00:00:00.123456Z', id });
+    expect(decodeOrdersCursor(cursor)).toEqual({ t: '2026-12-14T00:00:00.123456Z', id });
+    // Millisecond precision, a non-uuid id and garbage are 422s.
+    for (const raw of [
+      encodeCursor({ t: '2026-12-14T00:00:00.123Z', id }),
+      encodeCursor({ t: '2026-12-14T00:00:00.123456Z', id: 'nope' }),
+      encodeCursor({ k: 1, id }),
+      'not-a-cursor!!',
+    ]) {
+      expect(fieldsOf(() => decodeOrdersCursor(raw))).toEqual([
+        { field: 'cursor', rule: 'cursor_invalid' },
+      ]);
+    }
+  });
+
+  it('recognises order id shape for the ownership 404', () => {
+    expect(isOrderIdShape('99999999-9999-4999-8999-999999999999')).toBe(true);
+    expect(isOrderIdShape('not-a-uuid')).toBe(false);
+    expect(isOrderIdShape('')).toBe(false);
   });
 });

@@ -149,7 +149,14 @@ export interface paths {
     delete: operations["removeFavorite"];
   };
   "/api/v1/me/orders": {
+    get: operations["listOrders"];
     post: operations["placeOrder"];
+  };
+  "/api/v1/me/orders/{id}": {
+    get: operations["getOrder"];
+  };
+  "/api/v1/me/orders/{id}/cancel": {
+    post: operations["cancelOrder"];
   };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
@@ -536,6 +543,15 @@ export interface components {
       remainingQty: string;
       status: "available" | "depleted" | "expired" | "discarded";
       supplierName: string | null;
+    };
+    /**
+     * A customer cancellation: the reason is the whole body.
+     */
+    CancelOrderRequest: {
+      /**
+       * Why the customer is cancelling, required, stored verbatim (trimmed) on the order. A client may send a canned choice or free text; the column is text, not an enum.
+       */
+      reason: string;
     };
     /**
      * One cart line with live price/stock. Lines whose product, variant or store stopped being live stay visible (so the customer can remove them) with `availableUnits: "0"`.
@@ -2283,6 +2299,279 @@ export interface components {
        * What the target names. One offer targets one kind only.
        */
       type: "product" | "category";
+    };
+    /**
+     * Where the order is going, snapshotted at placement.
+     */
+    OrderDelivery: {
+      /**
+       * The saved address the snapshot came from, when it still exists.
+       */
+      addressId: string | null;
+      addressText: string;
+      /**
+       * Store-to-door distance the DB measured at placement, metres.
+       */
+      distanceM: number | null;
+      /**
+       * Rider instructions given at placement.
+       */
+      instructions: string | null;
+      latitude: number;
+      longitude: number;
+      recipientName: string;
+      recipientPhone: string;
+    };
+    /**
+     * The caller’s order in full: snapshot lines with fulfilled quantities, money breakdown, delivery snapshot, status history and refunds. The delivery code is never returned here — only its HMAC is stored, so the code from the placement 201 is the only copy; the client stores it.
+     */
+    OrderDetail: {
+      acceptedAt: string | null;
+      /**
+       * Why the order was cancelled or rejected; null otherwise.
+       */
+      cancellationReason: string | null;
+      /**
+       * When cancelled or rejected, or null.
+       */
+      cancelledAt: string | null;
+      deliveredAt: string | null;
+      delivery: components["schemas"]["OrderDelivery"];
+      /**
+       * Delivery fee waived, NPR decimal string.
+       */
+      deliveryDiscount: string;
+      /**
+       * Delivery fee the DB derived, NPR decimal string.
+       */
+      deliveryFee: string;
+      /**
+       * Goods discount from the applied offer, NPR decimal string.
+       */
+      discount: string;
+      id: string;
+      /**
+       * Snapshot lines, name-ordered.
+       */
+      items: Array<components["schemas"]["OrderDetailItem"]>;
+      /**
+       * The applied offer’s code; null for none or an auto-applied sale.
+       */
+      offerCode: string | null;
+      /**
+       * The applied offer, or null.
+       */
+      offerId: string | null;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      /**
+       * NPR decimal string; `"0.00"` in the pilot.
+       */
+      packagingFee: string;
+      paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
+      paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      pickedUpAt: string | null;
+      /**
+       * When the order was placed, ISO 8601 UTC.
+       */
+      placedAt: string;
+      readyAt: string | null;
+      /**
+       * Refunds against the order, oldest first.
+       */
+      refunds: Array<components["schemas"]["OrderRefund"]>;
+      /**
+       * Scheduled delivery, ISO 8601 UTC, or null.
+       */
+      scheduledFor: string | null;
+      status: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+      /**
+       * Every transition, oldest first; placement is the first entry.
+       */
+      statusHistory: Array<components["schemas"]["OrderStatusHistoryEntry"]>;
+      store: components["schemas"]["OrderStoreSummary"];
+      /**
+       * Sum of the rounded line totals, NPR decimal string.
+       */
+      subtotal: string;
+      /**
+       * NPR decimal string; `"0.00"` in the pilot.
+       */
+      taxTotal: string;
+      /**
+       * `subtotal - discount + deliveryFee - deliveryDiscount + taxTotal + packagingFee`.
+       */
+      total: string;
+      /**
+       * Last change to the order row, ISO 8601 UTC — a polling client’s version.
+       */
+      updatedAt: string;
+    };
+    /**
+     * One order line at its placement snapshot, with fulfilment.
+     */
+    OrderDetailItem: {
+      /**
+       * Line-level sale discount snapshot, NPR decimal string.
+       */
+      discountAmount: string;
+      /**
+       * The `order_items` row id (returns address lines by it).
+       */
+      id: string;
+      /**
+       * Refund policy frozen at placement.
+       */
+      isRefundable: boolean;
+      /**
+       * Return policy frozen at placement.
+       */
+      isReturnable: boolean;
+      /**
+       * Unit price × fulfilled (else ordered) quantity, rounded half-up, minus `discountAmount`, NPR decimal string.
+       */
+      lineTotal: string;
+      productNameEn: string;
+      productNameNe: string;
+      /**
+       * Ordered quantity in sold units, decimal string (3dp).
+       */
+      quantity: string;
+      /**
+       * Actually weighed/packed quantity once the store packs the order, decimal string; null until then. `lineTotal` follows it.
+       */
+      quantityFulfilled: string | null;
+      /**
+       * Return window frozen at placement.
+       */
+      returnWindowHours: number;
+      /**
+       * What one sold unit of this variant is.
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Price at placement, NPR decimal string.
+       */
+      unitPrice: string;
+      variantId: string;
+      variantNameEn: string;
+      variantNameNe: string;
+    };
+    /**
+     * A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; processing is Phase 5.
+     */
+    OrderRefund: {
+      /**
+       * Refund amount, NPR decimal string.
+       */
+      amount: string;
+      /**
+       * When the refund was queued, ISO 8601 UTC.
+       */
+      createdAt: string;
+      id: string;
+      /**
+       * When the refund was processed, ISO 8601 UTC, or null while pending.
+       */
+      processedAt: string | null;
+      /**
+       * Why the refund exists, as the DB recorded it (e.g. "order cancelled").
+       */
+      reason: string | null;
+      status: "pending" | "processed" | "failed";
+    };
+    /**
+     * One `order_status_history` transition. The actor is not exposed to the customer; the cancellation/rejection reason rides the detail’s `cancellationReason`.
+     */
+    OrderStatusHistoryEntry: {
+      /**
+       * When the transition happened, ISO 8601 UTC.
+       */
+      at: string;
+      /**
+       * Null on the placement entry.
+       */
+      fromStatus: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled" | null;
+      toStatus: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+    };
+    /**
+     * The store an order was placed at. Names, slug, logo and phone are the store’s current values — orders snapshot the delivery address and the lines, not the storefront.
+     */
+    OrderStoreSummary: {
+      id: string;
+      /**
+       * Public URL of the store logo, when set.
+       */
+      logoUrl: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * The store’s contact phone.
+       */
+      phone: string;
+      /**
+       * The store’s public slug, for linking to it.
+       */
+      slug: string;
+    };
+    /**
+     * One of the caller’s orders as a list card.
+     */
+    OrderSummary: {
+      id: string;
+      /**
+       * Snapshot lines on the order.
+       */
+      itemCount: number;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
+      paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      /**
+       * When the order was placed, ISO 8601 UTC.
+       */
+      placedAt: string;
+      /**
+       * The scheduled delivery time, ISO 8601 UTC, or null.
+       */
+      scheduledFor: string | null;
+      status: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+      store: components["schemas"]["OrderStoreSummary"];
+      /**
+       * Current order total, NPR decimal string.
+       */
+      total: string;
+    };
+    /**
+     * Order list query: newest placed first, optionally one status.
+     */
+    OrdersQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only orders in this status. Omit for every status; clients group active vs past orders themselves.
+       */
+      status?: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+    };
+    /**
+     * One keyset page of the caller’s orders, newest placed first.
+     */
+    OrdersResponse: {
+      items: Array<components["schemas"]["OrderSummary"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
     };
     /**
      * Request a one-time code by SMS.
@@ -4419,6 +4708,95 @@ export interface operations {
       };
       /**
        * `OFFER_STATUS_CONFLICT`: the offer’s approval state does not allow this decision (params carry `fromStatus`/`toStatus`); platform offers cannot be approved/rejected.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Cancel one of my orders
+   *
+   * Cancels the caller’s order from `pending`, `accepted` or `preparing` — once packed (`ready_for_pickup` and beyond) the customer can no longer cancel. The `reason` is required and stored on the order. The database releases the stock reservation and any coupon usage and queues a pending refund for prepaid money (wallet orders included); the answer is the order detail as cancelled, refund row included. Cancelling an order in any other state — a repeat cancel included — is 409 `INVALID_ORDER_STATE` naming the current status; it is not idempotent. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   */
+  cancelOrder: {
+    parameters: {
+      path: {
+        /**
+         * The order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CancelOrderRequest"];
+      };
+    };
+    responses: {
+      /**
+       * The order as cancelled, with any queued refund.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrderDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `INVALID_ORDER_STATE`: the order is not `pending`, `accepted` or `preparing` (already cancelled included). Nothing changed.
        */
       409: {
         content: {
@@ -7607,6 +7985,74 @@ export interface operations {
     };
   };
   /**
+   * Read one of my orders in full
+   *
+   * The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it.
+   */
+  getOrder: {
+    parameters: {
+      path: {
+        /**
+         * The order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The order in full.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrderDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one variant
    *
    * Public when the variant and product are active and the store approved. An inactive variant, inactive product, or unapproved store is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else.
@@ -9195,6 +9641,82 @@ export interface operations {
        * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List my orders, newest first
+   *
+   * The caller’s orders as summary cards, newest placed first, keyset-paginated, optionally filtered to one `status`. Only the caller’s own orders ever appear. The delivery code is not on the card — it was returned once by placement and only its HMAC is stored, so no read can redisplay it.
+   */
+  listOrders: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only orders in this status. Omit for every status; clients group active vs past orders themselves.
+         */
+        status?: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One keyset page of the caller’s orders.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrdersResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -12317,6 +12839,7 @@ export const OPERATION_ROUTES = {
   adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
   approveStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/approve" },
+  cancelOrder: { method: "POST", path: "/api/v1/me/orders/{id}/cancel" },
   clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
@@ -12362,6 +12885,7 @@ export const OPERATION_ROUTES = {
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   getHealth: { method: "GET", path: "/health" },
+  getOrder: { method: "GET", path: "/api/v1/me/orders/{id}" },
   getProductVariant: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   getProfile: { method: "GET", path: "/api/v1/me" },
   getPublicProduct: { method: "GET", path: "/api/v1/products/{id}" },
@@ -12386,6 +12910,7 @@ export const OPERATION_ROUTES = {
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
+  listOrders: { method: "GET", path: "/api/v1/me/orders" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },

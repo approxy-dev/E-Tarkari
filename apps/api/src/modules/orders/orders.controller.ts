@@ -1,4 +1,16 @@
-import { Body, Controller, Headers, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { RATE_LIMITS } from '../../cache/rate-limit.rules.js';
 import {
@@ -8,26 +20,40 @@ import {
 import { RateLimit } from '../../common/decorators/rate-limit.decorator.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
+import type { CursorPage } from '../../common/pagination/pagination.js';
 import { clientIp } from '../../common/util/ip.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
 import {
+  CancelOrderRequestSchema,
+  OrdersQuerySchema,
   PlaceOrderRequestSchema,
+  type CancelOrderRequest,
+  type OrderDetail,
+  type OrderSummary,
+  type OrdersQuery,
   type PlaceOrderRequest,
   type PlaceOrderResponse,
 } from '../../openapi/schemas/orders.schema.js';
 import { OrdersService } from './orders.service.js';
 
 /**
- * `POST /me/orders` (T4.07): order placement. Customer-only (the
- * cart/favorites pattern), `CsrfGuard` for cookie-authenticated
- * callers, rate-limited per user.
+ * `/me/orders` (T4.07 placement, T4.08 reads + cancel).
+ * Customer-only (the cart/favorites pattern), `CsrfGuard` on the
+ * writes for cookie-authenticated callers, rate-limited per user.
  *
- * The status is the idempotency answer: 201 when this request
- * placed the order (the delivery code rides this response, once),
- * 200 when the `Idempotency-Key` replayed the order it had
- * already placed. The key is a header, validated by the service
- * so a missing/malformed key is the same 422 envelope as a body
- * failure.
+ * Placement's status is the idempotency answer: 201 when this
+ * request placed the order (the delivery code rides this
+ * response, once), 200 when the `Idempotency-Key` replayed the
+ * order it had already placed. The key is a header, validated by
+ * the service so a missing/malformed key is the same 422 envelope
+ * as a body failure.
+ *
+ * The reads never return the delivery code — only its HMAC is
+ * stored, so the placement 201 is the client's only copy
+ * (phase4-notes §8). Another customer's order id, a missing id
+ * and a malformed id are the one 404. Cancel answers the detail
+ * as cancelled (refund row included when prepaid); a repeat
+ * cancel is 409 `INVALID_ORDER_STATE`, not a replayed 200.
  */
 @Controller('me/orders')
 @Roles('customer')
@@ -49,5 +75,33 @@ export class OrdersController {
     });
     response.status(result.replayed ? 200 : 201);
     return result.order;
+  }
+
+  @Get()
+  @RateLimit(RATE_LIMITS.orderReads)
+  list(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Query(new ZodValidationPipe(OrdersQuerySchema)) query: OrdersQuery,
+  ): Promise<CursorPage<OrderSummary>> {
+    return this.orders.list(caller, query);
+  }
+
+  @Get(':id')
+  @RateLimit(RATE_LIMITS.orderReads)
+  detail(@CurrentUser() caller: AuthenticatedUser, @Param('id') id: string): Promise<OrderDetail> {
+    return this.orders.detail(caller, id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.orderCancel)
+  cancel(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(CancelOrderRequestSchema)) body: CancelOrderRequest,
+    @Req() request: Request,
+  ): Promise<OrderDetail> {
+    return this.orders.cancel(caller, id, body, { ip: clientIp(request) });
   }
 }
