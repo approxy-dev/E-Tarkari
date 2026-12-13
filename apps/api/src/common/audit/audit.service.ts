@@ -358,6 +358,26 @@ export const AUDIT_ACTIONS = {
    * provider transaction id, wallet transaction id.
    */
   walletCredit: 'wallet.credit',
+  /**
+   * An admin processed a refund (T5.05), or a provider accepted
+   * one without settling yet (outcome `provider_pending`, the
+   * refund stays pending). No audit trigger exists on
+   * `refunds`, so this row is the decision record beside
+   * `processed_by`. Data: order id/number, customer id,
+   * payment id, method, destination, amount, outcome, and the
+   * provider refund id when the adapter issued one. A
+   * stub-refused provider refund writes no row: the
+   * transaction rolls back with the refusal.
+   */
+  refundProcess: 'refund.process',
+  /**
+   * An admin failed a pending refund (T5.05), terminally. The
+   * failure reason is stored on the refund (the customer sees
+   * it on the order detail); old data preserves the queued
+   * reason it replaced. Data: order id/number, customer id,
+   * payment id, method, destination, amount, failure reason.
+   */
+  refundFail: 'refund.fail',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -367,7 +387,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
- * `payment` at T5.02). Note the DB triggers write entity_type
+ * `payment` at T5.02, `refund` at T5.05). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -383,7 +403,8 @@ export type AuditEntityType =
   | 'batch'
   | 'offer'
   | 'order'
-  | 'payment';
+  | 'payment'
+  | 'refund';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

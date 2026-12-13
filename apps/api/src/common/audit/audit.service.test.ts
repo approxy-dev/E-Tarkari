@@ -29,7 +29,9 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * `payments`), the T5.03 `payment.webhook` action (verified
  * provider callbacks, null actor) and the T5.04
  * `wallet.topup_initiate` / `wallet.credit` actions (the
- * initiation actor record and the callback's money movement).
+ * initiation actor record and the callback's money movement)
+ * and the T5.05 `refund.process` / `refund.fail` actions (the
+ * admin decision record; no audit trigger on `refunds`).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -69,6 +71,8 @@ describe('AUDIT_ACTIONS catalog', () => {
         'payment.webhook',
         'wallet.topup_initiate',
         'wallet.credit',
+        'refund.process',
+        'refund.fail',
         'category.deactivate',
         'category.update',
         'product.create',

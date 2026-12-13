@@ -14,18 +14,24 @@ import { PaymentWebhookService } from './payment-webhook.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsRepository } from './payments.repository.js';
 import { PaymentsService } from './payments.service.js';
+import { RefundsController } from './refunds.controller.js';
+import { RefundsRepository } from './refunds.repository.js';
+import { RefundsService } from './refunds.service.js';
 import { WalletController } from './wallet.controller.js';
 import { WalletRepository } from './wallet.repository.js';
 import { WalletService } from './wallet.service.js';
 
 /**
  * Payments (T5.02 initiation, T5.03 providers + webhook,
- * T5.04 wallet): `POST/GET /me/orders/:id/payments`, the
- * public, signature-gated `POST /webhooks/payments/:provider`,
- * and `GET /me/wallet` + `POST /me/wallet/topup` — the webhook
- * credits a paid top-up in the transaction that marks it paid.
- * `SessionModule` supplies the audit service; `DbModule` and
- * config are global.
+ * T5.04 wallet, T5.05 refunds): `POST/GET
+ * /me/orders/:id/payments`, the public, signature-gated
+ * `POST /webhooks/payments/:provider`, `GET /me/wallet` +
+ * `POST /me/wallet/topup` — the webhook credits a paid top-up
+ * in the transaction that marks it paid — and the admin
+ * refund queue `GET/POST /admin/refunds…`, which lives here
+ * rather than in the admin module because processing drives
+ * the provider port. `SessionModule` supplies the audit
+ * service; `DbModule` and config are global.
  *
  * The provider port is bound to the dispatching registry over the
  * eSewa/Khalti stub adapters: initiation by either provider
@@ -53,9 +59,10 @@ class PaymentProviderSelection implements OnModuleInit {
     ].join(', ');
     this.logger.warn(
       `Online payment providers are not implemented (${states}): esewa/khalti ` +
-        'initiation, wallet top-ups and webhooks will fail with ' +
-        'NOT_IMPLEMENTED until T11.05. COD and paying by wallet are ' +
-        'unaffected. See ' +
+        'initiation, wallet top-ups, webhooks and provider refunds ' +
+        'will fail with NOT_IMPLEMENTED until T11.05 (provider ' +
+        'refunds stay pending). COD and paying by wallet — and ' +
+        'their refunds — are unaffected. See ' +
         'src/modules/payments/payment-provider.adapters.ts.',
     );
   }
@@ -63,12 +70,14 @@ class PaymentProviderSelection implements OnModuleInit {
 
 @Module({
   imports: [SessionModule],
-  controllers: [PaymentsController, PaymentWebhookController, WalletController],
+  controllers: [PaymentsController, PaymentWebhookController, WalletController, RefundsController],
   providers: [
     PaymentsRepository,
     PaymentsService,
     WalletRepository,
     WalletService,
+    RefundsRepository,
+    RefundsService,
     PaymentWebhookService,
     PaymentProviderSelection,
     EsewaPaymentProvider,

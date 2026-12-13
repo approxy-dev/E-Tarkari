@@ -367,6 +367,213 @@
         "description": "One keyset page of offers (admin view), newest first.",
         "additionalProperties": false
       },
+      "AdminRefund": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/AdminRefundCustomer"
+          },
+          "paymentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The captured payment this refund returns money from, or null when no single paid payment covers it (paid in parts)."
+          },
+          "returnRequestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The return this refund settles, or null for a weight/cancellation refund."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ],
+            "description": "The original payment method: the linked payment’s method, or the order’s payment method when the refund is unlinked."
+          },
+          "destination": {
+            "type": "string",
+            "enum": [
+              "wallet",
+              "store_credit",
+              "provider"
+            ],
+            "description": "Where processing sends the money: `wallet` credit (wallet and COD payments — collected cash becomes wallet credit), `store_credit` (a store-credit return resolution), or back through the `provider` to the original instrument."
+          },
+          "amount": {
+            "type": "string",
+            "description": "Refund amount, NPR decimal string."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processed",
+              "failed"
+            ],
+            "description": "`pending` in the queue, then terminal `processed` or `failed`."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the refund exists, as queued (e.g. \"weight adjustment\", \"order cancelled\"); after a fail, why it was failed."
+          },
+          "providerRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider’s refund reference once a provider refund is issued, or null."
+          },
+          "processedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The admin who processed or failed the refund, or null while pending."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the refund was queued, ISO 8601 UTC."
+          },
+          "processedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the refund was processed or failed, ISO 8601 UTC, or null while pending."
+          },
+          "ageSeconds": {
+            "type": "integer",
+            "description": "Seconds the refund has waited: `createdAt` to now while pending, frozen at `processedAt` once decided."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "storeId",
+          "customer",
+          "paymentId",
+          "returnRequestId",
+          "method",
+          "destination",
+          "amount",
+          "status",
+          "reason",
+          "providerRef",
+          "processedBy",
+          "createdAt",
+          "processedAt",
+          "ageSeconds"
+        ],
+        "description": "One refund in the admin queue.",
+        "additionalProperties": false
+      },
+      "AdminRefundCustomer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "E.164. Shown to admins so they can reach the customer."
+          }
+        },
+        "required": [
+          "id",
+          "fullName",
+          "phone"
+        ],
+        "description": "The refund’s customer.",
+        "additionalProperties": false
+      },
+      "AdminRefundListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processed",
+              "failed"
+            ],
+            "description": "Only refunds in this status. Omit for every refund; `status=pending` is the processing queue."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin refund list query. Pages are oldest first (`createdAt`, then `id`) — the queue is worked front to back, so the refund waiting longest is always first."
+      },
+      "AdminRefundListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRefund"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of refunds, oldest first.",
+        "additionalProperties": false
+      },
       "AdminStoreListQuery": {
         "type": "object",
         "properties": {
@@ -3701,6 +3908,22 @@
         ],
         "description": "The single error shape, used by every non-2xx response. The status code is always derived from the code, so the two cannot disagree.",
         "additionalProperties": false
+      },
+      "FailRefundBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the refund cannot be paid. Stored on the refund — the customer sees it on the order detail — and in the audit log, so it must not contain secrets."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Fail a pending refund. Terminal: a failed refund cannot be processed."
       },
       "FavoriteItem": {
         "type": "object",
@@ -25267,6 +25490,565 @@
           },
           "501": {
             "description": "`NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not live yet (T11.05). The initiation rolled back whole — no pending top-up, balance untouched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds": {
+      "get": {
+        "operationId": "listAdminRefunds",
+        "summary": "List refunds (admin queue, oldest first)",
+        "description": "Admin only. Keyset pages oldest first — the refund waiting longest is first, and `status=pending` is the processing queue. Weight-adjustment and cancellation refunds the database queued appear automatically; there is no create. Each row carries the order, customer, original payment `method`, where processing sends the money (`destination`: wallet credit for wallet/COD, store credit for a store-credit return, back through the provider for eSewa/Khalti), the amount, reason and queue `ageSeconds`.",
+        "tags": [
+          "admin",
+          "payments"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processed",
+                "failed"
+              ],
+              "description": "Only refunds in this status. Omit for every refund; `status=pending` is the processing queue."
+            },
+            "required": false,
+            "description": "Only refunds in this status. Omit for every refund; `status=pending` is the processing queue.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of refunds, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRefundListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{id}": {
+      "get": {
+        "operationId": "getAdminRefund",
+        "summary": "Get one refund (admin)",
+        "description": "Admin only. The queue row in full, decided or pending.",
+        "tags": [
+          "admin",
+          "payments"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The refund id."
+            },
+            "required": true,
+            "description": "The refund id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRefund"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{id}/process": {
+      "post": {
+        "operationId": "processAdminRefund",
+        "summary": "Process a pending refund (admin)",
+        "description": "Admin only. Routes by the original payment method: a wallet, COD or store-credit refund credits the customer’s wallet (collected COD cash becomes wallet credit — it is never handed back through a rider); an eSewa/Khalti refund is asked of the provider adapter first and transitions only when the provider confirms, storing its `providerRef`. Until the adapters go live (T11.05) a provider refund answers 501 `NOT_IMPLEMENTED` and stays `pending`, unchanged. A provider that accepts without settling answers the still-`pending` refund with its reference recorded. `processedBy`/`processedAt` stamp the decision, the payment and order payment status sync, and the decision is audited. Processing an already-decided refund is 409 — it never credits twice. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin",
+          "payments"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The refund id."
+            },
+            "required": true,
+            "description": "The refund id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The refund as decided — or still `pending` with a `providerRef` when the provider accepted without settling.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRefund"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`REFUND_STATUS_CONFLICT`: the refund is already decided (params carry `fromStatus`/`toStatus`) — processed and failed are terminal, so a repeat decision never moves money twice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "`NOT_IMPLEMENTED`: the eSewa/Khalti adapter is not live yet (T11.05). The refund is unchanged and still `pending`; process it once the provider is live.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/refunds/{id}/fail": {
+      "post": {
+        "operationId": "failAdminRefund",
+        "summary": "Fail a pending refund (admin)",
+        "description": "Admin only. Terminal: a failed refund cannot later be processed, and its amount is freed under the refund cap so a corrected refund can be queued. The required `reason` is stored on the refund — the customer sees it on the order detail — and the decision is audited with the queued reason preserved. Failing an already-decided refund is 409. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin",
+          "payments"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The refund id."
+            },
+            "required": true,
+            "description": "The refund id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailRefundBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The refund as failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRefund"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such refund.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`REFUND_STATUS_CONFLICT`: the refund is already decided (params carry `fromStatus`/`toStatus`) — processed and failed are terminal, so a repeat decision never moves money twice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
             "content": {
               "application/json": {
                 "schema": {

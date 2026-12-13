@@ -130,9 +130,25 @@ export interface VerifiedCallback {
   payload: unknown;
 }
 
-/** What a refund asks the provider to return. */
+/**
+ * What a refund asks the provider to return.
+ *
+ * `refundId` is the adapter's idempotency key: refund
+ * processing (T5.05) asks the adapter inside the transaction,
+ * before the transition, under the refund row lock — so a
+ * throwing adapter leaves the refund `pending` untouched —
+ * but a crash after the provider moved money and before the
+ * commit re-asks on the admin's retry. The adapter must
+ * dedupe on `refundId` and answer the original outcome, never
+ * refund twice. A real adapter's HTTP also must not hold the
+ * row lock: T11.05 moves the call out of the transaction the
+ * way `initiate`'s two-phase shape above does, preserving
+ * ask-before-transition and the dedupe.
+ */
 export interface ProviderRefundInput {
   provider: PaymentProviderName;
+  /** Our `refunds.id` — the idempotency key for this refund. */
+  refundId: string;
   paymentId: string;
   /** The captured transaction being refunded. */
   providerTxnId: string;

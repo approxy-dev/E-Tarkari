@@ -23,6 +23,7 @@ import { registerCheckoutPaths } from './paths/checkout.paths.js';
 import { registerOffersPaths } from './paths/offers.paths.js';
 import { registerOrdersPaths, registerStoreOrderPaths } from './paths/orders.paths.js';
 import { registerPaymentsPaths } from './paths/payments.paths.js';
+import { registerRefundsPaths } from './paths/refunds.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -51,6 +52,7 @@ import './schemas/offers.schema.js';
 import './schemas/orders.schema.js';
 import './schemas/payments.schema.js';
 import './schemas/wallet.schema.js';
+import './schemas/refunds.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -111,6 +113,7 @@ function ensurePathsRegistered(): void {
   registerOrdersPaths(registry);
   registerStoreOrderPaths(registry);
   registerPaymentsPaths(registry);
+  registerRefundsPaths(registry);
   pathsRegistered = true;
 }
 

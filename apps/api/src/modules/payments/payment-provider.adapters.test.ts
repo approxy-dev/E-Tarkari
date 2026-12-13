@@ -62,6 +62,7 @@ describe('payment provider stubs', () => {
         refusal(
           adapter.refund({
             provider: name,
+            refundId: 'refund-1',
             paymentId: INITIATE.paymentId,
             providerTxnId: 'txn-1',
             amount: '290.00',

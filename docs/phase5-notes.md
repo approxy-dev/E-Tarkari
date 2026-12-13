@@ -652,3 +652,181 @@ would route through the adapter like any provider payment;
 wallet/store-credit refunds credit through `refund_effects`
 and appear in this ledger as `refund`/`store_credit` rows
 with no code change here.
+
+---
+
+## 5. T5.05 — Refund processing
+
+`src/modules/payments/refunds.*` (controller, service,
+repository, rules) inside the payments module — processing
+drives the provider port, so it lives with the port rather
+than in the admin module — four admin operations:
+`GET /admin/refunds?status=` (keyset queue, oldest first),
+`GET /admin/refunds/:id`, `POST /admin/refunds/:id/process`,
+`POST /admin/refunds/:id/fail` `{reason}`. No new error codes
+(`REFUND_STATUS_CONFLICT` landed in T5.01; the cap prose
+`guard_refund_amount` raises was already mapped to
+`PAYMENT_AMOUNT_MISMATCH` there). OpenAPI regenerated (93
+paths, 136 operations) with the shared client; role matrix
+gained the four allowed-role answers (queue 200, dummy
+detail/process 404, empty fail body 422). Audit
+`refund.process` / `refund.fail` (entity `refund` joined
+`AuditEntityType`). Rate limits `adminRefundReads` 120/min
+and `adminRefundMutations` 60/15 min, per user. CSRF on the
+writes, as everywhere. There is no create: weight-adjustment
+and cancellation refunds the DB queued appear automatically,
+and the customer already sees their refunds on the order
+detail (T4.08).
+
+### 5.1 Verifying `refund_effects` found the COD gap: migration 0009
+
+The roadmap's routing — wallet/store-credit credited by the
+DB, COD becomes wallet credit, provider through the adapter
+— was checked against the 0001 `refund_effects` trigger
+before building on it, and it did not hold: the trigger
+credited only a store-credit resolution or an order whose
+`payment_method` is `wallet`. A processed COD refund would
+have synced payment and order to refunded and moved no money
+at all, and routing read the order's _current_ method
+(initiation switches it, T5.02) rather than the linked
+payment the money came from. Migration
+`0009_refund_effects.sql` (the rating migration becomes 0010
+or later) replaces the function: store-credit resolution
+credits as `store_credit`; otherwise the linked payment's
+method routes — `wallet` and `cod` credit as `refund` (COD
+with note "COD refund issued as wallet credit": cash already
+collected, never cash back through a rider), eSewa/Khalti
+credit nothing because the adapter returned that money and
+crediting too would pay twice. An unlinked refund (no single
+paid payment covers it, payment_id null per T5.01) falls
+back to the order method. The credit still fires only on
+the transition into `processed`, which the T5.01 guard makes
+terminal, so exactly-once is unchanged. EXECUTE lockdown
+restated per the 0004 pattern. `refunds.rules.ts` is the same
+table in TypeScript; the SQL suite pins the DB half and the
+rules test pins the TS half so the two cannot drift silently.
+
+### 5.2 The queue row: derived method/destination, age
+
+`refunds` has no method or destination column, so both are
+derived at read time exactly as processing routes them:
+`method` is the linked payment's method, falling back to the
+order's; `destination` is `wallet` / `store_credit` /
+`provider`. The row carries order id/number, store, customer
+(name, phone), payment/return ids, amount, status, reason,
+`providerRef`, `processedBy`/`processedAt`, and `ageSeconds`
+— seconds since queued, frozen at `processedAt` once
+decided, so the pending queue's age is the wait and a decided
+row's age stops growing. Oldest first by `(created_at, id)`
+keyset with microsecond cursor, the admin-stores pattern:
+the refund waiting longest is worked first.
+
+### 5.3 Process: adapter before transition, under the row lock
+
+Processing locks the refund row, refuses a decided refund
+409 `REFUND_STATUS_CONFLICT` (`fromStatus`/`toStatus` params)
+before anything else, then routes. Wallet/store-credit/COD
+transition `pending → processed` stamping
+`processed_by`/`processed_at`; `refund_effects` credits and
+the sync moves payment and order in the same transaction —
+the API never writes the ledger itself.
+
+Provider refunds ask the adapter **before** the transition,
+inside the transaction, under the row lock: the stub throws
+`NOT_IMPLEMENTED`, the transaction rolls back whole, and the
+refund stays `pending` with nothing stamped and no audit
+row (e2e-proven) — the T5.03 initiation shape. The lock
+means a second admin waits, then reads the decided status
+and conflicts, so the adapter is asked once per decision
+(simulated-adapter e2e: repeat process 409, call count
+unchanged). The port's refund input gained `refundId` as
+the adapter's idempotency key: a crash after the provider
+moved money but before commit re-asks on retry, and the
+adapter must answer the original outcome, never refund
+twice. A real adapter's HTTP must not hold the row lock;
+the port records the two-phase replacement preserving
+ask-before-transition and the dedupe.
+
+An adapter answering `pending` (accepted, not settled)
+records its `providerRef` and leaves the refund `pending` —
+`processed_by`/`processed_at` stay null, nothing credits,
+the answer is the still-pending refund, and the audit row
+carries `outcome: provider_pending`. Marking it processed
+would claim money moved that has not; failing it would free
+the cap for a second refund of the same money. The retry
+re-asks with the same refund id and completes it
+(e2e-proven). A provider refund whose payment has no
+`provider_txn_id` (legacy/hand-seeded paid row the webhook
+never stamped) cannot be asked and refuses 409
+`REFUND_STATUS_CONFLICT` with `reason:
+provider_txn_missing`, still pending — failing it would
+silently write off money the customer is owed.
+
+### 5.4 Fail: terminal, reason on the row
+
+Fail requires a reason (422 without), transitions
+`pending → failed` stamping `processed_by`/`processed_at`,
+and stores the failure reason on the refund — the customer
+sees why on the order detail; the queued reason it replaced
+is preserved in the audit row's old data. Failed is terminal
+(process and re-fail both 409, e2e-proven), credits nothing,
+and frees its amount under the cap (`guard_refund_amount`
+sums non-failed), so a corrected refund can be queued after
+it. Both decisions audit in the deciding transaction:
+order/customer/payment ids, method, destination, amount,
+outcome/provider refund id or failure reason — never a
+secret.
+
+### 5.5 Tests and verification
+
+New: `refunds.rules.test.ts` (4: wallet/COD credit, provider
+route, store-credit beats every method, refund/replacement
+does not reroute), `refunds.schema.test.ts` (4: status slice,
+unknown status/key refused, fail reason required/trimmed,
+derived row shape), `refunds.service.test.ts` (12: queue
+paging/cursor, forged cursor/non-admin/malformed id,
+wallet/COD/store-credit never ask the provider, provider
+asked before transition with reference stored, stub refusal
+propagates with no transition/audit, provider-pending
+records reference and stays pending, missing provider txn
+refused, repeat/fail-after-process conflict params, fail
+stores reason + audits queued reason + terminal, missing
+404), audit catalog entries, role-matrix entries, shared
+dispatch count 132 → 136, `db/tests/0009_refund_effects.test.sql`
+(10 assertions: COD credit + payment sync, terminal
+no-double-credit, linked wallet payment on a COD order
+credits, linked eSewa payment on a wallet order credits
+nothing, store-credit beats provider, unlinked COD fallback,
+failed credits nothing, EXECUTE lockdown),
+`test/refunds.e2e.test.ts` (6, real stubs: weight refund
+queues, processes to the exact wallet balance with ledger +
+audit + processed_by, repeat 409 no double credit; COD
+refund wallet credit with note and payment sync; provider
+stub 501 still pending unstamped unaudited; fail terminal
+with reason, 422 without; queue oldest-first/status/cursor/
+age; customer/rider/owner 403, anonymous 401, cookie CSRF)
+and `test/refunds-provider.e2e.test.ts` (2, simulated
+adapter: provider-confirmed processes with reference, no
+wallet credit, repeat never re-asks; provider-pending stays
+pending then retry with the same refund id completes).
+Migration applied to dev (`db:migrate`, then rebuilt by
+`db:verify`) and test (`db:test-create`, 9 migrations).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2430 passed / 19
+skipped (165 files; the Redis contract), API e2e 954 passed
+(38 files), shared 85 passed, `shared:check-i18n` 68 codes
+en+ne, `openapi:check` and `check:api-types` clean (93
+paths, 136 operations), `db:verify` green — SQL 270 passed
+across 8 suites (0009: 10), hardening 40 checks, concurrency
+11 checks. Shared was built before `openapi:export` (the
+T4.04 trap).
+
+T5.06 inherits: a completed return writes its `refunds` row
+(store-credit resolution routes to wallet credit here with
+no code change; a refund resolution routes by the original
+payment), and the queue/detail already render the return
+linkage. T11.05 inherits the adapter contract: dedupe on
+`refundId`, answer `pending` only when accepted without
+settling, and move the HTTP out of the transaction per the
+port's two-phase shape.

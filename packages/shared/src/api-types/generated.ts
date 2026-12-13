@@ -40,6 +40,18 @@ export interface paths {
   "/api/v1/admin/offers/{id}/reject": {
     post: operations["rejectStoreOffer"];
   };
+  "/api/v1/admin/refunds": {
+    get: operations["listAdminRefunds"];
+  };
+  "/api/v1/admin/refunds/{id}": {
+    get: operations["getAdminRefund"];
+  };
+  "/api/v1/admin/refunds/{id}/fail": {
+    post: operations["failAdminRefund"];
+  };
+  "/api/v1/admin/refunds/{id}/process": {
+    post: operations["processAdminRefund"];
+  };
   "/api/v1/admin/stores": {
     get: operations["listAdminStores"];
   };
@@ -416,6 +428,105 @@ export interface components {
      */
     AdminOfferListResponse: {
       items: Array<components["schemas"]["OfferResponse"]>;
+      nextCursor: string | null;
+    };
+    /**
+     * One refund in the admin queue.
+     */
+    AdminRefund: {
+      /**
+       * Seconds the refund has waited: `createdAt` to now while pending, frozen at `processedAt` once decided.
+       */
+      ageSeconds: number;
+      /**
+       * Refund amount, NPR decimal string.
+       */
+      amount: string;
+      /**
+       * When the refund was queued, ISO 8601 UTC.
+       */
+      createdAt: string;
+      customer: components["schemas"]["AdminRefundCustomer"];
+      /**
+       * Where processing sends the money: `wallet` credit (wallet and COD payments — collected cash becomes wallet credit), `store_credit` (a store-credit return resolution), or back through the `provider` to the original instrument.
+       */
+      destination: "wallet" | "store_credit" | "provider";
+      id: string;
+      /**
+       * The original payment method: the linked payment’s method, or the order’s payment method when the refund is unlinked.
+       */
+      method: "cod" | "esewa" | "khalti" | "wallet";
+      orderId: string;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      /**
+       * The captured payment this refund returns money from, or null when no single paid payment covers it (paid in parts).
+       */
+      paymentId: string | null;
+      /**
+       * When the refund was processed or failed, ISO 8601 UTC, or null while pending.
+       */
+      processedAt: string | null;
+      /**
+       * The admin who processed or failed the refund, or null while pending.
+       */
+      processedBy: string | null;
+      /**
+       * The provider’s refund reference once a provider refund is issued, or null.
+       */
+      providerRef: string | null;
+      /**
+       * Why the refund exists, as queued (e.g. "weight adjustment", "order cancelled"); after a fail, why it was failed.
+       */
+      reason: string | null;
+      /**
+       * The return this refund settles, or null for a weight/cancellation refund.
+       */
+      returnRequestId: string | null;
+      /**
+       * `pending` in the queue, then terminal `processed` or `failed`.
+       */
+      status: "pending" | "processed" | "failed";
+      storeId: string;
+    };
+    /**
+     * The refund’s customer.
+     */
+    AdminRefundCustomer: {
+      fullName: string;
+      id: string;
+      /**
+       * E.164. Shown to admins so they can reach the customer.
+       */
+      phone: string;
+    };
+    /**
+     * Admin refund list query. Pages are oldest first (`createdAt`, then `id`) — the queue is worked front to back, so the refund waiting longest is always first.
+     */
+    AdminRefundListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only refunds in this status. Omit for every refund; `status=pending` is the processing queue.
+       */
+      status?: "pending" | "processed" | "failed";
+    };
+    /**
+     * One keyset page of refunds, oldest first.
+     */
+    AdminRefundListResponse: {
+      items: Array<components["schemas"]["AdminRefund"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
       nextCursor: string | null;
     };
     /**
@@ -1901,6 +2012,15 @@ export interface components {
        * HTTP status, repeated in the body so a client need not read the header.
        */
       statusCode: number;
+    };
+    /**
+     * Fail a pending refund. Terminal: a failed refund cannot be processed.
+     */
+    FailRefundBody: {
+      /**
+       * Why the refund cannot be paid. Stored on the refund — the customer sees it on the order detail — and in the audit log, so it must not contain secrets.
+       */
+      reason: string;
     };
     /**
      * One favorited product with current price and stock. Products that are no longer live (inactive, deleted, store not approved) never appear.
@@ -7837,6 +7957,95 @@ export interface operations {
     };
   };
   /**
+   * Fail a pending refund (admin)
+   *
+   * Admin only. Terminal: a failed refund cannot later be processed, and its amount is freed under the refund cap so a corrected refund can be queued. The required `reason` is stored on the refund — the customer sees it on the order detail — and the decision is audited with the queued reason preserved. Failing an already-decided refund is 409. Cookie-authenticated callers must send the CSRF header.
+   */
+  failAdminRefund: {
+    parameters: {
+      path: {
+        /**
+         * The refund id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["FailRefundBody"];
+      };
+    };
+    responses: {
+      /**
+       * The refund as failed.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRefund"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such refund.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `REFUND_STATUS_CONFLICT`: the refund is already decided (params carry `fromStatus`/`toStatus`) — processed and failed are terminal, so a repeat decision never moves money twice.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one saved delivery address
    */
   getAddress: {
@@ -8016,6 +8225,82 @@ export interface operations {
        * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one refund (admin)
+   *
+   * Admin only. The queue row in full, decided or pending.
+   */
+  getAdminRefund: {
+    parameters: {
+      path: {
+        /**
+         * The refund id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The refund.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRefund"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such refund.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -10006,6 +10291,82 @@ export interface operations {
     };
   };
   /**
+   * List refunds (admin queue, oldest first)
+   *
+   * Admin only. Keyset pages oldest first — the refund waiting longest is first, and `status=pending` is the processing queue. Weight-adjustment and cancellation refunds the database queued appear automatically; there is no create. Each row carries the order, customer, original payment `method`, where processing sends the money (`destination`: wallet credit for wallet/COD, store credit for a store-credit return, back through the provider for eSewa/Khalti), the amount, reason and queue `ageSeconds`.
+   */
+  listAdminRefunds: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only refunds in this status. Omit for every refund; `status=pending` is the processing queue.
+         */
+        status?: "pending" | "processed" | "failed";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of refunds, oldest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRefundListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List stores (admin approval queue)
    *
    * Admin only. Keyset pages oldest first; `status=pending` is the approval queue in application order. Each row carries the owner and live product/staff counts. Soft-deleted stores never appear.
@@ -11932,6 +12293,98 @@ export interface operations {
        * An unexpected error. The body carries a code and a request id, never detail.
        */
       500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Process a pending refund (admin)
+   *
+   * Admin only. Routes by the original payment method: a wallet, COD or store-credit refund credits the customer’s wallet (collected COD cash becomes wallet credit — it is never handed back through a rider); an eSewa/Khalti refund is asked of the provider adapter first and transitions only when the provider confirms, storing its `providerRef`. Until the adapters go live (T11.05) a provider refund answers 501 `NOT_IMPLEMENTED` and stays `pending`, unchanged. A provider that accepts without settling answers the still-`pending` refund with its reference recorded. `processedBy`/`processedAt` stamp the decision, the payment and order payment status sync, and the decision is audited. Processing an already-decided refund is 409 — it never credits twice. Cookie-authenticated callers must send the CSRF header.
+   */
+  processAdminRefund: {
+    parameters: {
+      path: {
+        /**
+         * The refund id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The refund as decided — or still `pending` with a `providerRef` when the provider accepted without settling.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRefund"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such refund.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `REFUND_STATUS_CONFLICT`: the refund is already decided (params carry `fromStatus`/`toStatus`) — processed and failed are terminal, so a repeat decision never moves money twice.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: the eSewa/Khalti adapter is not live yet (T11.05). The refund is unchanged and still `pending`; process it once the provider is live.
+       */
+      501: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -14369,9 +14822,11 @@ export const OPERATION_ROUTES = {
   deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
   discardStoreBatch: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
+  failAdminRefund: { method: "POST", path: "/api/v1/admin/refunds/{id}/fail" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
+  getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
   getCart: { method: "GET", path: "/api/v1/me/cart" },
@@ -14402,6 +14857,7 @@ export const OPERATION_ROUTES = {
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
+  listAdminRefunds: { method: "GET", path: "/api/v1/admin/refunds" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
@@ -14426,6 +14882,7 @@ export const OPERATION_ROUTES = {
   paymentProviderWebhook: { method: "POST", path: "/api/v1/webhooks/payments/{provider}" },
   placeOrder: { method: "POST", path: "/api/v1/me/orders" },
   prepareStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/preparing" },
+  processAdminRefund: { method: "POST", path: "/api/v1/admin/refunds/{id}/process" },
   quoteCheckout: { method: "POST", path: "/api/v1/me/checkout/quote" },
   readyStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/ready" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },

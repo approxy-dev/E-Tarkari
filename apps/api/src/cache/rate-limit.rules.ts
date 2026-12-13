@@ -417,6 +417,22 @@ export const RATE_LIMITS = {
    * the order-payment budget, or the reverse.
    */
   walletTopup: { bucket: 'walletTopup', key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Admin refund decisions (T5.05): process/fail share one
+   * per-user bucket, separate from the admin store/offer
+   * buckets so working one queue never spends another's
+   * budget. 60 per 15 minutes, the admin-offer bound:
+   * clearing a refund backlog is dozens of decisions, still
+   * loop-bounded for a stolen admin session moving money.
+   */
+  adminRefundMutations: {
+    bucket: 'adminRefundMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /** Admin refund reads (T5.05): queue list/detail, customer phone included, at the admin-read bound. */
+  adminRefundReads: { bucket: 'adminRefundReads', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

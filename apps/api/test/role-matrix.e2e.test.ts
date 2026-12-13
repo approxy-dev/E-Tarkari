@@ -354,6 +354,13 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // top-up's empty body lacks amount and method (422).
   'GET /api/v1/me/wallet': 200,
   'POST /api/v1/me/wallet/topup': 422,
+  // T5.05 admin refunds. The queue is a valid first page (200);
+  // the dummy refund is nobody's (404 on detail and process);
+  // fail's empty body lacks the required reason (422).
+  'GET /api/v1/admin/refunds': 200,
+  'GET /api/v1/admin/refunds/{id}': 404,
+  'POST /api/v1/admin/refunds/{id}/process': 404,
+  'POST /api/v1/admin/refunds/{id}/fail': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */
