@@ -4,18 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { RATE_LIMITS } from '../cache/rate-limit.rules.js';
 import { API_ROLES_METADATA } from '../common/decorators/api-roles.decorator.js';
 import { RATE_LIMIT_METADATA } from '../common/decorators/rate-limit.decorator.js';
-import { BearerAuthGuard } from '../common/guards/bearer-auth.guard.js';
 import { MobileAuthController } from './mobile-auth.controller.js';
 import type { MobileAuthService } from './mobile-auth.service.js';
 
 /**
  * The route declarations themselves.
  *
- * `@ApiRoles` is the single source of the document's `x-roles`, and the
- * drift test compares the two — but it cannot tell whether the *declared*
- * audience is the intended one. A logout route accidentally declared
- * `public` would pass the drift check with a matching document and no guard.
- * This file pins the intended audience, rate limit and guard per handler.
+ * `@Public`/`@AnyRole` set the single `@ApiRoles` metadata that is the
+ * source of the document's `x-roles` and of what the global guards enforce
+ * (T2.14), and the drift test compares document against declaration — but
+ * it cannot tell whether the *declared* audience is the intended one. A
+ * logout route accidentally declared `public` would pass the drift check
+ * with a matching document and no authentication. This file pins the
+ * intended audience and rate limit per handler.
  */
 
 type Handler = (...args: never[]) => unknown;
@@ -47,10 +48,13 @@ describe('MobileAuthController declarations', () => {
     expect(RATE_LIMITS.refresh).toEqual({ key: 'ip', limit: 60, windowSeconds: 60 });
   });
 
-  it('guards both logout routes with the bearer guard, and nothing else', () => {
-    expect(metadata(GUARDS_METADATA, 'logout')).toEqual([BearerAuthGuard]);
-    expect(metadata(GUARDS_METADATA, 'logoutAll')).toEqual([BearerAuthGuard]);
-    expect(metadata(GUARDS_METADATA, 'verifyOtp')).toBeUndefined();
+  it('declares no route guards: authentication is the global guard chain', () => {
+    // T2.14: JwtAuthGuard/RolesGuard are global and read the audience
+    // pinned above. A route guard reappearing here would be a second,
+    // drifting enforcement of the same decision.
+    for (const name of ['requestOtp', 'verifyOtp', 'refresh', 'logout', 'logoutAll'] as const) {
+      expect(metadata(GUARDS_METADATA, name)).toBeUndefined();
+    }
   });
 
   it('delegates with the client IP from the request', async () => {

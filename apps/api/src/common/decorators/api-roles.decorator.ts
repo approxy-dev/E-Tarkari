@@ -1,4 +1,5 @@
-import { SetMetadata } from '@nestjs/common';
+import { SetMetadata, type ExecutionContext } from '@nestjs/common';
+import type { Reflector } from '@nestjs/core';
 import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
 
 /**
@@ -9,26 +10,40 @@ import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
  * - `'public'` — no authentication at all.
  *
  * These are deliberately a closed set rather than a free string: the
- * authorization guard in T2.14 and the role-matrix test in T2.18 both switch on
- * them, and a typo such as `'admins'` must be a compile error, not a route that
- * nobody can reach or everybody can.
+ * authorization guards (T2.14) and the role-matrix test in T2.18 both switch
+ * on them, and a typo such as `'admins'` must be a compile error, not a route
+ * that nobody can reach or everybody can.
  */
 export type ApiRole = UserRole | 'public' | 'any';
 
 export const API_ROLES_METADATA = 'etarkari:api-roles';
 
+/**
+ * The one companion metadata key: the session credential is optional because
+ * the route accepts a different credential instead (see `OptionalAuth`).
+ * It deliberately says nothing about *who* may call — that stays with
+ * `API_ROLES_METADATA` alone, so the audience still has exactly one source.
+ */
+export const OPTIONAL_AUTH_METADATA = 'etarkari:optional-auth';
+
 const KNOWN_ROLES = new Set<string>([...USER_ROLES, 'public', 'any']);
 
 /**
- * Declares a route's audience, and is the single source of the `x-roles`
- * vendor extension in the OpenAPI document.
+ * Declares a route's audience, and is the single source of both the `x-roles`
+ * vendor extension in the OpenAPI document and what the global guards
+ * enforce (T2.14).
  *
- * One decorator rather than two (one for docs, one for the guard): two sources
- * of truth for "who may call this" drift, and the drift is invisible — the
- * document would say `public` while the guard enforced `admin`, or the reverse.
- * `documentRoute()` reads this metadata and throws at import time if a
- * documented route has none, so a route cannot be published without an
- * audience.
+ * One metadata value rather than two (one for docs, one for the guard): two
+ * sources of truth for "who may call this" drift, and the drift is invisible
+ * — the document would say `public` while the guard enforced `admin`, or the
+ * reverse. `documentRoute()` reads this metadata and throws at import time
+ * if a documented route has none, so a route cannot be published without an
+ * audience; `JwtAuthGuard`/`RolesGuard` read the same value, so a route
+ * cannot be enforced as anything other than what was published.
+ *
+ * Prefer the spec-named spellings — `@Public()`, `@Roles(...)`,
+ * `@AnyRole()` — which are thin aliases that set exactly this metadata.
+ * `@ApiRoles` remains for the cases (and tests) that name the raw audience.
  *
  * Misuse throws here, at class-definition time, rather than at boot or at the
  * first request: a decorator that silently accepted `@ApiRoles('public',
@@ -62,4 +77,58 @@ export function ApiRoles(...roles: ApiRole[]): MethodDecorator & ClassDecorator 
   }
 
   return SetMetadata(API_ROLES_METADATA, unique);
+}
+
+/**
+ * The session credential may be absent, because the route accepts a
+ * purpose token in the body instead — the TOTP enrollment routes, whose
+ * caller is either a signed-in console user or an `enrollToken` proving the
+ * password step (T2.13).
+ *
+ * This is an auth-*mode* marker, not an audience: the route still declares
+ * `@Roles(...)`, `x-roles` still publishes that audience, and the guards
+ * still enforce it against whichever credential is presented:
+ *
+ * - a presented session token is verified as usual (a bad one is a 401,
+ *   never silently downgraded to the body-token path) and its role must be
+ *   in the declared audience;
+ * - with no session token, the request reaches the service, which must
+ *   verify the purpose token and enforce the same audience on the user it
+ *   names. A route that declares `@OptionalAuth()` without doing that check
+ *   in its service is a public route wearing a role declaration — do not
+ *   add one without the service-side enforcement and a test for it.
+ *
+ * Declaring it on a `@Public()` route is meaningless (public already skips
+ * authentication) and on a route with no audience it still fails closed:
+ * `RolesGuard` answers 403 for a missing declaration either way.
+ */
+export function OptionalAuth(): MethodDecorator & ClassDecorator {
+  return SetMetadata(OPTIONAL_AUTH_METADATA, true);
+}
+
+/**
+ * The audience declared for the route being handled, or `undefined` when
+ * neither the handler nor its controller declares one — the omission the
+ * guards fail closed on. Handler metadata wins over class metadata, the
+ * same precedence the OpenAPI document uses, so the two cannot disagree
+ * about which declaration applies.
+ */
+export function apiRolesFor(
+  reflector: Reflector,
+  context: ExecutionContext,
+): ApiRole[] | undefined {
+  return reflector.getAllAndOverride<ApiRole[] | undefined>(API_ROLES_METADATA, [
+    context.getHandler(),
+    context.getClass(),
+  ]);
+}
+
+/** Whether the route declared `@OptionalAuth()` (handler wins, as above). */
+export function optionalAuthFor(reflector: Reflector, context: ExecutionContext): boolean {
+  return (
+    reflector.getAllAndOverride<boolean | undefined>(OPTIONAL_AUTH_METADATA, [
+      context.getHandler(),
+      context.getClass(),
+    ]) === true
+  );
 }

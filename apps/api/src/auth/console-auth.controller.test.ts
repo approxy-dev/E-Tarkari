@@ -3,9 +3,11 @@ import { GUARDS_METADATA, HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../config/config.module.js';
 import { RATE_LIMITS } from '../cache/rate-limit.rules.js';
-import { API_ROLES_METADATA } from '../common/decorators/api-roles.decorator.js';
+import {
+  API_ROLES_METADATA,
+  OPTIONAL_AUTH_METADATA,
+} from '../common/decorators/api-roles.decorator.js';
 import { RATE_LIMIT_METADATA } from '../common/decorators/rate-limit.decorator.js';
-import { BearerAuthGuard, OptionalBearerAuthGuard } from '../common/guards/bearer-auth.guard.js';
 import { CsrfGuard } from '../common/guards/csrf.guard.js';
 import { ConsoleAuthController } from './console-auth.controller.js';
 import type { ConsoleAuthService } from './console-auth.service.js';
@@ -14,9 +16,11 @@ import type { SessionService } from './session.service.js';
 /**
  * The route declarations and the cookie contract.
  *
- * `@ApiRoles` is the single source of the document's `x-roles`; the drift
- * test compares the two but cannot tell whether the declared audience is the
- * intended one. This file pins audience, guards and status per handler, and
+ * `@Public`/`@Roles` set the single `@ApiRoles` metadata that is the source
+ * of the document's `x-roles` and of what the global guards enforce
+ * (T2.14); the drift test compares document against declaration but cannot
+ * tell whether the declared audience is the intended one. This file pins
+ * audience, guards and status per handler, and
  * the one controller decision that matters: tokens go in cookies, never in
  * the body, and MFA answers set no cookies at all.
  */
@@ -49,14 +53,29 @@ describe('ConsoleAuthController declarations', () => {
     expect(metadata(HTTP_CODE_METADATA, name)).toBe(httpCode);
   });
 
-  it('guards session routes with auth then CSRF, enrollment with optional auth then CSRF', () => {
-    expect(metadata(GUARDS_METADATA, 'logout')).toEqual([BearerAuthGuard, CsrfGuard]);
-    expect(metadata(GUARDS_METADATA, 'passwordChange')).toEqual([BearerAuthGuard, CsrfGuard]);
-    expect(metadata(GUARDS_METADATA, 'enrollStart')).toEqual([OptionalBearerAuthGuard, CsrfGuard]);
-    expect(metadata(GUARDS_METADATA, 'enrollConfirm')).toEqual([
-      OptionalBearerAuthGuard,
-      CsrfGuard,
-    ]);
+  it('guards cookie-session routes with CSRF only; auth is the global chain', () => {
+    // T2.14: JwtAuthGuard/RolesGuard are global and read the audience
+    // pinned above, so the only route guard left is CsrfGuard, which runs
+    // after them and reads the authMethod they attach. Enrollment is
+    // @OptionalAuth() — session or enroll token — pinned below so it
+    // cannot silently become either public or session-only.
+    expect(metadata(GUARDS_METADATA, 'logout')).toEqual([CsrfGuard]);
+    expect(metadata(GUARDS_METADATA, 'passwordChange')).toEqual([CsrfGuard]);
+    expect(metadata(GUARDS_METADATA, 'enrollStart')).toEqual([CsrfGuard]);
+    expect(metadata(GUARDS_METADATA, 'enrollConfirm')).toEqual([CsrfGuard]);
+    expect(metadata(OPTIONAL_AUTH_METADATA, 'enrollStart')).toBe(true);
+    expect(metadata(OPTIONAL_AUTH_METADATA, 'enrollConfirm')).toBe(true);
+    for (const name of [
+      'register',
+      'login',
+      'loginTotp',
+      'refresh',
+      'logout',
+      'passwordReset',
+      'passwordChange',
+    ] as const) {
+      expect(metadata(OPTIONAL_AUTH_METADATA, name)).toBeUndefined();
+    }
     // Login/register/refresh/reset are CSRF-exempt by design (no session
     // cookie to forge with); pinning that here makes adding a guard a
     // deliberate, reviewed change.

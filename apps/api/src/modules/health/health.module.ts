@@ -7,7 +7,7 @@ import { DbService } from '../../db/db.service.js';
 import { CACHE_STORE, type CacheStore } from '../../cache/cache-store.js';
 import { AppConfig } from '../../config/config.module.js';
 import { SkipRateLimit } from '../../common/decorators/rate-limit.decorator.js';
-import { ApiRoles } from '../../common/decorators/api-roles.decorator.js';
+import { Public } from '../../common/decorators/public.decorator.js';
 
 /**
  * Liveness and readiness are deliberately separate.
@@ -26,10 +26,11 @@ import { ApiRoles } from '../../common/decorators/api-roles.decorator.js';
 // would drain every instance at once — the opposite of what a limiter is for.
 @SkipRateLimit()
 // Both probes are unauthenticated: an orchestrator has no credentials, and a
-// probe that cannot answer is treated as a dead instance. `@ApiRoles` is what
-// publishes that audience as `x-roles` and satisfies the "every route declares
+// probe that cannot answer is treated as a dead instance. `@Public()` (the `@ApiRoles`
+// alias) is what publishes that audience as `x-roles`, exempts the probes
+// from the global auth guard, and satisfies the "every route declares
 // one" rule that `openapi/verify.ts` enforces.
-@ApiRoles('public')
+@Public()
 class HealthController {
   private readonly startedAt = Date.now();
 

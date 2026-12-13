@@ -1,6 +1,6 @@
 import { Controller, Get, Module } from '@nestjs/common';
 import type { AppConfigResponse } from '@etarkari/shared/api-types';
-import { ApiRoles } from '../../common/decorators/api-roles.decorator.js';
+import { Public } from '../../common/decorators/public.decorator.js';
 import { RateLimit } from '../../common/decorators/rate-limit.decorator.js';
 import { RATE_LIMITS } from '../../cache/rate-limit.rules.js';
 import { PublicConfigService } from './public-config.service.js';
@@ -17,7 +17,7 @@ import { PublicConfigService } from './public-config.service.js';
  * a key here is a decision about what any anonymous caller may read.
  */
 @Controller('app')
-@ApiRoles('public')
+@Public()
 class PublicConfigController {
   constructor(private readonly config: PublicConfigService) {}
 

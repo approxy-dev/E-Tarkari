@@ -7,11 +7,15 @@ import { CacheModule } from './cache/cache.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { PublicConfigModule } from './modules/app-config/public-config.module.js';
 import { buildLoggerConfig } from './common/logging/logger.config.js';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
+import { RolesGuard } from './common/guards/roles.guard.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { CryptoModule } from './crypto/crypto.module.js';
 import { SmsModule } from './sms/sms.module.js';
+import { SessionModule } from './auth/session.module.js';
 import { MobileAuthModule } from './auth/mobile-auth.module.js';
 import { ConsoleAuthModule } from './auth/console-auth.module.js';
+import { OwnershipModule } from './modules/ownership/ownership.module.js';
 
 @Module({
   imports: [
@@ -35,6 +39,11 @@ import { ConsoleAuthModule } from './auth/console-auth.module.js';
     CacheModule,
     CryptoModule,
     SmsModule,
+    // T2.14. Imported directly, not only through the auth modules below,
+    // because the global `JwtAuthGuard` provider in this module resolves
+    // `TokenService`/`SessionService` from this module's imports. Nest
+    // deduplicates the module, so there is still one instance of each.
+    SessionModule,
     // T2.12. Customer/rider OTP auth. It imports `OtpModule` (T2.10) and
     // `SessionModule` (T2.11), so their providers stay in the real graph —
     // which is what catches an `import type` DI failure at boot.
@@ -42,19 +51,36 @@ import { ConsoleAuthModule } from './auth/console-auth.module.js';
     // T2.13. Admin/store-owner/store-staff password + TOTP auth with cookie
     // sessions. Imports the same Otp/Session modules; Nest deduplicates them.
     ConsoleAuthModule,
+    // T2.14. Object-level authorization for the feature modules to come;
+    // imported here so its provider is in the real graph from the start.
+    OwnershipModule,
     HealthModule,
     PublicConfigModule,
-    // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...
+    // Phase 2+: UsersModule, AddressesModule, StoresModule, ...
   ],
   providers: [
-    {
-      // Global so a new route inherits the per-route machinery without opting
-      // in. It does nothing for a route without `@RateLimit`: the coarse limit
-      // is Express middleware in `main.ts`, because a guard never runs for a
-      // request whose path did not match a route.
-      provide: APP_GUARD,
-      useClass: RateLimitGuard,
-    },
+    // The global guard chain, in execution order (T2.14). Nest runs
+    // `APP_GUARD` providers in the order they are declared here, then
+    // controller/route guards (where `CsrfGuard` lives), then pipes — so
+    // authentication and authorization answer 401/403 before any body
+    // validation runs.
+    //
+    // 1. Authentication, deny by default: every route needs a session
+    //    unless `@Public()` (or `@OptionalAuth()` with a purpose token).
+    //    Attaches the caller — including `authMethod` — that every later
+    //    guard reads.
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // 2. Authorization against the same `@ApiRoles` metadata the OpenAPI
+    //    document publishes as `x-roles`. A route with no declaration is
+    //    403 here even for an authenticated caller: omissions fail closed.
+    { provide: APP_GUARD, useClass: RolesGuard },
+    // 3. Per-route rate limits. After authentication so `user`-keyed
+    //    limits can key on the verified caller, and so an unauthenticated
+    //    or wrong-role request is refused before it can spend anyone's
+    //    allowance; `phone`/`ip`-keyed public limits are unaffected (the
+    //    coarse global limit is Express middleware in `main.ts`, ahead of
+    //    all of this, because a guard never runs for an unmatched path).
+    { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
 })
 export class AppModule {}

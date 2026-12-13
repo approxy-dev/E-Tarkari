@@ -2,13 +2,14 @@ import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/c
 import type { Request, Response } from 'express';
 import { AppConfig } from '../config/config.module.js';
 import { RATE_LIMITS } from '../cache/rate-limit.rules.js';
-import { ApiRoles } from '../common/decorators/api-roles.decorator.js';
+import { OptionalAuth } from '../common/decorators/api-roles.decorator.js';
+import { Public } from '../common/decorators/public.decorator.js';
+import { Roles } from '../common/decorators/roles.decorator.js';
 import type {
   AuthenticatedRequest,
   AuthenticatedUser,
 } from '../common/decorators/current-user.decorator.js';
 import { RateLimit } from '../common/decorators/rate-limit.decorator.js';
-import { BearerAuthGuard, OptionalBearerAuthGuard } from '../common/guards/bearer-auth.guard.js';
 import { CsrfGuard } from '../common/guards/csrf.guard.js';
 import { clientIp } from '../common/util/ip.js';
 import { ZodValidationPipe } from '../common/validation/zod-validation.pipe.js';
@@ -53,12 +54,18 @@ import { SessionService } from './session.service.js';
  * never a token. Every authentication question — lockout, MFA, replay,
  * revocation — belongs to `ConsoleAuthService`.
  *
- * CSRF: `logout` and `password/change` require the double-submit header when
- * the caller authenticated by cookie (`CsrfGuard` after the auth guard).
- * Login, register, refresh and password reset are exempt: no session cookie
- * exists to forge with, and `SameSite=Strict` plus their rate limits cover
- * the rest. Enrollment accepts an enroll token or a session, so it uses the
- * optional auth guard and the same CSRF rule for the session form.
+ * Authentication and roles are the global guards' (T2.14): `@Public()` for
+ * the pre-session steps, `@Roles(...)` for the console audience, and
+ * `@OptionalAuth()` on enrollment, whose caller presents either a session
+ * or an enroll token in the body — the service enforces the token against
+ * the same declared audience.
+ *
+ * CSRF: `logout`, `password/change` and enrollment require the
+ * double-submit header when the caller authenticated by cookie
+ * (`CsrfGuard`, a route guard, runs after the global auth guard that
+ * records `authMethod`). Login, register, refresh and password reset are
+ * exempt: no session cookie exists to forge with, and `SameSite=Strict`
+ * plus their rate limits cover the rest.
  *
  * Status codes are 200 for every completed step (register is a login as much
  * as a signup) and 204 for logout, reset and change, which return nothing.
@@ -73,7 +80,7 @@ export class ConsoleAuthController {
 
   @Post('register')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   async register(
     @Body(new ZodValidationPipe(ConsoleRegisterBodySchema)) body: ConsoleRegisterBody,
     @Req() request: Request,
@@ -85,7 +92,7 @@ export class ConsoleAuthController {
 
   @Post('login')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   async login(
     @Body(new ZodValidationPipe(ConsoleLoginBodySchema)) body: ConsoleLoginBody,
     @Req() request: Request,
@@ -105,7 +112,7 @@ export class ConsoleAuthController {
 
   @Post('login/totp')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   async loginTotp(
     @Body(new ZodValidationPipe(ConsoleLoginTotpBodySchema)) body: ConsoleLoginTotpBody,
     @Req() request: Request,
@@ -117,8 +124,9 @@ export class ConsoleAuthController {
 
   @Post('totp/enroll/start')
   @HttpCode(200)
-  @ApiRoles('admin', 'store_owner', 'store_staff')
-  @UseGuards(OptionalBearerAuthGuard, CsrfGuard)
+  @Roles('admin', 'store_owner', 'store_staff')
+  @OptionalAuth()
+  @UseGuards(CsrfGuard)
   enrollStart(
     @Body(new ZodValidationPipe(TotpEnrollStartBodySchema)) body: TotpEnrollStartBody,
     @Req() request: AuthenticatedRequest,
@@ -128,8 +136,9 @@ export class ConsoleAuthController {
 
   @Post('totp/enroll/confirm')
   @HttpCode(200)
-  @ApiRoles('admin', 'store_owner', 'store_staff')
-  @UseGuards(OptionalBearerAuthGuard, CsrfGuard)
+  @Roles('admin', 'store_owner', 'store_staff')
+  @OptionalAuth()
+  @UseGuards(CsrfGuard)
   async enrollConfirm(
     @Body(new ZodValidationPipe(TotpEnrollConfirmBodySchema)) body: TotpEnrollConfirmBody,
     @Req() request: AuthenticatedRequest,
@@ -142,7 +151,7 @@ export class ConsoleAuthController {
 
   @Post('refresh')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   @RateLimit(RATE_LIMITS.refresh)
   async refresh(
     @Body(new ZodValidationPipe(ConsoleEmptyBodySchema)) _body: ConsoleEmptyBody,
@@ -156,8 +165,8 @@ export class ConsoleAuthController {
 
   @Post('logout')
   @HttpCode(204)
-  @ApiRoles('admin', 'store_owner', 'store_staff')
-  @UseGuards(BearerAuthGuard, CsrfGuard)
+  @Roles('admin', 'store_owner', 'store_staff')
+  @UseGuards(CsrfGuard)
   async logout(
     @Body(new ZodValidationPipe(ConsoleEmptyBodySchema)) _body: ConsoleEmptyBody,
     @Req() request: AuthenticatedRequest,
@@ -169,7 +178,7 @@ export class ConsoleAuthController {
 
   @Post('password/reset')
   @HttpCode(204)
-  @ApiRoles('public')
+  @Public()
   async passwordReset(
     @Body(new ZodValidationPipe(ConsolePasswordResetBodySchema)) body: ConsolePasswordResetBody,
     @Req() request: Request,
@@ -183,8 +192,8 @@ export class ConsoleAuthController {
 
   @Post('password/change')
   @HttpCode(204)
-  @ApiRoles('admin', 'store_owner', 'store_staff')
-  @UseGuards(BearerAuthGuard, CsrfGuard)
+  @Roles('admin', 'store_owner', 'store_staff')
+  @UseGuards(CsrfGuard)
   async passwordChange(
     @Body(new ZodValidationPipe(ConsolePasswordChangeBodySchema)) body: ConsolePasswordChangeBody,
     @Req() request: AuthenticatedRequest,

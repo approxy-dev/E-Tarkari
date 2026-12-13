@@ -1,13 +1,13 @@
-import { Body, Controller, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { RATE_LIMITS } from '../cache/rate-limit.rules.js';
-import { ApiRoles } from '../common/decorators/api-roles.decorator.js';
+import { Public } from '../common/decorators/public.decorator.js';
+import { AnyRole } from '../common/decorators/roles.decorator.js';
 import {
   CurrentUser,
   type AuthenticatedUser,
 } from '../common/decorators/current-user.decorator.js';
 import { RateLimit } from '../common/decorators/rate-limit.decorator.js';
-import { BearerAuthGuard } from '../common/guards/bearer-auth.guard.js';
 import { clientIp } from '../common/util/ip.js';
 import { ZodValidationPipe } from '../common/validation/zod-validation.pipe.js';
 import {
@@ -28,7 +28,8 @@ import { MobileAuthService } from './mobile-auth.service.js';
  * Mobile auth endpoints (T2.12), served under `/api/v1/auth`.
  *
  * The controller is deliberately thin: it names each route's audience
- * (`@ApiRoles`, the single source of the document's `x-roles`), its rate
+ * (`@Public`/`@AnyRole`, aliases over the single `@ApiRoles` source of
+ * the document's `x-roles` and of what the global guards enforce), its rate
  * limit, and its validation schema, then delegates. Every decision that
  * could leak account existence or burn a code lives in `MobileAuthService`
  * and `OtpService`, where it is unit-tested without HTTP.
@@ -50,7 +51,7 @@ export class MobileAuthController {
 
   @Post('otp/request')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   requestOtp(
     @Body(new ZodValidationPipe(OtpRequestBodySchema)) body: OtpRequestBody,
     @Req() request: Request,
@@ -60,7 +61,7 @@ export class MobileAuthController {
 
   @Post('otp/verify')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   @RateLimit(RATE_LIMITS.otpVerify)
   verifyOtp(
     @Body(new ZodValidationPipe(OtpVerifyBodySchema)) body: OtpVerifyBody,
@@ -71,7 +72,7 @@ export class MobileAuthController {
 
   @Post('refresh')
   @HttpCode(200)
-  @ApiRoles('public')
+  @Public()
   @RateLimit(RATE_LIMITS.refresh)
   refresh(
     @Body(new ZodValidationPipe(RefreshBodySchema)) body: RefreshBody,
@@ -82,8 +83,7 @@ export class MobileAuthController {
 
   @Post('logout')
   @HttpCode(204)
-  @ApiRoles('any')
-  @UseGuards(BearerAuthGuard)
+  @AnyRole()
   async logout(
     @CurrentUser() caller: AuthenticatedUser,
     @Body(new ZodValidationPipe(LogoutBodySchema)) body: LogoutBody,
@@ -94,8 +94,7 @@ export class MobileAuthController {
 
   @Post('logout-all')
   @HttpCode(204)
-  @ApiRoles('any')
-  @UseGuards(BearerAuthGuard)
+  @AnyRole()
   async logoutAll(
     @CurrentUser() caller: AuthenticatedUser,
     // Validated even though it has no fields, so a body that carries some is

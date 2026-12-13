@@ -414,7 +414,17 @@ export class ConsoleAuthService {
     return { pair, user: toConsoleUser(user) };
   }
 
-  /** Ends the caller's console session. The controller clears the cookies. */
+  /**
+   * Ends the caller's console session. The controller clears the cookies.
+   *
+   * The role check duplicates `RolesGuard` (T2.14) on purpose: the guard
+   * protects the route, this protects the service method for any future
+   * internal caller, and the two cannot disagree because both refuse
+   * exactly the non-console roles. The same applies to `passwordChange`
+   * and the session branch of `resolveEnrollUser` — the enroll-token
+   * branch has no guard in front of it at all, so its check in
+   * `requireConsoleUser` is load-bearing, not redundant.
+   */
   async logout(caller: AuthenticatedUser, context: ConsoleAuthContext): Promise<void> {
     if (!isConsoleRole(caller.role)) throw Errors.forbidden();
     await this.sessions.revokeSessionForUser(caller.id, caller.sessionId, {

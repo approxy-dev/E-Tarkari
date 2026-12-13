@@ -17,9 +17,10 @@ export interface AuthenticatedUser {
   /**
    * How the access token arrived: an `Authorization` header the client set
    * deliberately, or the `et_at` cookie the browser attaches automatically.
-   * Only the cookie form is CSRF-able, so `CsrfGuard` keys on this. Optional
-   * because guards written before T2.13 (and test doubles) do not set it;
-   * absence means bearer, the non-CSRF-able form.
+   * Only the cookie form is CSRF-able, so `CsrfGuard` keys on this. The
+   * global `JwtAuthGuard` always sets it (T2.14); it stays optional in the
+   * type for test doubles that fabricate a caller, where absence means
+   * bearer, the non-CSRF-able form.
    */
   authMethod?: 'bearer' | 'cookie';
 }
@@ -32,10 +33,12 @@ export interface AuthenticatedRequest extends Request {
 /**
  * Injects the authenticated caller into a handler.
  *
- * Throws `UNAUTHORIZED` when no guard populated the request. That case is a
- * programming error — a handler asking for the caller without declaring a
- * guard — and answering 401 is the safe failure: the alternative is a handler
- * running with an undefined user and deciding for itself what that means.
+ * Throws `UNAUTHORIZED` when no guard populated the request. Since T2.14
+ * the global guard populates it on every non-public route, so that case is
+ * a programming error — a handler asking for the caller on a `@Public()` or
+ * anonymous `@OptionalAuth()` route — and answering 401 is the safe
+ * failure: the alternative is a handler running with an undefined user and
+ * deciding for itself what that means.
  */
 export const CurrentUser = createParamDecorator(
   (_data: unknown, context: ExecutionContext): AuthenticatedUser => {

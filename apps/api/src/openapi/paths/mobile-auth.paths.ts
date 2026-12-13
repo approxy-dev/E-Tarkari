@@ -27,7 +27,7 @@ import {
  *
  * The bearer scheme is registered here because these are the first
  * authenticated operations. It describes the access token the logout routes
- * require today and every `any`/role route will require after T2.14.
+ * require, as does every `any`/role route under the global guards (T2.14).
  */
 
 function errorResponse(description: string) {

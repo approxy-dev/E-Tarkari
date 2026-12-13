@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { BearerAuthGuard, OptionalBearerAuthGuard } from '../common/guards/bearer-auth.guard.js';
 import { CsrfGuard } from '../common/guards/csrf.guard.js';
 import { ConsoleAuthController } from './console-auth.controller.js';
 import { ConsoleAuthRepository } from './console-auth.repository.js';
@@ -15,20 +14,14 @@ import { SessionModule } from './session.module.js';
  * `AuditService`. `DbModule`, `CacheModule`, `ConfigModule` and
  * `CryptoModule` (password hashing, TOTP-secret encryption) are global.
  *
- * The guards are providers here rather than global: T2.14 builds the global
- * authorization layer, and registering these globally now would silently
- * change every future route's behaviour. Routes opt in explicitly.
+ * Authentication and roles are the global guards in `AppModule` (T2.14).
+ * `CsrfGuard` stays a provider here: it is a route guard, declared only
+ * on the cookie-session routes that need it.
  */
 @Module({
   imports: [OtpModule, SessionModule],
   controllers: [ConsoleAuthController],
-  providers: [
-    ConsoleAuthRepository,
-    ConsoleAuthService,
-    BearerAuthGuard,
-    OptionalBearerAuthGuard,
-    CsrfGuard,
-  ],
+  providers: [ConsoleAuthRepository, ConsoleAuthService, CsrfGuard],
   exports: [ConsoleAuthService],
 })
 export class ConsoleAuthModule {}

@@ -6,9 +6,11 @@ export type RateLimitKeyKind = 'ip' | 'user' | 'phone' | 'identifier';
 export interface RateLimitOptions {
   /**
    * `ip`         — the client address (behind the configured proxies).
-   * `user`       — the authenticated user id; requires an auth guard listed
-   *                BEFORE the rate-limit guard in `@UseGuards(...)`, because
-   *                guards run in the order they are declared.
+   * `user`       — the authenticated user id. The global guard chain runs
+   *                `JwtAuthGuard` before `RateLimitGuard` (T2.14), so the
+   *                verified caller is attached by the time this keys on it;
+   *                on a public route there is no user and the limit cannot
+   *                key, so do not declare one there.
    * `phone`      — a phone number from the request body, for pre-authentication
    *                endpoints such as OTP request.
    * `identifier` — a login identifier (phone or email) from the body. Hashed

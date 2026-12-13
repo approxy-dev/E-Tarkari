@@ -22,12 +22,11 @@ import { Errors } from '../errors/app-error.js';
  *     `SameSite=Strict` means the refresh cookie is not even sent
  *     cross-site.)
  *
- * The guard must run **after** `BearerAuthGuard` in `@UseGuards(...)`,
- * because it reads the `authMethod` that guard attaches. A route that
- * declares this guard without an auth guard in front of it fails closed for
- * cookie callers only if a user was attached some other way; with no user at
- * all there is no cookie session to protect and the auth guard's 401 is the
- * answer that matters.
+ * The guard reads the `authMethod` the global `JwtAuthGuard` attaches
+ * (T2.14); as a route guard it always runs after the global guards, so
+ * the identity is present by the time it executes. On an `@OptionalAuth()`
+ * route with no session presented there is no cookie session to protect
+ * and the purpose-token check in the service is the answer that matters.
  */
 @Injectable()
 export class CsrfGuard implements CanActivate {

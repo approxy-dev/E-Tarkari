@@ -1137,3 +1137,119 @@ bearer exemption; reset and change revoking the right sessions; suspended naming
 source IP (trust-proxy set as `main.ts` sets it) so the per-IP login limit is exercised per test
 instead of exhausted by the file. CI must still verify the same suites in its own database setup;
 nothing in T2.13 needs Redis.
+
+---
+
+#### T2.14 — Authorization: guards, decorators, ownership
+
+### 19.1 One audience value, three spellings
+
+The spec names `@Public()` / `@Roles(...)` / `@AnyRole()`, but `@ApiRoles` already existed as the
+single source of the OpenAPI `x-roles` extension. Adding a second metadata key for the guards
+would have created exactly the drift `@ApiRoles` was built to prevent: document says `public`,
+guard enforces `admin`. So the spec decorators are **aliases** (`common/decorators/public.decorator.ts`,
+`roles.decorator.ts`) that set the same `API_ROLES_METADATA` value, and both global guards read
+that value through one helper (`apiRolesFor`, handler-over-class, the same precedence the document
+uses). Controllers were migrated to the spec spellings; `@ApiRoles` remains for raw-audience uses
+and tests. `api-roles.decorator.test.ts` pins alias-equals-`@ApiRoles` so a future edit giving one
+spelling its own key fails there. Proof the published audience did not move: `openapi:check`
+passes with `openapi.json` untouched.
+
+### 19.2 Enrollment is `@Roles(console) + @OptionalAuth()`, not public
+
+The TOTP enrollment routes accept a session **or** an `enrollToken` in the body. Classifying them
+`@Public()` would publish `x-roles: ['public']` — untruthful for the T2.18 role matrix, which
+would then expect anonymous success. Classifying them plain `@Roles(...)` would break the
+no-session admin flow. The resolution is a second metadata key that is deliberately **not** an
+audience: `@OptionalAuth()` marks the auth _mode_ (session credential may be absent because a
+purpose token replaces it) while `@Roles('admin','store_owner','store_staff')` remains the one
+audience. Enforcement: a presented session is verified as usual (invalid/denied is still 401,
+never downgraded to the body-token path) and `RolesGuard` checks its role; with no session, the
+request reaches `ConsoleAuthService`, which verifies the enroll token and enforces the same
+console audience on the user it names (`requireConsoleUser`). The decorator's doc comment states
+the obligation plainly: an `@OptionalAuth()` route whose service does not enforce the purpose
+token against the declared audience is a public route wearing a role declaration. The console
+controller test pins `@OptionalAuth()` on exactly the two enrollment handlers and nowhere else.
+
+### 19.3 Guard order: JwtAuth → Roles → RateLimit, then route guards, then pipes
+
+`APP_GUARD` providers run in declaration order in `AppModule`: `JwtAuthGuard`, `RolesGuard`,
+`RateLimitGuard` (previously the only global guard). Auth before rate limiting so `user`-keyed
+limits key on the verified caller and an unauthenticated/wrong-role request is refused before it
+can spend anyone's allowance; `phone`/`ip`-keyed public limits are unaffected because public
+routes skip authentication without reading the credential. Route guards (`CsrfGuard`) run after
+the global chain, so `authMethod` is attached by the time CSRF reads it; pipes run last, so
+401/403 answer before body validation (422) — all three orderings are asserted over HTTP in
+`test/authorization.e2e.test.ts`, including a user-keyed limit that counts only the authenticated
+caller. One deliberate behaviour note: a wrong-role cookie request without a CSRF header now
+answers `403 FORBIDDEN` (RolesGuard) where it previously answered `403 CSRF_INVALID` (route guard
+order); same status, and the role answer is the more fundamental refusal. The coarse global IP
+limit remains Express middleware ahead of everything (unmatched paths never reach a guard).
+
+Deny-by-default is two-deep: an undeclared route requires authentication in `JwtAuthGuard` (401
+without a token) and is then refused `403 FORBIDDEN` by `RolesGuard` even with one, so forgetting
+the audience fails closed instead of admitting every signed-in user. A public route ignores a
+presented credential entirely — a stale token attached by a client that sends one everywhere must
+not break health/config/login.
+
+### 19.4 What was removed, what was kept, and why
+
+Removed: the route-level `BearerAuthGuard`/`OptionalBearerAuthGuard` (T2.12/T2.13) and their
+`@UseGuards` declarations and module providers. Their authentication logic (header-over-cookie,
+bad header not rescued by cookie, deny-list, `authMethod`) moved unchanged into `JwtAuthGuard`;
+their 27 tests moved and grew into `jwt-auth.guard.test.ts` (33) — coverage preserved, not
+weakened. Controller tests now pin the _absence_ of route auth guards so a second drifting
+enforcement cannot quietly reappear.
+
+Kept, deliberately: `CsrfGuard` as a route guard on exactly the cookie-session routes (globalizing
+it would newly CSRF-protect mobile logout's cookie form — a behaviour change outside this task),
+and the console-role checks inside `ConsoleAuthService` (`logout`, `passwordChange`, session
+branch of enrollment). Those duplicate `RolesGuard` as defense in depth for internal callers; the
+enroll-token branch's check is load-bearing, since no guard stands in front of a body token.
+`AppModule` now imports `SessionModule` directly (deduplicated) because the global `JwtAuthGuard`
+provider resolves `TokenService`/`SessionService` from `AppModule`'s imports.
+
+### 19.5 Ownership: 404 by default, admin rules differ by check
+
+`OwnershipService` (`modules/ownership/`, spec §5) runs the spec's owner/staff `UNION ALL` as one
+parameterized query; `ownerOnly` selects a second constant statement without the staff branch
+rather than filtering it, so the query that runs is the query a reader sees. Verified against
+`0001`: `stores.deleted_at` exists, `store_staff` has no `deleted_at`, so the staff branch joins
+`stores` for the live-store filter. Decisions where the spec offered a choice:
+
+- **Failure defaults to `404 NOT_FOUND`** (`hideExistence: true`) for both `assertStoreAccess` and
+  `assertSelf`: these guard lookups by id, and 403-for-not-yours beside 404-for-missing is an
+  existence oracle. `hideExistence: false` opts into `403` where the caller already legitimately
+  knows the object exists. Every ownership refusal goes through the one exported
+  `ownershipFailure()` helper, including future `WHERE user_id = $caller` services (addresses,
+  T2.15), so T2.18 can rely on a single 403/404 rule.
+- **Admin always passes `assertStoreAccess`**, without a query — including for a nonexistent store
+  id; existence for an admin is the caller's own lookup's 404.
+- **Admin does not pass `assertSelf` by default** (`allowAdmin: false`): "self" guards password
+  change and account deletion, where an admin acting as the user is the wrong outcome. Opt-in only.
+- A malformed (non-UUID) store id is an ownership failure, not a 422: same answer as not-yours,
+  and PostgreSQL's `22P02` never surfaces.
+
+### 19.6 Test counts at the end of T2.14
+
+PostgreSQL was reachable in this environment, so the DB suites ran for real; they still skip
+cleanly without `etarkari_test`. The authorization e2e suite needs no database at all (tokens
+minted through `TokenService`, lazy pool) so a guard regression cannot hide behind a skip.
+
+```
+@etarkari/api     68 files           869 passed, 19 skipped
+  of which   jwt-auth.guard (unit, incl. moved T2.12/13 cases)  33
+             roles.guard (unit)                                  20
+             api-roles.decorator (single-source aliases)          9
+             ownership.service (unit, fake Db)                   13
+             authorization.e2e (probe routes, real AppModule)    13
+             ownership.integration (real database)                7
+pnpm lint, pnpm typecheck, test:e2e (68 passed), openapi:check: all green
+```
+
+The e2e probe controller lives only in the test module: an undeclared route (403 authenticated,
+401 anonymous), admin/any/public routes, a deny-listed `sid` (401), wrong role (403), stale token
+on a public route (200), cookie authentication, 401/403-before-422 ordering, and the user-keyed
+rate-limit ordering. The ownership integration suite builds owner/staff/other-owner/customer/admin
+fixtures as the app role — the role triggers make the fixtures honest — and covers owner, staff,
+`ownerOnly`, cross-store refusal, soft-deleted store, nonexistent id, and admin bypass.
