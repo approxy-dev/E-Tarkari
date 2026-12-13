@@ -65,4 +65,19 @@ export const Errors = {
    * "this endpoint is unimplemented" names an internal state they cannot act on.
    */
   notImplemented: (message: string) => new AppError('NOT_IMPLEMENTED', undefined, { message }),
+  /**
+   * Too many requests in the current window.
+   *
+   * `retryAfterSeconds` travels in `params` so the exception filter can set the
+   * `Retry-After` header from the same value the body reports. A client that
+   * reads one and not the other would retry at the wrong time.
+   */
+  rateLimited: (retryAfterSeconds: number) => new AppError('RATE_LIMITED', { retryAfterSeconds }),
+  /**
+   * The one answer to every failed code check.
+   *
+   * Wrong, expired, exhausted, already consumed and never issued all return
+   * this, because telling them apart is an oracle. The reason stays in the log.
+   */
+  otpInvalid: () => new AppError('OTP_INVALID'),
 };

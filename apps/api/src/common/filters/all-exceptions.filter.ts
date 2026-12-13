@@ -60,6 +60,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
+    // A rate-limited client needs the retry time in the header as well as the
+    // body: `Retry-After` is what an HTTP client, a proxy and a browser's fetch
+    // retry logic actually read, and none of them parse our JSON. Both come from
+    // the same `params.retryAfterSeconds`, so they cannot disagree.
+    if (body.code === 'RATE_LIMITED') {
+      const retryAfter = readRetryAfter(body.params);
+      if (retryAfter !== null) response.setHeader('Retry-After', String(retryAfter));
+    }
+
     response.status(body.statusCode).json(body);
   }
 
@@ -128,6 +137,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
     this.logger.error(`Unhandled error at ${where}: ${detail}`, undefined, { requestId });
     return { code: 'INTERNAL_ERROR' };
   }
+}
+
+/**
+ * Extracts a usable `Retry-After` value from `params`.
+ *
+ * The value arrives from an `AppError` this codebase builds, but it is still
+ * checked: a non-numeric or negative value in a header is an invalid response
+ * that some clients reject outright, and a zero would tell the client to retry
+ * immediately against a limit that has not reset.
+ */
+function readRetryAfter(params: ApiErrorBody['params']): number | null {
+  const raw = params?.retryAfterSeconds;
+  const seconds = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return Math.ceil(seconds);
 }
 
 /** True for a Zod v4 error, detected structurally so zod is not a hard import. */

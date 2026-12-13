@@ -135,11 +135,45 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */
 export const NEPAL_MOBILE_REGEX = /^(?:\+?977[- ]?)?(?:98|97|96)\d{8}$/;
 
-/** Normalizes to E.164 (+97798XXXXXXXX). Returns null when the number is not Nepali mobile. */
+/**
+ * Normalizes a Nepali mobile number to E.164 (`+97798XXXXXXXX`).
+ *
+ * Returns null when the input is not a Nepali mobile number.
+ *
+ * ## The leading zero is not optional in practice
+ *
+ * Nepal dials domestically with a trunk prefix: a subscriber writes
+ * `09812345678`, not `9812345678`. That is the form a user types into a signup
+ * form and the form on the back of a shop's signboard. The first version of this
+ * function accepted only the 10-digit national form, so **the most common way a
+ * Nepali number is written was rejected as invalid** — a signup that fails for
+ * every user who types their number the way they have always typed it.
+ *
+ * `0` followed by a mobile prefix is unambiguous: there is no other reading of
+ * `09812345678` in Nepal.
+ *
+ * ## The output satisfies the database
+ *
+ * `users.phone` has `CHECK (phone ~ '^\+?[0-9]{7,15}$')`, and the value returned
+ * here is `+` plus 13 digits, which satisfies it. The database is the authority;
+ * this function must not produce something it would reject.
+ */
 export function normalizeNepaliPhone(input: string): string | null {
-  const digits = input.replace(/[\s\-()]/g, '');
-  if (!NEPAL_MOBILE_REGEX.test(digits)) return null;
-  const national = digits.replace(/^\+?977/, '');
+  // Strip formatting only. Parentheses are included because `(098) 1234-5678`
+  // is a normal way to write a number.
+  const compact = input.replace(/[\s\-()]/g, '');
+  if (compact === '') return null;
+
+  // Drop the country code and then the trunk prefix, in that order, so
+  // `+977 098…` also works. That double form is not valid E.164, but it is what
+  // a form produces when it prepends `+977` to a number the user typed
+  // domestically — a real failure mode, and cheaper to accept than to explain.
+  const withoutCountry = compact.replace(/^\+?977/, '');
+  // Only one leading zero is dropped; `0098…` is an international prefix
+  // followed by a national number, not a Nepali domestic form.
+  const national = withoutCountry.startsWith('0') ? withoutCountry.slice(1) : withoutCountry;
+
+  if (!NEPAL_MOBILE_REGEX.test(national)) return null;
   return `+977${national}`;
 }
 
@@ -172,3 +206,34 @@ export const DEFAULT_TIMEZONE = 'Asia/Kathmandu';
 
 /** Dev-only fixed OTP marker. Production config validation must reject it (Playbook 2.4 pitfall). */
 export const DEV_FIXED_OTP = '123456';
+
+/**
+ * Why a code was issued.
+ *
+ * ## Why this list is here and not in `apps/api`
+ *
+ * It must equal the `otp_codes.purpose` CHECK constraint exactly. The database
+ * is the authority — a value this list allows and the CHECK rejects is a 500 at
+ * insert time — so the list is shared, and `otp.repository.test` asserts it
+ * against the migration text. Putting it in the API would let a client type and
+ * the DB drift apart with nothing to catch it.
+ *
+ * ## Why not `'password_reset'` / `'phone_change'`
+ *
+ * The names match the schema (`reset_password`, `change_phone`), not the more
+ * natural English order. `ApiErrorBody` consumers switch on the wire value, and
+ * a rename is a breaking change for anything holding a stored row.
+ */
+export const OTP_PURPOSES = ['signup', 'login', 'reset_password', 'change_phone'] as const;
+export type OtpPurpose = (typeof OTP_PURPOSES)[number];
+
+/**
+ * The purposes a client may ask for over the public API.
+ *
+ * `change_phone` is excluded: it requires an authenticated session and is
+ * issued from inside a profile update, never from an anonymous request. Letting
+ * the public endpoint accept it would mean a stranger could ask us to send a
+ * code that invalidates the live login code of a phone they do not own.
+ */
+export const PUBLIC_OTP_PURPOSES = ['signup', 'login', 'reset_password'] as const;
+export type PublicOtpPurpose = (typeof PUBLIC_OTP_PURPOSES)[number];

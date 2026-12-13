@@ -16,7 +16,8 @@
  */
 
 /** What kind of message is being sent. Drives the template and the log line. */
-export type SmsPurpose = 'login' | 'signup' | 'reset_password' | 'order' | 'delivery';
+export type SmsPurpose =
+  'login' | 'signup' | 'reset_password' | 'change_phone' | 'order' | 'delivery';
 
 export interface SmsMessage {
   /** E.164, e.g. `+9779812345678`. Normalised by the caller, not here. */

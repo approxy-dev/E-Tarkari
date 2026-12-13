@@ -10,6 +10,7 @@ import { buildLoggerConfig } from './common/logging/logger.config.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { CryptoModule } from './crypto/crypto.module.js';
 import { SmsModule } from './sms/sms.module.js';
+import { OtpModule } from './auth/otp.module.js';
 
 @Module({
   imports: [
@@ -33,6 +34,10 @@ import { SmsModule } from './sms/sms.module.js';
     CacheModule,
     CryptoModule,
     SmsModule,
+    // T2.10. Exposes `OtpService` for T2.12's mobile auth endpoints; it has no
+    // controller of its own, because a route that verifies a code but cannot yet
+    // mint a session would be a broken contract in the published document.
+    OtpModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...

@@ -593,3 +593,144 @@ the factory starts using fails the test rather than silently reading `undefined`
 
 Verified on a real boot after `nest build`: `SmsModule dependencies initialized`,
 `Nest application successfully started`, `/health` 200.
+
+---
+
+#### T2.10 — OTP request and verify
+
+### 15.1 The domestic trunk prefix was rejected, so signup would have failed for everyone
+
+Measured before the fix: `09812345678` → `null`, `09612345678` → `null`, `(098) 1234-5678` → `null`.
+The normalizer accepted only the ten-digit national form and the `+977` form.
+
+Nobody in Nepal writes their number that way. The number on a shop's signboard, in a phone's own
+contacts app and in the SMS a user receives is `098…`. The very first real signup attempt would have
+been rejected with "Enter a valid Nepali mobile number" for a correct number, and the cause is
+invisible from the error — the form looks broken, not the parser.
+
+The fix strips the country code and _then_ one leading trunk zero, in that order. Only one zero is
+dropped: `0098…` is an international prefix followed by a national number, not a Nepali domestic
+form, and accepting it would reach numbers that are not in the country. `+977098…` is not valid
+E.164 either, but it is what a form produces when it prepends `+977` to a domestically typed
+number, so it is accepted rather than explained.
+
+Nine different spellings of one number now normalize to one string, and the tests assert all nine,
+because the failure was never in the happy path.
+
+### 15.2 A guard spends an attempt, so the attempt must be committed on its own
+
+The spec's algorithm is precise about this and it is easy to get wrong: step A (the atomic attempt
+increment) must not be inside the transaction that would roll back when the hash comparison fails.
+If it were, a wrong code would refund its own attempt and the five-attempt lock would never engage —
+brute force would be unlimited.
+
+`takeAttempt` is therefore a single statement that commits before the comparison happens, and a test
+proves the lock: five wrong codes followed by the _correct_ code is refused.
+
+### 15.3 `SET attempts = attempts + 1 … RETURNING` is the whole concurrency control
+
+The obvious implementation is a read followed by a write:
+
+```sql
+SELECT … WHERE phone=$1 … LIMIT 1;   -- both requests see attempts = 4
+UPDATE … SET attempts = 5;           -- both write 5; one attempt is free
+```
+
+Two concurrent guesses would then share one attempt, and the lock could be defeated by sending
+requests in pairs. The single statement with `attempts < $3` in the `WHERE` clause makes the database
+the arbiter, and the integration suite proves it by racing two wrong verifies and asserting
+`attempts = 2` — not 1.
+
+The same shape guards the double submit: `consume` requires `consumed_at IS NULL` and reports
+whether _this_ call was the one that won. Two parallel correct verifies therefore yield exactly one
+success, which is asserted against the real database rather than against the fake.
+
+### 15.4 `startOfLocalDay` was returning an instant _after_ midnight
+
+Measured: `18:14:59.999Z` — one millisecond before local midnight in Kathmandu — produced
+`18:15:00.999Z`, one millisecond _after_ it.
+
+`Intl.DateTimeFormat.formatToParts` reports whole seconds, so the offset it yields describes the
+truncated instant. Subtracting that offset from an untruncated `now` shifts the result by up to
+999 ms. The consequence is not cosmetic: `countSince` uses `created_at >= since`, so rows written in
+that first fraction of a second each day would fall outside the daily cap, and an attacker who
+timed requests to local midnight could exceed the cap every day. The input is now truncated to whole
+seconds first, so the offset and the instant describe the same moment.
+
+Nepal's offset is UTC+05:45, which is why this class of bug is easy to miss on a machine set to UTC
+and easy to hit here.
+
+### 15.5 The per-phone cap has a database backstop; the per-IP cap does not
+
+`RateLimiterService` fails open by design — a cache outage must not become a total outage. For the
+per-IP cap that is acceptable: it defends against one host, and the coarse global limit is also in
+front.
+
+For the per-phone cap it is not. A phone number is the thing an attacker targets, and a memory-cache
+counter resets when a single-instance deployment restarts, so the cap would silently stop holding.
+`countSince` therefore counts the rows `otp_codes` actually holds, which no restart and no
+per-process counter can get around. It takes an explicit boundary rather than using `current_date`,
+because `current_date` follows the session timezone (UTC) while the budget day is Kathmandu — the two
+disagree for the last 5h45m of every UTC day.
+
+There is deliberately no `countForIpSince`. `otp_codes` has no IP column, and counting through
+`audit_logs` would mean inventing an action name nothing else writes plus a join that returns 0 the
+moment it drifts. A silently-zero cap is worse than no backstop, so the per-IP cap is cache-only and
+says so.
+
+### 15.6 The reply is byte-identical in six different situations
+
+A request that sends a code, one where the account exists and the purpose is `signup`, one where the
+account does not exist and the purpose is `login`, one for a suspended account, one where the SMS
+provider failed and one on an active cooldown all return `{ ok: true, resendAfterSeconds }`. Any
+difference between them is an account-enumeration oracle.
+
+The cooldown is set even on the branches that send nothing, so a caller cannot distinguish them by
+immediately retrying and getting a different answer on the second request. A test asserts the two
+bodies are `toEqual`.
+
+Two deliberate departures from a literal reading of the spec:
+
+- **An unparseable number is a 422, not a success.** The spec says every branch returns success, but
+  a malformed number reveals nothing about whether an account exists, and telling a user their
+  number is wrong is the whole point of validating it. Suppressing that would send an SMS to nobody
+  and tell the user it worked.
+- **`change_phone` is not accepted from the public endpoint.** `PUBLIC_OTP_PURPOSES` excludes it: it
+  is issued to an authenticated user from the profile flow, and reaching it anonymously would let a
+  stranger invalidate the live login code of a phone they do not own.
+
+### 15.7 The purposes are the database's spellings
+
+The `otp_codes.purpose` CHECK says `reset_password` and `change_phone`, not `password_reset` and
+`phone_change`. `packages/shared/src/api-types` had the intuitive-but-wrong pair, which would have
+been a 422 for a correct request — or, worse, a 500 if it ever reached the insert.
+
+The list now lives once in `packages/shared/src/constants` as `OTP_PURPOSES`, `OtpPurpose` is derived
+from it, and `test/otp-purposes.test.ts` reads `0001_baseline.sql` and asserts the two lists are
+equal as sets. That test runs without a database, which is where the mistake gets made.
+
+### 15.8 No controller in this task
+
+T2.10's acceptance list is entirely service-level, and `verify` returns `{ ok: true }` — it cannot
+mint a session until T2.11 exists. A public `POST /auth/otp/verify` that verified a code and then
+returned nothing would be a broken contract in the published document, and the document is compared
+against the served routes on every boot. The module is registered in `AppModule` so the providers are
+in the real graph (which is what catches a `import type` DI failure), and T2.12 adds the routes.
+
+### 15.9 Test counts at the end of T2.10
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     44 files           508 passed, 19 skipped
+  of which   otp.day-boundary                    9
+             phone.schema                       20
+             otp.service (unit, fake repository) 24
+             otp.repository.integration         14   (real database)
+             otp.service.integration            13   (real database, spec acceptance list)
+             otp-purposes                        5
+             otp.module                          2
+```
+
+The two integration suites need `pnpm db:test-create` and skip cleanly without it. They are the only
+proof of the SQL: the fake in `otp.service.test.ts` reimplements the guards it is meant to be checked
+against, so a fake that passes proves only that the two fakes agree.

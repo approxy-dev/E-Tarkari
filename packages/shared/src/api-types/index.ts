@@ -6,6 +6,7 @@
  */
 import type { Language } from '../i18n/language';
 import type { OrderStatus, PaymentMethod, PaymentStatus, UserRole } from '../enums';
+import type { PublicOtpPurpose } from '../constants';
 
 /** Every list endpoint uses this envelope. */
 export interface Paginated<T> {
@@ -44,16 +45,46 @@ export interface LoginResult {
   tokens: AuthTokens;
 }
 
-/** Request/verify OTP. The response shape is identical for known and unknown phones. */
+/**
+ * Request/verify OTP. The response shape is identical for known and unknown
+ * phones.
+ *
+ * ## The purpose names are the database's
+ *
+ * `reset_password`, not `password_reset`: the `otp_codes.purpose` CHECK uses
+ * those strings, and a client that sent the other spelling would fail
+ * validation even though it means the same thing. The first version of these
+ * two interfaces used the English word order, which the database would have
+ * rejected — caught when the OTP service was wired up.
+ *
+ * `change_phone` is deliberately absent from the request body: it is issued to
+ * an authenticated user from the profile flow, not requested anonymously.
+ */
 export interface RequestOtpBody {
   phone: string;
-  purpose: 'login' | 'password_reset' | 'phone_change';
+  purpose: PublicOtpPurpose;
+  /** Which language the SMS should be written in. Defaults to the app's. */
+  language?: Language;
+}
+
+/**
+ * What a successful request returns.
+ *
+ * Deliberately identical for every branch — a code was sent, the account exists
+ * (signup), the account does not exist (login), the account is suspended, the
+ * provider failed, or a resend is on cooldown. Any difference between them is
+ * an account-enumeration oracle, which is why there is no `sent` flag.
+ */
+export interface RequestOtpResponse {
+  ok: true;
+  /** Honest: when the same request would actually send again. */
+  resendAfterSeconds: number;
 }
 
 export interface VerifyOtpBody {
   phone: string;
+  purpose: PublicOtpPurpose;
   code: string;
-  purpose: 'login' | 'password_reset' | 'phone_change';
   deviceId?: string;
   deviceToken?: string;
 }

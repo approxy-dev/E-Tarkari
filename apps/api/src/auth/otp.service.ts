@@ -1,0 +1,384 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { normalizeNepaliPhone } from '@etarkari/shared/constants';
+import { AppConfig } from '../config/config.module.js';
+import { CACHE_STORE, type CacheStore } from '../cache/cache-store.js';
+import { RateLimiterService } from '../cache/rate-limiter.service.js';
+import { Errors } from '../common/errors/app-error.js';
+import { DbService } from '../db/db.service.js';
+import { hmacSha256Hex, timingSafeEqualHex } from '../crypto/hex.js';
+import { randomDigits } from '../crypto/random.js';
+import { maskPhone } from '../sms/console-sms.provider.js';
+import { SmsService } from '../sms/sms.service.js';
+import type { OtpPurpose } from './otp.repository.js';
+import { OtpRepository } from './otp.repository.js';
+
+/**
+ * Requesting and verifying one-time codes.
+ *
+ * ## The two oracles this has to avoid
+ *
+ *   1. **Account existence.** Whether an account exists must not be observable
+ *      from the request endpoint. Every branch returns the same body; a request
+ *      for a phone that exists and one that does not are indistinguishable by
+ *      status, body or (as far as reasonably possible) timing.
+ *   2. **Code correctness.** A wrong code, an expired code, an exhausted code
+ *      and a code that never existed all produce the same `OTP_INVALID`. The
+ *      distinction is only in the server log.
+ *
+ * ## Why codes are stored as an HMAC, not a hash
+ *
+ * A six-digit code has one million possibilities. A plain SHA-256 of it is a
+ * table lookup away from recovery by anyone who can read the database. The HMAC
+ * key lives in the environment, not in the database, so a leaked dump alone does
+ * not reveal live codes. The message includes the phone and purpose so the same
+ * six digits for two users produce different hashes — otherwise one leaked hash
+ * would match every account whose code happened to match.
+ */
+
+/** The result shape every request branch returns, so no branch is distinguishable. */
+export interface OtpRequestResult {
+  ok: true;
+  /** Honest, and therefore identical for known and unknown phones. */
+  resendAfterSeconds: number;
+}
+
+/** What a verification attempt needs from the caller. */
+export interface OtpVerifyInput {
+  phone: string;
+  purpose: OtpPurpose;
+  code: string;
+}
+
+/** Cache key prefix for the resend cooldown. */
+const COOLDOWN_PREFIX = 'otp:cd:';
+
+/** Cache key prefix for the per-IP daily cap. */
+const IP_DAILY_PREFIX = 'otp:ip:';
+
+@Injectable()
+export class OtpService {
+  private readonly logger = new Logger('Otp');
+
+  constructor(
+    private readonly repo: OtpRepository,
+    private readonly db: DbService,
+    private readonly sms: SmsService,
+    private readonly limiter: RateLimiterService,
+    @Inject(CACHE_STORE) private readonly cache: CacheStore,
+    private readonly config: AppConfig,
+  ) {}
+
+  /**
+   * Requests a code.
+   *
+   * ## Why the body is identical in every branch
+   *
+   * The spec lists six cases that must all return `{ ok: true,
+   * resendAfterSeconds }`: a code was sent; the account exists but the purpose
+   * is signup; the account does not exist but the purpose is login; the account
+   * is suspended; the provider failed; the resend cooldown is active. If any one
+   * of them answered differently, the difference *is* the enumeration oracle.
+   * The only place the distinction survives is the log.
+   *
+   * ## Why the cooldown check short-circuits the row insert
+   *
+   * A resend inside the cooldown must not invalidate the code the user already
+   * has. Inserting would consume the previous row (`replaceActive`) and send
+   * nothing, leaving the user with a dead code and a "we sent it" message.
+   */
+  async request(input: {
+    phone: string;
+    purpose: OtpPurpose;
+    ip: string;
+    language: 'en' | 'ne';
+  }): Promise<OtpRequestResult> {
+    const phone = normalizeNepaliPhone(input.phone);
+    if (phone === null) {
+      // The only genuinely distinguishable failure: an unparseable number.
+      // Telling the user their number is malformed reveals nothing about
+      // whether an account exists.
+      throw Errors.validation([{ field: 'phone', rule: 'phone_invalid' }]);
+    }
+
+    const resendAfterSeconds = this.config.OTP_RESEND_COOLDOWN_SECONDS;
+
+    // 1. Cooldown. Checked first because it is the cheapest and the one a
+    //    double-tapping user hits. A hit returns success without sending.
+    const cooldownKey = `${COOLDOWN_PREFIX}${input.purpose}:${phone}`;
+    const onCooldown = await this.cache.get(cooldownKey);
+    if (onCooldown !== null) {
+      this.logger.log(`OTP resend inside cooldown for ${redact(phone)} purpose=${input.purpose}`);
+      return { ok: true, resendAfterSeconds };
+    }
+
+    // 2. Per-phone daily cap. The cache cooldown above is the fast path; the row
+    //    count is the backstop, because the cache fails open and a per-process
+    //    memory cache would let a restart reset it.
+    const since = startOfLocalDay(new Date(), this.config.TZ);
+    const issuedToday = await this.repo.countSince(phone, since);
+    if (issuedToday >= this.config.OTP_DAILY_CAP_PER_PHONE) {
+      this.logger.warn(
+        `OTP phone daily cap reached (${issuedToday}/${this.config.OTP_DAILY_CAP_PER_PHONE}) ` +
+          `for ${maskPhone(phone)} purpose=${input.purpose}`,
+      );
+      throw Errors.rateLimited(secondsUntilLocalMidnight(new Date(), this.config.TZ));
+    }
+
+    // 3. Per-IP daily cap, through the limiter. The date in the key is what
+    //    makes the counter turn over at local midnight rather than sliding.
+    const date = localDate(new Date(), this.config.TZ);
+    const ipDecision = await this.limiter.hit(`${IP_DAILY_PREFIX}${input.ip}:${date}`, {
+      limit: this.config.OTP_DAILY_CAP_PER_IP,
+      windowSeconds: 24 * 60 * 60,
+    });
+    if (!ipDecision.allowed) {
+      this.logger.warn(`OTP IP daily cap reached for ${input.ip}`);
+      throw Errors.rateLimited(ipDecision.retryAfterSeconds);
+    }
+
+    // 4. Account existence, and the decision not to send.
+    const account = await this.findAccount(phone);
+    if (!this.shouldSend(input.purpose, account)) {
+      this.logger.log(
+        `OTP suppressed for ${redact(phone)} purpose=${input.purpose} ` +
+          `reason=${suppressionReason(input.purpose, account)}`,
+      );
+      // Same shape, same timing that a real send would not have — no row, no
+      // provider call. Cooldown is still set so a caller cannot distinguish by
+      // immediately retrying and getting a different "cooldown active" answer.
+      await this.setCooldown(cooldownKey, resendAfterSeconds);
+      return { ok: true, resendAfterSeconds };
+    }
+
+    // 5. Generate and store.
+    const code = this.generateCode();
+    const codeHash = this.hashCode(phone, input.purpose, code);
+    const { id } = await this.repo.replaceActive({
+      phone,
+      purpose: input.purpose,
+      codeHash,
+      ttlSeconds: this.config.OTP_TTL_SECONDS,
+    });
+
+    // The cooldown is set before the send so a slow gateway does not let a
+    // second request insert a second row while the first is still in flight.
+    await this.setCooldown(cooldownKey, resendAfterSeconds);
+
+    // 6. Send, outside the transaction. A delivery failure must not roll back
+    //    the row insert — the row is invalidated explicitly instead, so the
+    //    state says "issued, not deliverable" rather than disappearing.
+    const outcome = await this.sms.sendOtp({
+      phone,
+      code,
+      purpose: input.purpose,
+      language: input.language,
+    });
+
+    if (!outcome.sent) {
+      await this.repo.invalidate(id);
+      this.logger.error(
+        `OTP ${id} invalidated: ${outcome.reason === 'budget' ? 'SMS budget' : 'provider'} failure`,
+      );
+    }
+
+    // Identical body whether or not the message left.
+    return { ok: true, resendAfterSeconds };
+  }
+
+  /**
+   * Verifies a code.
+   *
+   * Returns normally on success and throws `OTP_INVALID` for every failure.
+   * The attempt is spent before the hash is compared, and that increment is
+   * committed on its own — see `takeAttempt`.
+   */
+  async verify(input: OtpVerifyInput): Promise<{ ok: true }> {
+    const phone = normalizeNepaliPhone(input.phone);
+    if (phone === null) {
+      // Same code as a wrong digit: an unparseable number must not be a more
+      // informative answer than a wrong guess.
+      throw Errors.otpInvalid();
+    }
+
+    // Per-phone verify limiter, through the limiter's namespace. Cheap defence
+    // in front of the database, and the spec's 10-per-15-minutes rule.
+    const decision = await this.limiter.hit(`otp:verify:${phone}`, {
+      limit: 10,
+      windowSeconds: 15 * 60,
+    });
+    if (!decision.allowed) {
+      throw Errors.rateLimited(decision.retryAfterSeconds);
+    }
+
+    const row = await this.repo.takeAttempt({
+      phone,
+      purpose: input.purpose,
+      maxAttempts: this.config.OTP_MAX_VERIFY_ATTEMPTS,
+    });
+
+    if (row === null) {
+      // No usable row: absent, expired, already consumed, or out of attempts.
+      // All four are the same answer.
+      throw Errors.otpInvalid();
+    }
+
+    const expected = this.hashCode(phone, input.purpose, input.code);
+    if (!timingSafeEqualHex(row.code_hash, expected)) {
+      this.logger.log(`OTP mismatch for ${redact(phone)} purpose=${input.purpose} id=${row.id}`);
+      throw Errors.otpInvalid();
+    }
+
+    // The hash matched, but two concurrent correct submissions can both reach
+    // here. Only the one that wins the guarded update may proceed; the other
+    // must fail, or one code would produce two sessions.
+    const consumed = await this.repo.consume(row.id);
+    if (!consumed) {
+      throw Errors.otpInvalid();
+    }
+
+    // Clear the cooldown on success so the next request for a fresh action is
+    // not blocked by the code that was just used.
+    await this.cache.del(`${COOLDOWN_PREFIX}${input.purpose}:${phone}`);
+
+    return { ok: true };
+  }
+
+  /**
+   * The developer's fixed code, or a random one.
+   *
+   * `DEV_FIXED_OTP` is refused in production by config validation, so this
+   * cannot be reached there with a fixed value set. The extra `NODE_ENV` check
+   * is belt-and-braces: a misconfigured staging box would otherwise accept
+   * `123456` for every account.
+   */
+  private generateCode(): string {
+    const fixed = this.config.DEV_FIXED_OTP;
+    if (fixed && this.config.NODE_ENV !== 'production') return fixed;
+    return randomDigits(6);
+  }
+
+  /** `HMAC(HMAC_KEY, phone|purpose|code)`, as the spec specifies. */
+  private hashCode(phone: string, purpose: OtpPurpose, code: string): string {
+    // `requireSecret`, not the raw getter: HMAC_KEY is optional in the schema so
+    // the API can boot before auth is configured, but this feature cannot run
+    // without it. The error names the variable instead of hashing with
+    // `undefined`, which would silently produce a predictable hash.
+    return hmacSha256Hex(this.config.requireSecret('HMAC_KEY'), `${phone}|${purpose}|${code}`);
+  }
+
+  /**
+   * Whether this purpose should actually send.
+   *
+   * The rule is inverted between `login` and `signup` on purpose: a login code
+   * to an unknown number would confirm nothing and cost money, and a signup code
+   * to an existing account would be a second enumeration path.
+   */
+  private shouldSend(purpose: OtpPurpose, account: { status: string } | null): boolean {
+    if (account !== null && account.status !== 'active') {
+      // Suspended or deactivated: send nothing. The user is told the same thing
+      // either way; support handles the real explanation.
+      return false;
+    }
+    if (purpose === 'signup') return account === null;
+    // login and reset_password both require an existing active account.
+    return account !== null;
+  }
+
+  /** Looks up an account's status without loading anything else about it. */
+  private async findAccount(phone: string): Promise<{ status: string } | null> {
+    const row = await this.db.queryOne<{ status: string }>(
+      `SELECT status
+         FROM users
+        WHERE phone = $1
+          AND deleted_at IS NULL`,
+      [phone],
+    );
+    return row ? { status: row.status } : null;
+  }
+
+  private async setCooldown(key: string, seconds: number): Promise<void> {
+    if (seconds <= 0) return;
+    await this.cache.set(key, '1', seconds);
+  }
+}
+
+/** The reason a suppression happened, for the log only. */
+function suppressionReason(purpose: OtpPurpose, account: { status: string } | null): string {
+  if (account !== null && account.status !== 'active') return `account_${account.status}`;
+  if (purpose === 'signup') return 'account_exists';
+  return 'account_missing';
+}
+
+/** Masks a phone number for a log line. */
+function redact(phone: string): string {
+  return maskPhone(phone);
+}
+
+/** `YYYY-MM-DD` for `now` in `timeZone`. */
+function localDate(now: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+/**
+ * The instant local midnight began, i.e. the start of today in `timeZone`.
+ *
+ * `Intl` has no "start of day" API. The offset is derived by formatting the same
+ * instant in the target zone and in UTC and using the difference, which is
+ * correct for every zone including the half-hour offset Nepal uses.
+ *
+ * ## Why the input is truncated to whole seconds first
+ *
+ * `formatToParts` reports whole seconds, so the offset it yields is the offset
+ * at the *truncated* instant. Subtracting that offset from an untruncated `now`
+ * shifts the result by up to 999 ms — measured: 18:14:59.999Z produced
+ * 18:15:00.999Z, which is a full millisecond **after** local midnight. A
+ * `created_at >= since` query would then exclude rows written in that first
+ * fraction of a second, so the daily cap could be bypassed for a sliver of time
+ * every day. Truncating makes the offset and the input describe the same
+ * instant.
+ */
+export function startOfLocalDay(now: Date, timeZone: string): Date {
+  const whole = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(whole);
+
+  const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? '0');
+  // The wall-clock time in the target zone, reinterpreted as if it were UTC.
+  const asUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    // `hour12: false` can render midnight as 24 in some ICU versions.
+    get('hour') % 24,
+    get('minute'),
+    get('second'),
+  );
+  const offsetMs = asUtc - whole.getTime();
+  // Midnight local = the local calendar date, read as UTC, minus the offset.
+  const midnightAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'));
+  return new Date(midnightAsUtc - offsetMs);
+}
+
+/** Seconds from `now` until the next local midnight. Used for `Retry-After`. */
+export function secondsUntilLocalMidnight(now: Date, timeZone: string): number {
+  const start = startOfLocalDay(now, timeZone);
+  // 25 hours of slack covers a DST shift; Nepal has none, but a future market
+  // might, and a negative Retry-After is worse than a slightly long one.
+  const elapsed = now.getTime() - start.getTime();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const remaining = dayMs - (elapsed % dayMs);
+  return Math.max(60, Math.ceil(remaining / 1000));
+}
