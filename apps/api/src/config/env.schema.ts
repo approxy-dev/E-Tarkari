@@ -209,6 +209,39 @@ export const envSchema = z
         }
       }, 'must be a valid regular expression'),
 
+    /**
+     * Object storage (T3.02). `local` is the development adapter: bytes
+     * on this machine's disk under STORAGE_LOCAL_DIR, served back by the
+     * API itself. It is refused in production/staging below, for the
+     * SMS_PROVIDER=log reason: a fleet cannot share one disk, and a
+     * redeploy would orphan every confirmed file. `s3` selects the
+     * S3-compatible adapter, which is a fail-loud stub until T11.04 —
+     * selecting it requires the full S3_* set (checked below) so the
+     * missing-credentials failure is a boot error, not a first-upload
+     * surprise, and the stub then names what implementation work remains.
+     */
+    STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+    /**
+     * Root of the local adapter. Relative paths resolve against the
+     * process working directory. The default is a gitignored directory;
+     * point it outside the repo (absolute) for a long-lived dev box so
+     * `git clean` cannot take confirmed uploads with it.
+     */
+    STORAGE_LOCAL_DIR: z.string().min(1).default('.local-storage'),
+    /** S3-compatible endpoint, supplied by the provider account. Never guessed. */
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_REGION: z.string().min(1).optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    /**
+     * Public base URL for public-purpose objects (CDN or bucket public
+     * path), without a trailing key. Optional: without it public files
+     * get no publicUrl from the S3 adapter. Private purposes never use
+     * it, configured or not.
+     */
+    S3_PUBLIC_BASE_URL: z.string().url().optional(),
+
     /** Exactly one instance may run scheduled jobs. */
     RUN_JOBS: bool.default(true),
 
@@ -256,6 +289,16 @@ export const envSchema = z
           message: 'log is not allowed in production or staging: OTPs would never be delivered',
         });
       }
+      if (value.STORAGE_PROVIDER === 'local') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['STORAGE_PROVIDER'],
+          message:
+            'local is not allowed in production or staging: uploads would live on one ' +
+            "instance's disk and vanish on redeploy. Configure STORAGE_PROVIDER=s3 with " +
+            'the full S3_* set.',
+        });
+      }
       if (parseCorsOrigins(value.CORS_ORIGINS).includes('*')) {
         ctx.addIssue({
           code: 'custom',
@@ -269,6 +312,30 @@ export const envSchema = z
           path: ['CONSOLE_ORIGINS'],
           message: 'must not contain a wildcard: credentials cannot be sent to a wildcard origin',
         });
+      }
+    }
+
+    // Selecting S3 without its full configuration is a boot error in
+    // every environment, not only production: the adapter is a stub
+    // until T11.04, and "which variables are missing" must be answered
+    // by the schema (naming each one) rather than rediscovered at the
+    // first upload. S3_PUBLIC_BASE_URL stays optional (see its field).
+    if (value.STORAGE_PROVIDER === 's3') {
+      const required: Array<keyof typeof value> = [
+        'S3_ENDPOINT',
+        'S3_REGION',
+        'S3_BUCKET',
+        'S3_ACCESS_KEY_ID',
+        'S3_SECRET_ACCESS_KEY',
+      ];
+      for (const key of required) {
+        if (!value[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'is required when STORAGE_PROVIDER=s3',
+          });
+        }
       }
     }
 

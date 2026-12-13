@@ -108,6 +108,9 @@ const NON_PUBLIC_OPS = OPS.filter((op) => !op.roles.includes('public'));
  */
 const PUBLIC_ALLOWLIST = [
   'GET /api/v1/app/config',
+  // T3.02: confirmed public-purpose imagery for anonymous shoppers.
+  // Private purposes answer the same 404 as absent keys on this route.
+  'GET /api/v1/uploads/{purpose}/{fileName}',
   'GET /health',
   'GET /ready',
   'POST /api/v1/auth/console/login',
@@ -165,6 +168,12 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/auth/logout-all': 204, // disposable user
   'POST /api/v1/me/addresses': 422,
   'PUT /api/v1/me/devices': 422,
+  // T3.02 uploads (any role; ownership is the service's 404).
+  'POST /api/v1/me/uploads': 422, // purpose/contentType/sizeBytes required
+  'PUT /api/v1/me/uploads/{id}/content': 404, // dummy id is nobody's grant
+  'POST /api/v1/me/uploads/{id}/confirm': 404,
+  'GET /api/v1/me/uploads/{id}': 404,
+  'GET /api/v1/me/uploads/{id}/download': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

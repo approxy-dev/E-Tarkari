@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DbService, TxClient } from '../../db/db.service.js';
+import type { StoragePort } from '../../storage/storage.port.js';
 import {
   DRIFT_CHECK_JOB,
   MaintenanceJobs,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
+  UPLOAD_CLEANUP_JOB,
   type DriftAlertHook,
 } from './maintenance-jobs.js';
 
@@ -56,13 +58,14 @@ function build(options: { rowCount?: number; driftCount?: string } = {}): Fakes 
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the three spec jobs with their cadences and staggered first runs', () => {
+  it('registers the four jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
       [OTP_CLEANUP_JOB, DAY_MS, 5 * 60 * 1000],
       [REFRESH_CLEANUP_JOB, DAY_MS, 6 * 60 * 1000],
       [DRIFT_CHECK_JOB, 15 * 60 * 1000, 60 * 1000],
+      [UPLOAD_CLEANUP_JOB, 60 * 60 * 1000, 7 * 60 * 1000],
     ]);
   });
 
@@ -146,5 +149,70 @@ describe('drift-check', () => {
     const jobs = new MaintenanceJobs(db, hook);
     await expect(jobs.checkInventoryDrift()).rejects.toThrow('connection refused');
     expect(hook.onInventoryDrift).not.toHaveBeenCalled();
+  });
+});
+
+describe('upload-cleanup (T3.02)', () => {
+  function buildUploadCleanup(options: { keys: string[]; failKeys?: Set<string> }): {
+    jobs: MaintenanceJobs;
+    deleted: string[];
+    queries: string[];
+  } {
+    const deleted: string[] = [];
+    const queries: string[] = [];
+    const client = {
+      query: async (text: string) => {
+        queries.push(text);
+        return {
+          rows: options.keys.map((storage_key) => ({ storage_key })),
+          rowCount: options.keys.length,
+        };
+      },
+    } as unknown as TxClient;
+    const db = {
+      withTx: async <T>(_actor: string | null, fn: (client: TxClient) => Promise<T>) => fn(client),
+    } as unknown as DbService;
+    const hook: DriftAlertHook = { onInventoryDrift: () => undefined };
+    const storage = {
+      deleteObject: async (key: string) => {
+        if (options.failKeys?.has(key)) throw new Error('disk gone');
+        deleted.push(key);
+      },
+    } as unknown as StoragePort;
+    return { jobs: new MaintenanceJobs(db, hook, storage), deleted, queries };
+  }
+
+  it('deletes expired rows via the definer function, then their bytes', async () => {
+    const keys = [
+      'return_photo/44444444-4444-4444-8444-444444444444.png',
+      'product_image/55555555-5555-4555-8555-555555555555.jpg',
+    ];
+    const { jobs, deleted, queries } = buildUploadCleanup({ keys });
+    const result = await jobs.deleteExpiredUploads(NOW);
+    expect(queries[0]).toContain('delete_expired_file_uploads');
+    expect(deleted).toEqual(keys);
+    expect(result).toEqual({
+      rowsAffected: 2,
+      detail: 'filesDeleted=2 filesFailed=0',
+    });
+  });
+
+  it('a failed byte delete is counted, not fatal (orphan bytes, rows gone)', async () => {
+    const keys = ['return_photo/44444444-4444-4444-8444-444444444444.png'];
+    const { jobs } = buildUploadCleanup({ keys, failKeys: new Set(keys) });
+    const result = await jobs.deleteExpiredUploads(NOW);
+    expect(result).toEqual({
+      rowsAffected: 1,
+      detail: 'filesDeleted=0 filesFailed=1',
+    });
+  });
+
+  it('nothing expired is a clean no-op', async () => {
+    const { jobs, deleted } = buildUploadCleanup({ keys: [] });
+    await expect(jobs.deleteExpiredUploads(NOW)).resolves.toEqual({
+      rowsAffected: 0,
+      detail: 'filesDeleted=0 filesFailed=0',
+    });
+    expect(deleted).toEqual([]);
   });
 });

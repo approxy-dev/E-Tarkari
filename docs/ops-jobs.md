@@ -9,11 +9,12 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 
 ## API maintenance jobs
 
-| Job               | Cadence      | Work                                                           |
-| ----------------- | ------------ | -------------------------------------------------------------- |
-| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`       |
-| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days` |
-| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero  |
+| Job               | Cadence      | Work                                                                                 |
+| ----------------- | ------------ | ------------------------------------------------------------------------------------ |
+| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                             |
+| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                       |
+| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                        |
+| `upload-cleanup`  | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02) |
 
 (The SQL binds the cutoff as a parameter computed from the app clock; the
 effect is the statement above. The seven-day grace on refresh tokens keeps
@@ -36,7 +37,7 @@ worker.
   the env schema refuses production without `REDIS_URL`.
 
 First runs after boot are staggered minutes out (drift-check ~1 min,
-otp-cleanup ~5 min, refresh-cleanup ~6 min) rather than a full interval
+otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup ~7 min) rather than a full interval
 later, so a frequently restarted deployment still cleans up. The jobs are
 idempotent; an extra run is harmless.
 

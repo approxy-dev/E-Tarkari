@@ -60,6 +60,24 @@ export const RATE_LIMITS = {
    * the budget is for device mutations, not for each verb separately.
    */
   devices: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Upload mutations (T3.02): create, content PUT and confirm share one
+   * per-user bucket, because the budget is for upload *flows* — a
+   * catalog import session legitimately runs dozens of
+   * create/PUT/confirm triples, while a loop minting grants (each one
+   * a database row and, after PUT, up to 10 MiB of disk) is exactly
+   * what must be bounded. 60 per 15 minutes is ~20 full flows.
+   */
+  uploads: { key: 'user', limit: 60, windowSeconds: 15 * 60 },
+  /**
+   * Upload reads (T3.02): status and owner/admin download. Generous —
+   * a console reviewing rider documents opens many files — but bounded
+   * per user so a stolen session cannot enumerate/download in a loop
+   * faster than this. The public file route deliberately has no route
+   * rule: keys are unguessable UUIDs, responses are cacheable, and the
+   * global 120/min IP limit is the bound (roadmap §3 rule 9 note).
+   */
+  uploadReads: { key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

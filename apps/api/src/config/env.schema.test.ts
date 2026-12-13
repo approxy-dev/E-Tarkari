@@ -26,6 +26,14 @@ const prodBase: NodeJS.ProcessEnv = {
   COOKIE_SECURE: 'true',
   SWAGGER_ENABLED: 'false',
   SMS_PROVIDER: 'sparrow',
+  // Production refuses the local storage adapter (T3.02), so the
+  // production-shaped base carries the full S3 set.
+  STORAGE_PROVIDER: 's3',
+  S3_ENDPOINT: 'https://storage.example.invalid',
+  S3_REGION: 'example-1',
+  S3_BUCKET: 'example-bucket',
+  S3_ACCESS_KEY_ID: 'example-access-key',
+  S3_SECRET_ACCESS_KEY: 'example-secret-key',
 };
 
 describe('validateEnv defaults', () => {
@@ -42,6 +50,8 @@ describe('validateEnv defaults', () => {
     expect(env.JWT_AUDIENCE).toBe('etarkari-clients');
     expect(env.ENCRYPTION_KEY_VERSION).toBe(1);
     expect(env.TOTP_ISSUER).toBe('E-Tarkari');
+    expect(env.STORAGE_PROVIDER).toBe('local');
+    expect(env.STORAGE_LOCAL_DIR).toBe('.local-storage');
   });
 
   it('uses Nepal-mobile defaults that the database CHECK accepts', () => {
@@ -419,6 +429,54 @@ describe('validateEnv never prints a value', () => {
       message = (error as Error).message;
     }
     expect(message).toContain('PORT');
+    expect(message).not.toContain('SENTINEL');
+  });
+});
+
+describe('validateEnv object storage (T3.02)', () => {
+  it('refuses the local adapter in production and staging', () => {
+    expect(() => validateEnv({ ...prodBase, STORAGE_PROVIDER: 'local' })).toThrow(
+      /STORAGE_PROVIDER.*local is not allowed/s,
+    );
+    expect(() =>
+      validateEnv({ ...prodBase, NODE_ENV: 'staging', STORAGE_PROVIDER: 'local' }),
+    ).toThrow(/STORAGE_PROVIDER/);
+  });
+
+  it('refuses s3 without the full S3_* set, naming each missing variable', () => {
+    let message = '';
+    try {
+      validateEnv({ STORAGE_PROVIDER: 's3', S3_BUCKET: 'only-this-one' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    for (const name of ['S3_ENDPOINT', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) {
+      expect(message).toContain(name);
+    }
+    expect(message).not.toContain('only-this-one');
+  });
+
+  it('accepts s3 with the full set, public base URL optional', () => {
+    const env = validateEnv({
+      STORAGE_PROVIDER: 's3',
+      S3_ENDPOINT: 'https://storage.example.invalid',
+      S3_REGION: 'example-1',
+      S3_BUCKET: 'example-bucket',
+      S3_ACCESS_KEY_ID: 'example-access-key',
+      S3_SECRET_ACCESS_KEY: 'example-secret-key',
+    });
+    expect(env.STORAGE_PROVIDER).toBe('s3');
+    expect(env.S3_PUBLIC_BASE_URL).toBeUndefined();
+  });
+
+  it('refuses a malformed S3 endpoint without echoing it', () => {
+    let message = '';
+    try {
+      validateEnv({ STORAGE_PROVIDER: 's3', S3_ENDPOINT: 'SENTINEL-not-a-url' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('S3_ENDPOINT');
     expect(message).not.toContain('SENTINEL');
   });
 });

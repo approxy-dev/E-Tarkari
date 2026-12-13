@@ -156,6 +156,31 @@ export class AppConfig implements Env {
     return new RegExp(this.env.PHONE_ALLOWED_REGEX);
   }
 
+  get STORAGE_PROVIDER(): Env['STORAGE_PROVIDER'] {
+    return this.env.STORAGE_PROVIDER;
+  }
+  get STORAGE_LOCAL_DIR(): string {
+    return this.env.STORAGE_LOCAL_DIR;
+  }
+  get S3_ENDPOINT(): string | undefined {
+    return this.env.S3_ENDPOINT;
+  }
+  get S3_REGION(): string | undefined {
+    return this.env.S3_REGION;
+  }
+  get S3_BUCKET(): string | undefined {
+    return this.env.S3_BUCKET;
+  }
+  get S3_ACCESS_KEY_ID(): string | undefined {
+    return this.env.S3_ACCESS_KEY_ID;
+  }
+  get S3_SECRET_ACCESS_KEY(): string | undefined {
+    return this.env.S3_SECRET_ACCESS_KEY;
+  }
+  get S3_PUBLIC_BASE_URL(): string | undefined {
+    return this.env.S3_PUBLIC_BASE_URL;
+  }
+
   get RUN_JOBS(): boolean {
     return this.env.RUN_JOBS;
   }

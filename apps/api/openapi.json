@@ -33,6 +33,10 @@
       "description": "Push-token registration for the signed-in user."
     },
     {
+      "name": "uploads",
+      "description": "Object-storage upload grants and public files."
+    },
+    {
       "name": "admin",
       "description": "Platform administration."
     },
@@ -301,6 +305,44 @@
           "maintenance"
         ],
         "description": "Configuration a client reads before authenticating.",
+        "additionalProperties": false
+      },
+      "ConfirmUploadResponse": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileKey": {
+            "type": "string",
+            "description": "Store this key on the owning record to attach the file."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed"
+            ]
+          },
+          "publicUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "uploadId",
+          "fileKey",
+          "status",
+          "publicUrl",
+          "confirmedAt"
+        ],
+        "description": "The bytes were verified (existence, exact size, magic bytes) and the upload is confirmed. Confirming again returns the same answer.",
         "additionalProperties": false
       },
       "ConsoleAuthUser": {
@@ -679,6 +721,143 @@
         ],
         "additionalProperties": false,
         "description": "Save a delivery address. At most 10 active addresses per customer."
+      },
+      "CreateUploadBody": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "store_logo",
+              "store_banner",
+              "product_image",
+              "category_image",
+              "banner_image",
+              "rider_document",
+              "return_photo"
+            ],
+            "description": "What the file is for. store_logo, store_banner, product_image, category_image and banner_image are public imagery; rider_document and return_photo are private and never receive a public URL.",
+            "example": "product_image"
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ],
+            "description": "The declared content type. Images accept image/jpeg, image/png and image/webp; rider_document also accepts application/pdf. The bytes are magic-byte checked against this declaration at confirm.",
+            "example": "image/jpeg"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 10485760,
+            "description": "Exact size of the file in bytes. Per-purpose caps: 5 MiB for images and return photos, 10 MiB for rider documents. The uploaded bytes must match this size exactly.",
+            "example": 204800
+          }
+        },
+        "required": [
+          "purpose",
+          "contentType",
+          "sizeBytes"
+        ],
+        "additionalProperties": false,
+        "description": "Request an upload grant. No filename is accepted: the storage key is server-generated from the purpose and content type."
+      },
+      "CreateUploadResponse": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileKey": {
+            "type": "string",
+            "description": "The storage key other modules store when attaching this file (after confirm). Shape: <purpose>/<uuid>.<ext>.",
+            "example": "product_image/0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+          },
+          "uploadUrl": {
+            "type": "string",
+            "description": "Where to PUT the raw bytes. API-relative with the local adapter; an absolute presigned URL with S3.",
+            "example": "/api/v1/me/uploads/0f8fad5b-d9cb-469f-a165-70867728950e/content"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "PUT"
+            ]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers to send verbatim with the PUT (at least Content-Type).",
+            "example": {
+              "Content-Type": "image/jpeg"
+            }
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "store_logo",
+              "store_banner",
+              "product_image",
+              "category_image",
+              "banner_image",
+              "rider_document",
+              "return_photo"
+            ],
+            "description": "What the file is for. store_logo, store_banner, product_image, category_image and banner_image are public imagery; rider_document and return_photo are private and never receive a public URL.",
+            "example": "product_image"
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ],
+            "description": "The declared content type. Images accept image/jpeg, image/png and image/webp; rider_document also accepts application/pdf. The bytes are magic-byte checked against this declaration at confirm.",
+            "example": "image/jpeg"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "expired"
+            ],
+            "description": "pending: grant issued, bytes not yet confirmed. confirmed: bytes verified, fileKey may be attached. expired: the one-hour upload window closed before confirm; create a new upload.",
+            "example": "pending"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The upload window closes at this instant (one hour after creation)."
+          }
+        },
+        "required": [
+          "uploadId",
+          "fileKey",
+          "uploadUrl",
+          "method",
+          "headers",
+          "purpose",
+          "contentType",
+          "sizeBytes",
+          "status",
+          "expiresAt"
+        ],
+        "description": "An upload grant: PUT the bytes to uploadUrl with the given headers before expiresAt, then POST the confirm endpoint.",
+        "additionalProperties": false
       },
       "DeviceResponse": {
         "type": "object",
@@ -1413,6 +1592,121 @@
         },
         "additionalProperties": false,
         "description": "Partial profile update. At least one field is required. The phone number and role cannot be changed here."
+      },
+      "UploadContentResponse": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ],
+            "description": "Bytes received; the upload is still pending until confirm verifies them."
+          }
+        },
+        "required": [
+          "uploadId",
+          "sizeBytes",
+          "status"
+        ],
+        "description": "The raw bytes were stored. Call confirm next.",
+        "additionalProperties": false
+      },
+      "UploadResponse": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileKey": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "store_logo",
+              "store_banner",
+              "product_image",
+              "category_image",
+              "banner_image",
+              "rider_document",
+              "return_photo"
+            ],
+            "description": "What the file is for. store_logo, store_banner, product_image, category_image and banner_image are public imagery; rider_document and return_photo are private and never receive a public URL.",
+            "example": "product_image"
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ],
+            "description": "The declared content type. Images accept image/jpeg, image/png and image/webp; rider_document also accepts application/pdf. The bytes are magic-byte checked against this declaration at confirm.",
+            "example": "image/jpeg"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "expired"
+            ],
+            "description": "pending: grant issued, bytes not yet confirmed. confirmed: bytes verified, fileKey may be attached. expired: the one-hour upload window closed before confirm; create a new upload.",
+            "example": "pending"
+          },
+          "publicUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the confirmed file, for public purposes only. Always null for rider_document and return_photo, and null while pending.",
+            "example": "/api/v1/uploads/product_image/0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "uploadId",
+          "fileKey",
+          "purpose",
+          "contentType",
+          "sizeBytes",
+          "status",
+          "publicUrl",
+          "expiresAt",
+          "confirmedAt",
+          "createdAt"
+        ],
+        "description": "One upload grant and its state. Only its owner (or an admin download) sees it.",
+        "additionalProperties": false
       },
       "ValidationFieldError": {
         "type": "object",
@@ -4048,6 +4342,702 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/uploads": {
+      "post": {
+        "operationId": "createUpload",
+        "summary": "Request an upload grant",
+        "description": "Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "uploads"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The upload grant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateUploadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/uploads/{id}/content": {
+      "put": {
+        "operationId": "uploadContent",
+        "summary": "Upload the raw bytes (local adapter target)",
+        "description": "The uploadUrl the local storage adapter mints. The body is the raw file, streamed to storage under the grant’s declared size: Content-Type must match the grant and the byte count must match sizeBytes exactly. With the S3 adapter bytes go straight to the bucket under a presigned URL and this route refuses. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "uploads"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The upload id from the grant."
+            },
+            "required": true,
+            "description": "The upload id from the grant.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "application/pdf": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bytes stored; confirm next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadContentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/uploads/{id}/confirm": {
+      "post": {
+        "operationId": "confirmUpload",
+        "summary": "Confirm an upload",
+        "description": "Verifies the stored object exists, is exactly the declared size, and its magic bytes match the declared content type, then marks the grant confirmed. The returned fileKey is what other records store to attach the file; public purposes also return a publicUrl, private purposes never do. Idempotent. An expired grant answers 422. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "uploads"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The upload id from the grant."
+            },
+            "required": true,
+            "description": "The upload id from the grant.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The confirmed upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmUploadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/uploads/{id}": {
+      "get": {
+        "operationId": "getUpload",
+        "summary": "Read one upload grant",
+        "description": "The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.",
+        "tags": [
+          "uploads"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The upload id from the grant."
+            },
+            "required": true,
+            "description": "The upload id from the grant.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upload grant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/uploads/{id}/download": {
+      "get": {
+        "operationId": "downloadUpload",
+        "summary": "Download a confirmed upload",
+        "description": "The confirmed bytes for the owner, or for an admin reviewing a private document. Private downloads are audited and served no-store. An unconfirmed grant answers 422.",
+        "tags": [
+          "uploads"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The upload id from the grant."
+            },
+            "required": true,
+            "description": "The upload id from the grant.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file bytes, with the verified content type.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{purpose}/{fileName}": {
+      "get": {
+        "operationId": "getPublicUpload",
+        "summary": "Fetch a confirmed public file",
+        "description": "Public-purpose imagery (store logos/banners, product/category/banner images) for anonymous shoppers, with immutable cache headers. Private purposes, unconfirmed grants and absent keys all answer the same 404.",
+        "tags": [
+          "uploads"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "The public purpose segment of the fileKey.",
+              "example": "product_image"
+            },
+            "required": true,
+            "description": "The public purpose segment of the fileKey.",
+            "name": "purpose",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The <uuid>.<ext> segment of the fileKey.",
+              "example": "0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
+            },
+            "required": true,
+            "description": "The <uuid>.<ext> segment of the fileKey.",
+            "name": "fileName",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file bytes, with the verified content type.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

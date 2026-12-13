@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { StorageModule } from '../../storage/storage.module.js';
 import { JobsService } from './jobs.service.js';
 import { DRIFT_ALERT_HOOK, LoggingDriftAlertHook, MaintenanceJobs } from './maintenance-jobs.js';
 
@@ -12,6 +13,9 @@ import { DRIFT_ALERT_HOOK, LoggingDriftAlertHook, MaintenanceJobs } from './main
  * the job definitions.
  */
 @Module({
+  // StorageModule supplies the adapter the upload-cleanup job deletes
+  // expired bytes through (T3.02).
+  imports: [StorageModule],
   providers: [
     { provide: DRIFT_ALERT_HOOK, useClass: LoggingDriftAlertHook },
     MaintenanceJobs,

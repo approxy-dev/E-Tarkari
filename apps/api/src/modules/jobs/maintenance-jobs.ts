@@ -1,12 +1,14 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value (ADR 0002).
 import { DbService } from '../../db/db.service.js';
+import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import type { JobDefinition, JobResult } from './job-runner.js';
 
 /**
- * The maintenance jobs themselves (T2.17): two cleanups and one
- * reconciliation check, as plain functions over the database.
+ * The maintenance jobs themselves (T2.17, upload expiry added T3.02):
+ * three cleanups and one reconciliation check, as plain functions
+ * over the database (plus the storage port for upload bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
  * this file decides *what*, and the same definitions run under BullMQ in
@@ -40,6 +42,8 @@ export const OTP_CLEANUP_JOB = 'otp-cleanup';
 export const REFRESH_CLEANUP_JOB = 'refresh-cleanup';
 /** Stock-vs-ledger reconciliation, every fifteen minutes. */
 export const DRIFT_CHECK_JOB = 'drift-check';
+/** Unconfirmed upload grants past their one-hour window, hourly (T3.02). */
+export const UPLOAD_CLEANUP_JOB = 'upload-cleanup';
 
 /**
  * Where a non-zero drift count is reported.
@@ -78,9 +82,16 @@ export class LoggingDriftAlertHook implements DriftAlertHook {
 
 @Injectable()
 export class MaintenanceJobs {
+  private readonly logger = new Logger('Jobs');
+
   constructor(
     private readonly db: DbService,
     @Inject(DRIFT_ALERT_HOOK) private readonly driftAlert: DriftAlertHook,
+    // Optional only so unit tests can construct the jobs with a fake
+    // database alone; JobsModule always provides the real adapter.
+    // Without it the cleanup still deletes rows and reports the bytes
+    // it could not delete as failed, rather than skipping the job.
+    @Optional() @Inject(STORAGE_PORT) private readonly storage?: StoragePort,
   ) {}
 
   /**
@@ -111,6 +122,14 @@ export class MaintenanceJobs {
         intervalMs: 15 * 60 * 1000,
         initialDelayMs: 60 * 1000,
         run: () => this.checkInventoryDrift(),
+      },
+      {
+        name: UPLOAD_CLEANUP_JOB,
+        // Hourly: grants live one hour, so an abandoned upload's row
+        // and bytes are gone within roughly two hours of creation.
+        intervalMs: HOUR_MS,
+        initialDelayMs: 7 * 60 * 1000,
+        run: () => this.deleteExpiredUploads(clock()),
       },
     ];
   }
@@ -149,6 +168,51 @@ export class MaintenanceJobs {
       return result.rowCount ?? 0;
     });
     return { rowsAffected: deleted };
+  }
+
+  /**
+   * Deletes upload grants whose window closed, then their bytes
+   * (T3.02). Rows go through `delete_expired_file_uploads()` — the
+   * SECURITY DEFINER function from 0005, because `app_backend` has no
+   * DELETE on `file_uploads` and the function can only remove
+   * pending-past-expiry or expired rows, never a confirmed file.
+   *
+   * Rows first, bytes second, best-effort per object: a crash or a
+   * storage outage between the two leaves orphan bytes (invisible —
+   * no row names them — and swept by bucket lifecycle at T11.04),
+   * never a row promising a file that is gone. One run deletes at
+   * most 500 rows; the hourly cadence drains any backlog. Idempotent:
+   * a second run finds nothing the first already took.
+   */
+  async deleteExpiredUploads(nowMs: number): Promise<JobResult> {
+    const keys = await this.db.withTx(null, async (client) => {
+      const result = await client.query<{ storage_key: string }>(
+        'SELECT storage_key FROM delete_expired_file_uploads($1, $2)',
+        [new Date(nowMs), 500],
+      );
+      return result.rows.map((row) => row.storage_key);
+    });
+
+    let filesDeleted = 0;
+    let filesFailed = 0;
+    for (const key of keys) {
+      try {
+        if (!this.storage) throw new Error('no storage adapter configured');
+        await this.storage.deleteObject(key);
+        filesDeleted += 1;
+      } catch (error) {
+        filesFailed += 1;
+        // No key in the log line: a private purpose's key is a locator
+        // for a KYC document, and logs are kept longer than grants.
+        this.logger.warn(
+          `upload-cleanup could not delete an expired object: ${(error as Error).message}`,
+        );
+      }
+    }
+    return {
+      rowsAffected: keys.length,
+      detail: `filesDeleted=${filesDeleted} filesFailed=${filesFailed}`,
+    };
   }
 
   /**

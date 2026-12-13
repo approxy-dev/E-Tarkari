@@ -27,8 +27,11 @@ What does **not** exist yet, so nobody goes looking for it:
 
 - No catalog, cart, checkout, orders, payments, offers, delivery or rider
   endpoints — the API surface is identity, profile/addresses/devices, admin
-  user-status, health/readiness and public app config (22 paths, 28
-  operations in `apps/api/openapi.json`).
+  user-status, upload grants/public files (T3.02), health/readiness and
+  public app config (28 paths, 34 operations in `apps/api/openapi.json`).
+- No real object storage: `STORAGE_PROVIDER=local` writes to disk in
+  development; `s3` is a fail-loud stub until T11.04. Production boot
+  refuses the local adapter.
 - No real SMS delivery: `SMS_PROVIDER=log` records messages in memory;
   `sparrow`/`aakash` are stubs that throw `NOT_IMPLEMENTED` until a vendor
   is chosen. Production boot refuses the log provider.
@@ -90,7 +93,7 @@ and they must never hold a working credential.
 
 ### `apps/api/.env`
 
-The API validates all 44 variables at boot (`src/config/env.schema.ts`) and
+The API validates all 52 variables at boot (`src/config/env.schema.ts`) and
 refuses to start if any is missing or malformed, naming the variables, never
 their values. The full table — defaults, production requirements and the
 cross-field refusals (no `DEV_FIXED_OTP`, no `SMS_PROVIDER=log`, no CORS

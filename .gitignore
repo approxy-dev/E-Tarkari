@@ -44,6 +44,9 @@ logs/
 # turbo
 .turbo/
 
+# local object-storage adapter bytes (STORAGE_LOCAL_DIR default)
+.local-storage/
+
 # local database dumps
 *.dump
 *.sql.gz

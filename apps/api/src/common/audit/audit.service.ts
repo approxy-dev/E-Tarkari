@@ -74,13 +74,19 @@ export const AUDIT_ACTIONS = {
   userStatusChange: 'user.status_change',
   /** A customer deleted their own account. */
   userDeleteAccount: 'user.delete_account',
+  /** An upload grant was issued (T3.02). Data: purpose, content type, size — never the storage key. */
+  uploadCreate: 'upload.create',
+  /** Uploaded bytes were verified and the grant confirmed (T3.02). */
+  uploadConfirm: 'upload.confirm',
+  /** A private upload was downloaded by its owner or an admin (T3.02). Public files are not audited. */
+  uploadDownload: 'upload.download',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 
-/** An audited entity. `entity_type` is always one of these two (spec §7.3). */
-export type AuditEntityType = 'user' | 'session';
+/** An audited entity (spec §7.3; `upload` joined at T3.02). */
+export type AuditEntityType = 'user' | 'session' | 'upload';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

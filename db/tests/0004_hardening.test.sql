@@ -99,7 +99,8 @@ SELECT pg_temp.chk('V10 revoke_recovery_codes is SECURITY DEFINER with a pinned 
      FROM pg_proc WHERE oid = 'revoke_recovery_codes(uuid)'::regprocedure));
 
 -- ===================== F. function EXECUTE lockdown =====================
--- The API set: exactly these seven are executable by app_backend.
+-- The API set: exactly these are executable by app_backend (seven from
+-- 0004, plus delete_expired_file_uploads from 0005).
 SELECT pg_temp.chk('F1 app_backend can execute the API function set',
   has_function_privilege('app_backend', 'store_is_open_now(uuid)', 'EXECUTE')
   AND has_function_privilege('app_backend', 'delivery_quote(uuid, geography)', 'EXECUTE')
@@ -107,7 +108,9 @@ SELECT pg_temp.chk('F1 app_backend can execute the API function set',
   AND has_function_privilege('app_backend', 'create_rider_payout(uuid, character varying, character varying, uuid)', 'EXECUTE')
   AND has_function_privilege('app_backend', 'setting_num(text, numeric)', 'EXECUTE')
   AND has_function_privilege('app_backend', 'consume_recovery_code(uuid, text)', 'EXECUTE')
-  AND has_function_privilege('app_backend', 'revoke_recovery_codes(uuid)', 'EXECUTE'));
+  AND has_function_privilege('app_backend', 'revoke_recovery_codes(uuid)', 'EXECUTE')
+  -- 0005 (T3.02) joined the API set after this file was written.
+  AND has_function_privilege('app_backend', 'delete_expired_file_uploads(timestamptz, integer)', 'EXECUTE'));
 
 SELECT pg_temp.chk('F2 app_backend cannot execute the partition DDL helpers',
   NOT has_function_privilege('app_backend', 'ensure_rlh_partition(date)', 'EXECUTE')
@@ -134,7 +137,8 @@ SELECT pg_temp.chk('F5 app_backend can execute no schema-owned function outside 
       AND p.proname NOT IN ('store_is_open_now', 'delivery_quote',
                             'available_orders_for_rider', 'create_rider_payout',
                             'setting_num', 'consume_recovery_code',
-                            'revoke_recovery_codes')) = 0);
+                            'revoke_recovery_codes',
+                            'delete_expired_file_uploads')) = 0);
 
 -- The trigger functions that call the owner-only helpers run as the owner,
 -- so order-item/payment writes by app_backend keep working (proved live by

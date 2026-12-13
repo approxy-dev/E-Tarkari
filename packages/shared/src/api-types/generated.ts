@@ -82,6 +82,24 @@ export interface paths {
     put: operations["registerDevice"];
     delete: operations["unregisterDevice"];
   };
+  "/api/v1/me/uploads": {
+    post: operations["createUpload"];
+  };
+  "/api/v1/me/uploads/{id}": {
+    get: operations["getUpload"];
+  };
+  "/api/v1/me/uploads/{id}/confirm": {
+    post: operations["confirmUpload"];
+  };
+  "/api/v1/me/uploads/{id}/content": {
+    put: operations["uploadContent"];
+  };
+  "/api/v1/me/uploads/{id}/download": {
+    get: operations["downloadUpload"];
+  };
+  "/api/v1/uploads/{purpose}/{fileName}": {
+    get: operations["getPublicUpload"];
+  };
   "/health": {
     get: operations["getHealth"];
   };
@@ -170,6 +188,19 @@ export interface components {
          */
         ios: string;
       };
+    };
+    /**
+     * The bytes were verified (existence, exact size, magic bytes) and the upload is confirmed. Confirming again returns the same answer.
+     */
+    ConfirmUploadResponse: {
+      confirmedAt: string;
+      /**
+       * Store this key on the owning record to attach the file.
+       */
+      fileKey: string;
+      publicUrl: string | null;
+      status: "confirmed";
+      uploadId: string;
     };
     /**
      * The signed-in console user.
@@ -340,6 +371,59 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Request an upload grant. No filename is accepted: the storage key is server-generated from the purpose and content type.
+     */
+    CreateUploadBody: {
+      /**
+       * The declared content type. Images accept image/jpeg, image/png and image/webp; rider_document also accepts application/pdf. The bytes are magic-byte checked against this declaration at confirm.
+       */
+      contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+      /**
+       * What the file is for. store_logo, store_banner, product_image, category_image and banner_image are public imagery; rider_document and return_photo are private and never receive a public URL.
+       */
+      purpose: "store_logo" | "store_banner" | "product_image" | "category_image" | "banner_image" | "rider_document" | "return_photo";
+      /**
+       * Exact size of the file in bytes. Per-purpose caps: 5 MiB for images and return photos, 10 MiB for rider documents. The uploaded bytes must match this size exactly.
+       */
+      sizeBytes: number;
+    };
+    /**
+     * An upload grant: PUT the bytes to uploadUrl with the given headers before expiresAt, then POST the confirm endpoint.
+     */
+    CreateUploadResponse: {
+      /**
+       * The declared content type. Images accept image/jpeg, image/png and image/webp; rider_document also accepts application/pdf. The bytes are magic-byte checked against this declaration at confirm.
+       */
+      contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+      /**
+       * The upload window closes at this instant (one hour after creation).
+       */
+      expiresAt: string;
+      /**
+       * The storage key other modules store when attaching this file (after confirm). Shape: <purpose>/<uuid>.<ext>.
+       */
+      fileKey: string;
+      /**
+       * Headers to send verbatim with the PUT (at least Content-Type).
+       */
+      headers: Record<string, string>;
+      method: "PUT";
+      /**
+       * What the file is for. store_logo, store_banner, product_image, category_image and banner_image are public imagery; rider_document and return_photo are private and never receive a public URL.
+       */
+      purpose: "store_logo" | "store_banner" | "product_image" | "category_image" | "banner_image" | "rider_document" | "return_photo";
+      sizeBytes: number;
+      /**
+       * pending: grant issued, bytes not yet confirmed. confirmed: bytes verified, fileKey may be attached. expired: the one-hour upload window closed before confirm; create a new upload.
+       */
+      status: "pending" | "confirmed" | "expired";
+      uploadId: string;
+      /**
+       * Where to PUT the raw bytes. API-relative with the local adapter; an absolute presigned URL with S3.
+       */
+      uploadUrl: string;
     };
     /**
      * The registered device. The push token itself is deliberately not echoed back: the caller already holds it, and a secret that never travels in a response cannot leak from one.
@@ -689,6 +773,44 @@ export interface components {
       preferredLanguage?: "en" | "ne";
     };
     /**
+     * The raw bytes were stored. Call confirm next.
+     */
+    UploadContentResponse: {
+      sizeBytes: number;
+      /**
+       * Bytes received; the upload is still pending until confirm verifies them.
+       */
+      status: "pending";
+      uploadId: string;
+    };
+    /**
+     * One upload grant and its state. Only its owner (or an admin download) sees it.
+     */
+    UploadResponse: {
+      confirmedAt: string | null;
+      /**
+       * The declared content type. Images accept image/jpeg, image/png and image/webp; rider_document also accepts application/pdf. The bytes are magic-byte checked against this declaration at confirm.
+       */
+      contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+      createdAt: string;
+      expiresAt: string;
+      fileKey: string;
+      /**
+       * Public URL of the confirmed file, for public purposes only. Always null for rider_document and return_photo, and null while pending.
+       */
+      publicUrl: string | null;
+      /**
+       * What the file is for. store_logo, store_banner, product_image, category_image and banner_image are public imagery; rider_document and return_photo are private and never receive a public URL.
+       */
+      purpose: "store_logo" | "store_banner" | "product_image" | "category_image" | "banner_image" | "rider_document" | "return_photo";
+      sizeBytes: number;
+      /**
+       * pending: grant issued, bytes not yet confirmed. confirmed: bytes verified, fileKey may be attached. expired: the one-hour upload window closed before confirm; create a new upload.
+       */
+      status: "pending" | "confirmed" | "expired";
+      uploadId: string;
+    };
+    /**
      * One field that failed validation.
      */
     ValidationFieldError: {
@@ -832,6 +954,82 @@ export interface operations {
        * `FORBIDDEN`, `ACCOUNT_SUSPENDED`, or `CSRF_INVALID`.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Confirm an upload
+   *
+   * Verifies the stored object exists, is exactly the declared size, and its magic bytes match the declared content type, then marks the grant confirmed. The returned fileKey is what other records store to attach the file; public purposes also return a publicUrl, private purposes never do. Idempotent. An expired grant answers 422. Cookie-authenticated callers must send the CSRF header.
+   */
+  confirmUpload: {
+    parameters: {
+      path: {
+        /**
+         * The upload id from the grant.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The confirmed upload.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ConfirmUploadResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -1325,6 +1523,74 @@ export interface operations {
     };
   };
   /**
+   * Request an upload grant
+   *
+   * Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Cookie-authenticated callers must send the CSRF header.
+   */
+  createUpload: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateUploadBody"];
+      };
+    };
+    responses: {
+      /**
+       * The upload grant.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["CreateUploadResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Delete the signed-in customer’s account
    *
    * Anonymises the account, scrubs saved addresses, removes device tokens and revokes every session, in one transaction. Order history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists. Cookie-authenticated callers must send the CSRF header.
@@ -1429,6 +1695,77 @@ export interface operations {
        * `NOT_FOUND`: no such address — including one belonging to another customer.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Download a confirmed upload
+   *
+   * The confirmed bytes for the owner, or for an admin reviewing a private document. Private downloads are audited and served no-store. An unconfirmed grant answers 422.
+   */
+  downloadUpload: {
+    parameters: {
+      path: {
+        /**
+         * The upload id from the grant.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The file bytes, with the verified content type.
+       */
+      200: {
+        content: {
+          "application/pdf": string;
+          "image/jpeg": string;
+          "image/png": string;
+          "image/webp": string;
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -1627,6 +1964,64 @@ export interface operations {
     };
   };
   /**
+   * Fetch a confirmed public file
+   *
+   * Public-purpose imagery (store logos/banners, product/category/banner images) for anonymous shoppers, with immutable cache headers. Private purposes, unconfirmed grants and absent keys all answer the same 404.
+   */
+  getPublicUpload: {
+    parameters: {
+      path: {
+        /**
+         * The <uuid>.<ext> segment of the fileKey.
+         */
+        fileName: string;
+        /**
+         * The public purpose segment of the fileKey.
+         */
+        purpose: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The file bytes, with the verified content type.
+       */
+      200: {
+        content: {
+          "image/jpeg": string;
+          "image/png": string;
+          "image/webp": string;
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Readiness probe
    *
    * Reports whether this instance should receive traffic. Checks the database always, and the cache only when REDIS_URL is configured. Returns 503 when any check fails, because a load balancer reads the status code and ignores the body.
@@ -1653,6 +2048,66 @@ export interface operations {
       503: {
         content: {
           "application/json": components["schemas"]["Readiness"];
+        };
+      };
+    };
+  };
+  /**
+   * Read one upload grant
+   *
+   * The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.
+   */
+  getUpload: {
+    parameters: {
+      path: {
+        /**
+         * The upload id from the grant.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The upload grant.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["UploadResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
     };
@@ -2368,6 +2823,90 @@ export interface operations {
     };
   };
   /**
+   * Upload the raw bytes (local adapter target)
+   *
+   * The uploadUrl the local storage adapter mints. The body is the raw file, streamed to storage under the grant’s declared size: Content-Type must match the grant and the byte count must match sizeBytes exactly. With the S3 adapter bytes go straight to the bucket under a presigned URL and this route refuses. Cookie-authenticated callers must send the CSRF header.
+   */
+  uploadContent: {
+    parameters: {
+      path: {
+        /**
+         * The upload id from the grant.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/pdf": string;
+        "image/jpeg": string;
+        "image/png": string;
+        "image/webp": string;
+      };
+    };
+    responses: {
+      /**
+       * Bytes stored; confirm next.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["UploadContentResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Exchange a one-time code for a session (signup or login)
    *
    * Signup requires `fullName` and a `role` of `customer` or `rider`; other roles are a 422 and no account is created. A suspended account is refused with 403 only after a correct code. Every other failure — wrong, expired or exhausted code, unknown phone, console-role account — is the same 401 `OTP_INVALID`.
@@ -2441,6 +2980,7 @@ export interface operations {
 export const OPERATION_ROUTES = {
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
+  confirmUpload: { method: "POST", path: "/api/v1/me/uploads/{id}/confirm" },
   consoleLogin: { method: "POST", path: "/api/v1/auth/console/login" },
   consoleLoginTotp: { method: "POST", path: "/api/v1/auth/console/login/totp" },
   consoleLogout: { method: "POST", path: "/api/v1/auth/console/logout" },
@@ -2448,13 +2988,17 @@ export const OPERATION_ROUTES = {
   consolePasswordReset: { method: "POST", path: "/api/v1/auth/console/password/reset" },
   consoleRefresh: { method: "POST", path: "/api/v1/auth/console/refresh" },
   createAddress: { method: "POST", path: "/api/v1/me/addresses" },
+  createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
+  downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
   getHealth: { method: "GET", path: "/health" },
   getProfile: { method: "GET", path: "/api/v1/me" },
+  getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
+  getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
@@ -2466,6 +3010,7 @@ export const OPERATION_ROUTES = {
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
+  uploadContent: { method: "PUT", path: "/api/v1/me/uploads/{id}/content" },
   verifyOtp: { method: "POST", path: "/api/v1/auth/otp/verify" },
 } as const;
 

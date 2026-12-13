@@ -21,6 +21,7 @@ import { AddressesModule } from './modules/addresses/addresses.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
+import { UploadsModule } from './modules/uploads/uploads.module.js';
 
 @Module({
   imports: [
@@ -69,6 +70,9 @@ import { JobsModule } from './modules/jobs/jobs.module.js';
     // T2.17. Maintenance jobs: BullMQ with Redis, timers without; processors
     // only when RUN_JOBS=true. No HTTP surface.
     JobsModule,
+    // T3.02. Object-storage upload grants (local disk in development,
+    // S3-compatible stub for production) and the public file route.
+    UploadsModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: StoresModule, ...

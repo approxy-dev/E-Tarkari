@@ -44,10 +44,18 @@ async function bootstrap(): Promise<void> {
   // Do not advertise the framework.
   app.disable('x-powered-by');
 
-  // A 100 KB body limit. Every endpoint accepts small JSON documents; without a
+  // A 100 KB body limit. Every JSON endpoint accepts small documents; without a
   // limit, one client can allocate memory faster than the event loop frees it.
   // Nest's default parser is replaced rather than layered, so there is exactly
   // one parser and one limit in effect.
+  //
+  // The one raw-body route, PUT /me/uploads/:id/content (T3.02), needs no
+  // parser and gets none: image/pdf content types match neither parser, so
+  // the request stream reaches the handler untouched and is streamed to
+  // storage under the grant's declared-size cap (at most 10 MiB, enforced
+  // while streaming, never buffered). Registering a raw parser here with a
+  // larger limit would buffer whole files in memory and apply to every
+  // route; the per-grant cap in the storage adapter is the right bound.
   app.useBodyParser('json', { limit: '100kb' });
   app.useBodyParser('urlencoded', { limit: '100kb', extended: false });
 

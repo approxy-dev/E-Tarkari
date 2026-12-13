@@ -27,6 +27,11 @@ REVOKE DELETE ON rider_earnings, rider_payouts, store_payouts, store_payout_item
 -- 0003: keep this list in lockstep with db/migrations/0003_auth_additions.sql.
 REVOKE UPDATE, DELETE ON user_recovery_codes FROM app_backend;
 REVOKE DELETE ON user_mfa FROM app_backend;
+-- 0005: keep this list in lockstep with db/migrations/0005_file_uploads.sql.
+REVOKE INSERT, UPDATE, DELETE ON file_uploads FROM app_backend;
+GRANT INSERT (id, owner_user_id, purpose, storage_key, content_type, size_bytes, expires_at)
+  ON file_uploads TO app_backend;
+GRANT UPDATE (status, confirmed_at) ON file_uploads TO app_backend;
 
 CREATE FUNCTION public.hc_denied(p_label text, p_stmt text) RETURNS text AS $$
 BEGIN
@@ -93,6 +98,7 @@ SELECT CASE WHEN has_function_privilege('app_backend', 'store_is_open_now(uuid)'
              AND has_function_privilege('app_backend', 'setting_num(text, numeric)', 'EXECUTE')
              AND has_function_privilege('app_backend', 'consume_recovery_code(uuid, text)', 'EXECUTE')
              AND has_function_privilege('app_backend', 'revoke_recovery_codes(uuid)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'delete_expired_file_uploads(timestamptz, integer)', 'EXECUTE')
             THEN 'PASS' ELSE 'FAIL' END || ' H19 the API function set stays executable by app_backend';
 SELECT CASE WHEN NOT has_function_privilege('public', 'ensure_rlh_partition(date)', 'EXECUTE')
              AND NOT has_function_privilege('public', 'recalc_order_subtotals(uuid[])', 'EXECUTE')
@@ -108,5 +114,24 @@ SELECT CASE WHEN revoke_recovery_codes('00000000-0000-0000-0000-000000000011') =
             THEN 'PASS' ELSE 'FAIL' END || ' H21 app_backend can revoke the acting user''s recovery codes';
 SELECT public.hc_denied('H22 app_backend cannot revoke another user''s recovery codes',
   $q$SELECT revoke_recovery_codes('00000000-0000-0000-0000-000000000012')$q$);
+-- Phase 3 T3.02 (0005): file_uploads column privileges. The grant columns
+-- are insertable and status is updatable (proved by the insert/update
+-- below succeeding); everything else is refused.
+INSERT INTO file_uploads(owner_user_id, purpose, storage_key, content_type, size_bytes, expires_at)
+VALUES ('00000000-0000-0000-0000-000000000011', 'product_image',
+        'product_image/00000000-0000-4000-8000-0000000000aa.jpg', 'image/jpeg', 1024,
+        now() + interval '1 hour');
+SELECT CASE WHEN (SELECT status = 'pending' FROM file_uploads
+                   WHERE storage_key = 'product_image/00000000-0000-4000-8000-0000000000aa.jpg')
+            THEN 'PASS' ELSE 'FAIL' END || ' H23 app_backend can create a pending upload grant';
+SELECT public.hc_denied('H24 upload grants cannot be deleted directly',
+  $q$DELETE FROM file_uploads$q$);
+SELECT public.hc_denied('H25 upload grant owner cannot be rewritten',
+  $q$UPDATE file_uploads SET owner_user_id = '00000000-0000-0000-0000-000000000012'$q$);
+SELECT public.hc_denied('H26 a pre-confirmed upload cannot be inserted',
+  $q$INSERT INTO file_uploads(owner_user_id, purpose, storage_key, content_type, size_bytes, expires_at, status, confirmed_at)
+     VALUES ('00000000-0000-0000-0000-000000000011', 'product_image',
+             'product_image/00000000-0000-4000-8000-0000000000ab.jpg', 'image/jpeg', 1024,
+             now() + interval '1 hour', 'confirmed', now())$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

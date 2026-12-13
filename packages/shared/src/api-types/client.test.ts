@@ -58,10 +58,10 @@ describe('createApiClient', () => {
       const call = calls.at(-1);
       expect(call?.init.method, operation).toBe(route.method);
       expect(call?.url, operation).toBe(
-        `https://api.example.com${route.path.replaceAll('{id}', 'id-1')}`,
+        `https://api.example.com${route.path.replace(/\{[^}]+\}/g, 'id-1')}`,
       );
     }
-    expect(calls).toHaveLength(28);
+    expect(calls).toHaveLength(34);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {
