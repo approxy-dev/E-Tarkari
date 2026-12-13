@@ -102,6 +102,25 @@ export const RATE_LIMITS = {
    * Config reads/writes reuse `storeReads`/`storeMutations` above.
    */
   deliveryQuote: { key: 'ip', limit: 60, windowSeconds: 60 },
+  /**
+   * Category mutations (T3.05): admin taxonomy edits share one
+   * per-user bucket, like store mutations. Setting up a taxonomy is
+   * a handful of writes; 30 per 15 minutes bounds a loop minting
+   * categories (each one a row the public tree then carries).
+   */
+  categoryMutations: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Admin category reads (T3.05): list and get, inactive included.
+   * Bounded per user like store reads; the global IP limit is the
+   * outer bound.
+   */
+  categoryReads: { key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Public category tree (T3.05): per IP, because shoppers fetch it
+   * before login (and the response is cacheable for a minute). 60/min
+   * bounds scraping under the global 120/min.
+   */
+  publicCategories: { key: 'ip', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

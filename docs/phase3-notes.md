@@ -600,3 +600,136 @@ the Redis contract), API e2e 387 passed (14 files), shared 85
 passed, `shared:check-i18n` 49 codes en+ne, `openapi:check` and
 `check:api-types` clean (41 paths, 58 operations). No migration, so
 no `db:verify` in this task.
+
+---
+
+## 5. T3.05 — Categories (admin CRUD + public tree, G13)
+
+`src/modules/categories/` (admin + public controllers, service,
+repository, pure tree builder), six operations, no migration: the
+0001 table already carries everything (self-FK `parent_id`, unique
+`slug`, bilingual names, `sort_order`, `is_active`, `image_url`, no
+`deleted_at`, no audit trigger — audit is entirely API-written).
+OpenAPI regenerated (44 paths, 64 operations) with the shared
+client; the tree node schema is genuinely recursive (Zod getter),
+and the generated client emits a self-referencing
+`CategoryTreeNode`. No new error codes (`SLUG_TAKEN` already covered
+`categories_slug_key` since T3.01). The store slug helper was
+generalised (`slugifyName(name, fallback)`; categories fall back to
+`category`) and the slug Zod schema moved to `common.schema.ts` so
+stores and categories share one definition.
+
+### 5.1 Decisions where the roadmap was silent
+
+- **Admin list is flat, the tree is public.** `GET /admin/categories`
+  is a keyset page (`sortOrder, nameEn, id` — the T3.04 convention)
+  over _all_ categories, inactive included, with
+  `?parentId=root|<uuid>` (omitted = everything; anything else 422;
+  an unknown uuid simply has no children). The console walks roots
+  then children; only `GET /categories` nests.
+- **Depth is capped at three levels** (root → child → grandchild),
+  enforced on create and reparent. A reparent must fit the moved
+  subtree's _whole height_ under the new parent, not just the moved
+  node. Three is what a grocery taxonomy uses and what clients can
+  render without a tree widget; the schema has no depth rule, so
+  this is an API rule (`category_depth_exceeded`, 422) and the
+  contract's recursive node shape does not bake the cap in.
+- **Cycle check (G13)** is a recursive CTE (`isSelfOrDescendant`)
+  plus depth/height CTEs, all with a path-array guard so legacy
+  corrupt rows cannot recurse forever. Structural writes take a
+  transaction-scoped advisory lock (`categories-tree`) before the
+  checks, so two concurrent reparents cannot each pass against the
+  other's uncommitted state and commit a cycle between them;
+  category writes are rare enough that serializing them is free.
+  Self/descendant parenting is 422 `category_cycle`; a missing
+  parent is 422 `parent_not_found` (a body reference, not a 404).
+- **`DELETE` deactivates and returns the category** (200, not 204 —
+  the console confirms the resulting state), idempotently: a second
+  DELETE answers the inactive row and writes no second audit row.
+  Rows are never deleted. Deactivation does **not cascade**:
+  children keep their own `is_active`, products keep their
+  `category_id` (nullable FK, own visibility rules from T3.06 on).
+  The subtree disappears publicly only because an inactive ancestor
+  hides it (below), so PATCH `isActive: true` restores it exactly —
+  a cascade would have destroyed the children's prior state.
+  Blocking on active children/products was rejected for the same
+  reason: hiding a whole branch with one switch is the operation
+  an admin wants during a recall or a seasonal close.
+- **Public tree hides an inactive node's whole subtree.** The
+  service loads active rows; the pure builder
+  (`categories.tree.ts`) only surfaces nodes reachable from a root
+  through that set, so an active child of an inactive parent is
+  absent — never promoted to a root. The same reachability rule
+  omits legacy cycles and dangling parents from the public tree
+  (the admin flat list still shows them; reparenting to root
+  repairs them). Siblings sort `sortOrder, nameEn, id` at every
+  level (code-unit name comparison, deterministic across
+  collations), matching the admin list order. Response is
+  `Cache-Control: public, max-age=60, stale-while-revalidate=300`:
+  the taxonomy changes rarely, and a deactivation is public within
+  a minute at the outside.
+- **Slug rules** mirror stores: derived from `nameEn` with `-2`,
+  `-3`, … suffixing past collisions (insert race retried), explicit
+  - taken is 409 `SLUG_TAKEN`, reserved words refused
+    (`slug_reserved`). Unlike stores, an admin **may change the slug
+    on PATCH**: there is no lifecycle state to gate it on (no
+    pending/approved), and fixing a typo'd taxonomy slug is an admin
+    prerogative — clients key on `id`, not slug, and the change is
+    audited with old/new values.
+- **Creating/reparenting under an inactive parent is allowed** —
+  preparing a subtree before switching it on is a legitimate admin
+  flow; it stays hidden publicly until every ancestor is active.
+- `sortOrder` omitted on create **appends after the siblings**
+  (`max + 1` in the parent scope); explicit values are 0–100000.
+  Concurrent appends may share a value; sibling order then falls to
+  name/id, harmless for a display order. Both names are required on
+  create (max 100, the column width); a missing Nepali name is
+  rejected, never copied. Image attach is T3.02's
+  `assertOwnedConfirmedUpload(caller, 'category_image', …)` in the
+  write transaction, remapped to `imageFileKey`; `image_url` stores
+  the fileKey, responses carry `imageFileKey` + derived `imageUrl`
+  (legacy external URL passes through, the store pattern), `null`
+  clears.
+
+Audit: `category.create` / `category.update` /
+`category.deactivate` (entity `category`, actor + IP), inside the
+write transaction. Create carries slug/parent/sortOrder/isActive/
+hasImage; update carries changed field names plus old/new values
+for slug/parent/sortOrder/isActive/names and hasImage (never the
+storage key); a PATCH that changes nothing writes no row;
+deactivate audits only the transition. Rate limits:
+`categoryMutations` 30/15 min per user, `categoryReads` 120/min per
+user, `publicCategories` 60/min per IP (the shared-bucket warning
+from §4.3 still stands as found). CSRF guard on every admin
+mutation. The public tree joined the role-matrix allowlist on
+purpose; the five admin operations joined the matrix expectations.
+
+### 5.2 Tests and verification
+
+New: `categories.tree.test.ts` (nesting, sibling order and
+tie-breaks, inactive-ancestor hiding, cycle omission),
+`categories.service.test.ts` (derived-slug suffixing and fallback,
+`SLUG_TAKEN`, reserved slug, parent-not-found and depth-cap on
+create, foreign image remap, cycle and subtree-height reparent
+guards, audit ownership incl. no-op patch and idempotent
+deactivate), a `slugifyCategoryName` case in `slug.test.ts`, the
+audit-catalog pin extended with the three `category.*` actions,
+the shared dispatch count 58 → 64, role-matrix entries (five admin
+operations + the public tree on the allowlist), and
+`test/categories.e2e.test.ts` (5 tests: bilingual-required, slug
+derive/suffix/`SLUG_TAKEN`/reserved, parent filter + keyset walk,
+public tree shape/order with the seeded roots present, inactive
+hides subtree while admin sees it, DELETE non-cascade +
+reactivation restoring the subtree, self/descendant cycle 422,
+depth cap on create and on subtree move, image
+attach own/foreign/clear, non-admin 403 on every admin route,
+cookie CSRF via a real admin TOTP enrollment, audit rows counted).
+Fixtures use run-unique names/slugs and delete their categories
+afterwards; the seeded eight roots remain.
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1438 passed / 19 skipped (98
+files; the Redis contract), API e2e 422 passed (15 files), shared
+85 passed, `shared:check-i18n` 49 codes en+ne, `openapi:check` and
+`check:api-types` clean (44 paths, 64 operations). No migration,
+so no `db:verify` in this task.

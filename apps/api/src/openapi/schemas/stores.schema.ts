@@ -1,6 +1,7 @@
 import { NEPAL_BOUNDS } from '@etarkari/shared/constants';
 import { phoneSchema } from '../../auth/phone.schema.js';
 import { registry, z } from '../registry.js';
+import { slugSchema } from './common.schema.js';
 
 /**
  * Store lifecycle + staff schemas (T3.03).
@@ -65,28 +66,6 @@ const commissionSchema = z
     }
   })
   .openapi({ description: 'Commission percentage as a decimal string, 0–100. Admin only.' });
-
-/**
- * An explicit slug. Lowercase ASCII words joined by single hyphens,
- * 3–80 characters. Reserved words are refused in the service (they would
- * collide with route segments such as `mine` in a future public
- * `/stores/:slug` space); a taken slug is 409 `SLUG_TAKEN`.
- */
-const slugSchema = z
-  .string()
-  .trim()
-  .superRefine((value, ctx) => {
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) || value.length < 3 || value.length > 80) {
-      ctx.addIssue({ code: 'custom', params: { rule: 'slug_format' } });
-    }
-  })
-  .openapi({
-    description:
-      'URL slug: lowercase letters, digits and single hyphens, 3–80 characters. ' +
-      'Omit to derive one from `nameEn` (a numeric suffix is added when taken); ' +
-      'an explicit slug that is taken is 409 `SLUG_TAKEN`.',
-    example: 'fresh-tarkari-dhangadhi',
-  });
 
 /** A confirmed upload's fileKey, as returned by `POST /me/uploads` (T3.02). */
 const fileKeySchema = (purpose: string) =>

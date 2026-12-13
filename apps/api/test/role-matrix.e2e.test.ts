@@ -114,6 +114,9 @@ const PUBLIC_ALLOWLIST = [
   // T3.04: anonymous shoppers quote approved stores before login;
   // pending/suspended/closed/missing stores answer the same 404.
   'GET /api/v1/stores/{id}/delivery-quote',
+  // T3.05: anonymous shoppers browse the active category tree;
+  // inactive categories and their subtrees are absent from it.
+  'GET /api/v1/categories',
   'GET /health',
   'GET /ready',
   'POST /api/v1/auth/console/login',
@@ -206,6 +209,15 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/stores/{id}/delivery-zones/{zoneId}': 404,
   'PATCH /api/v1/stores/{id}/delivery-zones/{zoneId}': 422,
   'DELETE /api/v1/stores/{id}/delivery-zones/{zoneId}': 404,
+  // T3.05 categories (admin only). Empty body: validation refuses
+  // create/patch (422); the list is a valid first page (200); the
+  // dummy category id does not exist (404) — including DELETE, which
+  // deactivates rather than removing a row.
+  'POST /api/v1/admin/categories': 422,
+  'GET /api/v1/admin/categories': 200,
+  'GET /api/v1/admin/categories/{id}': 404,
+  'PATCH /api/v1/admin/categories/{id}': 422,
+  'DELETE /api/v1/admin/categories/{id}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

@@ -16,6 +16,15 @@
  */
 
 export interface paths {
+  "/api/v1/admin/categories": {
+    get: operations["listAdminCategories"];
+    post: operations["createCategory"];
+  };
+  "/api/v1/admin/categories/{id}": {
+    get: operations["getAdminCategory"];
+    delete: operations["deactivateCategory"];
+    patch: operations["updateCategory"];
+  };
   "/api/v1/admin/users/{id}/status": {
     patch: operations["adminUpdateUserStatus"];
   };
@@ -63,6 +72,9 @@ export interface paths {
   };
   "/api/v1/auth/refresh": {
     post: operations["refreshSession"];
+  };
+  "/api/v1/categories": {
+    get: operations["getCategoryTree"];
   };
   "/api/v1/me": {
     get: operations["getProfile"];
@@ -239,6 +251,73 @@ export interface components {
         ios: string;
       };
     };
+    /**
+     * Admin category list query.
+     */
+    CategoryAdminListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Omit for every category (flat, inactive included); `root` for roots only; a category id for that category’s children. Anything else is 422.
+       */
+      parentId?: string;
+    };
+    /**
+     * One keyset page of categories, flat, ordered by `sortOrder`, then `nameEn`, then `id`. Inactive categories are included.
+     */
+    CategoryAdminListResponse: {
+      items: Array<components["schemas"]["CategoryResponse"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One category (admin view; inactive categories included).
+     */
+    CategoryResponse: {
+      id: string;
+      /**
+       * Storage key of the attached image upload, when one is attached.
+       */
+      imageFileKey: string | null;
+      /**
+       * Public URL of the image, when one is set.
+       */
+      imageUrl: string | null;
+      isActive: boolean;
+      nameEn: string;
+      nameNe: string;
+      parentId: string | null;
+      slug: string;
+      sortOrder: number;
+    };
+    /**
+     * One active category with its active children, nested. Siblings are ordered by `sortOrder`, then `nameEn`, then `id`.
+     */
+    CategoryTreeNode: {
+      children: Array<components["schemas"]["CategoryTreeNode"]>;
+      id: string;
+      /**
+       * Public URL of the image, when one is set.
+       */
+      imageUrl: string | null;
+      nameEn: string;
+      nameNe: string;
+      parentId: string | null;
+      slug: string;
+      sortOrder: number;
+    };
+    /**
+     * The public category tree: active roots with nested active children. An inactive category hides its whole subtree.
+     */
+    CategoryTreeResponse: Array<components["schemas"]["CategoryTreeNode"]>;
     /**
      * The bytes were verified (existence, exact size, magic bytes) and the upload is confirmed. Confirming again returns the same answer.
      */
@@ -421,6 +500,33 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Create a category (admin only). Both names are required. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`.
+     */
+    CreateCategoryBody: {
+      /**
+       * fileKey of the caller's own confirmed `category_image` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      imageFileKey?: string | null;
+      /**
+       * Default true. An inactive category (and its subtree) is hidden from the public tree but visible to admins.
+       */
+      isActive?: boolean;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Parent category id, or `null`/omitted for a root. The parent must exist; the resulting depth may not exceed three levels. On PATCH, `null` moves the category to the root and omitting the field leaves the parent unchanged; parenting a category to itself or a descendant is 422 (`category_cycle`).
+       */
+      parentId?: string | null;
+      /**
+       * URL slug: lowercase letters, digits and single hyphens, 3–80 characters. Omit to derive one from `nameEn` (a numeric suffix is added when taken); an explicit slug that is taken is 409 `SLUG_TAKEN`.
+       */
+      slug?: string;
+      /**
+       * Order among siblings (then `nameEn`, then `id`). Omit on create to append after the current siblings.
+       */
+      sortOrder?: number;
     };
     /**
      * One distance tier. A distance beyond every tier (but within the store’s delivery radius) quotes `no_fee_tier`, so gaps are allowed but visible in the quote.
@@ -1198,6 +1304,30 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Partial category update (admin only). At least one field is required. `parentId: null` moves the category to the root; reparenting under itself or a descendant is 422 (`category_cycle`), and the moved subtree must still fit within three levels (`category_depth_exceeded`). `imageFileKey: null` clears the image.
+     */
+    UpdateCategoryBody: {
+      /**
+       * fileKey of the caller's own confirmed `category_image` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      imageFileKey?: string | null;
+      isActive?: boolean;
+      nameEn?: string;
+      nameNe?: string;
+      /**
+       * Parent category id, or `null`/omitted for a root. The parent must exist; the resulting depth may not exceed three levels. On PATCH, `null` moves the category to the root and omitting the field leaves the parent unchanged; parenting a category to itself or a descendant is 422 (`category_cycle`).
+       */
+      parentId?: string | null;
+      /**
+       * URL slug: lowercase letters, digits and single hyphens, 3–80 characters. Omit to derive one from `nameEn` (a numeric suffix is added when taken); an explicit slug that is taken is 409 `SLUG_TAKEN`.
+       */
+      slug?: string;
+      /**
+       * Order among siblings (then `nameEn`, then `id`). Omit on create to append after the current siblings.
+       */
+      sortOrder?: number;
     };
     /**
      * Partial tier update; at least one field.
@@ -2230,6 +2360,82 @@ export interface operations {
     };
   };
   /**
+   * Create a category
+   *
+   * Admin only. Both names are required. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. The tree is at most three levels deep; creating under a grandchild, or under a parent that does not exist, is 422. `imageFileKey` must be the caller’s own confirmed `category_image` upload.
+   */
+  createCategory: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateCategoryBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created category.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["CategoryResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SLUG_TAKEN`: the explicit slug is already in use.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Create a delivery fee tier
    *
    * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. A threshold another tier already holds is 422 (`tier_overlap`); gaps quote `no_fee_tier`.
@@ -2513,6 +2719,74 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Deactivate a category
+   *
+   * Admin only. Sets `isActive` to false and returns the category; the row is never deleted. Idempotent. Children keep their own active flag and products keep their category — the subtree is hidden from the public tree only while an ancestor is inactive, so reactivating (PATCH `isActive: true`) restores it exactly.
+   */
+  deactivateCategory: {
+    parameters: {
+      path: {
+        /**
+         * The category id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The deactivated category.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CategoryResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such category.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -3014,6 +3288,74 @@ export interface operations {
     };
   };
   /**
+   * Get one category (admin)
+   *
+   * Admin only. Inactive categories are returned.
+   */
+  getAdminCategory: {
+    parameters: {
+      path: {
+        /**
+         * The category id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The category.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CategoryResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such category.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Startup configuration for mobile clients
    *
    * The force-update gate and maintenance switch. Public because a client must read this before it can authenticate.
@@ -3032,6 +3374,45 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["AppConfig"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get the public category tree
+   *
+   * Public: anonymous shoppers browse the taxonomy before login. Active roots with nested active children, siblings ordered by `sortOrder`, then `nameEn`, then `id`. An inactive category hides its whole subtree. Briefly cacheable (`Cache-Control: public, max-age=60`).
+   */
+  getCategoryTree: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The active category tree.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CategoryTreeResponse"];
         };
       };
       /**
@@ -3653,6 +4034,82 @@ export interface operations {
        * Authenticated, but this role may not use this route.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List categories (admin, flat)
+   *
+   * Admin only. Flat keyset pages ordered by `sortOrder`, then `nameEn`, then `id`, inactive categories included. Omit `parentId` for every category, pass `root` for roots only, or a category id for its children.
+   */
+  listAdminCategories: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Omit for every category (flat, inactive included); `root` for roots only; a category id for that category’s children. Anything else is 422.
+         */
+        parentId?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of categories.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CategoryAdminListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -4775,6 +5232,95 @@ export interface operations {
     };
   };
   /**
+   * Update a category
+   *
+   * Admin only. Partial update; at least one field is required. `parentId: null` moves the category to the root; parenting it to itself or a descendant is 422 (`category_cycle`), and the moved subtree must still fit within three levels (`category_depth_exceeded`). A slug change onto a taken slug is 409 `SLUG_TAKEN`. `imageFileKey: null` clears the image.
+   */
+  updateCategory: {
+    parameters: {
+      path: {
+        /**
+         * The category id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateCategoryBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated category.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CategoryResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such category.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SLUG_TAKEN`: the new slug is already in use.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update a delivery fee tier
    *
    * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. Moving onto another tier’s threshold is 422.
@@ -5362,10 +5908,12 @@ export const OPERATION_ROUTES = {
   consolePasswordReset: { method: "POST", path: "/api/v1/auth/console/password/reset" },
   consoleRefresh: { method: "POST", path: "/api/v1/auth/console/refresh" },
   createAddress: { method: "POST", path: "/api/v1/me/addresses" },
+  createCategory: { method: "POST", path: "/api/v1/admin/categories" },
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
+  deactivateCategory: { method: "DELETE", path: "/api/v1/admin/categories/{id}" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
   deleteDeliveryTier: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
@@ -5373,7 +5921,9 @@ export const OPERATION_ROUTES = {
   deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
+  getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
+  getCategoryTree: { method: "GET", path: "/api/v1/categories" },
   getDeliveryQuote: { method: "GET", path: "/api/v1/stores/{id}/delivery-quote" },
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
@@ -5385,6 +5935,7 @@ export const OPERATION_ROUTES = {
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
+  listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
@@ -5401,6 +5952,7 @@ export const OPERATION_ROUTES = {
   startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
+  updateCategory: { method: "PATCH", path: "/api/v1/admin/categories/{id}" },
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SLUG_LENGTH, slugCandidate, slugifyStoreName } from './slug.js';
+import { MAX_SLUG_LENGTH, slugCandidate, slugifyCategoryName, slugifyStoreName } from './slug.js';
 
 /**
  * Slug derivation (T3.03): ASCII folding, the documented
@@ -39,6 +39,14 @@ describe('slugifyStoreName', () => {
     const slug = slugifyStoreName(`${'a'.repeat(79)} bbbb`);
     expect(slug.length).toBeLessThanOrEqual(MAX_SLUG_LENGTH);
     expect(slug.endsWith('-')).toBe(false);
+  });
+});
+
+describe('slugifyCategoryName', () => {
+  it('derives like the store slug, with the category fallback', () => {
+    expect(slugifyCategoryName('Gourds & Squash')).toBe('gourds-squash');
+    expect(slugifyCategoryName('तरकारी')).toBe('category');
+    expect(slugifyCategoryName('Admin')).toBe('admin-category');
   });
 });
 

@@ -23,6 +23,7 @@ import { DevicesModule } from './modules/devices/devices.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
+import { CategoriesModule } from './modules/categories/categories.module.js';
 
 @Module({
   imports: [
@@ -76,6 +77,8 @@ import { StoresModule } from './modules/stores/stores.module.js';
     UploadsModule,
     // T3.03. Store lifecycle + staff provisioning.
     StoresModule,
+    // T3.05. Categories: admin CRUD + the public tree.
+    CategoriesModule,
     HealthModule,
     PublicConfigModule,
   ],

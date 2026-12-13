@@ -47,13 +47,14 @@ export const RESERVED_SLUGS = new Set([
 ]);
 
 /**
- * Derives the base slug from an English store name. Always returns a
- * schema-valid slug: a name with no ASCII letters/digits, or one that
- * folds to fewer than {@link MIN_SLUG_LENGTH} characters, becomes
- * `store` (the caller suffixes for uniqueness). A reserved word gets
- * `-store` appended rather than being handed out.
+ * Derives the base slug from an English name (stores T3.03, categories
+ * T3.05). Always returns a schema-valid slug: a name with no ASCII
+ * letters/digits, or one that folds to fewer than
+ * {@link MIN_SLUG_LENGTH} characters, becomes `fallback` (the caller
+ * suffixes for uniqueness). A reserved word gets `-<fallback>`
+ * appended rather than being handed out.
  */
-export function slugifyStoreName(nameEn: string): string {
+export function slugifyName(nameEn: string, fallback: string): string {
   const folded = nameEn
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -61,9 +62,19 @@ export function slugifyStoreName(nameEn: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   const truncated = truncateSlug(folded, MAX_SLUG_LENGTH);
-  if (truncated.length < MIN_SLUG_LENGTH) return 'store';
-  if (RESERVED_SLUGS.has(truncated)) return `${truncated}-store`;
+  if (truncated.length < MIN_SLUG_LENGTH) return fallback;
+  if (RESERVED_SLUGS.has(truncated)) return `${truncated}-${fallback}`;
   return truncated;
+}
+
+/** Store slugs fall back to `store` (see {@link slugifyName}). */
+export function slugifyStoreName(nameEn: string): string {
+  return slugifyName(nameEn, 'store');
+}
+
+/** Category slugs fall back to `category` (see {@link slugifyName}). */
+export function slugifyCategoryName(nameEn: string): string {
+  return slugifyName(nameEn, 'category');
 }
 
 /** Truncates to `max` without leaving a trailing hyphen. */

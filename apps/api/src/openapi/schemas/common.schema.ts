@@ -77,3 +77,26 @@ export const ErrorEnvelopeSchema = registry.register(
  * copy, so a code added there without a rebuild cannot appear here differently.
  */
 export const ERROR_CODE_TABLE: Record<ErrorCode, number> = { ...API_ERROR_STATUS };
+
+/**
+ * An explicit slug (stores T3.03, categories T3.05). Lowercase ASCII
+ * words joined by single hyphens, 3–80 characters. Reserved words are
+ * refused in the service (they would collide with route segments); a
+ * taken slug is 409 `SLUG_TAKEN`. Omit it to derive one from `nameEn`
+ * (a numeric suffix is added when the derived slug is taken).
+ */
+export const slugSchema = z
+  .string()
+  .trim()
+  .superRefine((value, ctx) => {
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(value) || value.length < 3 || value.length > 80) {
+      ctx.addIssue({ code: 'custom', params: { rule: 'slug_format' } });
+    }
+  })
+  .openapi({
+    description:
+      'URL slug: lowercase letters, digits and single hyphens, 3–80 characters. ' +
+      'Omit to derive one from `nameEn` (a numeric suffix is added when taken); ' +
+      'an explicit slug that is taken is 409 `SLUG_TAKEN`.',
+    example: 'fresh-tarkari-dhangadhi',
+  });
