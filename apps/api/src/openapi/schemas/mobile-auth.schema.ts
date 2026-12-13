@@ -244,13 +244,9 @@ export type LogoutBody = z.infer<typeof LogoutBodySchema>;
 /** `logout-all` takes no fields; an empty or absent body is the whole contract. */
 export const LogoutAllBodySchema = registry.register(
   'LogoutAllBody',
-  z
-    .object({})
-    .strict()
-    .default({})
-    .openapi({
-      description: 'No fields. Ends every session of the caller.',
-      additionalProperties: false,
-    }),
+  z.object({}).strict().default({}).openapi({
+    description: 'No fields. Ends every session of the caller.',
+    additionalProperties: false,
+  }),
 );
 export type LogoutAllBody = z.infer<typeof LogoutAllBodySchema>;

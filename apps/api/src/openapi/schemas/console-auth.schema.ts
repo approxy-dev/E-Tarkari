@@ -43,15 +43,10 @@ const presentedPasswordSchema = z
   .max(1024)
   .openapi({ description: 'The account password. A wrong value is 401 `INVALID_CREDENTIALS`.' });
 
-const emailSchema = z
-  .string()
-  .trim()
-  .max(254)
-  .pipe(z.email())
-  .openapi({
-    description: 'Email address. Compared case-insensitively.',
-    example: 'owner@shop.example',
-  });
+const emailSchema = z.string().trim().max(254).pipe(z.email()).openapi({
+  description: 'Email address. Compared case-insensitively.',
+  example: 'owner@shop.example',
+});
 
 const fullNameSchema = z.string().trim().min(2).max(100);
 
@@ -120,11 +115,9 @@ export const ConsoleLoginTotpBodySchema = registry.register(
         'The short-lived token from a login that answered `mfaRequired`. ' +
           'It is not a session and cannot be used as an access token.',
       ),
-      code: otpCodeSchema
-        .optional()
-        .openapi({
-          description: 'The six-digit authenticator code. Exactly one of `code` / `recoveryCode`.',
-        }),
+      code: otpCodeSchema.optional().openapi({
+        description: 'The six-digit authenticator code. Exactly one of `code` / `recoveryCode`.',
+      }),
       recoveryCode: z.string().trim().min(1).max(64).optional().openapi({
         description:
           'A single-use recovery code from enrollment. Exactly one of `code` / `recoveryCode`.',
