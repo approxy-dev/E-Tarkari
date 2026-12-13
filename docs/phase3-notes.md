@@ -294,3 +294,156 @@ rebuild — migrations 0001–0005 applied, SQL suites 191 passed /
 18 from 0005), hardening 26/26, concurrency 9/9. Migration 0005 was
 also applied to the dev database and a fresh `etarkari_test` before
 the e2e run.
+
+---
+
+## 3. T3.03 — Store lifecycle + staff provisioning
+
+`src/modules/stores/` (controller/service/repository/slug), eleven
+operations, no migration: the 0001 schema already carries everything
+(`uq_stores_slug` partial on `deleted_at IS NULL`, owner/staff role
+triggers, `chk_store_open_only_when_approved`, the audit trigger).
+OpenAPI regenerated (35 paths) with the shared client; role matrix
+gained the eleven expectations. Two error codes joined `ERROR_CODES`
+with en/ne strings (49 codes; the Nepali is unreviewed, as before):
+`STORE_HAS_OPEN_ORDERS` and `STORE_STAFF_EXISTS`, both 409.
+
+### 3.1 Audience decisions where the roadmap was silent
+
+- **`GET /stores/mine` serves owners and staff**, each row carrying
+  `myRole` (`owner`/`manager`/`staff`; `admin` on single-store reads).
+  It is the console landing list for both audiences; admins get the
+  T3.10 list instead of a `mine` that would always be empty.
+- **`GET /stores/:id` is not public** (owner/admin/staff). The public
+  store profile is Phase 4 discovery; until then a pending store's
+  phone, address and commission do not leak pre-approval.
+- **Staff are read-only on the profile, with 403 on PATCH** — they
+  legitimately know the store exists (it was listed to them), so the
+  clearer answer wins; a cross-owner probe still gets the ownership
+  404 on every verb. Staff management and delete are owner-only via
+  `assertStoreAccess(ownerOnly)`, so staff get 404 there; the route
+  roles for create/delete/staff-writes are `store_owner` only, so an
+  admin cannot delete a store or provision its staff through these
+  routes (admin store actions are T3.10).
+- **Open/close is any staff** (manager or staff), plus owner/admin,
+  and idempotent. Closing up at night is operations, not an owner
+  decision. Opening a non-approved store is 409 `STORE_NOT_APPROVED`
+  from the service check, with `chk_store_open_only_when_approved`
+  mapped in `db-error-mapper` as the backstop behind a racing
+  suspend (the mapper now also recovers constraint names from
+  check-violation prose, not only unique violations).
+- **Slug rules.** Explicit slug: validated shape, reserved words
+  refused (`mine`, `admin`, … — route segments), taken is 409
+  `SLUG_TAKEN`. Derived from `nameEn`: NFKD fold to ASCII, hyphenate,
+  suffix `-2`, `-3`, … past collisions, retrying the whole create if
+  a concurrent create wins the insert race. No transliteration: a
+  Devanagari-only `nameEn` folds to nothing and becomes `store`,
+  `store-2`, … — documented in `slug.ts`; the owner can supply an
+  explicit slug or rename while `pending`. **The slug may change
+  only while `pending`** (admins exempt); once approved it is in
+  shared links. Soft-delete frees the slug (partial index), proven
+  in e2e by recreating with the same slug.
+- **Create set** is the schema's required fields (both names, phone,
+  address text, Nepal-bounds pin) plus the sensible optionals
+  (descriptions, email, address parts, logo/banner fileKeys,
+  registration number, min order, free-delivery threshold, delivery
+  radius in metres, prep minutes). `status`/`isOpen`/`commissionRate`
+  are not inputs: pending, closed, commission copied from
+  `default_store_commission_pct` via `setting_num` inside the create
+  transaction. PATCH mirrors the set; `commissionRate` is admin-only
+  (owner sending it is 403, not a silent ignore). Money/commission
+  are decimal strings end to end.
+- **Logo/banner** attach through T3.02's
+  `assertOwnedConfirmedUpload` in the caller's transaction; the
+  validation error is remapped to `logoFileKey`/`bannerFileKey`.
+  `logo_url`/`banner_url` store the fileKey; the response carries
+  both `logoFileKey` and a `logoUrl` derived through the storage
+  port (a legacy external URL in the column passes through as the
+  URL with no fileKey). `null` clears.
+- **Delete** is owner-only soft-delete, refused 409
+  `STORE_HAS_OPEN_ORDERS` (with the count in `params`) while any
+  non-terminal order (not delivered/cancelled/rejected) exists,
+  checked under the store row lock. Staff rows remain; access checks
+  filter `deleted_at`, so staff lose the store immediately.
+
+### 3.2 Staff provisioning
+
+`POST /stores/:id/staff` (owner only) with phone + name +
+`manager|staff`:
+
+- New phone → passwordless `store_staff` user, `status='active'`
+  (required for the reset flow and login to accept the account),
+  `phone_verified_at` left null — the owner asserting the number is
+  not the staff member proving it; the `reset_password` OTP is.
+  Response carries `userCreated: true`.
+- Existing `store_staff` account → reused as-is (`userCreated:
+false`, name untouched: one owner must not rename another store's
+  staff). Staffing several stores is allowed — the schema's unique
+  is per (store, user) only.
+- Phone held by another role → 409 `ROLE_MISMATCH` (roles are
+  immutable; nothing to convert). Suspended staff account → 409
+  `ACCOUNT_STATUS_CONFLICT`. Already staffing this store → 409
+  `STORE_STAFF_EXISTS` (pre-check plus the unique as race backstop,
+  mapped in `db-error-mapper`). Two owners provisioning the same new
+  phone concurrently: the loser's `uq_users_phone` collision retries
+  into the reuse path.
+- `GET /stores/:id/staff` is owner or manager; plain staff get 403
+  (staff phone numbers are not theirs to harvest).
+  `PATCH /stores/:id/staff/:userId` changes manager/staff;
+  `DELETE` removes the row, the account remains.
+
+**Trap found by the acceptance test, fixed here:** staff first login
+did not work. `passwordReset` calls `revokeAllForUser`, which wrote
+one `deny:user:{id}` entry expiring with the access TTL — so the
+fresh login immediately after the reset minted a session the guard
+then denied (401 on every authenticated route) until the TTL ran
+out. The existing reset e2e only asserted the login response, never
+used the session. `revokeAllForUser` now deny-lists the ended
+families individually (the same reasoning `denySessions` already
+documented for suspend/reactivate); `isDenied` still reads
+`deny:user` so pre-change entries expire naturally. Unit and
+integration tests updated, including "fresh issue after revoke-all
+is not denied".
+
+### 3.3 Audit ownership: one event, one row
+
+The DB trigger already audits `stores.insert` on create and
+`stores.update` on any update touching
+status/commission_rate/is_open/deleted_at/min_order_amount, copying
+the whole row. So create, open, close, delete and
+commission/min-order patches are the trigger's rows (entity_type
+`stores`), and the API writes `store.update` **only** when a patch
+changed none of the watched columns (payload: changed field names,
+never values — phone/address do not get a second copy).
+`store.staff_add` / `store.staff_update` / `store.staff_remove`
+(entity `store`, data carries staff user id + role, never the phone)
+are API-written; no trigger exists on `store_staff`. The roadmap's
+`store.create/open/close/delete` names are therefore deliberately
+not in `AUDIT_ACTIONS` — adding them would double-write every one
+of those events. E2E counts the rows to prove it.
+
+Rate limits: `storeMutations` 30/15 min per user shared across
+create/patch/open/close/delete/staff writes (bounds slug-squatting
+and staff-account minting); `storeReads` 120/min per user. CSRF
+guard on every mutation, as elsewhere.
+
+### 3.4 Tests and verification
+
+New: `slug.test.ts` (folding, fallback, reserved, suffixes),
+`stores.service.test.ts` (derived-slug suffixing, commission copy,
+staff read-only, slug immutability, audit ownership both ways,
+staff branches), mapper tests for the two new constraint mappings,
+and `test/stores.e2e.test.ts` (8 tests: pending-cannot-open,
+SLUG_TAKEN vs suffixing, cross-owner 404 matrix, profile vs
+commission audit rows counted in `audit_logs`, logo attach
+own/foreign/clear, staff provisioning → OTP reset → cookie login →
+sees only their store → read-only/no-staff-management, reuse across
+stores, role change/removal, delete blocked by a pending order then
+succeeding after cancellation with slug reuse, cookie CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1284 passed / 19 skipped (92 files;
+the Redis contract), API e2e 308 passed (13 files), shared 85
+passed, `shared:check-i18n` 49 codes en+ne, `openapi:check` and
+`check:api-types` clean (35 paths, 45 operations). No migration, so
+no `db:verify` in this task.

@@ -55,6 +55,8 @@ export const ERROR_CODES = [
 
   // ---- Phase 3: stores and catalog --------------------------------------
   'SLUG_TAKEN',
+  'STORE_HAS_OPEN_ORDERS',
+  'STORE_STAFF_EXISTS',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -139,6 +141,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // ---- Phase 3: stores and catalog --------------------------------------
   // A slug collision is a conflict with existing state, like PHONE_TAKEN.
   SLUG_TAKEN: 409,
+  // Deleting a store with orders still in flight, and adding a staff
+  // member who already staffs the store: both conflicts with state.
+  STORE_HAS_OPEN_ORDERS: 409,
+  STORE_STAFF_EXISTS: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

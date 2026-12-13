@@ -25,10 +25,15 @@ import { TokenService } from './token.service.js';
  *
  * Access tokens are stateless and short-lived, which is what makes them cheap to
  * verify. The cost is that revoking a session cannot revoke tokens already
- * minted. `deny:sid:{family}` covers "this session was killed"; `deny:user:{id}`
- * covers "every session of this user was killed". Both expire with the access
- * TTL, so the list can never grow beyond one TTL's worth of live sessions, and a
- * token that outlives its family entry is already expired anyway.
+ * minted. `deny:sid:{family}` covers "this session was killed" — including
+ * every family a revoke-all ended, enumerated individually (T3.03: a single
+ * `deny:user:{id}` entry also denied the *next* login's fresh session for
+ * the rest of the access TTL, which broke staff first-login after the
+ * password-reset OTP flow). `isDenied` still reads `deny:user:{id}` so
+ * entries written before that change keep working until they expire.
+ * Entries expire with the access TTL, so the list can never grow beyond
+ * one TTL's worth of live sessions, and a token that outlives its family
+ * entry is already expired anyway.
  *
  * ## A cache that is down does not fail the request
  *
@@ -358,14 +363,17 @@ export class SessionService {
   /**
    * Ends every session of a user.
    *
-   * One `deny:user:{id}` entry is enough to kill all of that user's live access
-   * tokens, so the families do not have to be enumerated in the cache — which is
-   * also why this works even when the user has more sessions than a single `mget`
-   * would comfortably read.
+   * The ended families are deny-listed individually, not via one
+   * `deny:user:{id}` entry: password reset and logout-all are routinely
+   * followed by an immediate fresh login (staff first login, T3.03), and
+   * a user-level entry would deny that new session's access token for
+   * the rest of the access TTL. Every live access token belongs to a
+   * family whose refresh row this call revoked — or to one an earlier
+   * revocation already deny-listed — so per-family entries lose nothing.
    */
   async revokeAllForUser(userId: string, context: SessionContext): Promise<number> {
-    const count = await this.db.withTx(userId, async (client) => {
-      const { revokedTokens } = await this.repo.revokeAllForUser(client, userId);
+    const { count, familyIds } = await this.db.withTx(userId, async (client) => {
+      const { revokedTokens, familyIds } = await this.repo.revokeAllForUser(client, userId);
       await this.audit.record(client, {
         actorUserId: userId,
         action: AUDIT_ACTIONS.logoutAll,
@@ -374,10 +382,10 @@ export class SessionService {
         data: { revokedTokens },
         ip: context.ip ?? null,
       });
-      return revokedTokens;
+      return { count: revokedTokens, familyIds };
     });
 
-    await this.denyUser(userId);
+    await this.denySessions(familyIds);
     return count;
   }
 
@@ -538,11 +546,6 @@ export class SessionService {
   /** Writes `deny:sid:{family}`, expiring with the access token it must outlive. */
   private async denySession(familyId: string): Promise<void> {
     await this.writeDeny(`${DENY_SID_PREFIX}${familyId}`, `family ${familyId}`);
-  }
-
-  /** Writes `deny:user:{id}`, expiring with the access token it must outlive. */
-  private async denyUser(userId: string): Promise<void> {
-    await this.writeDeny(`${DENY_USER_PREFIX}${userId}`, `user ${userId}`);
   }
 
   private async writeDeny(key: string, subject: string): Promise<void> {

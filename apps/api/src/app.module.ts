@@ -22,6 +22,7 @@ import { AdminModule } from './modules/admin/admin.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
+import { StoresModule } from './modules/stores/stores.module.js';
 
 @Module({
   imports: [
@@ -73,9 +74,10 @@ import { UploadsModule } from './modules/uploads/uploads.module.js';
     // T3.02. Object-storage upload grants (local disk in development,
     // S3-compatible stub for production) and the public file route.
     UploadsModule,
+    // T3.03. Store lifecycle + staff provisioning.
+    StoresModule,
     HealthModule,
     PublicConfigModule,
-    // Phase 2+: StoresModule, ...
   ],
   providers: [
     // The global guard chain, in execution order (T2.14). Nest runs

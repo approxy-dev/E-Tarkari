@@ -80,13 +80,34 @@ export const AUDIT_ACTIONS = {
   uploadConfirm: 'upload.confirm',
   /** A private upload was downloaded by its owner or an admin (T3.02). Public files are not audited. */
   uploadDownload: 'upload.download',
+  /**
+   * A store profile update the DB trigger does not already audit (T3.03).
+   * `audit_row_change()` on `stores` fires on INSERT and on any UPDATE
+   * touching status/commission_rate/is_open/deleted_at/min_order_amount,
+   * copying the whole row — so create, open, close, delete and
+   * commission/min-order patches are the trigger's `stores.insert` /
+   * `stores.update` rows, and the API writes `store.update` only for a
+   * patch that changed none of the watched columns. One event, one row,
+   * whichever layer owns it (roadmap §3 rule 8).
+   */
+  storeUpdate: 'store.update',
+  /** A staff member was added to a store (T3.03). Data: staff user id, role, whether the account was created. Never the phone. */
+  storeStaffAdd: 'store.staff_add',
+  /** A staff member's store-level role changed (T3.03). */
+  storeStaffUpdate: 'store.staff_update',
+  /** A staff member was removed from a store (T3.03). The account remains. */
+  storeStaffRemove: 'store.staff_remove',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 
-/** An audited entity (spec §7.3; `upload` joined at T3.02). */
-export type AuditEntityType = 'user' | 'session' | 'upload';
+/**
+ * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
+ * T3.03). Note the DB trigger writes entity_type `stores` (the table
+ * name) for its rows; API-written store events use `store`.
+ */
+export type AuditEntityType = 'user' | 'session' | 'upload' | 'store';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

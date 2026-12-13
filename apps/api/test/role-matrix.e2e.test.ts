@@ -174,6 +174,19 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/me/uploads/{id}/confirm': 404,
   'GET /api/v1/me/uploads/{id}': 404,
   'GET /api/v1/me/uploads/{id}/download': 404,
+  // T3.03 stores. Allowed-role empty body: validation refuses create/
+  // patch/staff bodies (422); the dummy store id is nobody's (404).
+  'POST /api/v1/stores': 422,
+  'GET /api/v1/stores/mine': 200,
+  'GET /api/v1/stores/{id}': 404,
+  'PATCH /api/v1/stores/{id}': 422,
+  'POST /api/v1/stores/{id}/open': 404,
+  'POST /api/v1/stores/{id}/close': 404,
+  'DELETE /api/v1/stores/{id}': 404,
+  'POST /api/v1/stores/{id}/staff': 422,
+  'GET /api/v1/stores/{id}/staff': 404,
+  'PATCH /api/v1/stores/{id}/staff/{userId}': 422,
+  'DELETE /api/v1/stores/{id}/staff/{userId}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */
@@ -190,7 +203,7 @@ function allowedRoles(op: Operation): UserRole[] {
 }
 
 function urlFor(op: Operation): string {
-  return op.path.replace('{id}', DUMMY_ID);
+  return op.path.replace(/\{[^}]+\}/g, DUMMY_ID);
 }
 
 describe('role matrix (e2e)', () => {

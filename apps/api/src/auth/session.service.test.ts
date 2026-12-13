@@ -208,7 +208,7 @@ describe('SessionService revocation when the cache is down', () => {
 
     await build({ cache }).revokeAllForUser('u1', MOBILE);
 
-    expect(calls).toEqual([{ key: 'deny:user:u1', ttl: 900 }]);
+    expect(calls).toEqual([{ key: 'deny:sid:family-1', ttl: 900 }]);
     // Not the 30-day refresh lifetime, which would keep a dead entry for a month.
     expect(calls[0]?.ttl).not.toBe(30 * 24 * 60 * 60);
   });

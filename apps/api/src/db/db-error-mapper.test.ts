@@ -81,6 +81,27 @@ describe('mapDbError', () => {
     ).toBe('SLUG_TAKEN');
   });
 
+  it('maps the open-only-when-approved check to STORE_NOT_APPROVED (T3.03)', () => {
+    expect(
+      mapDbError({ code: '23514', constraint: 'chk_store_open_only_when_approved' }).code,
+    ).toBe('STORE_NOT_APPROVED');
+    // Constraint field lost, name still in the check-violation message.
+    expect(
+      mapDbError({
+        code: '23514',
+        message:
+          'new row for relation "stores" violates check constraint ' +
+          '"chk_store_open_only_when_approved"',
+      }).code,
+    ).toBe('STORE_NOT_APPROVED');
+  });
+
+  it('maps the staff unique to STORE_STAFF_EXISTS (T3.03)', () => {
+    expect(mapDbError({ code: '23505', constraint: 'store_staff_store_id_user_id_key' }).code).toBe(
+      'STORE_STAFF_EXISTS',
+    );
+  });
+
   it('maps product/variant name unique violations to VALIDATION_ERROR', () => {
     expect(mapDbError({ code: '23505', constraint: 'uq_product_name_per_store' }).code).toBe(
       'VALIDATION_ERROR',

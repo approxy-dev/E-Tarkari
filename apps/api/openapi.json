@@ -37,6 +37,10 @@
       "description": "Object-storage upload grants and public files."
     },
     {
+      "name": "stores",
+      "description": "Store lifecycle and staff provisioning."
+    },
+    {
       "name": "admin",
       "description": "Platform administration."
     },
@@ -92,7 +96,9 @@
     "RELATED_RECORD_NOT_FOUND": 409,
     "DB_TIMEOUT": 503,
     "NOT_IMPLEMENTED": 501,
-    "SLUG_TAKEN": 409
+    "SLUG_TAKEN": 409,
+    "STORE_HAS_OPEN_ORDERS": 409,
+    "STORE_STAFF_EXISTS": 409
   },
   "components": {
     "securitySchemes": {
@@ -722,6 +728,196 @@
         "additionalProperties": false,
         "description": "Save a delivery address. At most 10 active addresses per customer."
       },
+      "CreateStoreBody": {
+        "type": "object",
+        "properties": {
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "nameNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "slug": {
+            "type": "string",
+            "description": "URL slug: lowercase letters, digits and single hyphens, 3–80 characters. Omit to derive one from `nameEn` (a numeric suffix is added when taken); an explicit slug that is taken is 409 `SLUG_TAKEN`.",
+            "example": "fresh-tarkari-dhangadhi"
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "phone": {
+            "type": "string",
+            "description": "Store phone, a Nepali mobile in any accepted spelling; stored as E.164.",
+            "example": "+9779812345678"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254,
+            "description": "Store contact email. `null` clears it."
+          },
+          "addressText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "addressTextNe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "municipality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "wardNo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 35,
+            "description": "Ward number, 1–35. `null` clears it."
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": 26.3,
+            "maximum": 30.5,
+            "description": "Latitude, within Nepal (26.3 to 30.5).",
+            "example": 28.687
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": 80,
+            "maximum": 88.3,
+            "description": "Longitude, within Nepal (80 to 88.3).",
+            "example": 80.589
+          },
+          "logoFileKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "fileKey of the caller's own confirmed `store_logo` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "bannerFileKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "registrationNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Money amount in NPR as a decimal string, e.g. \"500.00\"."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Money amount in NPR as a decimal string, e.g. \"500.00\"."
+          },
+          "maxDeliveryDistanceM": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 100000,
+            "description": "Delivery radius in metres (default 5000)."
+          },
+          "avgPrepMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 480,
+            "description": "Average preparation time in minutes (default 20)."
+          }
+        },
+        "required": [
+          "nameEn",
+          "nameNe",
+          "phone",
+          "addressText",
+          "latitude",
+          "longitude"
+        ],
+        "additionalProperties": false,
+        "description": "Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default."
+      },
+      "CreateStoreStaffBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "The staff member’s Nepali mobile, in any accepted spelling; stored as E.164. This is their console login identifier.",
+            "example": "+9779812345678"
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "manager",
+              "staff"
+            ],
+            "description": "Store-level role. Managers may view the staff list; neither may manage staff."
+          }
+        },
+        "required": [
+          "phone",
+          "fullName",
+          "role"
+        ],
+        "additionalProperties": false,
+        "description": "Provision a staff member (owner only). Creates a `store_staff` account with no password when the phone is new — first login is the existing `reset_password` OTP flow, then console password login. An existing `store_staff` account is reused (and may staff several stores); a phone belonging to another role is 409 `ROLE_MISMATCH`."
+      },
       "CreateUploadBody": {
         "type": "object",
         "properties": {
@@ -894,7 +1090,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS."
           },
           "messageKey": {
             "type": "string",
@@ -1348,6 +1544,282 @@
         "additionalProperties": false,
         "description": "Register (or refresh) this device for push notifications. Idempotent: registering the same token again updates its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller."
       },
+      "StoreListResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/StoreResponse"
+        },
+        "description": "Stores the caller owns or staffs, newest first."
+      },
+      "StoreMyRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "manager",
+          "staff",
+          "admin"
+        ],
+        "description": "How the caller relates to this store."
+      },
+      "StoreResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "description": "Normalized to E.164."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addressText": {
+            "type": "string"
+          },
+          "addressTextNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "municipality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wardNo": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "logoFileKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Storage key of the attached logo upload, when one is attached."
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the logo, when one is set."
+          },
+          "bannerFileKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bannerUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the banner, when one is set."
+          },
+          "registrationNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "suspended",
+              "closed"
+            ]
+          },
+          "isOpen": {
+            "type": "boolean"
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Decimal string, NPR."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string, NPR."
+          },
+          "maxDeliveryDistanceM": {
+            "type": "integer"
+          },
+          "avgPrepMinutes": {
+            "type": "integer"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "commissionRate": {
+            "type": "string",
+            "description": "Decimal string percentage."
+          },
+          "ratingAvg": {
+            "type": "string",
+            "description": "Decimal string, 0–5."
+          },
+          "ratingCount": {
+            "type": "integer"
+          },
+          "myRole": {
+            "$ref": "#/components/schemas/StoreMyRole"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "nameEn",
+          "nameNe",
+          "slug",
+          "descriptionEn",
+          "descriptionNe",
+          "phone",
+          "email",
+          "addressText",
+          "addressTextNe",
+          "district",
+          "municipality",
+          "wardNo",
+          "latitude",
+          "longitude",
+          "logoFileKey",
+          "logoUrl",
+          "bannerFileKey",
+          "bannerUrl",
+          "registrationNumber",
+          "status",
+          "isOpen",
+          "minOrderAmount",
+          "freeDeliveryAbove",
+          "maxDeliveryDistanceM",
+          "avgPrepMinutes",
+          "timezone",
+          "commissionRate",
+          "ratingAvg",
+          "ratingCount",
+          "myRole",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "One store as its owner, staff or an admin sees it. The public store profile is Phase 4 discovery; this shape is not public.",
+        "additionalProperties": false
+      },
+      "StoreStaffListResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/StoreStaffResponse"
+        },
+        "description": "Staff of the store, oldest first."
+      },
+      "StoreStaffResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "E.164. Shown to the owner/manager who provisioned them."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "manager",
+              "staff"
+            ]
+          },
+          "userStatus": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          },
+          "userCreated": {
+            "type": "boolean",
+            "description": "On create only: true when a new account was provisioned, false on reuse."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp the staff row was created."
+          }
+        },
+        "required": [
+          "userId",
+          "fullName",
+          "phone",
+          "role",
+          "userStatus",
+          "createdAt"
+        ],
+        "description": "One staff member of a store.",
+        "additionalProperties": false
+      },
       "TokenPairResponse": {
         "type": "object",
         "properties": {
@@ -1592,6 +2064,179 @@
         },
         "additionalProperties": false,
         "description": "Partial profile update. At least one field is required. The phone number and role cannot be changed here."
+      },
+      "UpdateStoreBody": {
+        "type": "object",
+        "properties": {
+          "nameEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "nameNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "slug": {
+            "type": "string",
+            "description": "URL slug: lowercase letters, digits and single hyphens, 3–80 characters. Omit to derive one from `nameEn` (a numeric suffix is added when taken); an explicit slug that is taken is 409 `SLUG_TAKEN`.",
+            "example": "fresh-tarkari-dhangadhi"
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "phone": {
+            "type": "string",
+            "description": "Store phone, a Nepali mobile in any accepted spelling; stored as E.164.",
+            "example": "+9779812345678"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254,
+            "description": "Store contact email. `null` clears it."
+          },
+          "addressText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "addressTextNe": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "municipality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "wardNo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 35,
+            "description": "Ward number, 1–35. `null` clears it."
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": 26.3,
+            "maximum": 30.5,
+            "description": "Latitude, within Nepal (26.3 to 30.5).",
+            "example": 28.687
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": 80,
+            "maximum": 88.3,
+            "description": "Longitude, within Nepal (80 to 88.3).",
+            "example": 80.589
+          },
+          "logoFileKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "fileKey of the caller's own confirmed `store_logo` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "bannerFileKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "registrationNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Money amount in NPR as a decimal string, e.g. \"500.00\"."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Money amount in NPR as a decimal string, e.g. \"500.00\"."
+          },
+          "maxDeliveryDistanceM": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 100000,
+            "description": "Delivery radius in metres (default 5000)."
+          },
+          "avgPrepMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 480,
+            "description": "Average preparation time in minutes (default 20)."
+          },
+          "commissionRate": {
+            "type": "string",
+            "description": "Commission percentage as a decimal string, 0–100. Admin only."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial store update (owner or admin; staff are read-only). At least one field is required; `latitude` and `longitude` move together. The slug may change only while the store is `pending` (an admin may always change it); `commissionRate` is admin-only. Optional fields accept `null` to clear."
+      },
+      "UpdateStoreStaffBody": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "manager",
+              "staff"
+            ]
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "additionalProperties": false,
+        "description": "Change a staff member’s store-level role (owner only)."
       },
       "UploadContentResponse": {
         "type": "object",
@@ -5034,6 +5679,1217 @@
           },
           "404": {
             "description": "`NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores": {
+      "post": {
+        "operationId": "createStore",
+        "summary": "Register a store",
+        "description": "Owner only. The store starts `pending` and closed, with commission copied from the platform default. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. Logo/banner fileKeys must be the caller’s own confirmed uploads.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStoreBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created store, pending approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SLUG_TAKEN`: the explicit slug is already in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/mine": {
+      "get": {
+        "operationId": "listMyStores",
+        "summary": "List stores the caller owns or staffs",
+        "description": "Newest first; each row carries `myRole` (owner, manager or staff).",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller’s stores.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}": {
+      "get": {
+        "operationId": "getStore",
+        "summary": "Get one store",
+        "description": "Owner, staff of the store, or admin. Not public: the customer-facing store profile is Phase 4 discovery.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateStore",
+        "summary": "Update a store",
+        "description": "Owner or admin; staff are read-only (403). The slug may change only while `pending` (admins exempt); `commissionRate` is admin-only (403 for an owner). Logo/banner fileKeys must be the caller’s own confirmed uploads.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStoreBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SLUG_TAKEN`: the new slug is already in use.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteStore",
+        "summary": "Delete a store",
+        "description": "Owner only. Soft delete, refused with 409 `STORE_HAS_OPEN_ORDERS` while any non-terminal order exists. The slug is freed for reuse.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The store is deleted. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`STORE_HAS_OPEN_ORDERS`: orders are still in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/open": {
+      "post": {
+        "operationId": "openStore",
+        "summary": "Open the store",
+        "description": "Owner, any staff of the store, or admin. Idempotent. Opening a store that is not `approved` is 409 `STORE_NOT_APPROVED`.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The store in its new open state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`STORE_NOT_APPROVED`: only an approved store can open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/close": {
+      "post": {
+        "operationId": "closeStore",
+        "summary": "Close the store",
+        "description": "Owner, any staff of the store, or admin. Idempotent. Opening a store that is not `approved` is 409 `STORE_NOT_APPROVED`.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The store in its new open state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`STORE_NOT_APPROVED`: only an approved store can open.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/staff": {
+      "post": {
+        "operationId": "addStoreStaff",
+        "summary": "Provision a staff member",
+        "description": "Owner only. A new phone creates a passwordless `store_staff` account (first login via the `reset_password` OTP flow); an existing staff account is reused and may staff several stores. Another role’s phone is 409 `ROLE_MISMATCH`; already staffing this store is 409 `STORE_STAFF_EXISTS`.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStoreStaffBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The staff member; `userCreated` says whether the account is new.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreStaffResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ROLE_MISMATCH`, `STORE_STAFF_EXISTS` or `ACCOUNT_STATUS_CONFLICT`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listStoreStaff",
+        "summary": "List store staff",
+        "description": "The owner, or a manager of the store. Plain staff get 403.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Staff of the store, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreStaffListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store — including one belonging to another owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/staff/{userId}": {
+      "patch": {
+        "operationId": "updateStoreStaff",
+        "summary": "Change a staff member’s role",
+        "description": "Owner only. Promotes to manager or demotes to staff.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The staff member’s user id."
+            },
+            "required": true,
+            "description": "The staff member’s user id.",
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStoreStaffBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The staff member with their new role.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreStaffResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, or that user is not staff of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeStoreStaff",
+        "summary": "Remove a staff member",
+        "description": "Owner only. Removes the staff row; the user account remains.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "store_owner"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The staff member’s user id."
+            },
+            "required": true,
+            "description": "The staff member’s user id.",
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The staff member is removed. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, or that user is not staff of it.",
             "content": {
               "application/json": {
                 "schema": {

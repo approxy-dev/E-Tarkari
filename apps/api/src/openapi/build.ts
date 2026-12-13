@@ -7,6 +7,7 @@ import { registerUsersPaths } from './paths/users.paths.js';
 import { registerAddressesPaths } from './paths/addresses.paths.js';
 import { registerDevicesPaths } from './paths/devices.paths.js';
 import { registerUploadsPaths } from './paths/uploads.paths.js';
+import { registerStoresPaths } from './paths/stores.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -19,6 +20,7 @@ import './schemas/users.schema.js';
 import './schemas/addresses.schema.js';
 import './schemas/devices.schema.js';
 import './schemas/uploads.schema.js';
+import './schemas/stores.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -62,6 +64,7 @@ function ensurePathsRegistered(): void {
   registerAddressesPaths(registry);
   registerDevicesPaths(registry);
   registerUploadsPaths(registry);
+  registerStoresPaths(registry);
   pathsRegistered = true;
 }
 
@@ -96,6 +99,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'addresses', description: 'The customer address book.' },
       { name: 'devices', description: 'Push-token registration for the signed-in user.' },
       { name: 'uploads', description: 'Object-storage upload grants and public files.' },
+      { name: 'stores', description: 'Store lifecycle and staff provisioning.' },
       { name: 'admin', description: 'Platform administration.' },
       {
         name: 'auth',

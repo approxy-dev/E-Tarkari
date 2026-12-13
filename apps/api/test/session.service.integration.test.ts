@@ -383,7 +383,7 @@ describeDb('SessionService (integration)', () => {
     expect(Number(live[0]?.count)).toBe(0);
   });
 
-  it('revokes every session of a user and denies the user id', async () => {
+  it('revokes every session of a user and denies each family, not the next login', async () => {
     const user = await freshUser();
     const phone = await sessions.issue(user.id, { client: 'mobile', ip: '198.51.100.1' });
     const tablet = await sessions.issue(user.id, {
@@ -403,10 +403,17 @@ describeDb('SessionService (integration)', () => {
       code: 'REFRESH_REUSED',
     });
 
-    // ...and every access token for the user is refused by the guard, including
-    // one minted before the call, which is the point of `deny:user`.
+    // ...and access tokens minted before the call are refused by the guard.
     const claims = await tokens.verify(phone.accessToken);
     expect(await sessions.isDenied(user.id, claims.sessionId)).toBe(true);
+    const tabletClaims = await tokens.verify(tablet.accessToken);
+    expect(await sessions.isDenied(user.id, tabletClaims.sessionId)).toBe(true);
+
+    // But a fresh login right after (password reset → sign in, T3.03
+    // staff first login) must work immediately: no deny:user entry.
+    const fresh = await sessions.issue(user.id, { client: 'mobile' });
+    const freshClaims = await tokens.verify(fresh.accessToken);
+    expect(await sessions.isDenied(user.id, freshClaims.sessionId)).toBe(false);
   });
 
   it('writes an auth.logout_all audit row', async () => {
@@ -463,7 +470,7 @@ describeDb('SessionService (integration)', () => {
 
     // One TTL is exactly long enough: any token minted before this entry expires
     // no later than it does, so keeping it longer would be a leak.
-    const ttl = await cache.ttl(`deny:user:${user.id}`);
+    const ttl = await cache.ttl(`deny:sid:${claims.sessionId}`);
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(ACCESS_TTL);
     expect(await sessions.isDenied(user.id, claims.sessionId)).toBe(true);

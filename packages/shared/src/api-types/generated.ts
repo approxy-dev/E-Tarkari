@@ -97,6 +97,31 @@ export interface paths {
   "/api/v1/me/uploads/{id}/download": {
     get: operations["downloadUpload"];
   };
+  "/api/v1/stores": {
+    post: operations["createStore"];
+  };
+  "/api/v1/stores/mine": {
+    get: operations["listMyStores"];
+  };
+  "/api/v1/stores/{id}": {
+    get: operations["getStore"];
+    delete: operations["deleteStore"];
+    patch: operations["updateStore"];
+  };
+  "/api/v1/stores/{id}/close": {
+    post: operations["closeStore"];
+  };
+  "/api/v1/stores/{id}/open": {
+    post: operations["openStore"];
+  };
+  "/api/v1/stores/{id}/staff": {
+    get: operations["listStoreStaff"];
+    post: operations["addStoreStaff"];
+  };
+  "/api/v1/stores/{id}/staff/{userId}": {
+    delete: operations["removeStoreStaff"];
+    patch: operations["updateStoreStaff"];
+  };
   "/api/v1/uploads/{purpose}/{fileName}": {
     get: operations["getPublicUpload"];
   };
@@ -373,6 +398,82 @@ export interface components {
       wardNo?: number | null;
     };
     /**
+     * Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default.
+     */
+    CreateStoreBody: {
+      addressText: string;
+      addressTextNe?: string | null;
+      /**
+       * Average preparation time in minutes (default 20).
+       */
+      avgPrepMinutes?: number;
+      /**
+       * fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      bannerFileKey?: string | null;
+      descriptionEn?: string | null;
+      descriptionNe?: string | null;
+      district?: string | null;
+      /**
+       * Store contact email. `null` clears it.
+       */
+      email?: string | null;
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      freeDeliveryAbove?: string | null;
+      /**
+       * Latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude: number;
+      /**
+       * fileKey of the caller's own confirmed `store_logo` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      logoFileKey?: string | null;
+      /**
+       * Longitude, within Nepal (80 to 88.3).
+       */
+      longitude: number;
+      /**
+       * Delivery radius in metres (default 5000).
+       */
+      maxDeliveryDistanceM?: number;
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      minOrderAmount?: string;
+      municipality?: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Store phone, a Nepali mobile in any accepted spelling; stored as E.164.
+       */
+      phone: string;
+      registrationNumber?: string | null;
+      /**
+       * URL slug: lowercase letters, digits and single hyphens, 3–80 characters. Omit to derive one from `nameEn` (a numeric suffix is added when taken); an explicit slug that is taken is 409 `SLUG_TAKEN`.
+       */
+      slug?: string;
+      /**
+       * Ward number, 1–35. `null` clears it.
+       */
+      wardNo?: number | null;
+    };
+    /**
+     * Provision a staff member (owner only). Creates a `store_staff` account with no password when the phone is new — first login is the existing `reset_password` OTP flow, then console password login. An existing `store_staff` account is reused (and may staff several stores); a phone belonging to another role is 409 `ROLE_MISMATCH`.
+     */
+    CreateStoreStaffBody: {
+      fullName: string;
+      /**
+       * The staff member’s Nepali mobile, in any accepted spelling; stored as E.164. This is their console login identifier.
+       */
+      phone: string;
+      /**
+       * Store-level role. Managers may view the staff list; neither may manage staff.
+       */
+      role: "manager" | "staff";
+    };
+    /**
      * Request an upload grant. No filename is accepted: the storage key is server-generated from the purpose and content type.
      */
     CreateUploadBody: {
@@ -443,7 +544,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS.
        */
       code: string;
       /**
@@ -655,6 +756,108 @@ export interface components {
       pushToken: string;
     };
     /**
+     * Stores the caller owns or staffs, newest first.
+     */
+    StoreListResponse: Array<components["schemas"]["StoreResponse"]>;
+    /**
+     * How the caller relates to this store.
+     */
+    StoreMyRole: "owner" | "manager" | "staff" | "admin";
+    /**
+     * One store as its owner, staff or an admin sees it. The public store profile is Phase 4 discovery; this shape is not public.
+     */
+    StoreResponse: {
+      addressText: string;
+      addressTextNe: string | null;
+      avgPrepMinutes: number;
+      bannerFileKey: string | null;
+      /**
+       * Public URL of the banner, when one is set.
+       */
+      bannerUrl: string | null;
+      /**
+       * Decimal string percentage.
+       */
+      commissionRate: string;
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      descriptionEn: string | null;
+      descriptionNe: string | null;
+      district: string | null;
+      email: string | null;
+      /**
+       * Decimal string, NPR.
+       */
+      freeDeliveryAbove: string | null;
+      id: string;
+      isOpen: boolean;
+      latitude: number;
+      /**
+       * Storage key of the attached logo upload, when one is attached.
+       */
+      logoFileKey: string | null;
+      /**
+       * Public URL of the logo, when one is set.
+       */
+      logoUrl: string | null;
+      longitude: number;
+      maxDeliveryDistanceM: number;
+      /**
+       * Decimal string, NPR.
+       */
+      minOrderAmount: string;
+      municipality: string | null;
+      myRole: components["schemas"]["StoreMyRole"];
+      nameEn: string;
+      nameNe: string;
+      ownerId: string;
+      /**
+       * Normalized to E.164.
+       */
+      phone: string;
+      /**
+       * Decimal string, 0–5.
+       */
+      ratingAvg: string;
+      ratingCount: number;
+      registrationNumber: string | null;
+      slug: string;
+      status: "pending" | "approved" | "suspended" | "closed";
+      timezone: string;
+      /**
+       * ISO 8601 timestamp.
+       */
+      updatedAt: string;
+      wardNo: number | null;
+    };
+    /**
+     * Staff of the store, oldest first.
+     */
+    StoreStaffListResponse: Array<components["schemas"]["StoreStaffResponse"]>;
+    /**
+     * One staff member of a store.
+     */
+    StoreStaffResponse: {
+      /**
+       * ISO 8601 timestamp the staff row was created.
+       */
+      createdAt: string;
+      fullName: string;
+      /**
+       * E.164. Shown to the owner/manager who provisioned them.
+       */
+      phone: string;
+      role: "manager" | "staff";
+      /**
+       * On create only: true when a new account was provisioned, false on reuse.
+       */
+      userCreated?: boolean;
+      userId: string;
+      userStatus: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
      * A fresh token pair. The previous refresh token is now revoked.
      */
     TokenPairResponse: {
@@ -773,6 +976,78 @@ export interface components {
       preferredLanguage?: "en" | "ne";
     };
     /**
+     * Partial store update (owner or admin; staff are read-only). At least one field is required; `latitude` and `longitude` move together. The slug may change only while the store is `pending` (an admin may always change it); `commissionRate` is admin-only. Optional fields accept `null` to clear.
+     */
+    UpdateStoreBody: {
+      addressText?: string;
+      addressTextNe?: string | null;
+      /**
+       * Average preparation time in minutes (default 20).
+       */
+      avgPrepMinutes?: number;
+      /**
+       * fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      bannerFileKey?: string | null;
+      /**
+       * Commission percentage as a decimal string, 0–100. Admin only.
+       */
+      commissionRate?: string;
+      descriptionEn?: string | null;
+      descriptionNe?: string | null;
+      district?: string | null;
+      /**
+       * Store contact email. `null` clears it.
+       */
+      email?: string | null;
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      freeDeliveryAbove?: string | null;
+      /**
+       * Latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude?: number;
+      /**
+       * fileKey of the caller's own confirmed `store_logo` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
+       */
+      logoFileKey?: string | null;
+      /**
+       * Longitude, within Nepal (80 to 88.3).
+       */
+      longitude?: number;
+      /**
+       * Delivery radius in metres (default 5000).
+       */
+      maxDeliveryDistanceM?: number;
+      /**
+       * Money amount in NPR as a decimal string, e.g. "500.00".
+       */
+      minOrderAmount?: string;
+      municipality?: string | null;
+      nameEn?: string;
+      nameNe?: string;
+      /**
+       * Store phone, a Nepali mobile in any accepted spelling; stored as E.164.
+       */
+      phone?: string;
+      registrationNumber?: string | null;
+      /**
+       * URL slug: lowercase letters, digits and single hyphens, 3–80 characters. Omit to derive one from `nameEn` (a numeric suffix is added when taken); an explicit slug that is taken is 409 `SLUG_TAKEN`.
+       */
+      slug?: string;
+      /**
+       * Ward number, 1–35. `null` clears it.
+       */
+      wardNo?: number | null;
+    };
+    /**
+     * Change a staff member’s store-level role (owner only).
+     */
+    UpdateStoreStaffBody: {
+      role: "manager" | "staff";
+    };
+    /**
      * The raw bytes were stored. Call confirm next.
      */
     UploadContentResponse: {
@@ -827,6 +1102,95 @@ export interface components {
 }
 
 export interface operations {
+  /**
+   * Provision a staff member
+   *
+   * Owner only. A new phone creates a passwordless `store_staff` account (first login via the `reset_password` OTP flow); an existing staff account is reused and may staff several stores. Another role’s phone is 409 `ROLE_MISMATCH`; already staffing this store is 409 `STORE_STAFF_EXISTS`.
+   */
+  addStoreStaff: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateStoreStaffBody"];
+      };
+    };
+    responses: {
+      /**
+       * The staff member; `userCreated` says whether the account is new.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["StoreStaffResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ROLE_MISMATCH`, `STORE_STAFF_EXISTS` or `ACCOUNT_STATUS_CONFLICT`.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
   /**
    * Suspend or reactivate an account (admin)
    *
@@ -894,6 +1258,82 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Close the store
+   *
+   * Owner, any staff of the store, or admin. Idempotent. Opening a store that is not `approved` is 409 `STORE_NOT_APPROVED`.
+   */
+  closeStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The store in its new open state.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `STORE_NOT_APPROVED`: only an approved store can open.
+       */
+      409: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -1523,6 +1963,82 @@ export interface operations {
     };
   };
   /**
+   * Register a store
+   *
+   * Owner only. The store starts `pending` and closed, with commission copied from the platform default. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. Logo/banner fileKeys must be the caller’s own confirmed uploads.
+   */
+  createStore: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateStoreBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created store, pending approval.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["StoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SLUG_TAKEN`: the explicit slug is already in use.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Request an upload grant
    *
    * Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Cookie-authenticated callers must send the CSRF header.
@@ -1695,6 +2211,80 @@ export interface operations {
        * `NOT_FOUND`: no such address — including one belonging to another customer.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete a store
+   *
+   * Owner only. Soft delete, refused with 409 `STORE_HAS_OPEN_ORDERS` while any non-terminal order exists. The slug is freed for reuse.
+   */
+  deleteStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The store is deleted. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `STORE_HAS_OPEN_ORDERS`: orders are still in progress.
+       */
+      409: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -2053,6 +2643,74 @@ export interface operations {
     };
   };
   /**
+   * Get one store
+   *
+   * Owner, staff of the store, or admin. Not public: the customer-facing store profile is Phase 4 discovery.
+   */
+  getStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one upload grant
    *
    * The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.
@@ -2145,6 +2803,129 @@ export interface operations {
        * Authenticated, but this role may not use this route.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List stores the caller owns or staffs
+   *
+   * Newest first; each row carries `myRole` (owner, manager or staff).
+   */
+  listMyStores: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The caller’s stores.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List store staff
+   *
+   * The owner, or a manager of the store. Plain staff get 403.
+   */
+  listStoreStaff: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Staff of the store, oldest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreStaffListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -2261,6 +3042,82 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Open the store
+   *
+   * Owner, any staff of the store, or admin. Idempotent. Opening a store that is not `approved` is 409 `STORE_NOT_APPROVED`.
+   */
+  openStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The store in its new open state.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `STORE_NOT_APPROVED`: only an approved store can open.
+       */
+      409: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -2457,6 +3314,76 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Remove a staff member
+   *
+   * Owner only. Removes the staff row; the user account remains.
+   */
+  removeStoreStaff: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The staff member’s user id.
+         */
+        userId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The staff member is removed. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or that user is not staff of it.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -2823,6 +3750,180 @@ export interface operations {
     };
   };
   /**
+   * Update a store
+   *
+   * Owner or admin; staff are read-only (403). The slug may change only while `pending` (admins exempt); `commissionRate` is admin-only (403 for an owner). Logo/banner fileKeys must be the caller’s own confirmed uploads.
+   */
+  updateStore: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateStoreBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store — including one belonging to another owner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SLUG_TAKEN`: the new slug is already in use.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Change a staff member’s role
+   *
+   * Owner only. Promotes to manager or demotes to staff.
+   */
+  updateStoreStaff: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The staff member’s user id.
+         */
+        userId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateStoreStaffBody"];
+      };
+    };
+    responses: {
+      /**
+       * The staff member with their new role.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreStaffResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or that user is not staff of it.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Upload the raw bytes (local adapter target)
    *
    * The uploadUrl the local storage adapter mints. The body is the raw file, streamed to storage under the grant’s declared size: Content-Type must match the grant and the byte count must match sizeBytes exactly. With the S3 adapter bytes go straight to the bucket under a presigned URL and this route refuses. Cookie-authenticated callers must send the CSRF header.
@@ -2978,7 +4079,9 @@ export interface operations {
 
 /** Runtime dispatch table for the typed client: operationId -> method + path template. */
 export const OPERATION_ROUTES = {
+  addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
+  closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
   confirmUpload: { method: "POST", path: "/api/v1/me/uploads/{id}/confirm" },
   consoleLogin: { method: "POST", path: "/api/v1/auth/console/login" },
@@ -2988,9 +4091,11 @@ export const OPERATION_ROUTES = {
   consolePasswordReset: { method: "POST", path: "/api/v1/auth/console/password/reset" },
   consoleRefresh: { method: "POST", path: "/api/v1/auth/console/refresh" },
   createAddress: { method: "POST", path: "/api/v1/me/addresses" },
+  createStore: { method: "POST", path: "/api/v1/stores" },
   createUpload: { method: "POST", path: "/api/v1/me/uploads" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
+  deleteStore: { method: "DELETE", path: "/api/v1/stores/{id}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
@@ -2998,18 +4103,25 @@ export const OPERATION_ROUTES = {
   getProfile: { method: "GET", path: "/api/v1/me" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
+  getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
+  listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
+  listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
+  openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
+  removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },
   startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },
+  updateStore: { method: "PATCH", path: "/api/v1/stores/{id}" },
+  updateStoreStaff: { method: "PATCH", path: "/api/v1/stores/{id}/staff/{userId}" },
   uploadContent: { method: "PUT", path: "/api/v1/me/uploads/{id}/content" },
   verifyOtp: { method: "POST", path: "/api/v1/auth/otp/verify" },
 } as const;

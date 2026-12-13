@@ -86,6 +86,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // uq_stores_slug (partial index), categories_slug_key (column UNIQUE),
   // uq_product_name_per_store, product_variants_product_id_name_en_key.
   [/uq_stores_slug|categories_slug_key/i, 'SLUG_TAKEN'],
+  // Opening a non-approved store trips this CHECK (T3.03): the service
+  // checks status first, this is the backstop behind a racing suspend.
+  [/chk_store_open_only_when_approved/i, 'STORE_NOT_APPROVED'],
+  // Adding a staff member twice races to this unique (T3.03).
+  [/store_staff_store_id_user_id_key/i, 'STORE_STAFF_EXISTS'],
   [/uq_product_name_per_store|product_variants_product_id_name_en_key/i, 'VALIDATION_ERROR'],
   [/chk_phone_format|phone_format/i, 'VALIDATION_ERROR'],
   [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
@@ -152,7 +157,7 @@ export function mapDbError(error: unknown): MappedDbError {
   // violation message names the constraint, so recover it from there rather
   // than degrading a known 409 to the SQLSTATE fallback.
   const constraint =
-    str(pgError.constraint) || /unique constraint "([^"]+)"/.exec(message)?.[1] || '';
+    str(pgError.constraint) || /(?:unique|check) constraint "([^"]+)"/.exec(message)?.[1] || '';
 
   for (const [pattern, code] of MESSAGE_PREFIX_TO_CODE) {
     if (pattern.test(message)) {

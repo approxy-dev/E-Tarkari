@@ -78,6 +78,22 @@ export const RATE_LIMITS = {
    * global 120/min IP limit is the bound (roadmap §3 rule 9 note).
    */
   uploadReads: { key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Store mutations (T3.03): create, patch, open/close, delete and
+   * staff writes share one per-user bucket. A console session setting
+   * up a store makes a handful of these; the bound is on loops —
+   * slug-squatting creates, staff-provisioning spam (each mints a user
+   * account), open/close flapping. 30 per 15 minutes is generous for
+   * setup and still caps account minting.
+   */
+  storeMutations: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Store reads (T3.03): mine, get, staff list. Bounded per user so a
+   * stolen console session cannot enumerate store ids (or harvest
+   * staff phone numbers) faster than this; the global IP limit is the
+   * outer bound.
+   */
+  storeReads: { key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */
