@@ -340,6 +340,11 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/stores/{id}/orders/{orderId}/preparing': 404,
   'POST /api/v1/stores/{id}/orders/{orderId}/ready': 404,
   'PATCH /api/v1/stores/{id}/orders/{orderId}/items/{itemId}': 422,
+  // T5.02 payment initiation (customer only). Empty body: the
+  // method is required, so validation refuses first (422); the
+  // dummy order is nobody's (404 on the attempts list).
+  'POST /api/v1/me/orders/{id}/payments': 422,
+  'GET /api/v1/me/orders/{id}/payments': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

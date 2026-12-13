@@ -158,6 +158,10 @@ export interface paths {
   "/api/v1/me/orders/{id}/cancel": {
     post: operations["cancelOrder"];
   };
+  "/api/v1/me/orders/{id}/payments": {
+    get: operations["listOrderPayments"];
+    post: operations["initiateOrderPayment"];
+  };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
   };
@@ -1979,6 +1983,15 @@ export interface components {
       type: "Polygon";
     };
     /**
+     * A payment-initiation request: the method only. Send with a required `Idempotency-Key` header.
+     */
+    InitiatePaymentRequest: {
+      /**
+       * How to pay this order. `wallet` debits the wallet ledger and pays immediately; `esewa`/`khalti` create a `pending` payment for the provider flow; `cod` needs no initiation (cash is recorded at delivery) and is refused with 409 `ORDER_NOT_PAYABLE`. The amount is the order’s current total, read server-side — it is never taken from the client.
+       */
+      method: "cod" | "esewa" | "khalti" | "wallet";
+    };
+    /**
      * One product’s stock position. Quantities are decimal strings in the product’s `baseUnit`, never JSON numbers.
      */
     InventoryItemResponse: {
@@ -2481,6 +2494,48 @@ export interface components {
       variantNameNe: string;
     };
     /**
+     * One payment attempt against an order.
+     */
+    OrderPayment: {
+      /**
+       * The order total at initiation, NPR decimal string — never client-supplied.
+       */
+      amount: string;
+      /**
+       * When the attempt was created, ISO 8601 UTC.
+       */
+      createdAt: string;
+      id: string;
+      method: "cod" | "esewa" | "khalti" | "wallet";
+      orderId: string;
+      /**
+       * When the payment was confirmed paid, ISO 8601 UTC, or null.
+       */
+      paidAt: string | null;
+      /**
+       * The provider name for `esewa`/`khalti`; null for `wallet`/`cod`.
+       */
+      provider: string | null;
+      /**
+       * Always `order` on this surface; `wallet_topup` is the wallet surface (T5.04).
+       */
+      purpose: "order" | "wallet_topup";
+      redirect: components["schemas"]["PaymentRedirect"] & Record<string, unknown> | null;
+      /**
+       * `pending` awaiting the provider, `paid`, `failed` (including an attempt superseded by a newer initiation), or a refunded state.
+       */
+      status: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+    };
+    /**
+     * The payment attempts against one order.
+     */
+    OrderPaymentsResponse: {
+      /**
+       * All attempts against the order, oldest first — pending, paid, failed and superseded alike, so the client can render the payment history without guessing. `redirect` is null here.
+       */
+      items: Array<components["schemas"]["OrderPayment"]>;
+    };
+    /**
      * A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; processing is Phase 5.
      */
     OrderRefund: {
@@ -2662,6 +2717,19 @@ export interface components {
        * The line’s new quantity in sold units, decimal string. `"0"` removes the line (a stepper decrementing to zero). Any other value is validated against min/max/step and current stock.
        */
       quantity: string;
+    };
+    /**
+     * The provider handoff for a pending online payment.
+     */
+    PaymentRedirect: {
+      /**
+       * Form fields to POST to `url`, or null for a plain GET redirect.
+       */
+      fields: Record<string, string> | null;
+      /**
+       * The provider page the customer pays on.
+       */
+      url: string;
     };
     /**
      * An order-placement request: one store, one selection (cart or items), one saved address, one payment method. Send with a required `Idempotency-Key` header.
@@ -9299,6 +9367,116 @@ export interface operations {
     };
   };
   /**
+   * Initiate a payment for one of my orders
+   *
+   * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment and switch the order’s method — an unpaid online order cannot be accepted by the store — with `redirect: null` until the provider adapters exist. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   */
+  initiateOrderPayment: {
+    parameters: {
+      path: {
+        /**
+         * The order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: {
+        /**
+         * Client-minted key for this payment attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same order and method; mint a fresh key for a new attempt.
+         */
+        "Idempotency-Key": string;
+      };
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["InitiatePaymentRequest"];
+      };
+    };
+    responses: {
+      /**
+       * Idempotent replay of the payment this key created, or the live pending attempt for this method and total, reused.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrderPayment"];
+        };
+      };
+      /**
+       * The created payment: `pending` for `esewa`/`khalti` (with `redirect: null` until the provider adapters exist), `paid` for `wallet`.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["OrderPayment"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `INSUFFICIENT_WALLET_BALANCE`: a wallet payment beyond the balance. Nothing was debited and no pending attempt was superseded.
+       */
+      402: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ORDER_NOT_PAYABLE` (the `reason` param says why: `cod_needs_no_initiation`, `order_terminal`, `already_paid`, `already_refunded`, `nothing_to_pay` or `partially_paid`) or `IDEMPOTENCY_CONFLICT` (the key already initiated a different order or method). Nothing was charged.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VALIDATION_ERROR`: malformed shape, or a missing/malformed `Idempotency-Key` header.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List saved delivery addresses
    *
    * Default first, then most recently created. Deleted addresses never appear.
@@ -10036,6 +10214,82 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List the payment attempts for one of my orders
+   *
+   * Every payment attempt against the caller’s order, oldest first — pending, paid, failed and superseded alike. `redirect` is always null here (it is an initiation-time handoff, never stored) and no provider payload is exposed. Another customer’s order, a missing id and a malformed id are the same 404.
+   */
+  listOrderPayments: {
+    parameters: {
+      path: {
+        /**
+         * The order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The order’s payment attempts, oldest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OrderPaymentsResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
        */
       404: {
         content: {
@@ -13738,6 +13992,7 @@ export const OPERATION_ROUTES = {
   getStoreOrder: { method: "GET", path: "/api/v1/stores/{id}/orders/{orderId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
+  initiateOrderPayment: { method: "POST", path: "/api/v1/me/orders/{id}/payments" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
@@ -13748,6 +14003,7 @@ export const OPERATION_ROUTES = {
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
+  listOrderPayments: { method: "GET", path: "/api/v1/me/orders/{id}/payments" },
   listOrders: { method: "GET", path: "/api/v1/me/orders" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },

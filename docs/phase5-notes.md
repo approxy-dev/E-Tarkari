@@ -176,3 +176,164 @@ update and dedupe on `uq_payment_provider_txn`; top-up credit is
 mark-paid-then-linked-credit in one transaction; refund processing
 is a `pending`-predicated update to `processed`/`failed` and the DB
 syncs payment, order and wallet from there.
+
+---
+
+## 2. T5.02 — Payment initiation
+
+`src/modules/payments/` (controller, service, repository, rules,
+provider port), two customer operations:
+`POST /me/orders/:id/payments` `{method}` + required
+`Idempotency-Key`, and `GET /me/orders/:id/payments` (every
+attempt, oldest first). No migration, no new error codes.
+OpenAPI regenerated (86 paths, 129 operations) with the shared
+client; role matrix gained the two allowed-role answers (empty
+body 422, dummy order 404). Audit `payment.initiate` (entity
+`payment` joined `AuditEntityType`). Rate limits
+`paymentInitiation` 30/15 min and `paymentReads` 120/min, per
+user. CSRF on the write, as everywhere.
+
+### 2.1 Amount, method switch, and what "payable" means
+
+The amount is the order's current `orders.total`, read under the
+customer-then-order row locks inside the initiating transaction
+— the body is `{method}` only, and a client `amount` is a
+strictness 422, so amount mismatch is impossible by construction
+(the roadmap's acceptance). A weighed total is charged as
+weighed, proven e2e: under-weigh, ready, initiate — the payment
+amount is the adjusted total.
+
+**Initiating switches `orders.payment_method` to the initiated
+method.** This is the load-bearing decision: paying a COD order
+by wallet/online while leaving `payment_method = 'cod'` would
+double-collect, because the delivery trigger records a paid COD
+payment for any `cod` order with no paid COD row, the
+weight-adjustment refund queues only for non-COD, and
+`refund_effects` routes wallet credit by the order's method. The
+switch makes all three correct (e2e: wallet-pay a COD order,
+under-weigh, ready — the refund queues). For online initiation
+it also arms the accept guard, so the store cannot accept the
+unpaid order (e2e-proven). There is deliberately **no switch
+back to COD** here: `cod` is in the request enum precisely so it
+can be refused 409 `ORDER_NOT_PAYABLE` with
+`reason: cod_needs_no_initiation` guidance (cash needs no
+initiation; the DB writes the row at delivery) rather than a
+shape 422. A customer who initiated online can still switch to
+wallet or the other provider, or cancel while cancellable.
+
+Payable = order status non-terminal (`pending`…`picked_up` — a
+COD customer may pay online at the doorstep instead of cash),
+`payment_status` `pending`/`failed` (the roadmap's rule), total
+
+> 0, and nothing captured yet. `delivered` refuses
+> (`order_terminal`): delivered COD is already `paid` by the DB,
+> and delivered-and-owing is collections, not checkout. Money
+> already captured against a still-`pending` order (total rose
+> after payment) refuses `partially_paid` rather than charging the
+> full total again — split/top-up payments are out of scope and
+> double-charging is the one outcome initiation must never
+> produce. Every refusal is `ORDER_NOT_PAYABLE` with `reason`,
+> `paymentMethod`, `orderStatus`, `paymentStatus` params. Foreign,
+> missing and malformed order ids are the one ownership 404; a
+> suspended/deleted payer is the placement answer
+> (`ACCOUNT_UNAVAILABLE`/401), judged before replay.
+
+### 2.2 Wallet pays now; providers pend behind a port
+
+`wallet` pays a pending order immediately — the placement debit
+reused: balance pre-check for the param-carrying
+`INSUFFICIENT_WALLET_BALANCE` (402, total and balance), ledger
+debit (`order_payment`) beside a `paid` payment row carrying the
+idempotency key, one transaction. Insufficient balance rolls
+back whole, including any supersede (e2e: a live pending eSewa
+attempt and the `esewa` method survive a refused wallet switch
+untouched). This is the COD-switch path: order placed COD,
+`payment_status` pending, pay by wallet any time before
+delivery. T5.04 inherits the debit; its scope is the wallet
+read/top-up surface.
+
+`esewa`/`khalti` write the `pending` payment (`purpose: order`,
+`user_id` the payer, `provider` = method, amount = locked
+total) and ask the **provider port**
+(`payment-provider.port.ts`: `PAYMENT_PROVIDER` token,
+`initiate({paymentId, orderId, method, amount}) →
+{redirect}`). T5.02 binds `LocalPaymentProvider`, which returns
+`redirect: null` — no provider traffic exists, nothing pretends
+the customer paid, and the response's `redirect` field is the
+placeholder T5.03's adapters fill (`{url, fields}`: signed-form
+POST or plain redirect). The port is called inside the
+transaction after the insert, so a throwing adapter — T5.03's
+fail-loud stub — rolls initiation back whole: no orphan pending
+row, no method switch, order unpaid, which is T5.03's acceptance
+shape. An adapter doing real provider HTTP must revisit that
+placement (a network call under the order lock); the rollback
+semantics are the safer default to inherit. The response is
+`{id, orderId, purpose, method, status, amount, provider,
+redirect, createdAt, paidAt}` — no provider payload, no
+`expiresAt` (no expiry column exists; a pending attempt is
+superseded by the next initiation and the order-expiry job
+bounds unpaid pending orders).
+
+### 2.3 Replay, reuse, supersede
+
+201 when this request created the payment, 200 for replay/reuse
+(the placement pattern). The key (required, 8–100 chars, the
+placement shape) is payer-scoped by `uq_payment_idempotency`:
+same key + same order + same method replays the same payment
+whatever state it has since reached — judged before every state
+check, so a retry after payment/cancellation still answers it —
+while the same key for a different order, method or purpose
+(a top-up key, T5.04) is 409 `IDEMPOTENCY_CONFLICT`. Parallel
+double-submit with one key is one payment (customer-row lock,
+e2e-proven).
+
+Without a key match, a live `pending` attempt for the same
+method at the current total is **reused** (200, no new row, no
+audit, its key not rewritten — the row is immutable): reopening
+checkout must not mint a second attempt or fail the provider
+page the customer may already have open. Any other pending
+attempt is **superseded** to `failed` by the new initiation
+(different method, or the total moved under it), so two provider
+pages can never both capture; the superseded ids ride the audit
+row. A failed attempt leaves `payment_status` `failed` via
+`recompute_payment_status`, and a fresh initiation succeeds —
+the retry path needs no special case.
+
+### 2.4 Tests and verification
+
+New: `payments.rules.test.ts` (6: payable matrix, cod guidance,
+terminal/paid/refunded/zero/partial refusals),
+`payments.schema.test.ts` (3: method-only body, client amount
+refused, response carries no provider payload),
+`payments.service.test.ts` (12: pending creation + switch +
+audit without the key, replay-before-state, conflict matrix,
+reuse, supersede on method/total change, cod guidance,
+paid/terminal/foreign, wallet debit, insufficient-before-any
+write, throwing port propagates, key/role/shape, list 404),
+audit catalog entry, role-matrix entries, shared dispatch count
+127 → 129, and `test/payment-initiation.e2e.test.ts` (9: eSewa
+pending at total + switch + accept refused + audit + replay/
+conflict/reuse/supersede/list; parallel double-submit one
+payment; cod 409 guidance + missing key/client amount 422;
+wallet pays COD exactly + replay no double-debit + paid
+refuses; insufficient rollback preserving pending attempt and
+method; amount equals weigh-adjusted total; wallet-paid
+under-weigh queues refund; failed retry + cancelled refuses;
+foreign 404 ×2, anonymous 401, rider 403, cookie CSRF).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2321 passed / 19 skipped (153
+files; the Redis contract), API e2e 895 passed (33 files),
+shared 85 passed, `shared:check-i18n` 68 codes en+ne,
+`openapi:check` and `check:api-types` clean (86 paths, 129
+operations). No migration, so no `db:verify` in this task.
+Shared was built before `openapi:export` (the T4.04 trap).
+
+T5.03 inherits: replace `LocalPaymentProvider` with the
+eSewa/Khalti adapters behind the same port (stubs throw
+`NOT_IMPLEMENTED`, initiation surfaces 501 and rolls back),
+fill `redirect`, and walk the pending row `pending → paid`
+filling `provider_txn_id`/`provider_payload` in the same update
+from the webhook, deduped on `uq_payment_provider_txn`. A
+webhook for a superseded (`failed`) attempt must not resurrect
+it — the transition guard already refuses that walk.

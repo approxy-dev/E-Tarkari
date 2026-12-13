@@ -3918,6 +3918,27 @@
         "additionalProperties": false,
         "description": "A GeoJSON Polygon."
       },
+      "InitiatePaymentRequest": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ],
+            "description": "How to pay this order. `wallet` debits the wallet ledger and pays immediately; `esewa`/`khalti` create a `pending` payment for the provider flow; `cod` needs no initiation (cash is recorded at delivery) and is refused with 409 `ORDER_NOT_PAYABLE`. The amount is the order’s current total, read server-side — it is never taken from the client.",
+            "example": "esewa"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "additionalProperties": false,
+        "description": "A payment-initiation request: the method only. Send with a required `Idempotency-Key` header."
+      },
       "InventoryItemResponse": {
         "type": "object",
         "properties": {
@@ -5074,6 +5095,114 @@
         "description": "One order line at its placement snapshot, with fulfilment.",
         "additionalProperties": false
       },
+      "OrderPayment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "order",
+              "wallet_topup"
+            ],
+            "description": "Always `order` on this surface; `wallet_topup` is the wallet surface (T5.04)."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "`pending` awaiting the provider, `paid`, `failed` (including an attempt superseded by a newer initiation), or a refunded state."
+          },
+          "amount": {
+            "type": "string",
+            "description": "The order total at initiation, NPR decimal string — never client-supplied."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider name for `esewa`/`khalti`; null for `wallet`/`cod`."
+          },
+          "redirect": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentRedirect"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The provider handoff, or null: always null until the T5.03 adapters exist, and null on reads and replays (it is not stored)."
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the attempt was created, ISO 8601 UTC."
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the payment was confirmed paid, ISO 8601 UTC, or null."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "purpose",
+          "method",
+          "status",
+          "amount",
+          "provider",
+          "redirect",
+          "createdAt",
+          "paidAt"
+        ],
+        "description": "One payment attempt against an order.",
+        "additionalProperties": false
+      },
+      "OrderPaymentsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderPayment"
+            },
+            "description": "All attempts against the order, oldest first — pending, paid, failed and superseded alike, so the client can render the payment history without guessing. `redirect` is null here."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The payment attempts against one order.",
+        "additionalProperties": false
+      },
       "OrderRefund": {
         "type": "object",
         "properties": {
@@ -5481,6 +5610,31 @@
         ],
         "additionalProperties": false,
         "description": "Set one cart line’s quantity."
+      },
+      "PaymentRedirect": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The provider page the customer pays on."
+          },
+          "fields": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Form fields to POST to `url`, or null for a plain GET redirect."
+          }
+        },
+        "required": [
+          "url",
+          "fields"
+        ],
+        "description": "The provider handoff for a pending online payment.",
+        "additionalProperties": false
       },
       "PlacedOrderItem": {
         "type": "object",
@@ -24134,6 +24288,281 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders/{id}/payments": {
+      "post": {
+        "operationId": "initiateOrderPayment",
+        "summary": "Initiate a payment for one of my orders",
+        "description": "Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment and switch the order’s method — an unpaid online order cannot be accepted by the store — with `redirect: null` until the provider adapters exist. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "payments"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{8,100}$",
+              "description": "Client-minted key for this payment attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same order and method; mint a fresh key for a new attempt."
+            },
+            "required": true,
+            "description": "Client-minted key for this payment attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same order and method; mint a fresh key for a new attempt.",
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiatePaymentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay of the payment this key created, or the live pending attempt for this method and total, reused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPayment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The created payment: `pending` for `esewa`/`khalti` (with `redirect: null` until the provider adapters exist), `paid` for `wallet`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPayment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`INSUFFICIENT_WALLET_BALANCE`: a wallet payment beyond the balance. Nothing was debited and no pending attempt was superseded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order of the caller’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ORDER_NOT_PAYABLE` (the `reason` param says why: `cod_needs_no_initiation`, `order_terminal`, `already_paid`, `already_refunded`, `nothing_to_pay` or `partially_paid`) or `IDEMPOTENCY_CONFLICT` (the key already initiated a different order or method). Nothing was charged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR`: malformed shape, or a missing/malformed `Idempotency-Key` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listOrderPayments",
+        "summary": "List the payment attempts for one of my orders",
+        "description": "Every payment attempt against the caller’s order, oldest first — pending, paid, failed and superseded alike. `redirect` is always null here (it is an initiation-time handoff, never stored) and no provider payload is exposed. Another customer’s order, a missing id and a malformed id are the same 404.",
+        "tags": [
+          "payments"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order’s payment attempts, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPaymentsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order of the caller’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

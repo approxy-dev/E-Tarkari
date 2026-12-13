@@ -308,6 +308,19 @@ export const AUDIT_ACTIONS = {
    * method, total, queued refund amount (null for COD).
    */
   orderAutoCancel: 'order.auto_cancel',
+  /**
+   * A customer initiated a payment against their order (T5.02):
+   * a `pending` provider attempt, or a wallet payment paid on the
+   * spot. No audit trigger exists on `payments`, so this row is
+   * the actor record — who initiated what amount by which method,
+   * what the order's method switched from, and which pending
+   * attempts the initiation superseded. Data: order id/number,
+   * store id, method, amount, payment status, previous payment
+   * method, superseded payment ids — never the idempotency key or
+   * any provider payload. An idempotent replay or a reused pending
+   * attempt writes no second row.
+   */
+  paymentInitiate: 'payment.initiate',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -316,7 +329,8 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 /**
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
- * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07). Note the DB triggers write entity_type
+ * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
+ * `payment` at T5.02). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -331,7 +345,8 @@ export type AuditEntityType =
   | 'inventory'
   | 'batch'
   | 'offer'
-  | 'order';
+  | 'order'
+  | 'payment';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

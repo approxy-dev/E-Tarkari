@@ -1,0 +1,260 @@
+import { Injectable } from '@nestjs/common';
+import { DbService, type Row, type TxClient } from '../../db/db.service.js';
+
+/**
+ * Payment-initiation reads and writes (T5.02). Everything runs
+ * inside the initiating transaction: the customer row locks first
+ * (the serialisation point every customer mutation shares), then
+ * the order row, so the total charged is the total as locked —
+ * a concurrent weigh, cancel or second initiation is decided by
+ * whoever locks first and the loser re-reads the decided state.
+ *
+ * The DB carries the invariants this file relies on (T5.01): the
+ * payer must be the order's customer, identity/money fields are
+ * immutable once written, `pending → failed` is the supersede
+ * walk, and `uq_payment_idempotency` scopes the key to the payer.
+ * `recompute_payment_status` (trigger) keeps
+ * `orders.payment_status` honest from the rows written here; the
+ * wallet debit goes through the ledger, the only wallet write the
+ * app role may make (`apply_wallet_txn` refuses a negative
+ * balance, rolling the initiation back — the placement pattern).
+ */
+
+/** The locked customer row initiation judges. */
+export interface LockedPayerRow extends Row {
+  status: string;
+  deleted_at: Date | null;
+}
+
+/** The locked order row initiation judges and charges against. */
+export interface LockedPayableOrderRow extends Row {
+  id: string;
+  order_number: string;
+  store_id: string;
+  status: string;
+  payment_method: string;
+  payment_status: string;
+  total: string;
+}
+
+/** One `payments` row as the customer surface renders it. Provider payload never leaves the DB. */
+export interface PaymentRow extends Row {
+  id: string;
+  order_id: string | null;
+  purpose: string;
+  method: string;
+  status: string;
+  amount: string;
+  provider: string | null;
+  created_at: string;
+  paid_at: string | null;
+}
+
+const ISO_UTC = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
+
+const PAYMENT_SELECT = `
+  SELECT id, order_id, purpose, method, status,
+         amount::text AS amount, provider,
+         to_char(created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
+         to_char(paid_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS paid_at
+    FROM payments`;
+
+@Injectable()
+export class PaymentsRepository {
+  constructor(private readonly db: DbService) {}
+
+  /**
+   * Locks the caller's user row — closes the deletion race and
+   * serialises one customer's initiations, so a double-submit's
+   * second transaction sees the first's payment and replays it.
+   * Null when the row is gone or not a customer.
+   */
+  async lockCustomer(client: TxClient, customerId: string): Promise<LockedPayerRow | null> {
+    const { rows } = await client.query<LockedPayerRow>(
+      `SELECT status, deleted_at
+         FROM users
+        WHERE id = $1 AND role = 'customer'
+        FOR UPDATE`,
+      [customerId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * The payment this payer already initiated under this key, if
+   * any — across purposes, because the unique index is: a key
+   * spent on a top-up (T5.04) or another order is a conflict here,
+   * not a second payment.
+   */
+  async findByIdempotencyKey(
+    client: TxClient,
+    userId: string,
+    idempotencyKey: string,
+  ): Promise<PaymentRow | null> {
+    const { rows } = await client.query<PaymentRow>(
+      `${PAYMENT_SELECT} WHERE user_id = $1 AND idempotency_key = $2`,
+      [userId, idempotencyKey],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Locks the caller's order row. Null is the ownership 404 —
+   * another customer's order and a missing id are the same.
+   */
+  async lockOwnedOrder(
+    client: TxClient,
+    customerId: string,
+    orderId: string,
+  ): Promise<LockedPayableOrderRow | null> {
+    const { rows } = await client.query<LockedPayableOrderRow>(
+      `SELECT id, order_number::text AS order_number, store_id, status,
+              payment_method, payment_status, total::text AS total
+         FROM orders
+        WHERE id = $1 AND customer_id = $2
+        FOR UPDATE`,
+      [orderId, customerId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** Money already captured against the order (`paid`/`partially_refunded`), NPR decimal string. */
+  async paidTotal(client: TxClient, orderId: string): Promise<string> {
+    const { rows } = await client.query<{ paid: string }>(
+      `SELECT COALESCE(SUM(amount), 0)::text AS paid
+         FROM payments
+        WHERE order_id = $1 AND status IN ('paid', 'partially_refunded')`,
+      [orderId],
+    );
+    return rows[0]!.paid;
+  }
+
+  /** The order's live `pending` attempts, oldest first. */
+  async pendingPayments(client: TxClient, orderId: string): Promise<PaymentRow[]> {
+    const { rows } = await client.query<PaymentRow>(
+      `${PAYMENT_SELECT} WHERE order_id = $1 AND status = 'pending'
+        ORDER BY created_at, id`,
+      [orderId],
+    );
+    return rows;
+  }
+
+  /**
+   * Fails every pending attempt against the order — a new
+   * initiation supersedes the old ones, so two provider pages can
+   * never both capture. Returns the superseded ids for the audit
+   * row. `pending → failed` is the guard's legal walk; a webhook
+   * arriving later for a superseded attempt finds a terminal row.
+   */
+  async supersedePending(client: TxClient, orderId: string): Promise<string[]> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE payments SET status = 'failed'
+        WHERE order_id = $1 AND status = 'pending'
+        RETURNING id`,
+      [orderId],
+    );
+    return rows.map((row) => row.id);
+  }
+
+  /** The customer's wallet balance; no wallet row yet is zero. */
+  async walletBalance(client: TxClient, customerId: string): Promise<string> {
+    const { rows } = await client.query<{ balance: string }>(
+      `SELECT COALESCE(
+                (SELECT balance FROM wallets WHERE user_id = $1), 0
+              )::text AS balance`,
+      [customerId],
+    );
+    return rows[0]!.balance;
+  }
+
+  /**
+   * Debits the wallet through the ledger (reason `order_payment`,
+   * the placement debit). `apply_wallet_txn` applies it and
+   * refuses a negative balance, rolling the initiation back; the
+   * service pre-checks for the param-carrying error.
+   */
+  async debitWallet(
+    client: TxClient,
+    debit: { customerId: string; orderId: string; amount: string },
+  ): Promise<void> {
+    await client.query(
+      `INSERT INTO wallet_transactions (user_id, amount, reason, order_id, created_by)
+       VALUES ($1, -$2::numeric, 'order_payment', $3, $1)`,
+      [debit.customerId, debit.amount, debit.orderId],
+    );
+  }
+
+  /**
+   * Writes the payment row: `pending` for a provider attempt
+   * (provider named now, txn id/payload filled by the T5.03
+   * webhook in the same update that marks it paid), `paid` for
+   * wallet beside its ledger debit. Purpose is always `order`
+   * here; the amount is the locked order total the caller read.
+   */
+  async insertPayment(
+    client: TxClient,
+    payment: {
+      orderId: string;
+      userId: string;
+      method: string;
+      amount: string;
+      status: 'pending' | 'paid';
+      provider: string | null;
+      idempotencyKey: string;
+    },
+  ): Promise<PaymentRow> {
+    const { rows } = await client.query<PaymentRow>(
+      `INSERT INTO payments
+         (order_id, user_id, purpose, method, amount, status,
+          provider, paid_at, idempotency_key)
+       VALUES ($1, $2, 'order', $3, $4, $5::payment_status, $6,
+               CASE WHEN $5 = 'paid' THEN now() END, $7)
+       RETURNING id, order_id, purpose, method, status,
+                 amount::text AS amount, provider,
+                 to_char(created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
+                 to_char(paid_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS paid_at`,
+      [
+        payment.orderId,
+        payment.userId,
+        payment.method,
+        payment.amount,
+        payment.status,
+        payment.provider,
+        payment.idempotencyKey,
+      ],
+    );
+    return rows[0]!;
+  }
+
+  /**
+   * Switches the order's payment method to the initiated one.
+   * This is what makes paying a COD order safe: the delivery
+   * trigger records cash only for `payment_method = 'cod'`, the
+   * weight-adjustment refund queues only for non-COD, and refund
+   * routing reads the method — leaving `cod` on a prepaid order
+   * would double-collect at the door. For an online initiation it
+   * also arms the accept guard (unpaid non-COD cannot be
+   * accepted). The status predicate is not repeated: the row is
+   * locked and the service already judged it payable.
+   */
+  async setOrderPaymentMethod(client: TxClient, orderId: string, method: string): Promise<void> {
+    await client.query(`UPDATE orders SET payment_method = $2 WHERE id = $1`, [orderId, method]);
+  }
+
+  /** Whether the order is the caller's — the list read's ownership 404. */
+  async ownsOrder(customerId: string, orderId: string): Promise<boolean> {
+    const row = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM orders WHERE id = $1 AND customer_id = $2`,
+      [orderId, customerId],
+    );
+    return row !== null;
+  }
+
+  /** Every attempt against the order, oldest first (the history the client renders). */
+  async listPayments(orderId: string): Promise<PaymentRow[]> {
+    return this.db.query<PaymentRow>(
+      `${PAYMENT_SELECT} WHERE order_id = $1 ORDER BY created_at, id`,
+      [orderId],
+    );
+  }
+}

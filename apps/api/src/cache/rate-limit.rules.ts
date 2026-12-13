@@ -371,6 +371,25 @@ export const RATE_LIMITS = {
     limit: 300,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Payment initiation (T5.02): per user, sized like placement —
+   * each call can mint a pending payment, supersede the previous
+   * attempt or debit the wallet, so a loop flipping methods is
+   * bounded while a customer retrying a flaky provider checkout
+   * (replays spend the same bucket) still fits.
+   */
+  paymentInitiation: {
+    bucket: 'paymentInitiation',
+    key: 'user',
+    limit: 30,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Payment-attempt reads (T5.02): per user at the order-read
+   * bound — the client polls attempts while a provider payment
+   * settles, beside the order-detail poll.
+   */
+  paymentReads: { bucket: 'paymentReads', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */
