@@ -8,6 +8,7 @@ import { HealthModule } from './modules/health/health.module.js';
 import { PublicConfigModule } from './modules/app-config/public-config.module.js';
 import { buildLoggerConfig } from './common/logging/logger.config.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
+import { CryptoModule } from './crypto/crypto.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
     }),
     DbModule,
     CacheModule,
+    CryptoModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...

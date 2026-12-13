@@ -52,7 +52,15 @@
     "invalidOtp": "That code is not correct.",
     "tooShort": "Too short.",
     "tooLong": "Too long.",
-    "requiredField": "This field is required."
+    "requiredField": "This field is required.",
+    "password": {
+      "tooShort": "Use at least 10 characters.",
+      "tooLong": "Use at most 128 characters.",
+      "tooCommon": "That password is used too often. Choose another.",
+      "containsPhone": "Do not include your phone number in the password.",
+      "repeated": "Avoid repeating the same character four or more times.",
+      "sequential": "Avoid runs like \"12345\", \"qwerty\" or \"abcde\"."
+    }
   },
   "errors": {
     "INTERNAL_ERROR": "Something went wrong. Please try again.",

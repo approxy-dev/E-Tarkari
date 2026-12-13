@@ -81,6 +81,12 @@ export class AppConfig implements Env {
   get ENCRYPTION_KEY_VERSION(): number {
     return this.env.ENCRYPTION_KEY_VERSION;
   }
+  get ENCRYPTION_KEY_PREVIOUS(): string[] {
+    return this.env.ENCRYPTION_KEY_PREVIOUS;
+  }
+  get ENCRYPTION_KEY_PREVIOUS_VERSIONS(): number[] {
+    return this.env.ENCRYPTION_KEY_PREVIOUS_VERSIONS;
+  }
   get HMAC_KEY(): string | undefined {
     return this.env.HMAC_KEY;
   }

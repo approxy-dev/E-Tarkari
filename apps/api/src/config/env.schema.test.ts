@@ -221,6 +221,115 @@ describe('validateEnv failures', () => {
     );
   });
 
+  it('accepts a keyring with only the current key', () => {
+    const env = validateEnv({ ...devBase });
+    expect(env.ENCRYPTION_KEY_PREVIOUS).toEqual([]);
+    expect(env.ENCRYPTION_KEY_PREVIOUS_VERSIONS).toEqual([]);
+  });
+
+  it('parses a previous-key keyring with matching versions in the same order', () => {
+    // Parallel comma-separated lists, because a map would need its own parser
+    // and a second format to get wrong.
+    const first = Buffer.alloc(32, 1).toString('base64');
+    const second = Buffer.alloc(32, 2).toString('base64');
+    const env = validateEnv({
+      ...devBase,
+      ENCRYPTION_KEY_VERSION: '3',
+      ENCRYPTION_KEY_PREVIOUS: `${first}, ${second}`,
+      ENCRYPTION_KEY_PREVIOUS_VERSIONS: '1, 2',
+    });
+    expect(env.ENCRYPTION_KEY_PREVIOUS).toEqual([first, second]);
+    expect(env.ENCRYPTION_KEY_PREVIOUS_VERSIONS).toEqual([1, 2]);
+  });
+
+  it('refuses a keyring whose keys and versions do not line up', () => {
+    // A misaligned list would pair key 1 with version 2 and strand the rows
+    // written with either.
+    expect(() =>
+      validateEnv({
+        ...devBase,
+        ENCRYPTION_KEY_VERSION: '3',
+        ENCRYPTION_KEY_PREVIOUS: `${Buffer.alloc(32, 1).toString('base64')},${Buffer.alloc(32, 2).toString('base64')}`,
+        ENCRYPTION_KEY_PREVIOUS_VERSIONS: '1',
+      }),
+    ).toThrow(/ENCRYPTION_KEY_PREVIOUS/);
+  });
+
+  it('refuses the current version listed as a previous version', () => {
+    expect(() =>
+      validateEnv({
+        ...devBase,
+        ENCRYPTION_KEY_VERSION: '2',
+        ENCRYPTION_KEY_PREVIOUS: Buffer.alloc(32, 5).toString('base64'),
+        ENCRYPTION_KEY_PREVIOUS_VERSIONS: '2',
+      }),
+    ).toThrow(/cannot be both/);
+  });
+
+  it('refuses a duplicated previous version', () => {
+    expect(() =>
+      validateEnv({
+        ...devBase,
+        ENCRYPTION_KEY_VERSION: '3',
+        ENCRYPTION_KEY_PREVIOUS: `${Buffer.alloc(32, 1).toString('base64')},${Buffer.alloc(32, 2).toString('base64')}`,
+        ENCRYPTION_KEY_PREVIOUS_VERSIONS: '1,1',
+      }),
+    ).toThrow(/more than once/);
+  });
+
+  it('refuses a previous key that is not 32 bytes', () => {
+    // A short or malformed key would pass config and fail only at the first
+    // decryption, which for a TOTP secret means the account cannot log in.
+    for (const bad of ['not-base64!', BASE64_24, 'x'.repeat(32)]) {
+      expect(
+        () =>
+          validateEnv({
+            ...devBase,
+            ENCRYPTION_KEY_VERSION: '3',
+            ENCRYPTION_KEY_PREVIOUS: bad,
+            ENCRYPTION_KEY_PREVIOUS_VERSIONS: '1',
+          }),
+        bad,
+      ).toThrow(/32-byte base64/);
+    }
+  });
+
+  it('treats an empty keyring as unconfigured rather than malformed', () => {
+    // `.env.example` ships both variables blank so an operator sees them. That
+    // must mean "no previous keys", not an error.
+    const env = validateEnv({
+      ...devBase,
+      ENCRYPTION_KEY_PREVIOUS: '',
+      ENCRYPTION_KEY_PREVIOUS_VERSIONS: '',
+    });
+    expect(env.ENCRYPTION_KEY_PREVIOUS).toEqual([]);
+  });
+
+  it('refuses previous keys without a current key', () => {
+    // Previous keys exist only to decrypt; without a current key there is
+    // nothing to encrypt new values with.
+    expect(() =>
+      validateEnv({
+        ...devBase,
+        ENCRYPTION_KEY: undefined,
+        ENCRYPTION_KEY_VERSION: '2',
+        ENCRYPTION_KEY_PREVIOUS: Buffer.alloc(32, 1).toString('base64'),
+        ENCRYPTION_KEY_PREVIOUS_VERSIONS: '1',
+      }),
+    ).toThrow(/ENCRYPTION_KEY/);
+  });
+
+  it('refuses a previous version outside one byte', () => {
+    expect(() =>
+      validateEnv({
+        ...devBase,
+        ENCRYPTION_KEY_VERSION: '9',
+        ENCRYPTION_KEY_PREVIOUS: Buffer.alloc(32, 1).toString('base64'),
+        ENCRYPTION_KEY_PREVIOUS_VERSIONS: '256',
+      }),
+    ).toThrow(/between 1 and 255/);
+  });
+
   it('refuses to run with the migration role as the runtime role', () => {
     expect(() => validateEnv({ ...devBase, DATABASE_URL: devBase.MIGRATION_DATABASE_URL })).toThrow(
       /MIGRATION_DATABASE_URL/,

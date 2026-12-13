@@ -70,10 +70,22 @@ function ruleFor(issue: z.core.$ZodIssue): string {
       return `multiple_of_${issue.divisor}`;
     case 'invalid_union':
       return 'invalid';
+    case 'custom': {
+      // A refinement attaches its rule name in `params.rule` — this is how the
+      // password policy reports `password_too_common` rather than the generic
+      // 'custom', which a client could not translate into a sentence. Only a
+      // rule-shaped string is accepted, for the same reason as above: the value
+      // must never be able to carry submitted content out to the client.
+      const rule = issue.params?.rule;
+      return typeof rule === 'string' && RULE_NAME.test(rule) ? rule : 'invalid';
+    }
     default:
       return issue.code;
   }
 }
+
+/** A rule identifier: lowercase snake_case, short. */
+const RULE_NAME = /^[a-z][a-z0-9_]{0,40}$/;
 
 /** A DTO field name: lowercase, short, no punctuation. */
 const FIELD_NAME = /^[a-z][a-z0-9_]{0,40}$/i;

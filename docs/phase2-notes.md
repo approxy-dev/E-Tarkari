@@ -401,3 +401,90 @@ row becomes world-readable by accident.
 Verified on a real boot after `nest build` (3 routes verified, `/health` 200,
 `/api/v1/app/config` 200 with the seeded values, `/docs` 200 as Swagger UI,
 `/docs/openapi.json` serving 3.1.0 with the three paths).
+
+## 13. Findings from T2.08 (crypto utilities)
+
+### 13.1 A frequency-ordered common-password list is almost useless against a 10-character minimum
+
+The bundle is the first 2 000 entries of SecLists' `10k-most-common.txt`, filtered to
+`[a-z0-9]` and with slurs removed. Of those 2 000, **one** entry is 10 characters or longer
+(`1234567890`). A literal `Set.has()` against it therefore fires for almost nothing that reaches
+the policy: every real common password is 4–9 characters and rejected by the length rule first.
+
+That is the shape of a control that looks like security and is dead code. The check that actually
+works is on the _mutations_ people use to reach a minimum length:
+
+| Mutation             | Example            | Reduction                      |
+| -------------------- | ------------------ | ------------------------------ |
+| trailing digits/year | `password2024`     | strip trailing digits          |
+| the word twice       | `passwordpassword` | smallest repeating unit        |
+| leetspeak            | `p@ssw0rd123`      | fold `0→o 1→i 3→e @→a 5→s 7→t` |
+| separators           | `pass-word-2024`   | remove non-alphanumerics       |
+
+**The order of those two operations is not arbitrary, and the first implementation got it wrong.**
+Folding leetspeak _before_ stripping the suffix turns `password2024` into `password2o2a`, and the
+year can no longer be recognised as a suffix — every `word + year` password passed. The suffix is
+stripped from the lowercased input first, then each candidate is folded.
+
+### 13.2 Length must be counted in grapheme clusters
+
+`'काठमाडौं'` is 4 characters to a reader, 8 UTF-16 units and 8 code points: each vowel sign is a
+separate code point. `password.length` and `[...password].length` both accept a 4-character Nepali
+password against a 10-character minimum. `Intl.Segmenter` with `granularity: 'grapheme'` is the
+only count that matches what was typed. Measured:
+
+```
+"काठमाडौं"          graphemes 4  utf16 8   codepoints 8
+"काठमाडौंकाठ"      graphemes 6  utf16 11  codepoints 11
+"काठमाडौंकाठमाडौंकाठ" graphemes 10 utf16 19 codepoints 19
+```
+
+### 13.3 Leetspeak folding erases the digit sequences the sequential check looks for
+
+`'0123456789'` folded as leetspeak becomes `'oi2eas6t89'` — no digit run survives, so a sequence
+check on the normalized value reports nothing for the most obvious sequential password there is.
+The sequence check now runs on the lowercased raw value.
+
+### 13.4 An empty plaintext is 29 bytes, not "too short"
+
+The first length guard was `payload.length <= HEADER_BYTES`, which rejects a header with a
+zero-length body. An empty string encrypts to exactly the 29-byte header, so clearing a KYC note or
+a TOTP secret would have thrown `DecryptionError` on read. The guard is `<`.
+
+### 13.5 The secret scan was passing while gitleaks reported leaks
+
+`scripts/secrets-scan.mjs` returned `false` from `runGitleaks()` for **any** non-zero exit, and
+`main()` read that as "gitleaks not installed", fell through to the built-in pattern scan, found
+nothing (it has no entropy rules), and exited 0. `gitleaks detect` exits 1 when it _finds_ a leak,
+so every gitleaks finding was silently discarded.
+
+Measured on the tree as it stood: `pnpm secrets:scan` printed `leaks found: 2` and exited **0**.
+After the fix it exits 1. The two placeholders in `.env.example` were then made recognisably fake
+rather than exempted: `ENCRYPTION_KEY` is base64 of `dev_only_etarkari_encryption_key` (exactly 32
+bytes, and its base64 begins `ZGV2X29ubHlf`, which the existing allowlist already covers) and
+`HMAC_KEY` is `dev_only_...`. Exempting them by path would have hidden a real key pasted there.
+
+### 13.6 Rule names reach the client only if the pipe reads them
+
+`ZodValidationPipe` derived a rule from `issue.code`, so a `superRefine` issue arrived as
+`'custom'` — a client cannot render a sentence for that. `ruleFor` now reads
+`params.rule` for custom issues, gated by `/^[a-z][a-z0-9_]{0,40}$/` for the same reason the
+unknown-key path is gated: a value from a request must not be able to travel out in a response.
+
+### 13.7 Two rotations that fail at boot instead of silently stranding rows
+
+The keyring rejects, at config validation: previous keys and versions of different lengths, the
+current version listed as previous, a duplicated version, a previous key that is not 32 bytes, and
+previous keys with no current key. Each of these would otherwise encrypt fine and decrypt nothing.
+
+### 13.8 Test counts at the end of T2.08
+
+```
+@etarkari/shared   44 passed
+@etarkari/api     369 passed, 19 skipped
+  of which        116 are crypto unit tests (7 files)
+                   5 boot the real AppModule and resolve the crypto providers
+```
+
+Verified on a real boot after `nest build`: `CryptoModule dependencies initialized`,
+`/health` 200, `/api/v1/app/config` 200.

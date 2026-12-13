@@ -92,6 +92,35 @@ export const envSchema = z
     ENCRYPTION_KEY: base64Key(32).optional(),
     /** Bumped when ENCRYPTION_KEY is rotated; old ciphertext keeps its version. */
     ENCRYPTION_KEY_VERSION: z.coerce.number().int().min(1).max(255).default(1),
+    /**
+     * Keys kept only to decrypt rows written before a rotation. Parallel to
+     * `ENCRYPTION_KEY_PREVIOUS_VERSIONS`, comma-separated and in the same order.
+     *
+     * These are not "old secrets lying around": every ciphertext names its
+     * version, and a read needs the key for that version. Dropping one
+     * early makes those rows permanently unreadable, which for a TOTP secret
+     * means the account cannot log in with MFA.
+     */
+    ENCRYPTION_KEY_PREVIOUS: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean),
+      ),
+    /** Versions of `ENCRYPTION_KEY_PREVIOUS`, same order, comma-separated. */
+    ENCRYPTION_KEY_PREVIOUS_VERSIONS: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean)
+          .map((entry) => Number(entry)),
+      ),
     /** HMAC-SHA256 key for OTP codes and recovery-code hashes. */
     HMAC_KEY: longSecret.optional(),
 
@@ -290,6 +319,73 @@ export const envSchema = z
         path: ['MIGRATION_DATABASE_URL'],
         message: 'must differ from DATABASE_URL: the API must not run with the migration role',
       });
+    }
+
+    // The keyring has to be co-consistent or a rotation silently strands rows.
+    {
+      const previousKeys = value.ENCRYPTION_KEY_PREVIOUS;
+      const previousVersions = value.ENCRYPTION_KEY_PREVIOUS_VERSIONS;
+
+      if (previousKeys.length !== previousVersions.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENCRYPTION_KEY_PREVIOUS'],
+          message:
+            'must list one key per version: ENCRYPTION_KEY_PREVIOUS and ' +
+            `ENCRYPTION_KEY_PREVIOUS_VERSIONS have ${previousKeys.length} and ` +
+            `${previousVersions.length} entries`,
+        });
+      }
+
+      if (previousKeys.length > 0 && !value.ENCRYPTION_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ENCRYPTION_KEY_PREVIOUS'],
+          message: 'is set but ENCRYPTION_KEY is not: previous keys exist only to decrypt',
+        });
+      }
+
+      const versionSet = new Set<number>();
+      for (const [index, version] of previousVersions.entries()) {
+        if (!Number.isInteger(version) || version < 1 || version > 255) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['ENCRYPTION_KEY_PREVIOUS_VERSIONS'],
+            message: `entry ${index + 1} is not an integer between 1 and 255`,
+          });
+          continue;
+        }
+        if (version === value.ENCRYPTION_KEY_VERSION) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['ENCRYPTION_KEY_PREVIOUS_VERSIONS'],
+            message: `contains the current version ${version}: a key cannot be both`,
+          });
+        }
+        if (versionSet.has(version)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['ENCRYPTION_KEY_PREVIOUS_VERSIONS'],
+            message: `lists version ${version} more than once`,
+          });
+        }
+        versionSet.add(version);
+      }
+
+      // Previous keys are base64 32-byte values just like the current one. A
+      // blank entry from a trailing comma would otherwise pass as "no key" and
+      // fail only at the first decryption.
+      for (const [index, raw] of previousKeys.entries()) {
+        const decoded = Buffer.from(raw, 'base64');
+        const canonical = decoded.toString('base64').replace(/=+$/, '');
+        if (decoded.length !== 32 || canonical !== raw.replace(/=+$/, '')) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['ENCRYPTION_KEY_PREVIOUS'],
+            message: `entry ${index + 1} must be a 32-byte base64 key`,
+          });
+        }
+      }
     }
   });
 

@@ -19,10 +19,20 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isWindows = process.platform === 'win32';
 
-/** Prefer gitleaks: it understands entropy and has a maintained ruleset. */
+/**
+ * Runs gitleaks and returns its verdict.
+ *
+ * The probe and the detection are separate on purpose. `gitleaks detect` exits
+ * 1 when it *finds* a leak, which is a result, not an absence of the tool. The
+ * first version of this function returned false for any non-zero exit and fell
+ * through to the pattern scan, which does not know the entropy rules — so a
+ * real gitleaks finding printed "leaks found: 2" and then the script exited 0.
+ * The probe answers "is gitleaks here"; the detection's exit code is the
+ * verdict.
+ */
 function runGitleaks() {
   const probe = spawnSync('gitleaks', ['version'], { encoding: 'utf8', shell: isWindows });
-  if (probe.status !== 0) return false;
+  if (probe.status !== 0) return undefined;
   console.log('gitleaks found - running it');
   const result = spawnSync(
     'gitleaks',
@@ -139,8 +149,16 @@ function statSafe(file) {
 }
 
 function main() {
-  if (runGitleaks()) {
+  const gitleaksClean = runGitleaks();
+  if (gitleaksClean === true) {
     console.log('OK: gitleaks found no leaks');
+    return;
+  }
+  if (gitleaksClean === false) {
+    // A finding is a failure. Falling through to the pattern scan here would
+    // report the same tree as clean, because the scan has no entropy rules.
+    console.error('FAIL: gitleaks found leaks (see above)');
+    process.exitCode = 1;
     return;
   }
 
