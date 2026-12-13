@@ -76,8 +76,12 @@ describe('SmsBudgetService', () => {
     const { cache } = clockedCache(new Date('2026-12-13T10:00:00Z'));
     const budget = new SmsBudgetService(cache, configStub({ budget: 1 }));
 
-    await budget.charge();
-    for (let i = 0; i < 10; i += 1) await budget.charge();
+    // Explicit instant: charge() defaults to the real clock, so after
+    // Kathmandu midnight the budget day no longer matches the fake cache
+    // clock and the stored key below is a different day's.
+    const at = new Date('2026-12-13T10:00:00Z');
+    await budget.charge(at);
+    for (let i = 0; i < 10; i += 1) await budget.charge(at);
 
     const stored = await cache.get(`${SMS_BUDGET_KEY_PREFIX}2026-12-13`);
     expect(Number(stored)).toBe(11);
@@ -101,7 +105,7 @@ describe('SmsBudgetService', () => {
     const { cache } = clockedCache(new Date('2026-12-13T10:00:00Z'));
     const budget = new SmsBudgetService(cache, configStub({ budget: 5 }));
 
-    await budget.charge();
+    await budget.charge(new Date('2026-12-13T10:00:00Z'));
     const ttl = await cache.ttl(`${SMS_BUDGET_KEY_PREFIX}2026-12-13`);
     expect(ttl).toBeGreaterThan(24 * 60 * 60);
   });
