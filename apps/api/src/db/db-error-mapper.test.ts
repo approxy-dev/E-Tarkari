@@ -361,6 +361,28 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps return-claim and replacement prose (T5.06)', () => {
+    // guard_return_item (0001) sentences, verbatim — one test per
+    // message, all the one RETURN_NOT_ELIGIBLE the service answers
+    // with params first.
+    const prose: Array<[string, string]> = [
+      ['item does not belong to this order', 'RETURN_NOT_ELIGIBLE'],
+      ['only delivered orders can be claimed', 'RETURN_NOT_ELIGIBLE'],
+      ['claim window closed for item Tomato', 'RETURN_NOT_ELIGIBLE'],
+      ['item Tomato is not eligible for return or refund', 'RETURN_NOT_ELIGIBLE'],
+      ['claimed quantity exceeds purchased quantity for Tomato', 'RETURN_NOT_ELIGIBLE'],
+      // Replacement orders (0010).
+      [
+        'replacement order does not match an approved return for this order',
+        'RETURN_STATUS_CONFLICT',
+      ],
+      ['replacement order must total zero', 'VALIDATION_ERROR'],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

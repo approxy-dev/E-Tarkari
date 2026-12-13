@@ -33,6 +33,7 @@ import { CheckoutModule } from './modules/checkout/checkout.module.js';
 import { OffersModule } from './modules/offers/offers.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
+import { ReturnsModule } from './modules/returns/returns.module.js';
 
 @Module({
   imports: [
@@ -107,6 +108,9 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
     // T5.02/T5.03. Payments: initiation (wallet pays now, provider
     // stubs refuse 501) and the signature-gated provider webhook.
     PaymentsModule,
+    // T5.06. Returns: customer claims, store review, completion
+    // into the refund queue or a replacement order.
+    ReturnsModule,
     HealthModule,
     PublicConfigModule,
   ],

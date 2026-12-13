@@ -378,6 +378,50 @@ export const AUDIT_ACTIONS = {
    * payment id, method, destination, amount, failure reason.
    */
   refundFail: 'refund.fail',
+  /**
+   * A customer claimed a return against a delivered order (T5.06).
+   * No audit trigger exists on `return_requests`, so this row is
+   * the actor record. Data: order id/number, store id, reason,
+   * resolution, claimed items (order item id + quantity), claimed
+   * amount, photo count — never a photo file key (the T3.02 rule:
+   * private keys stay out of the audit log).
+   */
+  returnRequest: 'return.request',
+  /**
+   * A store owner/manager or admin approved a return (T5.06),
+   * stamping `reviewed_by`/`reviewed_at`/`review_note` beside it.
+   * Data: order id/number, store id, customer id, resolution,
+   * claimed amount, note.
+   */
+  returnApprove: 'return.approve',
+  /**
+   * A store owner/manager or admin rejected a return (T5.06),
+   * terminally; the required reason is the `review_note` the
+   * customer sees. Data: as `return.approve`, with the reason.
+   */
+  returnReject: 'return.reject',
+  /**
+   * A return's pickup was scheduled (T5.06): `approved ->
+   * pickup_scheduled`, any store staff. There is no return status
+   * history table, so this row is the only actor record of the
+   * walk. Data: order id/number, store id, from/to status.
+   */
+  returnPickupSchedule: 'return.pickup_schedule',
+  /**
+   * The store received the returned goods (T5.06): `approved` or
+   * `pickup_scheduled -> received`, any store staff. Data: as
+   * `return.pickup_schedule`.
+   */
+  returnReceive: 'return.receive',
+  /**
+   * A return was completed and settled (T5.06): the refund row it
+   * queued (refund/store-credit resolutions — the money itself
+   * moves when an admin processes that refund, T5.05) or the
+   * zero-total replacement order it created. Data: order
+   * id/number, store id, customer id, resolution, amount,
+   * refund id, replacement order id/number.
+   */
+  returnComplete: 'return.complete',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -387,7 +431,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
- * `payment` at T5.02, `refund` at T5.05). Note the DB triggers write entity_type
+ * `payment` at T5.02, `refund` at T5.05, `return` at T5.06). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -404,7 +448,8 @@ export type AuditEntityType =
   | 'offer'
   | 'order'
   | 'payment'
-  | 'refund';
+  | 'refund'
+  | 'return';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

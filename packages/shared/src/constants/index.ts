@@ -100,6 +100,13 @@ export const ERROR_CODES = [
   // Like STORE/OFFER_STATUS_CONFLICT, the current status is the conflict.
   'PAYMENT_STATUS_CONFLICT',
   'REFUND_STATUS_CONFLICT',
+  // Returns (T5.06): a claim the item's frozen policy refuses —
+  // undelivered order, closed claim window, ineligible item, or
+  // more than was bought across cumulative claims
+  // (`guard_return_item` prose) — and a return-status walk the
+  // current status forbids, like the other status conflicts.
+  'RETURN_NOT_ELIGIBLE',
+  'RETURN_STATUS_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -248,6 +255,13 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // other status conflicts.
   PAYMENT_STATUS_CONFLICT: 409,
   REFUND_STATUS_CONFLICT: 409,
+  // T5.06: the claim is well-formed but this order/item cannot be
+  // claimed (window closed, ineligible, over quantity) — 422 like
+  // the coupon verdicts, choose another item/resolution and the
+  // same request shape succeeds. The status walk is a 409 conflict
+  // with current state, like REFUND_STATUS_CONFLICT.
+  RETURN_NOT_ELIGIBLE: 422,
+  RETURN_STATUS_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

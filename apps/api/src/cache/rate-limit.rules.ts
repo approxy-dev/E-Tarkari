@@ -433,6 +433,33 @@ export const RATE_LIMITS = {
   },
   /** Admin refund reads (T5.05): queue list/detail, customer phone included, at the admin-read bound. */
   adminRefundReads: { bucket: 'adminRefundReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Return reads (T5.06): customer list/detail and the store queue
+   * share one per-user bucket at the order-read bound — the
+   * customer polls a claim's status, the store works its queue.
+   * Separate bucket so return polling never spends the order or
+   * refund budget.
+   */
+  returnReads: { bucket: 'returnReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Customer return claims (T5.06): per user, sized like order
+   * placement — a real customer claims rarely, a loop minting
+   * claims (each locking an order and attaching photos) is bounded.
+   */
+  returnClaims: { bucket: 'returnClaims', key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Store/admin return decisions (T5.06): approve/reject/
+   * schedule-pickup/receive/complete share one per-user bucket at
+   * the admin-refund bound — clearing a returns backlog is dozens
+   * of decisions, still loop-bounding for a stolen console session
+   * completing returns into refunds and replacement orders.
+   */
+  storeReturnMutations: {
+    bucket: 'storeReturnMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

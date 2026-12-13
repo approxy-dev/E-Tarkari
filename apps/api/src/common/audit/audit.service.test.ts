@@ -31,7 +31,10 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * `wallet.topup_initiate` / `wallet.credit` actions (the
  * initiation actor record and the callback's money movement)
  * and the T5.05 `refund.process` / `refund.fail` actions (the
- * admin decision record; no audit trigger on `refunds`).
+ * admin decision record; no audit trigger on `refunds`) and the
+ * T5.06 `return.*` actions (claim, review, pickup/receive walk,
+ * completion settlement; no audit trigger or status history on
+ * `return_requests`).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -73,6 +76,12 @@ describe('AUDIT_ACTIONS catalog', () => {
         'wallet.credit',
         'refund.process',
         'refund.fail',
+        'return.request',
+        'return.approve',
+        'return.reject',
+        'return.pickup_schedule',
+        'return.receive',
+        'return.complete',
         'category.deactivate',
         'category.update',
         'product.create',

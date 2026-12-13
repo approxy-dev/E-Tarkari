@@ -174,6 +174,15 @@ export interface paths {
     get: operations["listOrderPayments"];
     post: operations["initiateOrderPayment"];
   };
+  "/api/v1/me/orders/{id}/returns": {
+    post: operations["createReturn"];
+  };
+  "/api/v1/me/returns": {
+    get: operations["listMyReturns"];
+  };
+  "/api/v1/me/returns/{id}": {
+    get: operations["getMyReturn"];
+  };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
   };
@@ -314,6 +323,27 @@ export interface paths {
     get: operations["getProductVariant"];
     delete: operations["deleteProductVariant"];
     patch: operations["updateProductVariant"];
+  };
+  "/api/v1/stores/{id}/returns": {
+    get: operations["listStoreReturns"];
+  };
+  "/api/v1/stores/{id}/returns/{returnId}": {
+    get: operations["getStoreReturn"];
+  };
+  "/api/v1/stores/{id}/returns/{returnId}/approve": {
+    post: operations["approveStoreReturn"];
+  };
+  "/api/v1/stores/{id}/returns/{returnId}/complete": {
+    post: operations["completeStoreReturn"];
+  };
+  "/api/v1/stores/{id}/returns/{returnId}/receive": {
+    post: operations["receiveStoreReturn"];
+  };
+  "/api/v1/stores/{id}/returns/{returnId}/reject": {
+    post: operations["rejectStoreReturn"];
+  };
+  "/api/v1/stores/{id}/returns/{returnId}/schedule-pickup": {
+    post: operations["scheduleStoreReturnPickup"];
   };
   "/api/v1/stores/{id}/staff": {
     get: operations["listStoreStaff"];
@@ -618,6 +648,15 @@ export interface components {
          */
         ios: string;
       };
+    };
+    /**
+     * Approve a requested return.
+     */
+    ApproveReturnBody: {
+      /**
+       * Optional note stored as the review note — the customer sees it on the return detail.
+       */
+      note?: string;
     };
     /**
      * Approve a `pending` store, reinstate a `suspended` one, or reopen a `closed` one. Sets `approvedBy`/`approvedAt` to the acting admin and now; the store stays closed (`isOpen` false) until the owner opens it. Approving an already-`approved` store is 409 `STORE_STATUS_CONFLICT`. The body may be empty; `reason` is optional here and recorded in the audit log when sent.
@@ -1670,6 +1709,40 @@ export interface components {
       storageNoteNe?: string | null;
     };
     /**
+     * Claim a return against a delivered order, inside each item’s claim window (hours from delivery, frozen at sale time).
+     */
+    CreateReturnBody: {
+      /**
+       * Free-text detail for the store reviewer.
+       */
+      description?: string;
+      /**
+       * The claimed lines, one entry per order item.
+       */
+      items: Array<{
+        /**
+         * The delivered order line being claimed.
+         */
+        orderItemId: string;
+        /**
+         * How much of the line is claimed, in sold units, decimal string (never a JSON number). Above zero, and cumulative claims against a line never exceed the fulfilled quantity.
+         */
+        quantity: string;
+      }>;
+      /**
+       * Confirmed `return_photo` upload ids owned by the caller (upload and confirm through `/me/uploads` first). Another user’s upload, an unconfirmed one, or a different purpose is refused. Photos are private: no public URL exists.
+       */
+      photoUploadIds?: Array<string>;
+      /**
+       * Why the claim is being made.
+       */
+      reason: "damaged" | "poor_quality" | "not_fresh" | "wrong_item" | "missing_item" | "other";
+      /**
+       * What the customer wants: `refund` (back through the original payment — COD becomes wallet credit), `store_credit` (wallet credit), or `replacement` (a zero-total replacement order). Money resolutions need a refundable item; replacement needs a returnable one (the policy frozen at sale time).
+       */
+      resolution: "refund" | "replacement" | "store_credit";
+    };
+    /**
      * Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default.
      */
     CreateStoreBody: {
@@ -1993,7 +2066,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT.
        */
       code: string;
       /**
@@ -3380,6 +3453,15 @@ export interface components {
       reason: string;
     };
     /**
+     * Reject a return. Terminal, and it frees the claimed quantities for a corrected claim inside the window.
+     */
+    RejectReturnBody: {
+      /**
+       * Why the claim is refused. Stored as the review note — the customer sees it — and in the audit log, so it must not contain secrets.
+       */
+      reason: string;
+    };
+    /**
      * Replace the whole week. Exactly seven day entries, each `dayOfWeek` once; a day with no intervals is closed that day. At least one interval in the week is required — an empty grid would mean "no hours configured", which the store reads as open around the clock; to close entirely, close the store instead.
      */
     ReplaceStoreHoursBody: {
@@ -3402,6 +3484,201 @@ export interface components {
           openTime: string;
         }>;
       }>;
+    };
+    /**
+     * The return’s customer.
+     */
+    ReturnCustomer: {
+      fullName: string;
+      id: string;
+      /**
+       * E.164. Shown so the store can reach the customer.
+       */
+      phone: string;
+    };
+    /**
+     * One return claim in full.
+     */
+    ReturnDetail: {
+      /**
+       * Claimed share of the order’s goods value, NPR decimal string: line totals less their pro-rata coupon share, times claimed/fulfilled quantity, floored to the paisa. The refund or store-credit amount on completion; the value replaced for a replacement claim.
+       */
+      amount: string;
+      /**
+       * When the claim was made, ISO 8601 UTC.
+       */
+      createdAt: string;
+      customer: components["schemas"]["ReturnCustomer"];
+      description: string | null;
+      id: string;
+      items: Array<components["schemas"]["ReturnItem"]>;
+      orderId: string;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      photos: Array<components["schemas"]["ReturnPhoto"]>;
+      reason: "damaged" | "poor_quality" | "not_fresh" | "wrong_item" | "missing_item" | "other";
+      /**
+       * The refund row completion queued (refund/store-credit), or null before completion, for a replacement, or when the claimed amount is zero.
+       */
+      refundId: string | null;
+      /**
+       * The zero-total replacement order completion created, or null.
+       */
+      replacementOrderId: string | null;
+      /**
+       * The replacement order’s human number, or null.
+       */
+      replacementOrderNumber: string | null;
+      resolution: "refund" | "replacement" | "store_credit";
+      /**
+       * The approval note or rejection reason, or null.
+       */
+      reviewNote: string | null;
+      /**
+       * When it was reviewed, ISO 8601 UTC, or null.
+       */
+      reviewedAt: string | null;
+      /**
+       * Who approved or rejected the return, or null while requested.
+       */
+      reviewedBy: string | null;
+      status: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+      storeId: string;
+      /**
+       * When the return last changed, ISO 8601 UTC.
+       */
+      updatedAt: string;
+    };
+    /**
+     * One claimed order line.
+     */
+    ReturnItem: {
+      /**
+       * This line’s claimed share, NPR decimal string.
+       */
+      amount: string;
+      /**
+       * Snapshot line total, NPR decimal string.
+       */
+      lineTotal: string;
+      orderItemId: string;
+      productNameEn: string;
+      productNameNe: string;
+      /**
+       * Claimed quantity in sold units, decimal string (3dp).
+       */
+      quantity: string;
+      /**
+       * Actually delivered quantity of the line, decimal string (3dp).
+       */
+      quantityFulfilled: string;
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Snapshot unit price, NPR decimal string.
+       */
+      unitPrice: string;
+      variantId: string;
+      variantNameEn: string;
+      variantNameNe: string;
+    };
+    /**
+     * Return list query. The customer list is newest first; the store queue is oldest first (`status=requested` is the review queue).
+     */
+    ReturnListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only returns in this status. Omit for every return.
+       */
+      status?: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+    };
+    /**
+     * One keyset page of returns.
+     */
+    ReturnListResponse: {
+      items: Array<components["schemas"]["ReturnSummary"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One return evidence photo.
+     */
+    ReturnPhoto: {
+      /**
+       * The `return_photo` upload id, downloadable by its owner or an admin through `/me/uploads/:id/download`. Null only if the upload row is gone; the photo is private either way.
+       */
+      uploadId: string | null;
+    };
+    /**
+     * One return claim, summarised.
+     */
+    ReturnSummary: {
+      /**
+       * Claimed share of the order’s goods value, NPR decimal string: line totals less their pro-rata coupon share, times claimed/fulfilled quantity, floored to the paisa. The refund or store-credit amount on completion; the value replaced for a replacement claim.
+       */
+      amount: string;
+      /**
+       * When the claim was made, ISO 8601 UTC.
+       */
+      createdAt: string;
+      customer: components["schemas"]["ReturnCustomer"];
+      description: string | null;
+      id: string;
+      /**
+       * Claimed lines.
+       */
+      itemCount: number;
+      orderId: string;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      /**
+       * Attached evidence photos.
+       */
+      photoCount: number;
+      reason: "damaged" | "poor_quality" | "not_fresh" | "wrong_item" | "missing_item" | "other";
+      /**
+       * The refund row completion queued (refund/store-credit), or null before completion, for a replacement, or when the claimed amount is zero.
+       */
+      refundId: string | null;
+      /**
+       * The zero-total replacement order completion created, or null.
+       */
+      replacementOrderId: string | null;
+      /**
+       * The replacement order’s human number, or null.
+       */
+      replacementOrderNumber: string | null;
+      resolution: "refund" | "replacement" | "store_credit";
+      /**
+       * The approval note or rejection reason, or null.
+       */
+      reviewNote: string | null;
+      /**
+       * When it was reviewed, ISO 8601 UTC, or null.
+       */
+      reviewedAt: string | null;
+      /**
+       * Who approved or rejected the return, or null while requested.
+       */
+      reviewedBy: string | null;
+      status: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+      storeId: string;
+      /**
+       * When the return last changed, ISO 8601 UTC.
+       */
+      updatedAt: string;
     };
     /**
      * Store discovery query. With a point, approved stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable, each by distance. Without a point, every approved store is listed by rating.
@@ -5373,6 +5650,99 @@ export interface operations {
     };
   };
   /**
+   * Approve a requested return
+   *
+   * Store owner/manager or admin (plain staff 403). `requested → approved`, stamping reviewer and the optional note the customer sees. Cookie-authenticated callers must send the CSRF header.
+   */
+  approveStoreReturn: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The return id.
+         */
+        returnId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["ApproveReturnBody"];
+      };
+    };
+    responses: {
+      /**
+       * The return as decided.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RETURN_STATUS_CONFLICT`: the return’s current status does not allow that transition (params carry `fromStatus`/`toStatus`) — decisions are never replayed, so a repeat complete never writes a second refund or replacement order.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Cancel one of my orders
    *
    * Cancels the caller’s order from `pending`, `accepted` or `preparing` — once packed (`ready_for_pickup` and beyond) the customer can no longer cancel. The `reason` is required and stored on the order. The database releases the stock reservation and any coupon usage and queues a pending refund for prepaid money (wallet orders included); the answer is the order detail as cancelled, refund row included. Cancelling an order in any other state — a repeat cancel included — is 409 `INVALID_ORDER_STATE` naming the current status; it is not idempotent. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
@@ -5583,6 +5953,94 @@ export interface operations {
        * `STORE_NOT_APPROVED`: only an approved store can open.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Complete a return and settle it
+   *
+   * Store owner/manager or admin (plain staff 403). `approved`/`pickup_scheduled`/`received → completed`, settling in the same transaction: a `refund` or `store_credit` claim queues a pending refund of the claimed `amount` (money moves when an admin processes it — wallet credit for wallet/COD/store-credit, back through the provider otherwise); a `replacement` claim creates a zero-total replacement order for the claimed quantities, stock reserved like a normal order. A refund beyond the amount paid refuses completion whole (409 `PAYMENT_AMOUNT_MISMATCH`, return uncompleted); insufficient replacement stock likewise (409 `OUT_OF_STOCK`). A zero claimed amount completes without a refund row. Cookie-authenticated callers must send the CSRF header.
+   */
+  completeStoreReturn: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The return id.
+         */
+        returnId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The return as decided.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RETURN_STATUS_CONFLICT` (wrong status for completion), `PAYMENT_AMOUNT_MISMATCH` (the refund would exceed the amount paid), or `OUT_OF_STOCK` (the replacement cannot be stocked). The return is unchanged and uncompleted.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -6772,6 +7230,87 @@ export interface operations {
       };
       /**
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Claim a return against a delivered order
+   *
+   * Customer only, own delivered order only. Each claimed line must be inside its claim window (hours from delivery, frozen at sale time), its frozen policy must admit the resolution (money resolutions need a refundable item, replacement a returnable one), and cumulative claims against a line never exceed the fulfilled quantity — rejected claims free their quantities. `amount` in the answer is the claimed share: line totals less their pro-rata share of the order coupon, times claimed/fulfilled quantity, floored to the paisa; delivery fee, tax and packaging are not refunded. Evidence photos are confirmed `return_photo` upload ids owned by the caller (private; download through `/me/uploads/:id/download`). Cookie-authenticated callers must send the CSRF header.
+   */
+  createReturn: {
+    parameters: {
+      path: {
+        /**
+         * The delivered order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateReturnBody"];
+      };
+    };
+    responses: {
+      /**
+       * The return as requested.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order for this customer (another customer’s order is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RETURN_NOT_ELIGIBLE`: the claim is refused — order not delivered, an item’s claim window closed, the item’s frozen policy does not admit the resolution, or cumulative claims exceed the fulfilled quantity. Params carry `reason` and, per item, `orderItemId`. Also `VALIDATION_ERROR` for a malformed body, duplicate lines, or a photo upload id that is not the caller’s own confirmed `return_photo` upload.
        */
       422: {
         content: {
@@ -8782,6 +9321,82 @@ export interface operations {
     };
   };
   /**
+   * Get one of my returns
+   *
+   * Customer only. The claim in full: lines with their claimed shares, evidence photo upload ids (private — download as owner through `/me/uploads/:id/download`), review state and settlement.
+   */
+  getMyReturn: {
+    parameters: {
+      path: {
+        /**
+         * The return id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The return.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one of my orders in full
    *
    * The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it. This is the status-polling surface (ADR 0022): the response carries a weak `ETag` over the representation and `Cache-Control: private, no-cache`; a poll sending the tag back as `If-None-Match` answers 304 with no body while nothing changed, and the full detail the moment it has.
@@ -9706,6 +10321,86 @@ export interface operations {
        * `NOT_FOUND`: no such store or product — including one belonging to another store.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one store return
+   *
+   * Admin, the store owner, or store staff. The claim in full, including the customer’s phone and evidence photo upload ids (the bytes download through `/me/uploads/:id/download` for the photo’s owner or an admin — photos are private).
+   */
+  getStoreReturn: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The return id.
+         */
+        returnId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The return.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -10778,6 +11473,82 @@ export interface operations {
     };
   };
   /**
+   * List my returns (newest first)
+   *
+   * Customer only. Keyset pages newest first, optionally one status. Each row carries the claimed `amount`, the settlement ids once completed (`refundId` / `replacementOrderId`), and the review note — a rejection reason is visible here.
+   */
+  listMyReturns: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only returns in this status. Omit for every return.
+         */
+        status?: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of returns, newest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List stores the caller owns or staffs
    *
    * Newest first; each row carries `myRole` (owner, manager or staff).
@@ -11563,6 +12334,95 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List store returns (review queue, oldest first)
+   *
+   * Admin, the store owner, or store staff. Keyset pages oldest first — the claim waiting longest is first, and `status=requested` is the review queue. A store the caller does not belong to is the ownership 404.
+   */
+  listStoreReturns: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only returns in this status. Omit for every return.
+         */
+        status?: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of returns, oldest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
        */
       404: {
         content: {
@@ -12548,6 +13408,94 @@ export interface operations {
     };
   };
   /**
+   * Mark returned goods received
+   *
+   * Any store staff, owner, manager or admin. `approved` or `pickup_scheduled → received`. Optional tracking: spoiled produce verified by photo need not travel, and completion settles from any approved state. Once received, the return can no longer be rejected. Cookie-authenticated callers must send the CSRF header.
+   */
+  receiveStoreReturn: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The return id.
+         */
+        returnId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The return as decided.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RETURN_STATUS_CONFLICT`: the return’s current status does not allow that transition (params carry `fromStatus`/`toStatus`) — decisions are never replayed, so a repeat complete never writes a second refund or replacement order.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Rotate a refresh token
    *
    * Each refresh token is single-use. Presenting an already-rotated token is treated as theft: the whole session family is revoked and the answer is 401 `REFRESH_REUSED`. Clients must serialize refresh calls.
@@ -12926,6 +13874,99 @@ export interface operations {
     };
   };
   /**
+   * Reject a return
+   *
+   * Store owner/manager or admin (plain staff 403). Terminal: the required `reason` is stored as the review note the customer sees, and the claimed quantities are freed for a corrected claim inside the window. Rejecting is allowed from `requested`, `approved` and `pickup_scheduled`, never once goods are `received`. Cookie-authenticated callers must send the CSRF header.
+   */
+  rejectStoreReturn: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The return id.
+         */
+        returnId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["RejectReturnBody"];
+      };
+    };
+    responses: {
+      /**
+       * The return as decided.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RETURN_STATUS_CONFLICT`: the return’s current status does not allow that transition (params carry `fromStatus`/`toStatus`) — decisions are never replayed, so a repeat complete never writes a second refund or replacement order.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Remove a cart line
    *
    * Removes the line and answers the resulting cart (which stays active even when now empty). Another customer’s line is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
@@ -13226,6 +14267,94 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["OtpRequestResponse"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Schedule return pickup
+   *
+   * Any store staff, owner, manager or admin. `approved → pickup_scheduled`: the physical walk is staff work. Optional — completion settles from any approved state. Cookie-authenticated callers must send the CSRF header.
+   */
+  scheduleStoreReturnPickup: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The return id.
+         */
+        returnId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The return as decided.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RETURN_STATUS_CONFLICT`: the return’s current status does not allow that transition (params carry `fromStatus`/`toStatus`) — decisions are never replayed, so a repeat complete never writes a second refund or replacement order.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /**
@@ -14787,9 +15916,11 @@ export const OPERATION_ROUTES = {
   adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
   approveStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/approve" },
+  approveStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/approve" },
   cancelOrder: { method: "POST", path: "/api/v1/me/orders/{id}/cancel" },
   clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
+  completeStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/complete" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
   confirmUpload: { method: "POST", path: "/api/v1/me/uploads/{id}/confirm" },
   consoleLogin: { method: "POST", path: "/api/v1/auth/console/login" },
@@ -14806,6 +15937,7 @@ export const OPERATION_ROUTES = {
   createPlatformOffer: { method: "POST", path: "/api/v1/admin/offers" },
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
   createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
+  createReturn: { method: "POST", path: "/api/v1/me/orders/{id}/returns" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createStoreBatch: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   createStoreOffer: { method: "POST", path: "/api/v1/stores/{id}/offers" },
@@ -14835,6 +15967,7 @@ export const OPERATION_ROUTES = {
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   getHealth: { method: "GET", path: "/health" },
+  getMyReturn: { method: "GET", path: "/api/v1/me/returns/{id}" },
   getOrder: { method: "GET", path: "/api/v1/me/orders/{id}" },
   getProductVariant: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   getProfile: { method: "GET", path: "/api/v1/me" },
@@ -14850,6 +15983,7 @@ export const OPERATION_ROUTES = {
   getStoreOffer: { method: "GET", path: "/api/v1/stores/{id}/offers/{offerId}" },
   getStoreOrder: { method: "GET", path: "/api/v1/stores/{id}/orders/{orderId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
+  getStoreReturn: { method: "GET", path: "/api/v1/stores/{id}/returns/{returnId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   getWallet: { method: "GET", path: "/api/v1/me/wallet" },
   initiateOrderPayment: { method: "POST", path: "/api/v1/me/orders/{id}/payments" },
@@ -14863,6 +15997,7 @@ export const OPERATION_ROUTES = {
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listFavorites: { method: "GET", path: "/api/v1/me/favorites" },
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
+  listMyReturns: { method: "GET", path: "/api/v1/me/returns" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
   listOrderPayments: { method: "GET", path: "/api/v1/me/orders/{id}/payments" },
@@ -14873,6 +16008,7 @@ export const OPERATION_ROUTES = {
   listStoreOffers: { method: "GET", path: "/api/v1/stores/{id}/offers" },
   listStoreOrders: { method: "GET", path: "/api/v1/stores/{id}/orders" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
+  listStoreReturns: { method: "GET", path: "/api/v1/stores/{id}/returns" },
   listStores: { method: "GET", path: "/api/v1/stores" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
@@ -14885,16 +16021,19 @@ export const OPERATION_ROUTES = {
   processAdminRefund: { method: "POST", path: "/api/v1/admin/refunds/{id}/process" },
   quoteCheckout: { method: "POST", path: "/api/v1/me/checkout/quote" },
   readyStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/ready" },
+  receiveStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/receive" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
   rejectStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/reject" },
   rejectStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/reject" },
+  rejectStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/reject" },
   removeCartItem: { method: "DELETE", path: "/api/v1/me/cart/items/{id}" },
   removeFavorite: { method: "DELETE", path: "/api/v1/me/favorites/{productId}" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
   replaceStoreHours: { method: "PUT", path: "/api/v1/stores/{id}/hours" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },
+  scheduleStoreReturnPickup: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/schedule-pickup" },
   startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },

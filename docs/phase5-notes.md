@@ -830,3 +830,192 @@ linkage. T11.05 inherits the adapter contract: dedupe on
 `refundId`, answer `pending` only when accepted without
 settling, and move the HTTP out of the transaction per the
 port's two-phase shape.
+
+---
+
+## 6. T5.06 — Returns
+
+`src/modules/returns/` (customer controller, store controller,
+service, repository, rules) — ten operations: `POST
+/me/orders/:id/returns`, `GET /me/returns` + detail, `GET
+/stores/:id/returns` queue + detail, and `POST
+/stores/:id/returns/:returnId/approve|reject|schedule-pickup|
+receive|complete`, admin override on the same store routes. Two
+new error codes (en+ne — 70 codes): `RETURN_NOT_ELIGIBLE` (422,
+the roadmap's) and `RETURN_STATUS_CONFLICT` (409, the
+store/offer/payment/refund status-conflict pattern, for a walk
+the current status forbids). OpenAPI regenerated (103 paths,
+146 operations) with the shared client; role matrix gained the
+ten allowed-role answers. Audit `return.request` / `approve` /
+`reject` / `pickup_schedule` / `receive` / `complete` (entity
+`return` joined `AuditEntityType`; the walk actions audit
+because there is no return status-history table). Rate limits
+`returnReads` 120/min, `returnClaims` 30/15 min,
+`storeReturnMutations` 60/15 min, per user. CSRF on the writes,
+as everywhere.
+
+### 6.1 Eligibility: judged with params, guarded in the DB
+
+A claim is judged in the claim transaction under the order row
+lock: own order (else the ownership 404), delivered, each line
+inside its frozen window (`delivered_at + return_window_hours`),
+the frozen policy admitting the resolution, and cumulative
+claims (live statuses only — rejected/cancelled free their
+quantities) never past the fulfilled quantity. Every refusal is
+422 `RETURN_NOT_ELIGIBLE` with a `reason` param
+(`order_not_delivered`, `claim_window_closed`,
+`item_not_eligible`, `item_not_in_order`,
+`quantity_exceeds_purchased`). The order lock is load-bearing:
+`guard_return_item` sums prior claims without locking, so two
+concurrent claims could both pass the cumulative cap without
+it. The guard remains the race backstop; its five prose
+sentences map to the same code in `db-error-mapper.ts` (one unit
+test per message).
+
+Money resolutions (`refund`/`store_credit`) require
+`is_refundable`; `replacement` requires `is_returnable`. That
+is stricter than the guard (which refuses only an item that is
+neither): the two flags are different promises frozen at sale
+time, and honouring the wrong one either refunds a return-only
+item or ships goods for a refund-only one. Partial quantities
+are first-class: any positive 3dp quantity up to the cumulative
+cap, no variant min/step judgement — a claim is not a sale.
+
+### 6.2 The claimed amount: coupon allocated, floored
+
+`amount` derives from the frozen snapshot, never a stored
+column: per line, `line_total` (already net of the line sale
+discount) less its pro-rata share of the order coupon
+(`line_total × (subtotal − discount_total) / subtotal`), times
+claimed/fulfilled quantity — one BigInt rational, floored once
+to the paisa (`returns.rules.ts`, unit-pinned). Flooring is
+deliberate: cumulative partial claims can then never sum past
+the line's effective value, so completion does not trip the
+refund cap on a rounding paisa. Delivery fee, delivery
+discount, tax and packaging are not refunded — the delivery
+happened; this settles goods. A zero amount (free line, coupon
+covering the subtotal) completes without a refund row
+(`refunds.amount > 0`); the claim still settles and the detail
+says `refundId: null`.
+
+### 6.3 The walk and who decides
+
+`requested → approved → (pickup_scheduled → received) →
+completed`, plus `rejected`. Pickup/receive are optional
+tracking steps — spoiled produce verified by photo need not
+travel — so completion settles from any approved state. Reject
+is allowed from `requested`/`approved`/`pickup_scheduled`
+(revoking an approval before goods are in hand), never from
+`received` (goods in hand must settle) and never from a
+terminal state; the required reason is the `review_note` the
+customer sees. There is no customer cancel and no replay:
+repeats conflict 409, because the refund row or replacement
+order completion wrote is what a retry must read. The T4.09
+split governs the store side: plain staff read the queue and
+work schedule-pickup/receive, owner/manager/admin approve,
+reject and complete (plain staff 403, cross-store 404).
+
+### 6.4 Completion: refund row, or replacement order (0010)
+
+Refund/store-credit completion inserts the `refunds` row
+(`return_request_id` set, `payment_id` left for
+`guard_refund_amount` to link and cap) and nothing else: money
+moves when an admin processes it (§5 routing — store-credit
+and wallet/COD credit the wallet, provider refunds go through
+the adapter). A refund beyond the paid cap refuses completion
+whole with 409 `PAYMENT_AMOUNT_MISMATCH` and the return stays
+uncompleted (e2e-proven, then completed after the blocking
+refund was failed).
+
+Replacement completion creates a zero-total order for the
+claimed quantities — and verifying the roadmap's "linked by
+note, no schema link" against the 0001 triggers found the
+order could not be inserted at all: `orders_validate_money`
+refuses a subtotal under the store minimum and a delivery
+discount nothing justifies, `orders_derive_total` refuses a
+closed store and prices the fee, `fill_order_item` refuses a
+partial quantity under the variant min/step and a since-
+deactivated variant. Migration `0010_replacement_orders.sql`
+(the rating trigger becomes 0011 or later) therefore adds the
+link the roadmap lacked — `orders.replacement_return_id`,
+unique per claim, immutable — and keys the relaxations on it:
+the claim must be an approved replacement for the same
+store/customer, the fee is quoted (rider pay is on the gross
+fee) and waived in full, every line discounts to zero
+(including after weighing, where the discount follows
+`quantity_fulfilled`), the deferred money check refuses a
+replacement that does not total zero, and replacement lines
+snapshot `is_returnable`/`is_refundable` false so free goods
+cannot be claimed again into a refund or another replacement.
+The delivery-instructions note still names the return and
+original order for humans; the FK is what the detail reads
+(`replacementOrderId`/`replacementOrderNumber`) and what stops
+a second replacement. Stock reserves exactly like a normal
+order — completing a replacement the store cannot stock fails
+`OUT_OF_STOCK` whole and the return stays uncompleted, rather
+than promising goods that do not exist. The replacement is
+COD at zero (delivered stamps `payment_status` paid, writes no
+COD payment row), carries no delivery code (the customer did
+not place it and never sees a code; the delivered transition
+allows a null hash), and queues as `pending` for the store to
+work — the accept-timeout job applies to it like any order,
+which Phase 6 dispatch should keep in mind.
+
+### 6.5 Photos: private evidence by upload id
+
+The wire carries `photoUploadIds` (max 5), never file keys:
+each id must name the caller's own confirmed `return_photo`
+upload, judged in the claim transaction through the new
+`UploadsService.assertOwnedConfirmedUploadById` — another
+user's id, an unconfirmed grant and a wrong purpose are one
+422, never an oracle (e2e-proven with a foreign photo). The
+photo table stores the file key; the detail answers upload ids
+only, and the bytes download through `/me/uploads/:id/download`
+for the owner or an admin (audited) — the public route 404s
+and a store reviewer cannot download, per the task's
+owner/admin rule. That last point is a real limitation: the
+store judges the claim from the description and amount unless
+an admin relays the photo. Widening download to the reviewing
+store is a deliberate follow-up decision, not a silent default.
+
+### 6.6 Tests and verification
+
+New: `returns.rules.test.ts` (13: amount share with coupon
+allocation/floor/fulfilled denominator/zero cases, walk,
+access split, resolution admission, cursor),
+`returns.schema.test.ts` (5), `returns.service.test.ts` (11:
+eligibility params, foreign photo, staff split, conflicts,
+completion settlement incl. zero-amount and replacement note),
+mapper prose (1 test, 7 messages), audit catalog entries, role
+matrix entries, shared dispatch count 136 → 146,
+`db/tests/0010_replacement_orders.test.sql` (9 assertions:
+zero total under minimum/fee/min-step, weighed line stays
+zero, one-per-claim unique, requested/refund/wrong-customer
+refusals, link immutability, normal minimum intact, EXECUTE
+lockdown) and `test/returns.e2e.test.ts` (5: photo claim walks
+to completed and credits the wallet exactly via refund
+processing with audit sequence and repeat-complete conflict;
+undelivered/out-of-window/cumulative over-quantity 422s with
+rejection freeing quantity and ownership 404s; paid-cap
+completion refusal then success; replacement zero-total order
+with reservation, note, customer read and repeat conflict;
+role/CSRF/cross-store answers). Migration applied to dev
+(`db:migrate`) and test (`db:test-create`, 10 migrations).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2525 passed / 19
+skipped (169 files; the Redis contract), API e2e 1019 passed
+(39 files), shared 85 passed, `shared:check-i18n` 70 codes
+en+ne, `openapi:check` and `check:api-types` clean (103
+paths, 146 operations), `db:verify` green — SQL 279 passed
+across 9 suites (0010: 9), hardening 40 checks, concurrency
+11 checks. Shared was built before `openapi:export` (the
+T4.04 trap).
+
+T5.07 inherits nothing from returns. Phase 6 inherits: the
+replacement order is a normal pending COD order at zero (no
+delivery code, rider fee on the gross waived fee), and
+pickup_scheduled is a status with no rider assignment behind
+it — dispatch may wire return pickup into assignments or leave
+it store-arranged. T7.04's queue counts gain `returns
+requested` from `GET /stores/:id/returns?status=requested`.

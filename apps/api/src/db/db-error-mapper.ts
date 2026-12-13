@@ -182,6 +182,27 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/payment user does not match the order customer/i, 'VALIDATION_ERROR'],
   [/wallet top-up payment requires a user/i, 'VALIDATION_ERROR'],
   [/refund payment does not match a paid payment for this order/i, 'VALIDATION_ERROR'],
+
+  // ---- Phase 5: returns prose (T5.06) -----------------------------------
+  // guard_return_item (0001) sentences, verbatim: the service
+  // pre-checks window/eligibility/cumulative quantity with params
+  // and answers RETURN_NOT_ELIGIBLE first; these rows are the race
+  // backstops (a claim landing between the check and the insert)
+  // and must answer the same code, not a 500. 'item does not belong
+  // to this order' must precede the generic different-store row
+  // above only in spirit — the patterns do not overlap.
+  [/item does not belong to this order/i, 'RETURN_NOT_ELIGIBLE'],
+  [/only delivered orders can be claimed/i, 'RETURN_NOT_ELIGIBLE'],
+  [/claim window closed for item/i, 'RETURN_NOT_ELIGIBLE'],
+  [/is not eligible for return or refund/i, 'RETURN_NOT_ELIGIBLE'],
+  [/claimed quantity exceeds purchased quantity/i, 'RETURN_NOT_ELIGIBLE'],
+  // Replacement orders (0010): the trigger refuses a replacement
+  // whose return is not an approved replacement claim for this
+  // order/customer/store, and a replacement that would not total
+  // zero. The service judges both first (status conflict / by
+  // construction); these are backstops, never 500s.
+  [/replacement order does not match an approved return/i, 'RETURN_STATUS_CONFLICT'],
+  [/replacement order must total zero/i, 'VALIDATION_ERROR'],
 ];
 
 /**

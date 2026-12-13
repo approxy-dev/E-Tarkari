@@ -361,6 +361,22 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/admin/refunds/{id}': 404,
   'POST /api/v1/admin/refunds/{id}/process': 404,
   'POST /api/v1/admin/refunds/{id}/fail': 422,
+  // T5.06 returns. Customer: empty claim body is a validation
+  // refusal (422), the list is a valid first page (200), the
+  // dummy return is nobody's (404). Store: the dummy store is
+  // nobody's (404 on queue/detail and the body-less walk);
+  // approve's body may be empty (404), reject needs a reason
+  // (422).
+  'POST /api/v1/me/orders/{id}/returns': 422,
+  'GET /api/v1/me/returns': 200,
+  'GET /api/v1/me/returns/{id}': 404,
+  'GET /api/v1/stores/{id}/returns': 404,
+  'GET /api/v1/stores/{id}/returns/{returnId}': 404,
+  'POST /api/v1/stores/{id}/returns/{returnId}/approve': 404,
+  'POST /api/v1/stores/{id}/returns/{returnId}/reject': 422,
+  'POST /api/v1/stores/{id}/returns/{returnId}/schedule-pickup': 404,
+  'POST /api/v1/stores/{id}/returns/{returnId}/receive': 404,
+  'POST /api/v1/stores/{id}/returns/{returnId}/complete': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

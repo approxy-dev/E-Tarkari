@@ -130,7 +130,9 @@
     "IDEMPOTENCY_CONFLICT": "This order request was already used for a different order. Please try placing the order again.",
     "ORDER_ITEMS_UNWEIGHED": "Weigh or confirm every item before marking this order ready.",
     "PAYMENT_STATUS_CONFLICT": "This payment's current status does not allow that change.",
-    "REFUND_STATUS_CONFLICT": "This refund's current status does not allow that change."
+    "REFUND_STATUS_CONFLICT": "This refund's current status does not allow that change.",
+    "RETURN_NOT_ELIGIBLE": "This item cannot be returned or refunded. The claim window may have closed, or the quantity may exceed what you bought.",
+    "RETURN_STATUS_CONFLICT": "This return's current status does not allow that change."
   },
   "units": {
     "kg": "kg",

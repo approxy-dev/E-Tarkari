@@ -341,6 +341,32 @@ export class UploadsService {
     return row;
   }
 
+  /**
+   * The attach check by upload id, for modules whose wire carries
+   * ids rather than file keys (returns, T5.06): the id names a
+   * confirmed upload owned by this user for exactly this purpose,
+   * or the attach is a 422 on `field`. Another user's id, an
+   * unconfirmed grant and a wrong purpose are one answer, so the
+   * check is not an oracle for other users' uploads. Pass the
+   * caller's transaction client so check and attach commit
+   * together.
+   */
+  async assertOwnedConfirmedUploadById(
+    ownerUserId: string,
+    purpose: UploadPurpose,
+    uploadId: string,
+    client: TxClient,
+    field = 'photoUploadIds',
+  ): Promise<UploadRow> {
+    const row = UUID_SHAPE.test(uploadId)
+      ? await this.repo.findForOwner(client, ownerUserId, uploadId)
+      : null;
+    if (row === null || row.purpose !== purpose || row.status !== 'confirmed') {
+      throw Errors.validation([{ field, rule: 'not_owned_confirmed_upload' }]);
+    }
+    return row;
+  }
+
   /** The caller's row or the one 404. Malformed ids never reach Postgres. */
   private async ownedRow(caller: AuthenticatedUser, uploadId: string): Promise<UploadRow> {
     if (!UUID_SHAPE.test(uploadId)) throw Errors.notFound('upload');
