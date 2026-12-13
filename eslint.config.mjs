@@ -92,4 +92,31 @@ export const apiRules = {
   },
 };
 
-export default [...baseConfig, ...nodeToolingConfig];
+/**
+ * The same override, applied by path.
+ *
+ * `lint-staged` runs `eslint --fix` from the repository root, and in flat config
+ * ESLint resolves `eslint.config.mjs` from the **cwd**, not from each file's
+ * location. So `apps/api/eslint.config.mjs` — which carries `apiRules` — is not
+ * loaded for a pre-commit run, the base rule applied, and autofix silently
+ * rewrote `import { AppConfig }` to `import { type AppConfig }` in a file whose
+ * tests then failed with "Nest can't resolve dependencies of the DbService".
+ * Typecheck and unit tests both passed; only the boot failed.
+ *
+ * Only the one rule is repeated here. The typed rules from `apiRules` need
+ * `parserOptions.project`, which is configured in `apps/api/eslint.config.mjs`;
+ * copying them to the root would make them error with "you have used a rule
+ * which requires type information" instead of running.
+ *
+ * Keep this in step with `apiRules`. `apps/api/test/di-imports.test.ts` fails if
+ * the regression returns, and `test/module-graph.test.ts` fails if a provider's
+ * metadata cannot be resolved at all.
+ */
+export const apiPathConfig = {
+  files: ['apps/api/**/*.ts'],
+  rules: {
+    '@typescript-eslint/consistent-type-imports': 'off',
+  },
+};
+
+export default [...baseConfig, ...nodeToolingConfig, apiPathConfig];

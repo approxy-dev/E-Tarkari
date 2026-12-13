@@ -3,8 +3,9 @@ import pg from 'pg';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value, leaving
 // `Function` and an unresolved dependency at boot. ESM + emitDecoratorMetadata
-// makes this silent until runtime, so these tests would not catch it.
-import { type AppConfig } from '../config/config.module.js';
+// makes this silent until runtime, so typecheck and unit tests would not catch
+// it. `test/di-imports.test.ts` checks this statically.
+import { AppConfig } from '../config/config.module.js';
 import { AppError } from '../common/errors/app-error.js';
 import { isPgError, mapDbError } from './db-error-mapper.js';
 

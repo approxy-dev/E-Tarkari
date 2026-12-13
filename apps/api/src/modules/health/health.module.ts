@@ -2,11 +2,11 @@ import { Controller, Get, Inject, Module, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { HealthReport } from '@etarkari/shared/api-types';
 import type { Response } from 'express';
-// Value import: DbService is a constructor parameter, and decorator metadata
-// erases type-only imports, which leaves Nest unable to resolve it at boot.
-import { type DbService } from '../../db/db.service.js';
+// Value imports: both are constructor parameters, and decorator metadata
+// erases type-only imports, which leaves Nest unable to resolve them at boot.
+import { DbService } from '../../db/db.service.js';
 import { CACHE_STORE, type CacheStore } from '../../cache/cache-store.js';
-import { type AppConfig } from '../../config/config.module.js';
+import { AppConfig } from '../../config/config.module.js';
 import { SkipRateLimit } from '../../common/decorators/rate-limit.decorator.js';
 
 /**

@@ -1,5 +1,5 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
-import { type Reflector } from '@nestjs/core';
+import { Reflector } from '@nestjs/core';
 import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { AppError } from '../errors/app-error.js';
@@ -10,7 +10,9 @@ import {
   type RateLimitOptions,
 } from '../decorators/rate-limit.decorator.js';
 import {
-  type RateLimiterService,
+  // Value import: `RateLimiterService` is a constructor parameter and Nest reads
+  // its type from decorator metadata, so a type-only import would erase it.
+  RateLimiterService,
   type RateLimitResult,
   type RateLimitRule,
 } from '../../cache/rate-limiter.service.js';
