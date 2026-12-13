@@ -1019,3 +1019,141 @@ files; the Redis contract), API e2e 469 passed (17 files), shared
 85 passed, `shared:check-i18n` 52 codes en+ne, `openapi:check` and
 `check:api-types` clean (48 paths, 74 operations). No migration,
 so no `db:verify` in this task.
+
+## 8. T3.08 — Inventory (stock positions, movements, threshold)
+
+`src/modules/inventory/` (controller/service/repository plus the
+pure `inventory-rules.ts`), five operations under
+`/stores/:id/inventory`, and migration **0006**: the
+`set_low_stock_threshold` SECURITY DEFINER function (ADR 0021) and
+two read indexes (`idx_products_store_shelf`,
+`idx_inv_mov_product_id`). OpenAPI regenerated (51 paths, 79
+operations) with the shared client. No new error codes — `OUT_OF_STOCK`
+already existed; what was missing was the mapping that reaches it
+(below). `STORE_INVENTORY_REASONS` gained its `StoreInventoryReason`
+type in shared.
+
+### 8.1 Audience: staff read, manager writes, nothing public
+
+Reads (list, detail, movement history) are admin, the owner, or
+**any staff** of the store — plain staff count stock. Writes
+(movements, threshold) are admin, owner or **manager**; plain staff
+get 403, a cross-store probe the ownership 404 on every verb,
+including a product id under the wrong store and a history filter
+naming another store's product. Nothing is public: exact stock is
+the store's business (the T3.06 `inStock`-flag decision stands for
+shoppers). Writes are allowed in any store status and on an
+inactive product (stocking before approval/activation); the list
+includes inactive products (a management surface) in shelf order
+under the T3.04 keyset convention. A soft-deleted product is 404
+for detail/movement/threshold and absent from the list, but its
+movements stay in history — the ledger outlives the catalog entry.
+`GET …/inventory/movements` is declared before
+`GET …/inventory/:productId` so the literal segment wins.
+
+### 8.2 Quantities, signs, and where OUT_OF_STOCK is decided
+
+Quantities are decimal strings in the product's `baseUnit`, but the
+inventory columns are `NUMERIC(12,3)` — wider than the variant
+quantity columns — so `inventory-rules.ts` caps at 9 integer digits
+(overflow is 422, not `22003`) and scales signed strings to `BigInt`
+milli-units via the variant-rules scaler. Movement `quantity` is
+signed and checked against `chk_movement_sign` for the four
+store-writable reasons: restock/return positive, spoilage negative,
+adjustment either sign, never zero — field errors
+(`must_be_positive_for_reason` / `must_be_negative_for_reason` /
+`must_not_be_zero`). `sale`/`reservation`/`reservation_release` are
+refused by the request enum, the same 422; history may still filter
+on them, because the database writes them for orders.
+
+The service deliberately does **not** pre-check the balance. A
+movement is one INSERT into the append-only ledger; the
+`apply_inventory_movement` trigger's UPDATE locks the inventory row
+(that row lock is the serialization point — verified by the new
+concurrency case C6 and an e2e parallel-spoilage race: two 6 kg
+write-offs against 10 kg, exactly one 201 and one 409), and the
+inventory CHECKs decide under the lock. That needed a mapper fix:
+driving on-hand below `reserved_qty` trips `chk_reserved_le_onhand`,
+whose name does not contain "inventory", so it would have surfaced
+as the 23514 fallback `VALIDATION_ERROR`; both balance CHECKs now
+map to `OUT_OF_STOCK` (409), while `chk_movement_sign` and the
+ledger's zero CHECK map to `VALIDATION_ERROR` and are matched first
+(their names do contain "inventory"). Reserved stock is read-only
+here: no store reason reaches the trigger's reservation branch.
+The movement response is `{ movement, inventory }` — the ledger row
+(id as a string, it is a BIGSERIAL; `createdBy` the caller) plus
+the balances read back in the same transaction. History is ledger
+order (`id` descending, id cursor — exact where a `created_at`
+cursor would need microsecond care), filterable by product/reason.
+`lowStock` is the schema's own definition (the
+`idx_inventory_low_stock` predicate: threshold > 0 and on-hand at
+or below it); threshold `0` disables the alert.
+
+The movement transaction does not lock the store row (unlike the
+catalog writes): receiving for many products must not serialize on
+one row, and the inventory row lock already makes the balance
+answer true. Access is re-checked inside the transaction; a staff
+removal racing the insert can at worst attribute one movement to
+the just-removed manager.
+
+### 8.3 The threshold definer function (ADR 0021)
+
+Direct `inventory` writes stay revoked (0002), so the threshold
+goes through `set_low_stock_threshold(store, product, threshold)`
+(0006): SECURITY DEFINER, pinned `search_path`, EXECUTE only for
+`app_backend`. The actor is `app.user_id` and, unlike
+`revoke_recovery_codes`, an absent/malformed actor is refused —
+the arguments name a store the caller may have no relation to, so
+skipping `set_config` must not be a bypass. Membership is read
+from the live tables inside the function (active admin, the store's
+owner, or a manager of the store; plain staff, another store's
+owner/manager, a customer, a suspended manager, a deleted product
+and a product named under the wrong store are all the same
+`FORBIDDEN:` refusal, mapped to 403 for the revoked-mid-transaction
+race). Only the threshold column is written; previous/new values
+return for the audit row. One API-side trap, found by e2e: the bind
+parameters need explicit `::uuid` casts, or PostgreSQL cannot
+resolve the function signature from unknown-typed parameters.
+
+Audit: a movement writes **no** `audit_logs` row — the append-only
+ledger row itself is the trail (`created_by`, note, timestamp), and
+a duplicate could only disagree. The threshold has no ledger and
+no trigger, so it is API-audited: `inventory.threshold_update`,
+entity `inventory`, entity id the product, old/new threshold in the
+payload, inside the write transaction; a no-op PATCH (equal value,
+any spelling) writes nothing and does not call the function. Rate
+limits: `inventoryMutations` 120/15 min per user (receiving is
+bulkier than catalog setup), `inventoryReads` 120/min per user,
+separate buckets. CSRF guard on both mutations. All five routes
+joined the role-matrix expectations.
+
+### 8.4 Tests and verification
+
+New: `inventory-rules.test.ts` (sign matrix, zero spellings,
+`NUMERIC(12,3)` widths), `inventory.schema.test.ts` (database
+reasons refused, JSON numbers refused, threshold-only PATCH,
+history filters), `inventory.service.test.ts` (staff read / manager
+write / cross-store 404 / admin, sign field errors before insert,
+`created_by`, threshold no-op, the audit split), mapper cases
+(balance CHECKs → `OUT_OF_STOCK`, sign CHECKs → validation, the
+`FORBIDDEN:` prefix), the audit-catalog pin extended with
+`inventory.threshold_update`, the shared dispatch count 74 → 79,
+`test/inventory.e2e.test.ts` (6 tests: movement lifecycle with
+reserved-stock refusal and threshold/low-flag, validation,
+audience matrix, keyset list/history with deleted-product history,
+parallel spoilage race, cookie CSRF), SQL suite
+`0006_inventory_threshold` (24 assertions: full actor matrix,
+privileges, sign/balance CHECKs, drift), hardening H27–H32
+(direct threshold update denied; function works for acting
+owner/manager, refuses other store / no actor / plain staff), the
+0004 F5 API-function allowlist and hardening H19 extended with the
+new function, and concurrency C6 (parallel spoilage; drift
+renumbered C7, mirrored in `concurrency_tests.sh`).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1609 passed / 19 skipped (109
+files; the Redis contract), API e2e 505 passed (18 files), shared
+85 passed, `shared:check-i18n` 52 codes en+ne, `openapi:check` and
+`check:api-types` clean (51 paths, 79 operations), `db:verify`
+green: 6 migrations, 215 SQL assertions across 5 suites (24 from
+0006), hardening 32/32, concurrency 11/11.

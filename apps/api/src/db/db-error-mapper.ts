@@ -45,6 +45,10 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/store is closed right now/i, 'STORE_CLOSED'],
   [/store is not available/i, 'STORE_NOT_APPROVED'],
   [/^OUT_OF_STOCK/i, 'OUT_OF_STOCK'],
+  // set_low_stock_threshold (0006) refuses a missing/foreign actor
+  // with this prefix; the API pre-checks membership, so reaching it
+  // means access was revoked mid-transaction — a 403, not a 500.
+  [/^FORBIDDEN/i, 'FORBIDDEN'],
   [/^STORE_CLOSED/i, 'STORE_CLOSED'],
   [/^STORE_NOT_APPROVED/i, 'STORE_NOT_APPROVED'],
   [/^OUT_OF_RANGE/i, 'OUT_OF_RANGE'],
@@ -112,6 +116,16 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/store_hours_.*_check|delivery_fee_tiers_.*_check|delivery_zones_.*_check/i, 'VALIDATION_ERROR'],
   [/chk_phone_format|phone_format/i, 'VALIDATION_ERROR'],
   [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
+  // Inventory (T3.08). A store movement's sign/zero CHECKs are
+  // validation (the service answers field errors first; these are
+  // the backstop) and must be matched before the balance CHECKs
+  // below, whose names also contain "inventory". A movement that
+  // drives on-hand below zero (inventory_quantity_on_hand_check) or
+  // below the reserved quantity (chk_reserved_le_onhand — stock
+  // already promised to orders) is OUT_OF_STOCK, decided by the
+  // trigger under the inventory row lock.
+  [/chk_movement_sign|inventory_movements_.*_check/i, 'VALIDATION_ERROR'],
+  [/chk_reserved_le_onhand|inventory_.*_check/i, 'OUT_OF_STOCK'],
   [/inventory/i, 'OUT_OF_STOCK'],
   [/offer|redemption|coupon/i, 'COUPON_INVALID'],
   [/wallet/i, 'VALIDATION_ERROR'],

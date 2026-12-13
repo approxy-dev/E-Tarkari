@@ -105,6 +105,7 @@ export type InventoryReason = (typeof INVENTORY_REASONS)[number];
 
 /** Movements the store console may write. The DB writes the rest. */
 export const STORE_INVENTORY_REASONS = ['restock', 'spoilage', 'return', 'adjustment'] as const;
+export type StoreInventoryReason = (typeof STORE_INVENTORY_REASONS)[number];
 
 export const BATCH_STATUSES = ['available', 'depleted', 'expired', 'discarded'] as const;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];

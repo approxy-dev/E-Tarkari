@@ -11,7 +11,8 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * product actions (no trigger on `products`) and the T3.07 variant
  * actions (the DB trigger owns price/mrp/is_active updates, so only
  * create and non-trigger updates are API-written; there is no
- * `variant.delete` — DELETE deactivates via the trigger). A rename here splits the audit trail for one event
+ * `variant.delete` — DELETE deactivates via the trigger) and the T3.08
+ * threshold action (movements audit themselves in the ledger). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -31,6 +32,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'auth.recovery_code_used',
         'auth.refresh_reuse',
         'category.create',
+        'inventory.threshold_update',
         'category.deactivate',
         'category.update',
         'product.create',

@@ -150,6 +150,28 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps inventory balance CHECKs to OUT_OF_STOCK, sign CHECKs to validation (T3.08)', () => {
+    // A movement driving on-hand below zero, and one driving it
+    // below the reserved quantity, are both OUT_OF_STOCK — the
+    // second constraint's name does not contain "inventory", which
+    // is exactly how it would have become a 422 before T3.08.
+    for (const constraint of ['inventory_quantity_on_hand_check', 'chk_reserved_le_onhand']) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('OUT_OF_STOCK');
+    }
+    // The ledger's own sign/zero CHECKs are validation backstops,
+    // matched before the generic inventory row above them.
+    for (const constraint of ['chk_movement_sign', 'inventory_movements_qty_change_check']) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
+    // set_low_stock_threshold (0006) actor refusal.
+    expect(
+      mapDbError({
+        code: '42501',
+        message: "FORBIDDEN: acting user may not configure this store's inventory",
+      }).code,
+    ).toBe('FORBIDDEN');
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

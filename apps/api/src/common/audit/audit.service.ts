@@ -160,6 +160,15 @@ export const AUDIT_ACTIONS = {
    * is_active flip is exactly what the trigger records.
    */
   variantUpdate: 'variant.update',
+  /**
+   * A product's low-stock threshold changed (T3.08). Stock movements
+   * write no audit row — the append-only `inventory_movements`
+   * ledger row is the trail — but the threshold has no ledger and
+   * no trigger on `inventory`, so it is API-written (entity
+   * `inventory`, entity id the product). Data: store id, old/new
+   * threshold.
+   */
+  inventoryThresholdUpdate: 'inventory.threshold_update',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -173,7 +182,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * use the singular (`store`, `variant`).
  */
 export type AuditEntityType =
-  'user' | 'session' | 'upload' | 'store' | 'category' | 'product' | 'variant';
+  'user' | 'session' | 'upload' | 'store' | 'category' | 'product' | 'variant' | 'inventory';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

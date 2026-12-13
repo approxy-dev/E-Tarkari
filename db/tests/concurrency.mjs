@@ -255,9 +255,55 @@ COMMIT;`,
       '0',
     );
 
-    // ---- C6: the ledger still reconciles after every race ----------------
+    // ---- C6: parallel spoilage against one product (T3.08) -----------------
+    // A fresh product with exactly 10 kg: two sessions write off 6 kg
+    // each at once. The movement trigger's UPDATE locks the inventory
+    // row, so the second insert waits, then fails the on-hand CHECK
+    // (10 - 6 - 6 < 0) instead of both succeeding — the database, not
+    // an application pre-check, decides OUT_OF_STOCK.
+    await q(
+      'INSERT INTO products(id,store_id,name_en,name_ne,base_unit) VALUES ' +
+        `('00000000-0000-0000-0000-00000000f001','${STORE}','Spoilage Race','x','kg')`,
+    );
+    await q(
+      'INSERT INTO inventory_movements(product_id,reason,qty_change) ' +
+        "VALUES ('00000000-0000-0000-0000-00000000f001','restock',10)",
+    );
+    const spoilageFile = path.join(dir, 'spoilage.sql');
+    await writeFile(
+      spoilageFile,
+      `BEGIN;
+INSERT INTO inventory_movements(product_id,reason,qty_change)
+ VALUES ('00000000-0000-0000-0000-00000000f001','spoilage',-6);
+SELECT pg_sleep(2);
+COMMIT;
+`,
+      'utf8',
+    );
+    const c6a = run(['-f', spoilageFile]);
+    await sleep(700);
+    const c6b = run(['-f', spoilageFile]);
+    await Promise.all([c6a, c6b]);
+
     say(
-      'C6 stock still matches the ledger after the races',
+      'C6 parallel spoilage 2 x 6 kg, 10 kg in stock -> exactly one movement',
+      await q(
+        'SELECT count(*) FROM inventory_movements ' +
+          "WHERE product_id='00000000-0000-0000-0000-00000000f001' AND reason='spoilage'",
+      ),
+      '1',
+    );
+    say(
+      'C6 on-hand = 4 kg after the race (never negative)',
+      await q(
+        "SELECT quantity_on_hand FROM inventory WHERE product_id='00000000-0000-0000-0000-00000000f001'",
+      ),
+      '4.000',
+    );
+
+    // ---- C7: the ledger still reconciles after every race ----------------
+    say(
+      'C7 stock still matches the ledger after the races',
       await q('SELECT count(*) FROM v_inventory_drift'),
       '0',
     );

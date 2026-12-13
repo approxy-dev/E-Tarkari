@@ -172,6 +172,29 @@ export const RATE_LIMITS = {
    * the same routes serve the console's management view.
    */
   publicVariants: { bucket: 'publicVariants', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Inventory mutations (T3.08): movements and threshold patches
+   * share one per-user bucket. Receiving a delivery is bulkier than
+   * catalog setup — a morning restock touches dozens of products,
+   * and spoilage write-offs follow — so 120 per 15 minutes, double
+   * the product budget, still bounding a loop minting ledger rows.
+   * A separate bucket so stocking, pricing and receiving do not
+   * spend each other's budget.
+   */
+  inventoryMutations: {
+    bucket: 'inventoryMutations',
+    key: 'user',
+    limit: 120,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Inventory reads (T3.08): list, detail and movement history.
+   * Bounded per user like store reads — exact stock is enumerable
+   * value, and a stolen console session should not scrape it (or
+   * the ledger) faster than this; the global IP limit is the outer
+   * bound.
+   */
+  inventoryReads: { bucket: 'inventoryReads', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

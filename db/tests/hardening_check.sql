@@ -99,6 +99,7 @@ SELECT CASE WHEN has_function_privilege('app_backend', 'store_is_open_now(uuid)'
              AND has_function_privilege('app_backend', 'consume_recovery_code(uuid, text)', 'EXECUTE')
              AND has_function_privilege('app_backend', 'revoke_recovery_codes(uuid)', 'EXECUTE')
              AND has_function_privilege('app_backend', 'delete_expired_file_uploads(timestamptz, integer)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'set_low_stock_threshold(uuid, uuid, numeric)', 'EXECUTE')
             THEN 'PASS' ELSE 'FAIL' END || ' H19 the API function set stays executable by app_backend';
 SELECT CASE WHEN NOT has_function_privilege('public', 'ensure_rlh_partition(date)', 'EXECUTE')
              AND NOT has_function_privilege('public', 'recalc_order_subtotals(uuid[])', 'EXECUTE')
@@ -133,5 +134,40 @@ SELECT public.hc_denied('H26 a pre-confirmed upload cannot be inserted',
      VALUES ('00000000-0000-0000-0000-000000000011', 'product_image',
              'product_image/00000000-0000-4000-8000-0000000000ab.jpg', 'image/jpeg', 1024,
              now() + interval '1 hour', 'confirmed', now())$q$);
+-- Phase 3 T3.08 (0006): the low-stock threshold definer function.
+-- Direct inventory writes stay denied (H3, and H27 for the threshold
+-- column itself); the function works only for an acting user who is
+-- the store's owner or a manager of it — naming another store, or
+-- declaring no actor at all, is refused inside the function.
+SELECT public.hc_denied('H27 low-stock threshold cannot be edited directly',
+  $q$UPDATE inventory SET low_stock_threshold = 1$q$);
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000002', false);
+SELECT CASE WHEN (SELECT low_stock_threshold
+                    FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
+                                                 '00000000-0000-0000-0000-000000002001', 7)) = 7
+            THEN 'PASS' ELSE 'FAIL' END || ' H28 app_backend sets the threshold for the acting owner''s store';
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000003', false);
+SELECT public.hc_denied('H29 app_backend cannot set another store''s threshold',
+  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
+                                           '00000000-0000-0000-0000-000000002001', 1)$q$);
+SELECT set_config('app.user_id', '', false);
+SELECT public.hc_denied('H30 app_backend cannot set a threshold with no acting user',
+  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
+                                           '00000000-0000-0000-0000-000000002001', 1)$q$);
+INSERT INTO users(id, phone, full_name, role, status) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', '+9779800000091', 'HC Manager', 'store_staff', 'active'),
+  ('00000000-0000-0000-0000-0000000000f2', '+9779800000092', 'HC Staff',   'store_staff', 'active');
+INSERT INTO store_staff(store_id, user_id, role) VALUES
+  ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-0000000000f1', 'manager'),
+  ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-0000000000f2', 'staff');
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000f1', false);
+SELECT CASE WHEN (SELECT low_stock_threshold
+                    FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
+                                                 '00000000-0000-0000-0000-000000002001', 8)) = 8
+            THEN 'PASS' ELSE 'FAIL' END || ' H31 app_backend sets the threshold for the acting manager''s store';
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000f2', false);
+SELECT public.hc_denied('H32 plain staff cannot set the threshold through the function',
+  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
+                                           '00000000-0000-0000-0000-000000002001', 1)$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

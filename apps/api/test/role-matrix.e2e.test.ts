@@ -241,6 +241,15 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/stores/{id}/products/{productId}/variants': 422,
   'PATCH /api/v1/stores/{id}/products/{productId}/variants/{variantId}': 422,
   'DELETE /api/v1/stores/{id}/products/{productId}/variants/{variantId}': 404,
+  // T3.08 inventory (reads admin/owner/staff; manager split and
+  // ownership are the service's). Empty body: validation refuses
+  // movement/threshold bodies (422); the dummy store/product is
+  // nobody's (404), including the list/history reads.
+  'GET /api/v1/stores/{id}/inventory': 404,
+  'GET /api/v1/stores/{id}/inventory/movements': 404,
+  'POST /api/v1/stores/{id}/inventory/movements': 422,
+  'GET /api/v1/stores/{id}/inventory/{productId}': 404,
+  'PATCH /api/v1/stores/{id}/inventory/{productId}': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

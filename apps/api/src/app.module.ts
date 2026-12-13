@@ -25,6 +25,7 @@ import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
+import { InventoryModule } from './modules/inventory/inventory.module.js';
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { ProductsModule } from './modules/products/products.module.js';
     CategoriesModule,
     // T3.06. Products: store catalog CRUD + the public shelf.
     ProductsModule,
+    InventoryModule,
     HealthModule,
     PublicConfigModule,
   ],

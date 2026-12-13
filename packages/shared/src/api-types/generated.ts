@@ -148,6 +148,17 @@ export interface paths {
     get: operations["getStoreHours"];
     put: operations["replaceStoreHours"];
   };
+  "/api/v1/stores/{id}/inventory": {
+    get: operations["listStoreInventory"];
+  };
+  "/api/v1/stores/{id}/inventory/movements": {
+    get: operations["listInventoryMovements"];
+    post: operations["createInventoryMovement"];
+  };
+  "/api/v1/stores/{id}/inventory/{productId}": {
+    get: operations["getStoreInventoryItem"];
+    patch: operations["updateLowStockThreshold"];
+  };
   "/api/v1/stores/{id}/open": {
     post: operations["openStore"];
   };
@@ -579,6 +590,34 @@ export interface components {
       name: string;
     };
     /**
+     * Record one stock movement. The movement row is the ledger: it is append-only, attributed to the caller, and the database trigger applies it to the inventory balances in the same transaction.
+     */
+    CreateMovementBody: {
+      /**
+       * Free-text note kept on the ledger row (supplier, reason for write-off…).
+       */
+      note?: string;
+      /**
+       * The product whose stock moves. Must be a live product of this store.
+       */
+      productId: string;
+      /**
+       * Signed quantity change in the product’s `baseUnit`, decimal string with up to 3 decimals, never a JSON number and never zero. Sign must match the reason: restock/return positive, spoilage negative (e.g. `"-2.500"`), adjustment either. A movement that would drive on-hand below zero or below the reserved quantity is 409 `OUT_OF_STOCK`.
+       */
+      quantity: string;
+      /**
+       * Why stock moves. Only the store-writable reasons: `restock` and `return` add stock, `spoilage` writes it off, `adjustment` is a stocktake correction either way. `sale`, `reservation` and `reservation_release` are written by the database for orders and are refused here (422).
+       */
+      reason: "restock" | "spoilage" | "return" | "adjustment";
+    };
+    /**
+     * The recorded movement and the product’s stock position after the database trigger applied it, read back in the same transaction.
+     */
+    CreateMovementResponse: {
+      inventory: components["schemas"]["InventoryItemResponse"];
+      movement: components["schemas"]["MovementResponse"];
+    };
+    /**
      * Create a product in the store. Both names are required; the English name must be unique within the store (case-insensitive, live products only) or the create is 409 `PRODUCT_NAME_TAKEN`. No variant is created with the product — variants are their own resource. An inventory row at zero is created by the database.
      */
     CreateProductBody: {
@@ -1000,6 +1039,70 @@ export interface components {
       type: "Polygon";
     };
     /**
+     * One product’s stock position. Quantities are decimal strings in the product’s `baseUnit`, never JSON numbers.
+     */
+    InventoryItemResponse: {
+      /**
+       * quantityOnHand − reservedQty, decimal string (3dp).
+       */
+      availableQty: string;
+      /**
+       * The unit every quantity here counts in.
+       */
+      baseUnit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * availableQty above zero.
+       */
+      inStock: boolean;
+      /**
+       * Whether the product is on the public shelf.
+       */
+      isActive: boolean;
+      /**
+       * Threshold above zero and quantityOnHand at or below it.
+       */
+      lowStock: boolean;
+      /**
+       * Alert threshold, decimal string (3dp); "0.000" means no alert.
+       */
+      lowStockThreshold: string;
+      nameEn: string;
+      nameNe: string;
+      productId: string;
+      /**
+       * Physical stock, decimal string (3dp).
+       */
+      quantityOnHand: string;
+      /**
+       * Stock promised to open orders, decimal string (3dp). Read-only here.
+       */
+      reservedQty: string;
+      /**
+       * ISO 8601 timestamp of the last balance/threshold change.
+       */
+      updatedAt: string;
+    };
+    /**
+     * Inventory list query.
+     */
+    InventoryListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+    };
+    /**
+     * One keyset page of the store’s live products (inactive included) in shelf order, with their stock positions.
+     */
+    InventoryListResponse: {
+      items: Array<components["schemas"]["InventoryItemResponse"]>;
+      nextCursor: string | null;
+    };
+    /**
      * The process is alive. No dependency is checked, by design.
      */
     Liveness: {
@@ -1060,6 +1163,60 @@ export interface components {
       preferredLanguage: "en" | "ne";
       role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
       status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * Movement history query.
+     */
+    MovementListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only movements of this product. A product of another store is 404, not an empty page; a soft-deleted product of this store keeps its history.
+       */
+      productId?: string;
+      /**
+       * Only movements with this reason. History may filter on every reason, including the ones only the database writes (`sale`, `reservation`, `reservation_release`).
+       */
+      reason?: "restock" | "sale" | "reservation" | "reservation_release" | "spoilage" | "return" | "adjustment";
+    };
+    /**
+     * One keyset page of movement history, newest first (ledger order). Includes database-written order movements and movements of soft-deleted products of this store.
+     */
+    MovementListResponse: {
+      items: Array<components["schemas"]["MovementResponse"]>;
+      nextCursor: string | null;
+    };
+    /**
+     * One append-only inventory movement.
+     */
+    MovementResponse: {
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      /**
+       * The user who recorded it; null for database-written order movements.
+       */
+      createdBy: string | null;
+      /**
+       * Ledger row id (BIGSERIAL as a string).
+       */
+      id: string;
+      nameEn: string;
+      nameNe: string;
+      note: string | null;
+      productId: string;
+      /**
+       * Signed quantity change applied, decimal string (3dp).
+       */
+      quantity: string;
+      reason: "restock" | "sale" | "reservation" | "reservation_release" | "spoilage" | "return" | "adjustment";
     };
     /**
      * Request a one-time code by SMS.
@@ -1749,6 +1906,15 @@ export interface components {
      */
     UpdateStoreStaffBody: {
       role: "manager" | "staff";
+    };
+    /**
+     * Set one product’s low-stock threshold. Nothing else is accepted.
+     */
+    UpdateThresholdBody: {
+      /**
+       * Low-stock alert threshold in the product’s `baseUnit`, decimal string, zero or more. `"0.000"` disables the alert. This is the only inventory field a PATCH may touch — quantities change only through movements.
+       */
+      lowStockThreshold: string;
     };
     /**
      * Partial variant update; at least one field is required. Rules are checked on the merged state, so raising `price` above the stored `mrp` (or flipping `allowFractional` off over fractional quantities) is 422 even though the body alone looks fine. Renaming/re-SKU-ing onto a sibling variant is 409. Price, mrp and `isActive` changes are audited by the database trigger.
@@ -2990,6 +3156,95 @@ export interface operations {
        * `NOT_FOUND`: no such store — including one belonging to another owner.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Record an inventory movement
+   *
+   * Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Only the store-writable reasons (`restock`, `spoilage`, `return`, `adjustment`) — `sale`, `reservation` and `reservation_release` are written by the database for orders and are 422 here. `quantity` is a signed decimal string in the product’s `baseUnit`: restock/return positive, spoilage negative, adjustment either sign, never zero. The append-only ledger row is attributed to the caller and the database trigger applies it to the balances; a movement that would drive on-hand below zero or below the reserved quantity is 409 `OUT_OF_STOCK`. Allowed in any store status and on an inactive product.
+   */
+  createInventoryMovement: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateMovementBody"];
+      };
+    };
+    responses: {
+      /**
+       * The recorded movement and the new balances.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["CreateMovementResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `OUT_OF_STOCK`: the movement would drive on-hand below zero or below the reserved quantity (stock already promised to orders). Nothing was recorded.
+       */
+      409: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -4753,6 +5008,78 @@ export interface operations {
     };
   };
   /**
+   * Get one product’s stock position
+   *
+   * Admin, the store owner, or any staff of the store; cross-store 404. On-hand, reserved and available quantities as decimal strings, the low-stock threshold and flag, and `inStock`. A soft-deleted product is 404.
+   */
+  getStoreInventoryItem: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The stock position.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["InventoryItemResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one product
    *
    * Public when the product is active and the store approved. An inactive product, or one of an unapproved store, is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else. A soft-deleted product is 404 for everyone. The detail embeds the variants in creation order — active only publicly, inactive included for store access.
@@ -5170,6 +5497,99 @@ export interface operations {
     };
   };
   /**
+   * List inventory movement history
+   *
+   * Admin, the store owner, or any staff of the store; cross-store 404. Newest first in ledger order, keyset-paginated, optionally filtered by `productId` (another store’s product is 404; a soft-deleted product of this store keeps its history) and by `reason` — every reason, including the database-written `sale` / `reservation` / `reservation_release` order movements.
+   */
+  listInventoryMovements: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only movements of this product. A product of another store is 404, not an empty page; a soft-deleted product of this store keeps its history.
+         */
+        productId?: string;
+        /**
+         * Only movements with this reason. History may filter on every reason, including the ones only the database writes (`sale`, `reservation`, `reservation_release`).
+         */
+        reason?: "restock" | "sale" | "reservation" | "reservation_release" | "spoilage" | "return" | "adjustment";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The movement history page.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["MovementListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List stores the caller owns or staffs
    *
    * Newest first; each row carries `myRole` (owner, manager or staff).
@@ -5269,6 +5689,91 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store, product or variant — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List a store’s inventory
+   *
+   * Admin, the store owner, or any staff of the store; another store’s people get 404. One keyset page of the store’s live products (inactive included) in shelf order, each with on-hand, reserved and available quantities as decimal strings in the product’s `baseUnit`, the low-stock threshold and flag, and `inStock`. Exact stock is never public.
+   */
+  listStoreInventory: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The inventory page.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["InventoryListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
        */
       404: {
         content: {
@@ -6524,6 +7029,91 @@ export interface operations {
     };
   };
   /**
+   * Set the low-stock threshold
+   *
+   * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Sets `lowStockThreshold` only — quantities change exclusively through movements, and reserved stock is never touched here. `"0.000"` disables the alert. The change is audited (`inventory.threshold_update`); setting the value it already has is a no-op.
+   */
+  updateLowStockThreshold: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The product id.
+         */
+        productId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateThresholdBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated stock position.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["InventoryItemResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store or product — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update a product
    *
    * Admin, the store owner, or a manager; plain staff 403, cross-store 404. Partial update; at least one field is required. `baseUnit` is immutable and not accepted. `isActive` toggles public visibility. Renaming onto another live product’s English name in the same store is 409 `PRODUCT_NAME_TAKEN`. Changing `categoryId` re-validates the category (exists, active through its ancestors); leaving it unchanged keeps a since-deactivated category.
@@ -7134,6 +7724,7 @@ export const OPERATION_ROUTES = {
   createCategory: { method: "POST", path: "/api/v1/admin/categories" },
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
+  createInventoryMovement: { method: "POST", path: "/api/v1/stores/{id}/inventory/movements" },
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
   createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   createStore: { method: "POST", path: "/api/v1/stores" },
@@ -7161,14 +7752,17 @@ export const OPERATION_ROUTES = {
   getReadiness: { method: "GET", path: "/ready" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
+  getStoreInventoryItem: { method: "GET", path: "/api/v1/stores/{id}/inventory/{productId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
+  listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
+  listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
@@ -7186,6 +7780,7 @@ export const OPERATION_ROUTES = {
   updateCategory: { method: "PATCH", path: "/api/v1/admin/categories/{id}" },
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
+  updateLowStockThreshold: { method: "PATCH", path: "/api/v1/stores/{id}/inventory/{productId}" },
   updateProduct: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}" },
   updateProductVariant: { method: "PATCH", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   updateProfile: { method: "PATCH", path: "/api/v1/me" },

@@ -53,6 +53,10 @@
       "description": "Store catalog products and the public shelf."
     },
     {
+      "name": "inventory",
+      "description": "Store stock positions, movements and thresholds."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -1016,6 +1020,64 @@
         ],
         "additionalProperties": false,
         "description": "A polygon zone whose fee/minimum override the distance tiers for points inside it (the cheapest covering active zone wins). A zone does not extend the store’s delivery radius."
+      },
+      "CreateMovementBody": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The product whose stock moves. Must be a live product of this store."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "restock",
+              "spoilage",
+              "return",
+              "adjustment"
+            ],
+            "description": "Why stock moves. Only the store-writable reasons: `restock` and `return` add stock, `spoilage` writes it off, `adjustment` is a stocktake correction either way. `sale`, `reservation` and `reservation_release` are written by the database for orders and are refused here (422).",
+            "example": "restock"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^-?(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,3})?$",
+            "description": "Signed quantity change in the product’s `baseUnit`, decimal string with up to 3 decimals, never a JSON number and never zero. Sign must match the reason: restock/return positive, spoilage negative (e.g. `\"-2.500\"`), adjustment either. A movement that would drive on-hand below zero or below the reserved quantity is 409 `OUT_OF_STOCK`.",
+            "example": "25.500"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Free-text note kept on the ledger row (supplier, reason for write-off…).",
+            "example": "Morning delivery from Kalimati"
+          }
+        },
+        "required": [
+          "productId",
+          "reason",
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "description": "Record one stock movement. The movement row is the ledger: it is append-only, attributed to the caller, and the database trigger applies it to the inventory balances in the same transaction."
+      },
+      "CreateMovementResponse": {
+        "type": "object",
+        "properties": {
+          "movement": {
+            "$ref": "#/components/schemas/MovementResponse"
+          },
+          "inventory": {
+            "$ref": "#/components/schemas/InventoryItemResponse"
+          }
+        },
+        "required": [
+          "movement",
+          "inventory"
+        ],
+        "description": "The recorded movement and the product’s stock position after the database trigger applied it, read back in the same transaction.",
+        "additionalProperties": false
       },
       "CreateProductBody": {
         "type": "object",
@@ -2024,6 +2086,126 @@
         "additionalProperties": false,
         "description": "A GeoJSON Polygon."
       },
+      "InventoryItemResponse": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "baseUnit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "The unit every quantity here counts in."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Whether the product is on the public shelf."
+          },
+          "quantityOnHand": {
+            "type": "string",
+            "description": "Physical stock, decimal string (3dp)."
+          },
+          "reservedQty": {
+            "type": "string",
+            "description": "Stock promised to open orders, decimal string (3dp). Read-only here."
+          },
+          "availableQty": {
+            "type": "string",
+            "description": "quantityOnHand − reservedQty, decimal string (3dp)."
+          },
+          "lowStockThreshold": {
+            "type": "string",
+            "description": "Alert threshold, decimal string (3dp); \"0.000\" means no alert."
+          },
+          "lowStock": {
+            "type": "boolean",
+            "description": "Threshold above zero and quantityOnHand at or below it."
+          },
+          "inStock": {
+            "type": "boolean",
+            "description": "availableQty above zero."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp of the last balance/threshold change."
+          }
+        },
+        "required": [
+          "productId",
+          "nameEn",
+          "nameNe",
+          "baseUnit",
+          "isActive",
+          "quantityOnHand",
+          "reservedQty",
+          "availableQty",
+          "lowStockThreshold",
+          "lowStock",
+          "inStock",
+          "updatedAt"
+        ],
+        "description": "One product’s stock position. Quantities are decimal strings in the product’s `baseUnit`, never JSON numbers.",
+        "additionalProperties": false
+      },
+      "InventoryListQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Inventory list query."
+      },
+      "InventoryListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemResponse"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the store’s live products (inactive included) in shelf order, with their stock positions.",
+        "additionalProperties": false
+      },
       "Liveness": {
         "type": "object",
         "properties": {
@@ -2153,6 +2335,135 @@
           "status"
         ],
         "description": "The signed-in user.",
+        "additionalProperties": false
+      },
+      "MovementListQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only movements of this product. A product of another store is 404, not an empty page; a soft-deleted product of this store keeps its history."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "restock",
+              "sale",
+              "reservation",
+              "reservation_release",
+              "spoilage",
+              "return",
+              "adjustment"
+            ],
+            "description": "Only movements with this reason. History may filter on every reason, including the ones only the database writes (`sale`, `reservation`, `reservation_release`).",
+            "example": "spoilage"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Movement history query."
+      },
+      "MovementListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovementResponse"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of movement history, newest first (ledger order). Includes database-written order movements and movements of soft-deleted products of this store.",
+        "additionalProperties": false
+      },
+      "MovementResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Ledger row id (BIGSERIAL as a string)."
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "restock",
+              "sale",
+              "reservation",
+              "reservation_release",
+              "spoilage",
+              "return",
+              "adjustment"
+            ]
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Signed quantity change applied, decimal string (3dp)."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The user who recorded it; null for database-written order movements."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "productId",
+          "nameEn",
+          "nameNe",
+          "reason",
+          "quantity",
+          "note",
+          "createdBy",
+          "createdAt"
+        ],
+        "description": "One append-only inventory movement.",
         "additionalProperties": false
       },
       "OtpRequestBody": {
@@ -3831,6 +4142,22 @@
         ],
         "additionalProperties": false,
         "description": "Change a staff member’s store-level role (owner only)."
+      },
+      "UpdateThresholdBody": {
+        "type": "object",
+        "properties": {
+          "lowStockThreshold": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,8})(?:\\.\\d{1,3})?$",
+            "description": "Low-stock alert threshold in the product’s `baseUnit`, decimal string, zero or more. `\"0.000\"` disables the alert. This is the only inventory field a PATCH may touch — quantities change only through movements.",
+            "example": "5.000"
+          }
+        },
+        "required": [
+          "lowStockThreshold"
+        ],
+        "additionalProperties": false,
+        "description": "Set one product’s low-stock threshold. Nothing else is accepted."
       },
       "UpdateVariantBody": {
         "type": "object",
@@ -12309,6 +12636,736 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/inventory": {
+      "get": {
+        "operationId": "listStoreInventory",
+        "summary": "List a store’s inventory",
+        "description": "Admin, the store owner, or any staff of the store; another store’s people get 404. One keyset page of the store’s live products (inactive included) in shelf order, each with on-hand, reserved and available quantities as decimal strings in the product’s `baseUnit`, the low-stock threshold and flag, and `inStock`. Exact stock is never public.",
+        "tags": [
+          "inventory"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The inventory page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or product — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/inventory/movements": {
+      "get": {
+        "operationId": "listInventoryMovements",
+        "summary": "List inventory movement history",
+        "description": "Admin, the store owner, or any staff of the store; cross-store 404. Newest first in ledger order, keyset-paginated, optionally filtered by `productId` (another store’s product is 404; a soft-deleted product of this store keeps its history) and by `reason` — every reason, including the database-written `sale` / `reservation` / `reservation_release` order movements.",
+        "tags": [
+          "inventory"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only movements of this product. A product of another store is 404, not an empty page; a soft-deleted product of this store keeps its history."
+            },
+            "required": false,
+            "description": "Only movements of this product. A product of another store is 404, not an empty page; a soft-deleted product of this store keeps its history.",
+            "name": "productId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "restock",
+                "sale",
+                "reservation",
+                "reservation_release",
+                "spoilage",
+                "return",
+                "adjustment"
+              ],
+              "description": "Only movements with this reason. History may filter on every reason, including the ones only the database writes (`sale`, `reservation`, `reservation_release`).",
+              "example": "spoilage"
+            },
+            "required": false,
+            "description": "Only movements with this reason. History may filter on every reason, including the ones only the database writes (`sale`, `reservation`, `reservation_release`).",
+            "name": "reason",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The movement history page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or product — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createInventoryMovement",
+        "summary": "Record an inventory movement",
+        "description": "Admin, the store owner, or a manager of the store; plain staff get 403 and another store’s owner 404. Only the store-writable reasons (`restock`, `spoilage`, `return`, `adjustment`) — `sale`, `reservation` and `reservation_release` are written by the database for orders and are 422 here. `quantity` is a signed decimal string in the product’s `baseUnit`: restock/return positive, spoilage negative, adjustment either sign, never zero. The append-only ledger row is attributed to the caller and the database trigger applies it to the balances; a movement that would drive on-hand below zero or below the reserved quantity is 409 `OUT_OF_STOCK`. Allowed in any store status and on an inactive product.",
+        "tags": [
+          "inventory"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMovementBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The recorded movement and the new balances.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateMovementResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or product — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OUT_OF_STOCK`: the movement would drive on-hand below zero or below the reserved quantity (stock already promised to orders). Nothing was recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/inventory/{productId}": {
+      "get": {
+        "operationId": "getStoreInventoryItem",
+        "summary": "Get one product’s stock position",
+        "description": "Admin, the store owner, or any staff of the store; cross-store 404. On-hand, reserved and available quantities as decimal strings, the low-stock threshold and flag, and `inStock`. A soft-deleted product is 404.",
+        "tags": [
+          "inventory"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stock position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or product — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateLowStockThreshold",
+        "summary": "Set the low-stock threshold",
+        "description": "Admin, the store owner, or a manager; plain staff 403, cross-store 404. Sets `lowStockThreshold` only — quantities change exclusively through movements, and reserved stock is never touched here. `\"0.000\"` disables the alert. The change is audited (`inventory.threshold_update`); setting the value it already has is a no-op.",
+        "tags": [
+          "inventory"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "productId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateThresholdBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated stock position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store or product — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

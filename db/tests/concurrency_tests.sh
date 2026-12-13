@@ -96,6 +96,23 @@ INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delive
 COMMIT;
 SQL
 say "$(q "SELECT count(*) FROM orders WHERE id='00000000-0000-0000-0000-00000000d002'")" "0" "C5 an order without items cannot be committed"
-say "$(q "SELECT count(*) FROM v_inventory_drift")" "0" "C6 stock still matches the ledger after the races"
+# ---- C6: parallel spoilage against one product (T3.08) ----------------------------------
+q "INSERT INTO products(id,store_id,name_en,name_ne,base_unit) VALUES ('00000000-0000-0000-0000-00000000f001','$STORE','Spoilage Race','x','kg')" >/dev/null
+q "INSERT INTO inventory_movements(product_id,reason,qty_change) VALUES ('00000000-0000-0000-0000-00000000f001','restock',10)" >/dev/null
+cat > "$D/spoilage.sql" <<SQL
+BEGIN;
+INSERT INTO inventory_movements(product_id,reason,qty_change)
+ VALUES ('00000000-0000-0000-0000-00000000f001','spoilage',-6);
+SELECT pg_sleep(2);
+COMMIT;
+SQL
+chmod a+r "$D/spoilage.sql"
+$PSQL -f "$D/spoilage.sql" >/dev/null 2>&1 &
+sleep 0.7
+$PSQL -f "$D/spoilage.sql" >/dev/null 2>&1 &
+wait
+say "$(q "SELECT count(*) FROM inventory_movements WHERE product_id='00000000-0000-0000-0000-00000000f001' AND reason='spoilage'")" "1" "C6 parallel spoilage 2 x 6 kg, 10 kg in stock -> exactly one movement"
+say "$(q "SELECT quantity_on_hand FROM inventory WHERE product_id='00000000-0000-0000-0000-00000000f001'")" "4.000" "C6 on-hand = 4 kg after the race (never negative)"
+say "$(q "SELECT count(*) FROM v_inventory_drift")" "0" "C7 stock still matches the ledger after the races"
 
 rm -rf "$D"; echo "-- $pass passed, $fail failed"; [ "$fail" -eq 0 ]
