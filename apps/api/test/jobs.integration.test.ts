@@ -154,6 +154,7 @@ describeDb('maintenance jobs (integration)', () => {
     // product's on-hand by one with no ledger movement, then restore it.
     const owner = new pg.Pool({ connectionString: testOwnerDatabaseUrl, max: 1 });
     let productId: string | undefined;
+    let createdStoreId: string | undefined;
     try {
       const picked = await owner.query<{ product_id: string }>(
         `SELECT i.product_id FROM inventory i
@@ -163,6 +164,32 @@ describeDb('maintenance jobs (integration)', () => {
           LIMIT 1`,
       );
       productId = picked.rows[0]?.product_id;
+      if (!productId) {
+        // `pnpm db:test-create` leaves an empty, unseeded schema, so on a
+        // fresh test database there may be no inventory row to pick (this
+        // test used to pass only when another suite or a seed had created
+        // one first). Build the smallest fixture instead: a store and a
+        // product, whose inventory row is auto-created at zero — no drift
+        // until the bump below. The store is deleted in `finally`, which
+        // cascades to the product and its inventory row.
+        const suffix = randomUUID().slice(0, 8);
+        const ownerId = await insertUser(helper, { role: 'store_owner' });
+        createdUsers.push(ownerId);
+        const store = await owner.query<{ id: string }>(
+          `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text, location)
+           VALUES ($1, 'Drift Fixture Store', 'Drift Fixture Store', $2, '+9779800000003',
+                   'Main Road', ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)
+           RETURNING id`,
+          [ownerId, `drift-fixture-store-${suffix}`],
+        );
+        createdStoreId = store.rows[0]?.id;
+        const product = await owner.query<{ id: string }>(
+          `INSERT INTO products (store_id, name_en, name_ne, base_unit)
+           VALUES ($1, 'Drift Fixture Tomato', 'Drift Fixture Tomato', 'kg') RETURNING id`,
+          [createdStoreId],
+        );
+        productId = product.rows[0]?.id;
+      }
       expect(productId).toBeDefined();
       await owner.query(
         'UPDATE inventory SET quantity_on_hand = quantity_on_hand + 1 WHERE product_id = $1',
@@ -179,6 +206,9 @@ describeDb('maintenance jobs (integration)', () => {
           'UPDATE inventory SET quantity_on_hand = quantity_on_hand - 1 WHERE product_id = $1',
           [productId],
         );
+      }
+      if (createdStoreId) {
+        await owner.query('DELETE FROM stores WHERE id = $1', [createdStoreId]);
       }
       await owner.end();
     }
