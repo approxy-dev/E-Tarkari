@@ -43,6 +43,30 @@ const base64Key = (bytes: number) =>
 /** Secrets that only need to be long enough to be worth brute-forcing. */
 const longSecret = z.string().min(32);
 
+/**
+ * An IANA timezone the runtime actually knows.
+ *
+ * A misspelled `Asia/Kathmandoo` is accepted by no formatter and would throw at
+ * the first `Intl.DateTimeFormat` call, which for the SMS budget is inside a
+ * request. Validating with the constructor here means a typo stops the boot
+ * instead.
+ *
+ * The check accepts anything ICU accepts, which includes the legacy alias
+ * `Asia/Katmandu` and offset zones such as `+05:45`. Both are meaningful to the
+ * runtime, so refusing them would be gate-keeping rather than safety.
+ */
+const timeZone = z
+  .string()
+  .min(1)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat('en-CA', { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'must be a valid IANA timezone, e.g. Asia/Kathmandu');
+
 /** Splits the comma-separated allowlist. Used by the schema and the service. */
 export function parseCorsOrigins(raw: string): string[] {
   return raw
@@ -140,8 +164,18 @@ export const envSchema = z
     SMS_PROVIDER: z.enum(['log', 'sparrow', 'aakash']).default('log'),
     SMS_API_KEY: z.string().optional(),
     SMS_SENDER_ID: z.string().optional(),
-    /** Global daily send cap, all phones. Alerts at 80 %. */
+    /** Global daily send cap, all phones. Warns at 80 %, stops at 100 %. */
     SMS_DAILY_BUDGET: z.coerce.number().int().positive().default(500),
+    /**
+     * Timezone for the day boundaries the API computes itself: the SMS budget
+     * counter, and later any daily report.
+     *
+     * Not the database's timezone and not the client's: it is the operator's,
+     * because the bill and the counter must agree on what "today" means. Nepal
+     * is UTC+05:45, so a UTC boundary falls at 05:45 local and a shifted one is
+     * immediately visible as a mismatch.
+     */
+    TZ: timeZone.default('Asia/Kathmandu'),
 
     /** Dev/staging only. Production validation rejects any value here. */
     DEV_FIXED_OTP: z

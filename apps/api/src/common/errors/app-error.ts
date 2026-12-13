@@ -57,4 +57,12 @@ export const Errors = {
   notFound: (entity?: string) => new AppError('NOT_FOUND', entity ? { entity } : undefined),
   internal: (message?: string, cause?: unknown) =>
     new AppError('INTERNAL_ERROR', undefined, { message, cause }),
+  /**
+   * A feature that exists in the interface but has no implementation yet.
+   *
+   * The message is for the log only: `INTERNAL_ERROR` and `NOT_IMPLEMENTED`
+   * both render a generic sentence to the client, because telling a caller
+   * "this endpoint is unimplemented" names an internal state they cannot act on.
+   */
+  notImplemented: (message: string) => new AppError('NOT_IMPLEMENTED', undefined, { message }),
 };

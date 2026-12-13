@@ -9,6 +9,7 @@ import { PublicConfigModule } from './modules/app-config/public-config.module.js
 import { buildLoggerConfig } from './common/logging/logger.config.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { CryptoModule } from './crypto/crypto.module.js';
+import { SmsModule } from './sms/sms.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { CryptoModule } from './crypto/crypto.module.js';
     DbModule,
     CacheModule,
     CryptoModule,
+    SmsModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...

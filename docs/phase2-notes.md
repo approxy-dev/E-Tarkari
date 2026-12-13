@@ -488,3 +488,108 @@ previous keys with no current key. Each of these would otherwise encrypt fine an
 
 Verified on a real boot after `nest build`: `CryptoModule dependencies initialized`,
 `/health` 200, `/api/v1/app/config` 200.
+
+## 14. Findings from T2.09 (SMS provider abstraction)
+
+### 14.1 A mask that reveals the number it is masking
+
+`maskPhone` existed to keep a phone number out of the logs. The first version sliced
+`digits.slice(0, 3)` and `digits.slice(-4)` for every input, so for a 4-digit value the two windows
+overlapped: `'1234'` came back as `'+1231234'` — every digit visible, twice. A number shorter
+than `3 + 4` digits has too little entropy to hide anything behind a `+` and a few stars, so it is
+now masked completely. The tests assert that the masked output never equals the input for any
+realistic number and that no digit of a short number survives.
+
+### 14.2 The SMS segment guard counted the wrong unit
+
+A single SMS segment is 160 characters in GSM-7 and **70 in UCS-2**, which is what any Devanagari
+body is sent as. The first guard used `[...body].length` — code points — with a comment claiming the
+operator bills by code points. It does not: UCS-2 is billed per **UTF-16 code unit**, which is
+`String.length`. Measured: 69 ASCII characters plus one emoji is 71 units and two segments, while a
+code-point count reports a comfortable 70. Devanagari is entirely inside the BMP, so for the current
+templates the two counts agree — the guard is written in the billed unit anyway, because the next
+template may not be.
+
+The Nepali body was also exactly 70 units on the first draft. One more digit in `{minutes}` (for a
+15-minute TTL) would have made every login cost two credits. It is now 66–68 units with the
+placeholder filled, and a test asserts every rendered body for minutes ∈ {1, 5, 10, 15, 30} stays
+inside one segment.
+
+### 14.3 A provider named in config must fail loudly, not silently
+
+`SMS_PROVIDER=sparrow` selects an adapter that throws `NOT_IMPLEMENTED` (501) and lists what a human
+must supply: the API token, the sender id registered with the operator, the endpoint and its
+contract, the gateway's error codes, and whether delivery receipts are pushed or polled. **No
+endpoint is invented.** A guessed URL sends OTP codes and phone numbers to a host nobody in this
+project controls, which is worse than sending nothing.
+
+The same reasoning already refuses `SMS_PROVIDER=log` in production. The middle case — staging on
+`log` — now warns once at boot, because a deployment that records messages in memory instead of
+sending them looks healthy and delivers nothing.
+
+### 14.4 The budget counter is deliberately not authoritative
+
+It lives in the `CacheStore` port, so with the memory adapter it dies with the process. That is safe
+in one direction only: a restart lowers the day's count, never raises it. The per-phone and per-IP
+caps (T2.10, enforced in the database) are the ones that must survive; this cap is the last line
+against a loop or a distributed attempt running up an unbounded bill overnight.
+
+Two decisions inside it:
+
+- **The increment happens before the decision**, so a rejected attempt still counts. A caller that
+  retried on every rejection would otherwise walk past the limit one request at a time.
+- **A cache failure allows the send.** Refusing to deliver an OTP because Redis is down turns an
+  infrastructure blip into a total login outage. The per-phone and per-IP limits still apply.
+
+The counter TTL is 26 hours, not 24: a counter created just before local midnight must outlive its
+own day, or a restart would reset a day that has only partly elapsed.
+
+### 14.5 "Today" is the Kathmandu day, not the UTC one
+
+Nepal is UTC+05:45, so a UTC day boundary falls at 05:45 local. An operator comparing the provider's
+bill to this counter would see two different days for most of the evening. `TZ` is now a validated
+config key (default `Asia/Kathmandu`), checked with `new Intl.DateTimeFormat` at boot because a
+misspelled zone throws at the first format call — which for this counter is inside a request.
+
+Two guesses in this work were wrong and are recorded so they are not repeated: **`Asia/Katmandu` is a
+real IANA alias** (`Asia/Kathmandu` is the canonical spelling, not the only accepted one), and
+**`+05:45` is a valid offset zone**. Both pass the constructor and are allowed. The check rejects what
+ICU rejects: `Nepal`, `Mars/Olympus`, `Asia/Kathmandoo`, an empty string, and a trailing space.
+
+`budgetDate` formats with `en-CA` because that locale's date format is `YYYY-MM-DD`, which sorts and
+compares as a string. Verified: 18:14:59Z is 2026-12-13 local, 18:15:00Z is 2026-12-14.
+
+Note for whoever runs this: `TZ` is also read by Node itself, so setting it in `.env` changes the
+process default timezone too. That is consistent with the intent, but it is a side effect worth
+knowing before someone sets it to debug something else.
+
+### 14.6 The console provider's outbox is the only way to read a code
+
+The spec allows the code to be exposed "through an in-memory outbox that tests can read via an
+injected test helper — not via logs and not via any HTTP endpoint". That is what this is: an array on
+the provider instance, bounded to the last 50 messages, returned as a copy. Only a test holds a
+reference to the provider. There is no endpoint, no file and no log line that exposes a code, which
+are the three ways this mechanism usually becomes a production vulnerability.
+
+The log line carries the masked number, the purpose, the language and the length — never the body.
+A test asserts exactly that against the logger spy, including that the full number and the code do
+not appear.
+
+### 14.7 A DI test must override `AppConfig`, not `process.env`
+
+`SmsModule`'s provider factory reads `AppConfig`, which is built once from the validated environment
+when `ConfigModule` is compiled. Setting `process.env.SMS_PROVIDER` after that changes nothing, and a
+test that did so would assert the default and pass for the wrong reason. `sms.module.test.ts` uses
+`overrideProvider(AppConfig)` with only the keys the module reads, so a newly added config key that
+the factory starts using fails the test rather than silently reading `undefined`.
+
+### 14.8 Test counts at the end of T2.09
+
+```
+@etarkari/shared   44 passed
+@etarkari/api     418 passed, 19 skipped
+  of which         49 are SMS unit tests (5 files)
+```
+
+Verified on a real boot after `nest build`: `SmsModule dependencies initialized`,
+`Nest application successfully started`, `/health` 200.

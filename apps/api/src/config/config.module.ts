@@ -116,6 +116,9 @@ export class AppConfig implements Env {
   get SMS_DAILY_BUDGET(): number {
     return this.env.SMS_DAILY_BUDGET;
   }
+  get TZ(): string {
+    return this.env.TZ;
+  }
 
   get DEV_FIXED_OTP(): string | undefined {
     return this.env.DEV_FIXED_OTP;

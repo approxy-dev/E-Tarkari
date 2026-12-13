@@ -227,6 +227,28 @@ describe('validateEnv failures', () => {
     expect(env.ENCRYPTION_KEY_PREVIOUS_VERSIONS).toEqual([]);
   });
 
+  it('defaults TZ to Nepal, because a UTC day boundary is 05:45 local', () => {
+    expect(validateEnv({ ...devBase }).TZ).toBe('Asia/Kathmandu');
+  });
+
+  it('accepts any timezone the runtime knows', () => {
+    for (const zone of ['UTC', 'Asia/Kathmandu', 'Asia/Kolkata', 'America/New_York']) {
+      expect(validateEnv({ ...devBase, TZ: zone }).TZ).toBe(zone);
+    }
+  });
+
+  it('refuses a timezone that does not exist, rather than failing inside a request', () => {
+    // A misspelled zone would throw at the first `Intl.DateTimeFormat`, which is
+    // inside the SMS budget check — a 500 on every OTP request instead of a boot
+    // failure. Verified against ICU: `Asia/Katmandu` is a real alias and
+    // `+05:45` is a valid offset zone, so neither belongs in this list.
+    for (const zone of ['Nepal', '', 'asia/kathmandu ', 'Mars/Olympus', 'Asia/Kathmandoo']) {
+      expect(() => validateEnv({ ...devBase, TZ: zone }), JSON.stringify(zone)).toThrow(
+        /IANA timezone/,
+      );
+    }
+  });
+
   it('parses a previous-key keyring with matching versions in the same order', () => {
     // Parallel comma-separated lists, because a map would need its own parser
     // and a second format to get wrong.
