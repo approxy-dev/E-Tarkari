@@ -130,3 +130,10 @@ jobs:
 
       - name: Concurrency tests
         run: node scripts/db.mjs concurrency
+
+      # The API integration suite needs a real database and writes to it, so it
+      # runs against its own freshly migrated database, never the seeded dev one.
+      - name: API integration tests
+        run: |
+          node scripts/db.mjs test-create
+          pnpm --filter @etarkari/api exec vitest run test/

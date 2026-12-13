@@ -3,35 +3,42 @@ import type { ErrorCode } from '@etarkari/shared/constants';
 /**
  * Maps PostgreSQL errors to stable error codes.
  *
- * Two mechanisms (the schema uses both):
- *  1. Custom exceptions raised by DB functions with `RAISE EXCEPTION` and a
- *     message like `OUT_OF_STOCK: ...` — that prefix is the code.
- *  2. Named constraints (e.g. `orders_uq_idempotency`) that the triggers rely on.
+ * Three mechanisms, checked in this order because a message prefix is the most
+ * specific signal and a bare SQLSTATE is the least:
  *
- * Anything unrecognised becomes INTERNAL_ERROR and is logged with full detail,
- * never exposed to the client (Playbook 2.2 #5).
+ *   1. A message prefix. Our own functions `RAISE EXCEPTION 'CODE: ...'`, and
+ *      the schema's triggers raise prose such as `user role cannot be changed`.
+ *   2. A named constraint. A unique violation on `uq_users_phone` means the
+ *      phone is taken; the same SQLSTATE elsewhere means something else.
+ *   3. A SQLSTATE fallback for everything that carries no better signal.
+ *
+ * Anything unrecognised becomes INTERNAL_ERROR, is logged in full by the
+ * exception filter and is never described to the client (Playbook 2.2 #5).
+ *
+ * The tables below are data on purpose: Phases 3-5 add order, coupon and
+ * inventory codes by appending a row, not by editing the matching logic.
  */
 
-/** Raised by Table_05.sql functions. Kept in sync with the SQL suite. */
-const SQLSTATE_TO_CODE: Record<string, ErrorCode> = {
-  '23505': 'VALIDATION_ERROR', // unique_violation (unmapped ones)
-  '23503': 'VALIDATION_ERROR', // foreign_key_violation
-  '23514': 'VALIDATION_ERROR', // check_violation
-  '22P02': 'VALIDATION_ERROR', // invalid_text_representation
-  '40001': 'INTERNAL_ERROR', // serialization_failure -> retried by withTx
-  '40P01': 'INTERNAL_ERROR', // deadlock_detected -> retried by withTx
-};
+/**
+ * Message prefixes raised by our SQL, checked first.
+ *
+ * Order matters. `COUPON_EXPIRED` must precede `COUPON`, and
+ * `COUPON_LIMIT_REACHED` must precede both, or every coupon failure would be
+ * reported as the generic `COUPON_INVALID`.
+ */
+const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
+  // ---- Phase 2: identity --------------------------------------------------
+  [/user role cannot be changed/i, 'ROLE_IMMUTABLE'],
+  [/must reference a/i, 'ROLE_MISMATCH'],
+  [/role mismatch|wrong role/i, 'ROLE_MISMATCH'],
+  [/^ROLE_IMMUTABLE/i, 'ROLE_IMMUTABLE'],
+  [/^ROLE_MISMATCH/i, 'ROLE_MISMATCH'],
+  [/^ADDRESS_LIMIT/i, 'ADDRESS_LIMIT_REACHED'],
+  [/^ADDRESS_DEFAULT/i, 'ADDRESS_DEFAULT_CONFLICT'],
+  [/^ACCOUNT_UNAVAILABLE|account is (?:deleted|suspended)/i, 'ACCOUNT_UNAVAILABLE'],
+  [/^REFRESH_REUSED|refresh token (?:was )?reused/i, 'REFRESH_REUSED'],
 
-const CONSTRAINT_TO_CODE: Array<[RegExp, ErrorCode]> = [
-  [/inventory/i, 'OUT_OF_STOCK'],
-  [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
-  [/offer|redemption|coupon/i, 'COUPON_INVALID'],
-  [/wallet/i, 'VALIDATION_ERROR'],
-  [/users_phone/i, 'PHONE_TAKEN'],
-  [/users_email/i, 'EMAIL_TAKEN'],
-];
-
-const MESSAGE_PREFIX_TO_CODE: Array<[RegExp, ErrorCode]> = [
+  // ---- Phase 3-5: orders, stock, coupons ---------------------------------
   [/^OUT_OF_STOCK/i, 'OUT_OF_STOCK'],
   [/^STORE_CLOSED/i, 'STORE_CLOSED'],
   [/^STORE_NOT_APPROVED/i, 'STORE_NOT_APPROVED'],
@@ -49,7 +56,51 @@ const MESSAGE_PREFIX_TO_CODE: Array<[RegExp, ErrorCode]> = [
   [/^PAYMENT_AMOUNT/i, 'PAYMENT_AMOUNT_MISMATCH'],
   [/^ORDER_NOT_PAYABLE/i, 'ORDER_NOT_PAYABLE'],
   [/^ACCOUNT_SUSPENDED/i, 'ACCOUNT_SUSPENDED'],
+  [/^PAYMENT_FAILED/i, 'PAYMENT_FAILED'],
 ];
+
+/**
+ * Constraint names, matched as substrings of `error.constraint`.
+ *
+ * A unique violation is only a meaningful 409 when we know which index it was.
+ * `uq_users_phone` is partial (live rows only), so a soft-deleted account may
+ * still hold a phone; the constraint name is the only way to tell that apart
+ * from an unrelated unique violation.
+ */
+const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
+  [/uq_users_phone|users_phone/i, 'PHONE_TAKEN'],
+  [/uq_users_email|users_email/i, 'EMAIL_TAKEN'],
+  // Should be impossible through the API: the partial unique index and the
+  // "set the others false" update run in one transaction. Surfacing it as a
+  // retryable conflict is better than a 500, and the log still flags the bug.
+  [/uq_default_address|default_address/i, 'ADDRESS_DEFAULT_CONFLICT'],
+  [/chk_phone_format|phone_format/i, 'VALIDATION_ERROR'],
+  [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
+  [/inventory/i, 'OUT_OF_STOCK'],
+  [/offer|redemption|coupon/i, 'COUPON_INVALID'],
+  [/wallet/i, 'VALIDATION_ERROR'],
+];
+
+/**
+ * SQLSTATE fallback for errors that carry no usable constraint or message.
+ *
+ * 40001 and 40P01 are retryable rather than user errors: `withTx` retries them
+ * when the caller declared the work idempotent, and this entry is what a caller
+ * sees when it did not.
+ */
+const SQLSTATE_TO_CODE: Readonly<Record<string, ErrorCode>> = {
+  '57014': 'DB_TIMEOUT', // query_canceled (statement_timeout)
+  '23505': 'VALIDATION_ERROR', // unique_violation with an unmapped index
+  '23503': 'RELATED_RECORD_NOT_FOUND', // foreign_key_violation
+  '23514': 'VALIDATION_ERROR', // check_violation
+  '22P02': 'VALIDATION_ERROR', // invalid_text_representation
+  '22003': 'VALIDATION_ERROR', // numeric_value_out_of_range
+  '40001': 'INTERNAL_ERROR', // serialization_failure -> retried by withTx
+  '40P01': 'INTERNAL_ERROR', // deadlock_detected -> retried by withTx
+};
+
+/** SQLSTATEs worth retrying. Only these, and only when the caller opted in. */
+const RETRYABLE_SQLSTATE = new Set(['40001', '40P01']);
 
 export interface MappedDbError {
   code: ErrorCode;
@@ -60,18 +111,30 @@ export interface MappedDbError {
 }
 
 interface PgLikeError {
-  code?: string;
-  constraint?: string;
-  message?: string;
-  detail?: string;
+  code?: unknown;
+  constraint?: unknown;
+  message?: unknown;
+  detail?: unknown;
+}
+
+/** Returns a string field from an unknown error without throwing. */
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/** True when the value is a Postgres error, i.e. carries a 5-character SQLSTATE. */
+export function isPgError(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const code = (value as PgLikeError).code;
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code);
 }
 
 /** Maps a caught database error. Pure function: safe to unit-test. */
 export function mapDbError(error: unknown): MappedDbError {
-  const pgError = error as PgLikeError;
-  const sqlstate = pgError?.code ?? '';
-  const message = pgError?.message ?? (error instanceof Error ? error.message : String(error));
-  const constraint = pgError?.constraint ?? '';
+  const pgError = (typeof error === 'object' && error !== null ? error : {}) as PgLikeError;
+  const sqlstate = str(pgError.code);
+  const constraint = str(pgError.constraint);
+  const message = str(pgError.message) || (error instanceof Error ? error.message : String(error));
 
   for (const [pattern, code] of MESSAGE_PREFIX_TO_CODE) {
     if (pattern.test(message)) {
@@ -82,16 +145,17 @@ export function mapDbError(error: unknown): MappedDbError {
   if (constraint) {
     for (const [pattern, code] of CONSTRAINT_TO_CODE) {
       if (pattern.test(constraint)) {
-        return { code, retryable: false, detail: message };
+        // A unique violation on the default-address index is a lost race, not a
+        // permanent refusal, so it is the one constraint hit worth retrying.
+        return { code, retryable: code === 'ADDRESS_DEFAULT_CONFLICT', detail: message };
       }
     }
   }
 
-  const retryable = sqlstate === '40001' || sqlstate === '40P01';
-  const fallback = SQLSTATE_TO_CODE[sqlstate];
+  const retryable = RETRYABLE_SQLSTATE.has(sqlstate);
   return {
-    code: fallback ?? 'INTERNAL_ERROR',
+    code: SQLSTATE_TO_CODE[sqlstate] ?? 'INTERNAL_ERROR',
     retryable,
-    detail: `${sqlstate || 'no-sqlstate'}: ${message}`,
+    detail: sqlstate ? `${sqlstate}: ${message}` : message,
   };
 }

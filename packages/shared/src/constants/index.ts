@@ -33,6 +33,24 @@ export const ERROR_CODES = [
   'KYC_REQUIRED',
   'EMAIL_TAKEN',
   'PHONE_TAKEN',
+
+  // ---- Phase 2: identity and access -------------------------------------
+  'INVALID_CREDENTIALS',
+  'OTP_INVALID',
+  'REFRESH_INVALID',
+  'REFRESH_REUSED',
+  'ACCOUNT_UNAVAILABLE',
+  'MFA_REQUIRED',
+  'MFA_INVALID',
+  'CSRF_INVALID',
+  'ACCOUNT_HAS_ACTIVE_ORDERS',
+  'ADDRESS_LIMIT_REACHED',
+  'ADDRESS_DEFAULT_CONFLICT',
+  'ROLE_IMMUTABLE',
+  'ROLE_MISMATCH',
+  'RELATED_RECORD_NOT_FOUND',
+  'DB_TIMEOUT',
+  'NOT_IMPLEMENTED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -80,6 +98,27 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   KYC_REQUIRED: 403,
   EMAIL_TAKEN: 409,
   PHONE_TAKEN: 409,
+
+  // ---- Phase 2: identity and access -------------------------------------
+  // 401 for anything the client could fix by authenticating again; 403 only
+  // when the identity is known and the action is refused.
+  INVALID_CREDENTIALS: 401,
+  OTP_INVALID: 401,
+  REFRESH_INVALID: 401,
+  REFRESH_REUSED: 401,
+  ACCOUNT_UNAVAILABLE: 401,
+  MFA_REQUIRED: 401,
+  MFA_INVALID: 401,
+  CSRF_INVALID: 403,
+  ACCOUNT_HAS_ACTIVE_ORDERS: 409,
+  ADDRESS_LIMIT_REACHED: 409,
+  ADDRESS_DEFAULT_CONFLICT: 409,
+  ROLE_IMMUTABLE: 409,
+  ROLE_MISMATCH: 409,
+  RELATED_RECORD_NOT_FOUND: 409,
+  // The database gave up rather than the request being wrong: retryable.
+  DB_TIMEOUT: 503,
+  NOT_IMPLEMENTED: 501,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

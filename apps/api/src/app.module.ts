@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { AppConfig, ConfigModule } from './config/config.module.js';
+import { DbModule } from './db/db.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { buildLoggerConfig } from './common/logging/logger.config.js';
 
@@ -22,6 +23,7 @@ import { buildLoggerConfig } from './common/logging/logger.config.js';
           pretty: config.NODE_ENV === 'development',
         }),
     }),
+    DbModule,
     HealthModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...
   ],
