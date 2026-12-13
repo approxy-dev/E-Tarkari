@@ -1,0 +1,294 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { CacheStore } from '../cache/cache-store.js';
+import { AuditService } from '../common/audit/audit.service.js';
+import { SessionService } from './session.service.js';
+import type { SessionRepository } from './session.repository.js';
+import type { TokenService } from './token.service.js';
+import type { AppConfig } from '../config/config.module.js';
+import type { DbService, TxClient } from '../db/db.service.js';
+
+/**
+ * The failure paths that a real database run cannot reach.
+ *
+ * The integration suite proves the SQL and the rotation algorithm; this file is
+ * about what happens when the cache is down. Those branches decide whether an
+ * outage becomes a security hole or just a slow day, and they are exactly the
+ * ones that never execute in a passing test suite unless forced.
+ *
+ * `withTx` is faked rather than run: the point here is the service's decisions
+ * around the transaction, not the transaction itself.
+ */
+
+const CONFIG = {
+  JWT_ACCESS_TTL_SECONDS: 900,
+  JWT_REFRESH_TTL_DAYS: 30,
+  requireSecret: (name: string) => `secret-${name}`,
+} as unknown as AppConfig;
+
+const MOBILE = { client: 'mobile' as const, ip: '203.0.113.5' };
+
+/** A cache whose every method can be made to fail. */
+function fakeCache(fail: 'none' | 'all' | 'read' = 'none'): CacheStore & { sets: string[] } {
+  const sets: string[] = [];
+  const boom = () => {
+    throw new Error('cache is down');
+  };
+  return {
+    sets,
+    get: async () => (fail === 'all' || fail === 'read' ? boom() : null),
+    set: async (key) => {
+      if (fail === 'all') boom();
+      sets.push(key);
+    },
+    del: async () => undefined,
+    mget: async () => (fail === 'all' || fail === 'read' ? boom() : [null, null]),
+    incrWithTtl: async () => 1,
+    ping: async () => fail !== 'all',
+    ttl: async () => 100,
+    close: async () => undefined,
+  };
+}
+
+/** A `withTx` that just calls the callback with a stub client. */
+function fakeDb(): DbService {
+  return {
+    withTx: async <T>(_actor: string | null, fn: (c: TxClient) => Promise<T>): Promise<T> =>
+      fn({ query: async () => ({ rows: [], rowCount: 0 }) }),
+  } as unknown as DbService;
+}
+
+function fakeTokens(): TokenService {
+  return {
+    sign: async () => ({ token: 'signed.access.token', expiresIn: 900 }),
+    verify: async () => {
+      throw new Error('not used');
+    },
+    accessTtlSeconds: 900,
+  } as unknown as TokenService;
+}
+
+function repoWith(overrides: Partial<Record<string, unknown>> = {}): SessionRepository {
+  return {
+    hash: (token: string) => `hash:${token}`,
+    insert: async () => ({ id: 'row-1', familyId: 'family-1' }),
+    lockByHash: async () => null,
+    findAccount: async () => ({ id: 'u1', role: 'customer', status: 'active', deleted_at: null }),
+    markRotated: async () => true,
+    revokeFamily: async () => 1,
+    revokeAllForUser: async () => 1,
+    findFamily: async () => 'family-1',
+    ...overrides,
+  } as unknown as SessionRepository;
+}
+
+function build(
+  options: { cache?: CacheStore; repo?: SessionRepository; audit?: AuditService } = {},
+): SessionService {
+  return new SessionService(
+    fakeDb(),
+    options.repo ?? repoWith(),
+    fakeTokens(),
+    options.audit ?? new AuditService(),
+    options.cache ?? fakeCache(),
+    CONFIG,
+  );
+}
+
+describe('SessionService deny-list', () => {
+  it('fails open when the cache cannot be read', async () => {
+    // A cache outage must not log every user out. The exposure is bounded by the
+    // access TTL and the refresh token is already revoked in the database.
+    const service = build({ cache: fakeCache('all') });
+    await expect(service.isDenied('u1', 'family-1')).resolves.toBe(false);
+  });
+
+  it('reports denied when either key is present', async () => {
+    const cases: Array<[string | null, string | null, boolean]> = [
+      ['1', null, true],
+      [null, '1', true],
+      ['1', '1', true],
+      [null, null, false],
+    ];
+
+    for (const [user, sid, expected] of cases) {
+      const cache = { ...fakeCache(), mget: async () => [user, sid] } as unknown as CacheStore;
+      expect(await build({ cache }).isDenied('u1', 'f1'), `${String(user)}/${String(sid)}`).toBe(
+        expected,
+      );
+    }
+  });
+
+  it('reads both keys in one round trip', async () => {
+    // This runs on every authenticated request; two `get`s would double the
+    // cache traffic of the check whose whole value is being cheap.
+    const mget = vi.fn(async () => [null, null]);
+    const cache = { ...fakeCache(), mget } as unknown as CacheStore;
+
+    await build({ cache }).isDenied('u1', 'f1');
+
+    expect(mget).toHaveBeenCalledTimes(1);
+    expect(mget).toHaveBeenCalledWith(['deny:user:u1', 'deny:sid:f1']);
+  });
+});
+
+describe('SessionService revocation when the cache is down', () => {
+  it('still revokes rows and only logs the deny failure', async () => {
+    // The row revocation is authoritative. A cache failure here must degrade to
+    // "the refresh token is dead, its access token expires shortly", not to
+    // "logout returned an error".
+    const revoked: string[] = [];
+    const service = build({
+      cache: fakeCache('all'),
+      repo: repoWith({
+        revokeAllForUser: async (_client: TxClient, userId: string) => {
+          revoked.push(userId);
+          return 3;
+        },
+      }),
+    });
+
+    await expect(service.revokeAllForUser('u1', MOBILE)).resolves.toBe(3);
+    expect(revoked).toEqual(['u1']);
+  });
+
+  it('treats an unknown token at logout as success', async () => {
+    // A client retrying a logout must not see a failure, and an unknown token
+    // must not reveal whether it was ever issued.
+    const service = build({ repo: repoWith({ findFamily: async () => null }) });
+    await expect(service.revokeFamily('unknown', MOBILE)).resolves.toBeUndefined();
+  });
+
+  it('writes the deny entry with the access TTL, not the refresh TTL', async () => {
+    // A longer TTL is a leak; a shorter one leaves a revoked token live. The
+    // assertion is on the TTL argument, because that is the whole claim.
+    const calls: Array<{ key: string; ttl: number }> = [];
+    const cache = {
+      ...fakeCache(),
+      set: async (key: string, _value: string, ttl: number) => {
+        calls.push({ key, ttl });
+      },
+    } as unknown as CacheStore;
+
+    await build({ cache }).revokeAllForUser('u1', MOBILE);
+
+    expect(calls).toEqual([{ key: 'deny:user:u1', ttl: 900 }]);
+    // Not the 30-day refresh lifetime, which would keep a dead entry for a month.
+    expect(calls[0]?.ttl).not.toBe(30 * 24 * 60 * 60);
+  });
+});
+
+describe('SessionService audit failures', () => {
+  it('does not break logout when the audit write fails', async () => {
+    // The event already happened; failing the request would tell the client a
+    // logout did not occur when the rows are already revoked.
+    const audit = new AuditService();
+    vi.spyOn(audit, 'record').mockResolvedValue(false);
+
+    const service = build({ audit });
+    await expect(service.revokeFamily('token', MOBILE)).resolves.toBeUndefined();
+  });
+});
+
+describe('SessionService rotation refusals', () => {
+  it('throws REFRESH_INVALID for a token that was never issued', async () => {
+    const service = build({ repo: repoWith({ lockByHash: async () => null }) });
+    await expect(service.rotate('nope', MOBILE)).rejects.toMatchObject({
+      code: 'REFRESH_INVALID',
+      statusCode: 401,
+    });
+  });
+
+  it('throws ACCOUNT_UNAVAILABLE for a suspended account and revokes the family', async () => {
+    const revokeFamily = vi.fn(async () => 1);
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          expires_at: new Date(Date.now() + 60_000),
+          revoked_at: null,
+        }),
+        findAccount: async () => ({
+          id: 'u1',
+          role: 'customer',
+          status: 'suspended',
+          deleted_at: null,
+        }),
+        revokeFamily,
+      }),
+    });
+
+    await expect(service.rotate('token', MOBILE)).rejects.toMatchObject({
+      code: 'ACCOUNT_UNAVAILABLE',
+    });
+    expect(revokeFamily).toHaveBeenCalledWith(expect.anything(), 'family-1');
+  });
+
+  it('treats a revoked row as reuse even when it has also expired', async () => {
+    // Ordering matters: an attacker who steals a token and sits on it past
+    // expiry must still trigger detection. Reporting "invalid" would leave the
+    // legitimate chain intact and the theft unnoticed.
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          expires_at: new Date(Date.now() - 86_400_000),
+          revoked_at: new Date(Date.now() - 1000),
+        }),
+      }),
+    });
+
+    await expect(service.rotate('stolen', MOBILE)).rejects.toMatchObject({
+      code: 'REFRESH_REUSED',
+    });
+  });
+
+  it('rejects an expired but unrevoked token as invalid and revokes nothing', async () => {
+    const revokeFamily = vi.fn(async () => 1);
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          expires_at: new Date(Date.now() - 1000),
+          revoked_at: null,
+        }),
+        revokeFamily,
+      }),
+    });
+
+    await expect(service.rotate('old', MOBILE)).rejects.toMatchObject({ code: 'REFRESH_INVALID' });
+    // A genuinely expired token is not evidence of anything, so the family of a
+    // client that simply did not refresh in time survives.
+    expect(revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('refuses a user whose role is not in the enum rather than minting a token', async () => {
+    // The database constrains this, so reaching it means the enum drifted. An
+    // unmatched role in a token would deny everything for that user and look like
+    // a permissions bug.
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          expires_at: new Date(Date.now() + 60_000),
+          revoked_at: null,
+        }),
+        findAccount: async () => ({
+          id: 'u1',
+          role: 'superadmin',
+          status: 'active',
+          deleted_at: null,
+        }),
+      }),
+    });
+
+    await expect(service.rotate('token', MOBILE)).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+  });
+});

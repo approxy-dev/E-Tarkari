@@ -80,4 +80,23 @@ export const Errors = {
    * this, because telling them apart is an oracle. The reason stays in the log.
    */
   otpInvalid: () => new AppError('OTP_INVALID'),
+  /**
+   * A refresh token that is unknown, expired, or belongs to a dead account.
+   *
+   * The client's only useful next step is to log in again, so one code covers all
+   * three: distinguishing "expired" from "never existed" tells an attacker
+   * whether a guessed token was ever real.
+   */
+  refreshInvalid: () => new AppError('REFRESH_INVALID'),
+  /**
+   * A refresh token that had already been rotated.
+   *
+   * Deliberately distinct from `refreshInvalid`, and the one case where the client
+   * is told more: this is evidence of theft, the whole family has been revoked,
+   * and the legitimate user needs to know they were logged out for a reason
+   * rather than assume the app is broken.
+   */
+  refreshReused: () => new AppError('REFRESH_REUSED'),
+  /** The session is real but the account is suspended or deleted. */
+  accountUnavailable: () => new AppError('ACCOUNT_UNAVAILABLE'),
 };

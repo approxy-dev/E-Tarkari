@@ -11,6 +11,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { CryptoModule } from './crypto/crypto.module.js';
 import { SmsModule } from './sms/sms.module.js';
 import { OtpModule } from './auth/otp.module.js';
+import { SessionModule } from './auth/session.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,9 @@ import { OtpModule } from './auth/otp.module.js';
     // controller of its own, because a route that verifies a code but cannot yet
     // mint a session would be a broken contract in the published document.
     OtpModule,
+    // T2.11. Tokens and rotating refresh tokens; no controller for the same
+    // reason as `OtpModule` above.
+    SessionModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...

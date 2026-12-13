@@ -734,3 +734,109 @@ in the real graph (which is what catches a `import type` DI failure), and T2.12 
 The two integration suites need `pnpm db:test-create` and skip cleanly without it. They are the only
 proof of the SQL: the fake in `otp.service.test.ts` reimplements the guards it is meant to be checked
 against, so a fake that passes proves only that the two fakes agree.
+
+# T2.11 notes (appended)
+
+Append-only sections for T2.11. See §15 for T2.10.
+
+---
+
+#### T2.11 — JWT access and rotating refresh tokens
+
+### 16.1 The reuse detection had to commit before it could throw
+
+The spec's rotation algorithm detects reuse and then fails the request. Written literally inside a
+transaction, the two cancel out: `DbService.withTx` rolls back on a thrown error, so the
+`revokeFamily` that is supposed to kill the stolen chain would be undone by the very `throw` that
+reports the theft. The attacker's session would survive the detection that found it, and every test
+that only asserts the 401 would pass.
+
+`rotate` therefore runs the transaction to a **normal return** that _describes_ the outcome
+(`rotated | reuse | invalid | unavailable`), commits, and only then throws. The integration suite
+asserts the consequence, not the mechanism: after a reuse rejection, the successor token must also
+fail, and `count(*) WHERE revoked_at IS NULL` must be zero.
+
+### 16.2 `FOR UPDATE` outside a transaction locks nothing
+
+The first draft of `SessionRepository` used `DbService.query` for the locking select. That borrows a
+pooled connection for one statement, so the row lock is released the moment the select returns — the
+following `UPDATE` runs outside it and two concurrent refreshes can both conclude "not reused" and
+both mint a successor. One family, two live branches.
+
+Every method now takes a `TxClient` and cannot be called without one. An optional `client` that
+defaults to the pool is exactly how this bug comes back, so there is no such overload.
+
+Measured proof: two concurrent `rotate` calls on the same token produce exactly one fulfilment and
+one `REFRESH_REUSED`, and zero live rows afterwards.
+
+### 16.3 `jose`, and `requiredClaims`
+
+`jose` 6.3.1 (ESM-native, ADR 0002) rather than `@nestjs/jwt`. The algorithm is pinned on verify
+(`algorithms: ['HS256']`), so `alg: none` and HS512-with-the-right-secret are both rejected.
+
+One measured gap: **`jose` accepts a correctly signed token that has no `exp` claim.** Verified
+directly — a token with `sub`, `role`, `sid`, `iss`, `aud` and no expiry verified successfully, which
+is a permanent credential. `requiredClaims: ['sub','role','sid','jti','exp','iat']` closes it, and a
+test forges a token with no `exp` to hold that shut.
+
+Claim _types_ are checked after verification. `requiredClaims` proves presence, not type; a
+`role: 42` would otherwise reach the authorization guard as a truthy number matching no role, which
+presents as a permissions bug rather than as a bad token.
+
+### 16.4 `issue` has no `role` parameter, deliberately
+
+The natural signature is `issue(userId, role, ctx)` — the login flow has just loaded the user. That
+signature means the only thing between a caller and an admin token is that caller passing the right
+value, and a `role` argument enforces nothing at runtime. The role is read from the row inside the
+same transaction; the cost is one indexed lookup per login.
+
+`issue` also refuses a suspended or deleted account, so a session cannot be created that would be
+refused on its first refresh a minute later.
+
+### 16.5 The audit seam, and why a savepoint
+
+T2.11 must write `auth.refresh_reuse`; T2.12 writes `auth.login`. Rather than two INSERTs that must
+stay identical, `AuditService.record(client, event)` is the single writer; T2.18 widens it into the
+full catalog.
+
+The spec requires that an audit failure must not break the request. Catching the error is not enough
+**inside a transaction**: in PostgreSQL the first failed statement aborts the whole transaction, so
+every statement after it fails with `25P02 current transaction is aborted` and the caller's work is
+lost. The INSERT is wrapped in a `SAVEPOINT`, so a rejected audit row is recoverable and the
+surrounding transaction still commits.
+
+Proved against real PostgreSQL by forcing the INSERT to fail two ways (an over-long `action`, and a
+non-existent `actor_user_id`): the next statement still runs and the caller's `UPDATE` still commits.
+
+### 16.6 The deny-list fails open, and says so
+
+`isDenied(userId, sid)` is one `mget` of `deny:user:{id}` and `deny:sid:{family}` — one round trip,
+because this runs on every authenticated request. A cache error returns `false` and logs a warning:
+an outage must not log everyone out. The exposure is bounded by the access TTL, and the refresh token
+behind it is already revoked in the database.
+
+`revokeAllForUser` writes one `deny:user` entry rather than enumerating families, so it works
+regardless of how many sessions the user has. Both deny keys use the **access** TTL, never the 30-day
+refresh lifetime — a longer entry is a leak, a shorter one leaves a revoked token live.
+
+### 16.7 Concurrent rotation is a documented loss
+
+Two clients refreshing the same token at once get one success and one `REFRESH_REUSED`, and the
+family is revoked. That is harsh but correct: the server cannot tell a racing client from a thief,
+and the spec accepts it. The client rule is "serialize refresh calls", and the test asserts the
+behaviour rather than hoping it does not happen.
+
+### 16.8 Test counts at the end of T2.11
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     49 files           572 passed, 19 skipped
+  of which   token.service (unit)                  19
+             session.service (unit, failure paths) 12
+             session.service.integration           25   (real database)
+             audit.service.integration              6   (real database, savepoint proof)
+             session.module                         2
+```
+
+`session.service.integration` and `audit.service.integration` need `pnpm db:test-create` and skip
+cleanly without it.
