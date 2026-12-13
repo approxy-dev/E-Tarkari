@@ -50,6 +50,10 @@ export const PAYMENT_STATUSES = [
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+// 0008 (T5.01): a payment funds an order or a wallet top-up.
+export const PAYMENT_PURPOSES = ['order', 'wallet_topup'] as const;
+export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
+
 export const RIDER_STATUSES = ['offline', 'online', 'busy'] as const;
 export type RiderStatus = (typeof RIDER_STATUSES)[number];
 
@@ -175,6 +179,7 @@ export const DB_ENUM_VALUES = {
   order_status: ORDER_STATUSES,
   payment_method: PAYMENT_METHODS,
   payment_status: PAYMENT_STATUSES,
+  payment_purpose: PAYMENT_PURPOSES,
   rider_status: RIDER_STATUSES,
   vehicle_type: VEHICLE_TYPES,
   rider_doc_type: RIDER_DOC_TYPES,

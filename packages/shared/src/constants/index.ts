@@ -93,6 +93,13 @@ export const ERROR_CODES = [
   // `preparing`) so the packing client can highlight the unweighed
   // lines instead of reporting a state error.
   'ORDER_ITEMS_UNWEIGHED',
+
+  // ---- Phase 5: payments, wallet, refunds (T5.01) ------------------------
+  // The 0008 transition guards refuse illegal payment/refund walks
+  // (paid -> pending, processed -> failed, a forged refunded payment).
+  // Like STORE/OFFER_STATUS_CONFLICT, the current status is the conflict.
+  'PAYMENT_STATUS_CONFLICT',
+  'REFUND_STATUS_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -237,6 +244,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // order's current state, like INVALID_ORDER_STATE — weigh every
   // line first and the same call succeeds.
   ORDER_ITEMS_UNWEIGHED: 409,
+  // Phase 5 (T5.01): illegal payment/refund transitions, 409 like the
+  // other status conflicts.
+  PAYMENT_STATUS_CONFLICT: 409,
+  REFUND_STATUS_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

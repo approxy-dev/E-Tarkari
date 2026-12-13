@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DB_ENUM_VALUES, ORDER_STATUSES, PAYMENT_METHODS, USER_ROLES, isEnumValue } from './index';
+import {
+  DB_ENUM_VALUES,
+  ORDER_STATUSES,
+  PAYMENT_METHODS,
+  PAYMENT_PURPOSES,
+  USER_ROLES,
+  isEnumValue,
+} from './index';
 
 describe('DB enum mirrors', () => {
   it('match the values in Table_05.sql section 1', () => {
@@ -18,10 +25,12 @@ describe('DB enum mirrors', () => {
       'cancelled',
     ]);
     expect(PAYMENT_METHODS).toEqual(['cod', 'esewa', 'khalti', 'wallet']);
+    // 0008 (T5.01) payment_purpose.
+    expect(PAYMENT_PURPOSES).toEqual(['order', 'wallet_topup']);
   });
 
   it('expose every enum through DB_ENUM_VALUES', () => {
-    expect(Object.keys(DB_ENUM_VALUES)).toHaveLength(28);
+    expect(Object.keys(DB_ENUM_VALUES)).toHaveLength(29);
     for (const values of Object.values(DB_ENUM_VALUES)) {
       expect(values.length).toBeGreaterThan(0);
       expect(new Set(values).size).toBe(values.length);

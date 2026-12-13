@@ -169,5 +169,44 @@ SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000f2', false);
 SELECT public.hc_denied('H32 plain staff cannot set the threshold through the function',
   $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
                                            '00000000-0000-0000-0000-000000002001', 1)$q$);
+-- Phase 5 T5.01 (0008): payment/refund transition guards. The delivered
+-- order above carries a paid COD payment; app_backend may walk legal
+-- edges (top-up initiation, refund queueing/processing below) but
+-- cannot forge a refunded payment, a born-processed refund, or a
+-- second processing of a terminal refund.
+SELECT public.hc_denied('H33 a refunded payment cannot be forged directly',
+  $q$UPDATE payments SET status = 'refunded'
+      WHERE order_id = '00000000-0000-0000-0000-00000000e001'$q$);
+SELECT public.hc_denied('H34 a refund cannot be inserted already processed',
+  $q$INSERT INTO refunds(order_id, amount, status)
+     VALUES ('00000000-0000-0000-0000-00000000e001', 1, 'processed')$q$);
+SELECT public.hc_denied('H35 payment amount cannot be rewritten',
+  $q$UPDATE payments SET amount = 1
+      WHERE order_id = '00000000-0000-0000-0000-00000000e001'$q$);
+SELECT public.hc_denied('H36 payment guard functions are not directly callable',
+  $q$SELECT guard_payment_transition()$q$);
+INSERT INTO payments(user_id, purpose, method, amount, idempotency_key)
+VALUES ('00000000-0000-0000-0000-000000000011', 'wallet_topup', 'esewa', 10, 'hc-topup-1');
+SELECT CASE WHEN EXISTS (SELECT 1 FROM payments
+                          WHERE idempotency_key = 'hc-topup-1'
+                            AND purpose = 'wallet_topup' AND order_id IS NULL
+                            AND status = 'pending')
+            THEN 'PASS' ELSE 'FAIL' END || ' H37 app_backend can initiate a wallet top-up payment';
+SELECT public.hc_denied('H38 top-up idempotency key cannot be replayed as a new payment',
+  $q$INSERT INTO payments(user_id, purpose, method, amount, idempotency_key)
+     VALUES ('00000000-0000-0000-0000-000000000011', 'wallet_topup', 'esewa', 10, 'hc-topup-1')$q$);
+INSERT INTO refunds(id, order_id, amount, reason)
+VALUES ('00000000-0000-0000-0000-00000000e002',
+        '00000000-0000-0000-0000-00000000e001', 10, 'hardening refund');
+UPDATE refunds SET status = 'processed'
+ WHERE id = '00000000-0000-0000-0000-00000000e002';
+SELECT public.hc_denied('H39 a processed refund cannot be walked to failed',
+  $q$UPDATE refunds SET status = 'failed'
+      WHERE id = '00000000-0000-0000-0000-00000000e002'$q$);
+SELECT CASE WHEN (SELECT status = 'processed' FROM refunds
+                   WHERE id = '00000000-0000-0000-0000-00000000e002')
+             AND (SELECT status = 'partially_refunded' FROM payments
+                   WHERE order_id = '00000000-0000-0000-0000-00000000e001')
+            THEN 'PASS' ELSE 'FAIL' END || ' H40 refund processing syncs the payment status once';
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

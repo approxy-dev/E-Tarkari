@@ -154,6 +154,34 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/only an admin can approve offers/i, 'FORBIDDEN'],
   [/approving an offer requires approved_by/i, 'FORBIDDEN'],
   [/a store offer can only target its own products/i, 'VALIDATION_ERROR'],
+
+  // ---- Phase 5: payments / wallet / refunds prose (T5.01, G7) ----------
+  // guard_refund_amount (0001, kept verbatim in 0008): refunds beyond
+  // what was paid are an amount mismatch, not a 500. The roadmap's
+  // PAYMENT_AMOUNT_MISMATCH already existed with en/ne strings.
+  [/refunds \(.*\) would exceed the amount paid/i, 'PAYMENT_AMOUNT_MISMATCH'],
+  // guard_wallet_txn_payment (0008): a top-up credit for the wrong
+  // amount is the same mismatch; a credit that does not match a paid
+  // top-up payment at all (pending, another user's, wrong reason) is
+  // a validation refusal.
+  [/wallet top-up credit \(.*\) does not match payment amount/i, 'PAYMENT_AMOUNT_MISMATCH'],
+  [/wallet transaction does not match a paid wallet top-up payment/i, 'VALIDATION_ERROR'],
+  // guard_payment_transition / guard_refund_amount (0008): illegal
+  // status walks — including a forged refunded payment and a refund
+  // processed twice — are status conflicts, like the store/offer ones.
+  [/invalid payment transition/i, 'PAYMENT_STATUS_CONFLICT'],
+  [/payment identity and amount fields are immutable/i, 'PAYMENT_STATUS_CONFLICT'],
+  [/payment is .* and its provider fields are frozen/i, 'PAYMENT_STATUS_CONFLICT'],
+  [/pending payment cannot have paid_at/i, 'PAYMENT_STATUS_CONFLICT'],
+  [/failed payment cannot have paid_at/i, 'PAYMENT_STATUS_CONFLICT'],
+  [/invalid refund transition/i, 'REFUND_STATUS_CONFLICT'],
+  [/refund identity and amount fields are immutable/i, 'REFUND_STATUS_CONFLICT'],
+  [/pending refund cannot have processed_at/i, 'REFUND_STATUS_CONFLICT'],
+  // Linkage coherence (0008 guards): the payer/link named does not
+  // belong to the order/payment it was attached to.
+  [/payment user does not match the order customer/i, 'VALIDATION_ERROR'],
+  [/wallet top-up payment requires a user/i, 'VALIDATION_ERROR'],
+  [/refund payment does not match a paid payment for this order/i, 'VALIDATION_ERROR'],
 ];
 
 /**
@@ -207,7 +235,19 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // reaching the idempotency unique means a writer outside that
   // lock (T4.07); it answers the same conflict a payload-mismatched
   // replay does, never a 500.
-  [/uq_order_idem|idempotency/i, 'IDEMPOTENCY_CONFLICT'],
+  // uq_payment_idempotency (0008) is named to land here too; a second
+  // wallet credit for one top-up payment (uq_wallet_txn_payment) and
+  // a duplicate provider webhook txn (uq_payment_provider_txn, 0001)
+  // are the same replay-conflict shape.
+  // Payment linkage/provider CHECKs (0008): the service validates the
+  // shape first; these are the backstops and must not be 500s. Ahead
+  // of the idempotency row: chk_payment_idempotency_key contains
+  // 'idempotency' but is a blank-key validation failure, not a replay.
+  [/chk_payment_|payments_.*_check/i, 'VALIDATION_ERROR'],
+  [
+    /uq_order_idem|idempotency|uq_wallet_txn_payment|uq_payment_provider_txn/i,
+    'IDEMPOTENCY_CONFLICT',
+  ],
   // Inventory (T3.08). A store movement's sign/zero CHECKs are
   // validation (the service answers field errors first; these are
   // the backstop) and must be matched before the balance CHECKs

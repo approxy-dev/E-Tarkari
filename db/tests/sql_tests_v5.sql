@@ -303,7 +303,10 @@ SELECT pg_temp.u(9602), id, 1 FROM order_items WHERE order_id = pg_temp.u(5301) 
 SELECT pg_temp.chk('J1 valid claim accepted (1 of 1.9 kg)', EXISTS (SELECT 1 FROM return_request_items WHERE return_request_id = pg_temp.u(9602)));
 INSERT INTO return_requests(id, order_id, customer_id, reason) VALUES (pg_temp.u(9603), pg_temp.u(5301), pg_temp.u(11), 'damaged');
 SELECT pg_temp.err('J2 cannot claim more than bought (1 + 1.5 > 1.9)', $q$INSERT INTO return_request_items(return_request_id, order_item_id, quantity) SELECT pg_temp.u(9603), id, 1.5 FROM order_items WHERE order_id = pg_temp.u(5301) AND variant_id = pg_temp.u(3001)$q$, 'exceeds purchased');
-INSERT INTO refunds(order_id, return_request_id, amount, reason, status) VALUES (pg_temp.u(5301), pg_temp.u(9602), 100, 'not fresh', 'processed');
+-- 0008 (T5.01): refunds start pending; processing is the transition
+-- that credits the wallet, so queue then process.
+INSERT INTO refunds(order_id, return_request_id, amount, reason) VALUES (pg_temp.u(5301), pg_temp.u(9602), 100, 'not fresh');
+UPDATE refunds SET status = 'processed' WHERE order_id = pg_temp.u(5301) AND return_request_id = pg_temp.u(9602);
 SELECT pg_temp.chk('J3 store_credit refund credits the wallet', (SELECT balance = 100 FROM wallets WHERE user_id = pg_temp.u(11)));
 SELECT pg_temp.err('J4 wallet cannot go negative', $q$INSERT INTO wallet_transactions(user_id, amount, reason) VALUES (pg_temp.u(11), -150, 'order_payment')$q$, 'negative|wallets_balance_check');
 UPDATE orders SET delivered_at = now() - interval '3 days' WHERE id = pg_temp.u(5301);

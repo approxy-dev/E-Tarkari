@@ -293,6 +293,74 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps payments/wallet/refund prose (T5.01)', () => {
+    // guard_refund_amount cap prose (0001, kept in 0008) and the
+    // top-up credit amount check are amount mismatches.
+    const prose: Array<[string, string]> = [
+      ['refunds (231.00) would exceed the amount paid (230.00)', 'PAYMENT_AMOUNT_MISMATCH'],
+      [
+        'wallet top-up credit (150.00) does not match payment amount (200.00)',
+        'PAYMENT_AMOUNT_MISMATCH',
+      ],
+      ['wallet transaction does not match a paid wallet top-up payment', 'VALIDATION_ERROR'],
+      // guard_payment_transition (0008).
+      ['Invalid payment transition: paid -> refunded', 'PAYMENT_STATUS_CONFLICT'],
+      [
+        'Invalid payment transition: new -> refunded (payments start pending or paid)',
+        'PAYMENT_STATUS_CONFLICT',
+      ],
+      ['payment identity and amount fields are immutable', 'PAYMENT_STATUS_CONFLICT'],
+      ['payment is paid and its provider fields are frozen', 'PAYMENT_STATUS_CONFLICT'],
+      ['pending payment cannot have paid_at', 'PAYMENT_STATUS_CONFLICT'],
+      ['failed payment cannot have paid_at', 'PAYMENT_STATUS_CONFLICT'],
+      // guard_refund_amount transitions (0008).
+      [
+        'Invalid refund transition: processed -> failed (refunds are terminal)',
+        'REFUND_STATUS_CONFLICT',
+      ],
+      [
+        'Invalid refund transition: new -> processed (refunds start pending)',
+        'REFUND_STATUS_CONFLICT',
+      ],
+      ['refund identity and amount fields are immutable', 'REFUND_STATUS_CONFLICT'],
+      ['pending refund cannot have processed_at', 'REFUND_STATUS_CONFLICT'],
+      // Linkage coherence.
+      ['payment user does not match the order customer', 'VALIDATION_ERROR'],
+      ['wallet top-up payment requires a user', 'VALIDATION_ERROR'],
+      ['refund payment does not match a paid payment for this order', 'VALIDATION_ERROR'],
+      // The wallet-negative prose stays INSUFFICIENT_WALLET_BALANCE
+      // (landed T4.05; T5.01 reuses it).
+      [
+        'wallet balance cannot go negative (user 11111111-1111-4111-8111-111111111111)',
+        'INSUFFICIENT_WALLET_BALANCE',
+      ],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    // Replay uniques are idempotency conflicts; payment CHECKs are
+    // validation backstops.
+    for (const constraint of [
+      'uq_payment_idempotency',
+      'uq_wallet_txn_payment',
+      'uq_payment_provider_txn',
+    ]) {
+      expect(mapDbError({ code: '23505', constraint }).code, constraint).toBe(
+        'IDEMPOTENCY_CONFLICT',
+      );
+    }
+    for (const constraint of [
+      'chk_payment_linkage',
+      'chk_payment_topup_method',
+      'chk_payment_provider',
+      'chk_payment_provider_txn',
+      'chk_payment_collected_by',
+      'chk_payment_idempotency_key',
+    ]) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

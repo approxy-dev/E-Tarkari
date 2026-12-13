@@ -444,9 +444,9 @@ export class OrdersRepository {
       [debit.customerId, debit.amount, debit.orderId],
     );
     await client.query(
-      `INSERT INTO payments (order_id, method, amount, status, paid_at)
-       VALUES ($1, 'wallet', $2, 'paid', now())`,
-      [debit.orderId, debit.amount],
+      `INSERT INTO payments (order_id, user_id, purpose, method, amount, status, paid_at)
+       VALUES ($1, $3, 'order', 'wallet', $2, 'paid', now())`,
+      [debit.orderId, debit.amount, debit.customerId],
     );
   }
 
