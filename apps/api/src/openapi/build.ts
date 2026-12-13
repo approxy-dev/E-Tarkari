@@ -1,0 +1,80 @@
+import { OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
+import { registerAppConfigPaths } from './paths/app-config.paths.js';
+import { registerHealthPaths } from './paths/health.paths.js';
+import { registry } from './registry.js';
+import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
+// Importing these modules is what registers their schemas in the one registry.
+import './schemas/app-config.schema.js';
+import './schemas/common.schema.js';
+import './schemas/health.schema.js';
+
+/**
+ * Builds the OpenAPI document from the Zod schemas.
+ *
+ * See ADR 0005: the schema a request is validated against and the schema the
+ * document describes are the same object, so the document cannot drift from the
+ * behaviour. What the schemas cannot know is *which* routes exist; that is
+ * checked against the real Nest graph by `documentAndVerify` in `verify.ts`.
+ */
+
+export const OPENAPI_INFO = {
+  title: 'E-Tarkari API',
+  version: '0.1.0',
+  description: [
+    'REST API for the E-Tarkari customer app, rider app, admin/store console and web store.',
+    '',
+    'Errors always use one envelope: `{ statusCode, code, messageKey, params?, requestId }`.',
+    'The status code is derived from the code, so the two cannot disagree. Clients should',
+    'switch on `code` and render text from their own dictionary in English or Nepali.',
+  ].join('\n'),
+} as const;
+
+/**
+ * Whether the path registrations have run.
+ *
+ * There is exactly one registry (ADR 0005), so registering twice would append a
+ * duplicate definition for every path. The generator would still emit the same
+ * document — later duplicates win — but the definitions array would grow with
+ * every call, and the export script plus a test in the same process would
+ * accumulate them silently. A flag is cheaper than reasoning about that.
+ */
+let pathsRegistered = false;
+
+function ensurePathsRegistered(): void {
+  if (pathsRegistered) return;
+  registerHealthPaths(registry);
+  registerAppConfigPaths(registry);
+  pathsRegistered = true;
+}
+
+/**
+ * The document's type, taken from the generator rather than hardcoded.
+ *
+ * The library does not export the `OpenAPIObject` interface, and re-declaring it
+ * here would be a second source of truth that silently diverges on the next
+ * upgrade. `ReturnType` cannot be used directly on the method, so it is derived
+ * from an instantiated generator.
+ */
+type Generator = InstanceType<typeof OpenApiGeneratorV31>;
+export type OpenApiDocument = ReturnType<Generator['generateDocument']>;
+
+/** Generates the document. Calling it twice returns equal output. */
+export function buildOpenApiDocument(): OpenApiDocument {
+  ensurePathsRegistered();
+
+  // `openapi` is pinned to 3.1.0 so the generator picks its 3.1 schema
+  // specifics. `x-error-status` is machinery a generated client needs and
+  // cannot recover from prose, so it is published as an extension.
+  return new OpenApiGeneratorV31(registry.definitions, {
+    sortComponents: 'alphabetically',
+  }).generateDocument({
+    openapi: '3.1.0',
+    info: { ...OPENAPI_INFO },
+    servers: [{ url: '/', description: 'This host' }],
+    tags: [
+      { name: 'health', description: 'Liveness and readiness. No authentication.' },
+      { name: 'app', description: 'Client startup configuration. No authentication.' },
+    ],
+    'x-error-status': ERROR_CODE_TABLE,
+  });
+}

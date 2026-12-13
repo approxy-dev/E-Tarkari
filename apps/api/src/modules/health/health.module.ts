@@ -1,5 +1,4 @@
 import { Controller, Get, Inject, Module, Res } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { HealthReport } from '@etarkari/shared/api-types';
 import type { Response } from 'express';
 // Value imports: both are constructor parameters, and decorator metadata
@@ -8,6 +7,7 @@ import { DbService } from '../../db/db.service.js';
 import { CACHE_STORE, type CacheStore } from '../../cache/cache-store.js';
 import { AppConfig } from '../../config/config.module.js';
 import { SkipRateLimit } from '../../common/decorators/rate-limit.decorator.js';
+import { ApiRoles } from '../../common/decorators/api-roles.decorator.js';
 
 /**
  * Liveness and readiness are deliberately separate.
@@ -21,11 +21,15 @@ import { SkipRateLimit } from '../../common/decorators/rate-limit.decorator.js';
  * and ignores the body. The body keeps the full report so an operator can see
  * which check failed without reading the logs.
  */
-@ApiTags('health')
 @Controller()
 // A readiness probe that returns 429 is read as "not ready", so limiting it
 // would drain every instance at once — the opposite of what a limiter is for.
 @SkipRateLimit()
+// Both probes are unauthenticated: an orchestrator has no credentials, and a
+// probe that cannot answer is treated as a dead instance. `@ApiRoles` is what
+// publishes that audience as `x-roles` and satisfies the "every route declares
+// one" rule that `openapi/verify.ts` enforces.
+@ApiRoles('public')
 class HealthController {
   private readonly startedAt = Date.now();
 
@@ -36,7 +40,6 @@ class HealthController {
   ) {}
 
   @Get('health')
-  @ApiOperation({ summary: 'Process liveness' })
   health(): { status: 'ok'; uptimeSeconds: number } {
     return {
       status: 'ok',
@@ -45,7 +48,6 @@ class HealthController {
   }
 
   @Get('ready')
-  @ApiOperation({ summary: 'Readiness: database and cache reachable' })
   async ready(@Res({ passthrough: true }) response: Response): Promise<HealthReport> {
     const checks: HealthReport['checks'] = [];
 

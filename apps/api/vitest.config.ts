@@ -1,34 +1,20 @@
-import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
+import { swcPlugin } from './vitest.swc-plugin.js';
 
+/**
+ * The unit and integration run (`pnpm --filter @etarkari/api test`).
+ *
+ * The SWC plugin is required — see `vitest.swc-plugin.ts` — because Nest resolves
+ * constructor dependencies from decorator metadata that esbuild does not emit.
+ */
 export default defineConfig({
-  plugins: [
-    /**
-     * Vitest transpiles with esbuild, which does NOT emit decorator metadata.
-     * NestJS resolves every constructor dependency from that metadata, so under
-     * plain esbuild an injected class silently becomes `Function` and the module
-     * graph fails at boot with "Nest can't resolve dependencies".
-     *
-     * SWC is used for the API tests so the dependency injection graph behaves
-     * the same way under test as it does in the built application. Without this
-     * the integration and module-graph tests would pass while proving nothing —
-     * and a broken `import type` for an injected class would reach production.
-     */
-    swc.vite({
-      module: { type: 'es6' },
-      jsc: {
-        parser: { syntax: 'typescript', decorators: true },
-        transform: { legacyDecorator: true, decoratorMetadata: true },
-        target: 'es2022',
-        // Keep class names: the emitted metadata stores a reference to the
-        // class, and minifying renames would make error messages unreadable.
-        keepClassNames: true,
-      },
-    }),
-  ],
+  plugins: [swcPlugin],
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    // `*.e2e.test.ts` is included above on purpose: most of them run without a
+    // database and are cheap. The separate `test:e2e` gate (§9) narrows to the
+    // same files with a longer timeout and no file parallelism.
     globals: true,
   },
 });

@@ -38,6 +38,8 @@ export const RATE_LIMITS = {
   otpVerify: { key: 'phone', limit: 10, windowSeconds: 15 * 60 },
   refresh: { key: 'ip', limit: 60, windowSeconds: 60 },
   passwordReset: { key: 'phone', limit: 5, windowSeconds: 60 * 60 },
+  /** `GET /app/config` runs once per app launch; this bounds a misbehaving client. */
+  appConfig: { key: 'ip', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

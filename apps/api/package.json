@@ -8,15 +8,19 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "start:prod": "node dist/main.js",
-    "lint": "eslint src test --max-warnings=0",
+    "lint": "eslint src test scripts --max-warnings=0",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "openapi:export": "vite-node scripts/openapi-export.ts",
+    "openapi:check": "vite-node scripts/openapi-export.ts --check",
     "clean": "rimraf dist .turbo",
     "test:db": "node ../../scripts/db.mjs test-create && vitest run test/",
     "test:unit": "vitest run src/"
   },
   "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9.2.0",
     "@etarkari/shared": "workspace:*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
@@ -45,6 +49,7 @@
     "supertest": "^7.3.2",
     "typescript": "^5.9.3",
     "unplugin-swc": "^2.0.0",
+    "vite-node": "3.2.4",
     "vitest": "^3.2.4"
   }
 }

@@ -1,0 +1,371 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "E-Tarkari API",
+    "version": "0.1.0",
+    "description": "REST API for the E-Tarkari customer app, rider app, admin/store console and web store.\n\nErrors always use one envelope: `{ statusCode, code, messageKey, params?, requestId }`.\nThe status code is derived from the code, so the two cannot disagree. Clients should\nswitch on `code` and render text from their own dictionary in English or Nepali."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This host"
+    }
+  ],
+  "tags": [
+    {
+      "name": "health",
+      "description": "Liveness and readiness. No authentication."
+    },
+    {
+      "name": "app",
+      "description": "Client startup configuration. No authentication."
+    }
+  ],
+  "x-error-status": {
+    "INTERNAL_ERROR": 500,
+    "VALIDATION_ERROR": 422,
+    "UNAUTHORIZED": 401,
+    "FORBIDDEN": 403,
+    "NOT_FOUND": 404,
+    "RATE_LIMITED": 429,
+    "OUT_OF_STOCK": 409,
+    "STORE_CLOSED": 409,
+    "STORE_NOT_APPROVED": 409,
+    "OUT_OF_RANGE": 422,
+    "MIN_ORDER_NOT_MET": 422,
+    "QTY_STEP_INVALID": 422,
+    "QTY_MIN_INVALID": 422,
+    "QTY_MAX_INVALID": 422,
+    "PRICE_CHANGED": 409,
+    "COUPON_INVALID": 422,
+    "COUPON_EXPIRED": 422,
+    "COUPON_LIMIT_REACHED": 409,
+    "PAYMENT_FAILED": 402,
+    "PAYMENT_AMOUNT_MISMATCH": 409,
+    "ORDER_NOT_PAYABLE": 409,
+    "INVALID_ORDER_STATE": 409,
+    "WEIGHT_TOLERANCE_EXCEEDED": 422,
+    "DELIVERY_CODE_INVALID": 422,
+    "ACCOUNT_SUSPENDED": 403,
+    "OTP_LOCKED": 429,
+    "KYC_REQUIRED": 403,
+    "EMAIL_TAKEN": 409,
+    "PHONE_TAKEN": 409,
+    "INVALID_CREDENTIALS": 401,
+    "OTP_INVALID": 401,
+    "REFRESH_INVALID": 401,
+    "REFRESH_REUSED": 401,
+    "ACCOUNT_UNAVAILABLE": 401,
+    "MFA_REQUIRED": 401,
+    "MFA_INVALID": 401,
+    "CSRF_INVALID": 403,
+    "ACCOUNT_HAS_ACTIVE_ORDERS": 409,
+    "ADDRESS_LIMIT_REACHED": 409,
+    "ADDRESS_DEFAULT_CONFLICT": 409,
+    "ROLE_IMMUTABLE": 409,
+    "ROLE_MISMATCH": 409,
+    "RELATED_RECORD_NOT_FOUND": 409,
+    "DB_TIMEOUT": 503,
+    "NOT_IMPLEMENTED": 501
+  },
+  "components": {
+    "schemas": {
+      "AppConfig": {
+        "type": "object",
+        "properties": {
+          "minAppVersion": {
+            "type": "object",
+            "properties": {
+              "android": {
+                "type": "string",
+                "description": "Lowest supported Android version, e.g. \"1.2.0\"."
+              },
+              "ios": {
+                "type": "string",
+                "description": "Lowest supported iOS version, e.g. \"1.2.0\"."
+              }
+            },
+            "required": [
+              "android",
+              "ios"
+            ],
+            "additionalProperties": false
+          },
+          "maintenance": {
+            "type": "boolean",
+            "description": "When true the apps show a maintenance screen and stop all requests."
+          }
+        },
+        "required": [
+          "minAppVersion",
+          "maintenance"
+        ],
+        "description": "Configuration a client reads before authenticating.",
+        "additionalProperties": false
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status, repeated in the body so a client need not read the header."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED."
+          },
+          "messageKey": {
+            "type": "string",
+            "description": "Translation key such as \"errors.NOT_FOUND\", resolved by the client."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ValidationFieldError"
+                  }
+                }
+              ]
+            },
+            "description": "Values interpolated into the translated message. Never contains a secret or a submitted value."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Correlates this response with a log line. Echoed from X-Request-Id."
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "messageKey",
+          "requestId"
+        ],
+        "description": "The single error shape, used by every non-2xx response. The status code is always derived from the code, so the two cannot disagree.",
+        "additionalProperties": false
+      },
+      "Liveness": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ],
+            "description": "Always \"ok\" when the process can answer at all."
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Seconds since the process started."
+          }
+        },
+        "required": [
+          "status",
+          "uptimeSeconds"
+        ],
+        "description": "The process is alive. No dependency is checked, by design.",
+        "additionalProperties": false
+      },
+      "Readiness": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "down"
+            ],
+            "description": "\"ok\" only when every configured dependency is up."
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadinessCheck"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "uptimeSeconds",
+          "checks"
+        ],
+        "description": "Whether traffic should be sent here. Served with 200 when healthy and 503 otherwise.",
+        "additionalProperties": false
+      },
+      "ReadinessCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "database",
+              "redis",
+              "storage"
+            ],
+            "description": "\"redis\" is reported only when REDIS_URL is configured; the in-process memory adapter is never probed because it cannot fail."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "latencyMs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How long this check took, for spotting a degrading dependency."
+          }
+        },
+        "required": [
+          "name",
+          "status"
+        ],
+        "description": "The result of one readiness check.",
+        "additionalProperties": false
+      },
+      "ValidationFieldError": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Dotted path of the offending field, e.g. \"address.latitude\"."
+          },
+          "rule": {
+            "type": "string",
+            "description": "Which rule failed, e.g. \"too_small\". Never the submitted value."
+          }
+        },
+        "required": [
+          "field",
+          "rule"
+        ],
+        "description": "One field that failed validation.",
+        "additionalProperties": false
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness probe",
+        "description": "Reports that the process is running. Deliberately checks no dependency: a liveness probe that reads the database makes an orchestrator restart healthy processes during a database blip.",
+        "tags": [
+          "health"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "responses": {
+          "200": {
+            "description": "The process is alive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liveness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Readiness probe",
+        "description": "Reports whether this instance should receive traffic. Checks the database always, and the cache only when REDIS_URL is configured. Returns 503 when any check fails, because a load balancer reads the status code and ignores the body.",
+        "tags": [
+          "health"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "responses": {
+          "200": {
+            "description": "Every configured dependency is up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "At least one dependency is down. The body names which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/config": {
+      "get": {
+        "operationId": "getAppConfig",
+        "summary": "Startup configuration for mobile clients",
+        "description": "The force-update gate and maintenance switch. Public because a client must read this before it can authenticate.",
+        "tags": [
+          "app"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "responses": {
+          "200": {
+            "description": "The current values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfig"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

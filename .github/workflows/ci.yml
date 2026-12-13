@@ -53,6 +53,14 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      # The document is committed, so a change that alters it must be reviewed
+      # as part of the diff rather than appearing only in a deployed build. The
+      # export reads only the Zod schemas, so it needs no database.
+      - name: OpenAPI document is current
+        run: |
+          pnpm --filter @etarkari/api openapi:export
+          git diff --exit-code apps/api/openapi.json
+
       - name: Secret scan
         run: pnpm secrets:scan
 
@@ -133,7 +141,8 @@ jobs:
 
       # The API integration suite needs a real database and writes to it, so it
       # runs against its own freshly migrated database, never the seeded dev one.
-      - name: API integration tests
+      - name: API tests against a real database
         run: |
           node scripts/db.mjs test-create
-          pnpm --filter @etarkari/api exec vitest run test/
+          pnpm --filter @etarkari/api test:e2e
+          pnpm --filter @etarkari/api exec vitest run test/db.service.integration.test.ts

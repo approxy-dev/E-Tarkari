@@ -265,3 +265,139 @@ a comment saying why, and `consistent-type-imports` stays off for `apps/api`.
 @etarkari/shared   44 passed
 @etarkari/api     210 passed, 19 skipped (the Redis adapter contract)
 ```
+
+---
+
+## 12. Findings from T2.07 (OpenAPI, health, readiness)
+
+Written after the task was implemented and the behaviour was measured.
+
+### 12.1 The document is generated from the Zod schemas, and `@ApiProperty` is never used
+
+ADR 0005. `@asteasolutions/zod-to-openapi` converts the same `z.object(...)` that validates a
+request into the OpenAPI schema. The alternative — `@nestjs/swagger` decorators on DTO classes —
+would mean two representations of one contract, and the second one is the one that goes stale
+because nothing validates against it.
+
+Covered schemas are registered by name (`registry.register("ErrorEnvelope", schema)`) so the
+generator emits one definition under `components/schemas` and every use site is a `$ref`. Inlining
+per route would make a generated client produce a structurally identical but nominally distinct
+error type per endpoint.
+
+`extendZodWithOpenApi(z)` is called exactly once, in `src/openapi/registry.ts`, and every schema
+module imports `z` from there. Calling it twice patches the same prototype twice; importing a
+second `zod` instance would make `.openapi()` undefined at runtime with no type error.
+
+### 12.2 One registry, with a one-shot registration flag
+
+Measured: calling `registerPath` twice on the same registry appends a second definition, and the
+generated document is still identical (later duplicates win). So a test that builds the document
+then the export script in the same process would silently accumulate definitions — the output looks
+right and the input has grown. `build.ts` keeps a `pathsRegistered` flag; the document is
+reproducible byte for byte, which is what makes `git diff --exit-code` in CI meaningful.
+
+### 12.3 Reading routes from the Nest graph needs property descriptors
+
+`collectRoutes()` walks `ModulesContainer` and reads `PATH_METADATA` / `METHOD_METADATA`. The first
+draft did `for (const name of Object.getOwnPropertyNames(proto)) { Reflect.getMetadata(..., proto[name]) }`
+and crashed on `HealthController`: `uptimeSeconds` is a **getter**, so `proto[name]` invokes it on
+the prototype with no instance behind it and throws. The fix is
+`Reflect.getOwnPropertyDescriptor(proto, name)` and skipping anything that is not a function value.
+A test (`does not invoke getters while scanning`) now pins that: the getter throws if read.
+
+Class-level `@ApiRoles` is inherited by handlers because the lookup uses `Reflect.getMetadata`
+(walks the prototype chain), not `getOwnMetadata`. A controller-wide audience is therefore one
+decorator on the class, and a per-route override on the method still wins.
+
+`RequestMethod` is not exported from `@nestjs/core` or `@nestjs/common/constants` at runtime; it
+lives in `@nestjs/common` as a reverse enum (`RequestMethod[0] === "GET"`). `ALL` is rejected
+rather than guessed: one handler answering every verb cannot be one OpenAPI operation.
+
+### 12.4 The drift check runs in both directions and is not vacuous
+
+`compareRoutes()` reports four kinds of problem: `missing-roles`, `undocumented`, `phantom`, and
+`roles-mismatch`. It returns every one instead of throwing on the first, because a rename typically
+produces two at once (old path becomes a phantom, new path is undocumented).
+
+Verified by deleting `@ApiRoles("public")` from `HealthController` and re-running
+`test/openapi-drift.test.ts`: both routes failed by name —
+`GET /health (HealthController.health) has no @ApiRoles`. Restored afterwards. Without that
+measurement the check could have been passing because reflection found nothing at all, so the test
+also asserts `routes.length > 0` and `operations.length === routes.length`.
+
+This is also what satisfies the spec sentence "every route must carry `x-roles`": the extension on
+each operation and the `@ApiRoles` on each controller are two copies, and the comparison is what
+keeps them equal. T2.18's role-matrix test reads the same metadata.
+
+### 12.5 Export mode runs without a database; verification runs with the real app
+
+`scripts/openapi-export.ts` imports `buildOpenApiDocument()` and nothing else — no Nest application,
+so no `DbService`, so no `DATABASE_URL`. CI can therefore diff the committed document without a
+database service. The price is that the export cannot see which routes exist, so the drift check
+lives in `test/openapi-drift.test.ts`, which builds the real `AppModule` with a placeholder
+`DATABASE_URL` (the `pg` pool is lazy; the URL is only parsed).
+
+Both modes are scripts: `openapi:export` writes, `openapi:check` compares and exits non-zero. CI
+uses the writing form followed by `git diff --exit-code`, so a changed document appears in the diff
+instead of failing with a message that does not say what changed.
+
+### 12.6 `OpenAPIObject` is not exported, and `SwaggerModule.setup` needs a cast
+
+`@asteasolutions/zod-to-openapi` exports `OpenApiGeneratorV31` but not the `OpenAPIObject`
+interface. Re-declaring it would be a second source of truth that diverges on the next upgrade, so
+the type is derived: `ReturnType<InstanceType<typeof OpenApiGeneratorV31>["generateDocument"]>`.
+
+`SwaggerModule.setup` still takes its own `OpenAPIObject`, from `openapi3-ts@3.0` via
+`@nestjs/swagger`. Two differences block structural assignability: `openapi3-ts` types `paths` as
+optional (a document may be components-only) while nestjs/swagger requires it, and both packages
+declare their own `PathsObject`. The cast is isolated in `asSwaggerDocument()` with that
+explanation, rather than repeated at call sites.
+
+### 12.7 `mergeConfig` concatenates `include`, so the e2e config does not extend the base one
+
+The first `vitest.e2e.config.ts` used `mergeConfig(base, ...)` to inherit the SWC plugin. Vite
+concatenates arrays, so `include` became base + e2e and the e2e gate would have run the entire unit
+suite with a 30 s timeout. The plugin now lives in `vitest.swc-plugin.ts`, imported by both configs,
+and `include` is listed explicitly in each.
+
+`fileParallelism: false` in the e2e config is not cosmetic: the suites share a test database and
+each owns a rate-limit budget, so parallel files would make one file's assertion depend on the
+other file's traffic.
+
+### 12.8 Prettier must not own the generated document
+
+`openapi.json` is written by the exporter with two-space indent and a trailing newline. Prettier
+rewrote it (line width, one-line arrays), so `pnpm format:check` and `openapi:check` disagreed
+forever and the CI drift gate would have failed on a file nobody edited. It is now in
+`.prettierignore`, with a comment saying why — the exporter is the formatter for that file.
+
+### 12.9 `GET /app/config` is in scope, because the seed already ships both keys
+
+`platform_settings` contains `min_app_version` (JSONB `{"ios":"1.0.0","android":"1.0.0"}`) and
+`maintenance_mode` (boolean), verified with psql against the dev database. The spec made the
+endpoint conditional on that; it is therefore built.
+
+Two decisions worth keeping:
+
+- **Public.** A client must read the force-update gate and the maintenance switch _before_ it has
+  a token. A gate that requires valid credentials is useless when the reason for the update is
+  that credentials are no longer accepted.
+- **Not cached.** One primary-key lookup per app launch on a two-row result. A maintenance switch
+  that takes a TTL to take effect is worse than the query.
+
+A malformed or missing row returns defaults (`0.0.0` minimum, not in maintenance) rather than
+throwing: an operator mistake in one settings row must not stop every installed app from starting.
+The query names its two keys and is asserted not to be `SELECT *` — otherwise every future settings
+row becomes world-readable by accident.
+
+### 12.10 Test counts at the end of T2.07
+
+```
+@etarkari/shared   44 passed
+@etarkari/api     239 passed, 19 skipped (the Redis adapter contract)
+  of which         27 are the test:e2e gate (errors, readiness, security)
+```
+
+Verified on a real boot after `nest build` (3 routes verified, `/health` 200,
+`/api/v1/app/config` 200 with the seeded values, `/docs` 200 as Swagger UI,
+`/docs/openapi.json` serving 3.1.0 with the three paths).

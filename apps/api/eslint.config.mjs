@@ -3,7 +3,7 @@ import { baseConfig, apiRules } from '../../eslint.config.mjs';
 export default [
   ...baseConfig,
   {
-    files: ['src/**/*.ts', 'test/**/*.ts'],
+    files: ['src/**/*.ts', 'test/**/*.ts', 'scripts/**/*.ts'],
     languageOptions: {
       parserOptions: {
         // Type-aware rules (no-floating-promises, no-misused-promises) need the

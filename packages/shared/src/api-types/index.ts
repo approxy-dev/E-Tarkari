@@ -89,3 +89,19 @@ export interface HealthReport {
     latencyMs?: number;
   }>;
 }
+
+/**
+ * Startup configuration a mobile app fetches before it can do anything else.
+ *
+ * Public, because an app must learn the force-update gate and the maintenance
+ * state before it has a token. Versions are dotted strings, compared by the
+ * client: the API does not decide whether an app is too old, it only states the
+ * minimum.
+ */
+export interface AppConfigResponse {
+  minAppVersion: {
+    android: string;
+    ios: string;
+  };
+  maintenance: boolean;
+}

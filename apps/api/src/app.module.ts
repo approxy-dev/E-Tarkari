@@ -5,6 +5,7 @@ import { AppConfig, ConfigModule } from './config/config.module.js';
 import { DbModule } from './db/db.module.js';
 import { CacheModule } from './cache/cache.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { PublicConfigModule } from './modules/app-config/public-config.module.js';
 import { buildLoggerConfig } from './common/logging/logger.config.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 
@@ -29,6 +30,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
     DbModule,
     CacheModule,
     HealthModule,
+    PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...
   ],
   providers: [
