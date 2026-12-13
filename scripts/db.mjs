@@ -518,6 +518,11 @@ function hardening() {
       .join('\n'),
   );
   if (failCount > 0) fail(`${failCount} hardening checks failed (${pass} passed).`);
+  // An aborted script (mutated seed state, missing fixture) prints no FAIL
+  // lines and would otherwise report "0 checks passed" with exit 0 — a green
+  // gate that checked nothing. Zero passes is a failure, not a pass.
+  if (pass === 0)
+    fail('hardening check produced no PASS lines; the script aborted. See output above.');
   console.log(`\n${c.green('✔')} hardening: ${pass} checks passed`);
 }
 
