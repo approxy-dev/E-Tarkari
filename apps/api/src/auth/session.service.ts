@@ -365,20 +365,60 @@ export class SessionService {
    */
   async revokeAllForUser(userId: string, context: SessionContext): Promise<number> {
     const count = await this.db.withTx(userId, async (client) => {
-      const revoked = await this.repo.revokeAllForUser(client, userId);
+      const { revokedTokens } = await this.repo.revokeAllForUser(client, userId);
       await this.audit.record(client, {
         actorUserId: userId,
         action: 'auth.logout_all',
         entityType: 'session',
         entityId: userId,
-        data: { revokedTokens: revoked },
+        data: { revokedTokens },
         ip: context.ip ?? null,
       });
-      return revoked;
+      return revokedTokens;
     });
 
     await this.denyUser(userId);
     return count;
+  }
+
+  /**
+   * Revokes every live session of a user inside the caller's transaction.
+   *
+   * Account deletion and admin suspend (T2.15) must commit — or roll back —
+   * as one unit with the status change, the address anonymisation and the
+   * audit row, so they cannot call `revokeAllForUser`, which opens its own
+   * transaction and audits `auth.logout_all`. This variant writes no audit
+   * row (the caller's `user.delete_account` / `user.status_change` row is
+   * the record, and it carries the revoked count) and writes no deny entry:
+   * the cache is not transactional, so deny-listing before commit could
+   * deny a user whose deletion then rolled back, and deny-listing is only
+   * meaningful once the revocation is durable. The caller passes the
+   * returned families to `denySessions` after its transaction commits,
+   * before it answers — so by the time the client sees the response, the
+   * next request with an old access token is a 401.
+   */
+  async revokeAllForUserInTx(
+    client: TxClient,
+    userId: string,
+  ): Promise<{ revokedTokens: number; familyIds: string[] }> {
+    return this.repo.revokeAllForUser(client, userId);
+  }
+
+  /**
+   * Deny-lists each named family. Call only after the revoking transaction
+   * has committed (see `revokeAllForUserInTx`).
+   *
+   * Per-family entries, not one `deny:user` entry: a suspended account that
+   * an admin reactivates must be able to sign in again immediately, and a
+   * `deny:user` entry would block the fresh session's access token for the
+   * rest of the access TTL — while clearing it on reactivation would
+   * resurrect every access token minted before the suspension. Denying the
+   * ended families individually avoids both.
+   */
+  async denySessions(familyIds: readonly string[]): Promise<void> {
+    for (const familyId of familyIds) {
+      await this.denySession(familyId);
+    }
   }
 
   /**

@@ -187,17 +187,32 @@ export class SessionRepository {
     return rows.length;
   }
 
-  /** Revokes every live token for a user. Used by "log out everywhere". */
-  async revokeAllForUser(client: TxClient, userId: string): Promise<number> {
-    const { rows } = await client.query<IdRow>(
+  /**
+   * Revokes every live token for a user, reporting the families it ended.
+   *
+   * The family ids matter to callers that revoke inside a larger transaction
+   * (account deletion, admin suspend, T2.15): they deny-list each ended
+   * family after commit rather than writing one `deny:user` entry, so a
+   * later reactivation and fresh login are not blocked by a deny entry
+   * written for sessions that are already dead — while every access token
+   * minted before the revocation stays denied under its own family.
+   */
+  async revokeAllForUser(
+    client: TxClient,
+    userId: string,
+  ): Promise<{ revokedTokens: number; familyIds: string[] }> {
+    const { rows } = await client.query<{ family_id: string }>(
       `UPDATE refresh_tokens
           SET revoked_at = COALESCE(revoked_at, now())
         WHERE user_id = $1
           AND revoked_at IS NULL
-        RETURNING id`,
+        RETURNING family_id`,
       [userId],
     );
-    return rows.length;
+    return {
+      revokedTokens: rows.length,
+      familyIds: [...new Set(rows.map((row) => row.family_id))],
+    };
   }
 
   /**

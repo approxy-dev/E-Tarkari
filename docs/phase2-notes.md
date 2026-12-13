@@ -1253,3 +1253,131 @@ on a public route (200), cookie authentication, 401/403-before-422 ordering, and
 rate-limit ordering. The ownership integration suite builds owner/staff/other-owner/customer/admin
 fixtures as the app role — the role triggers make the fixtures honest — and covers owner, staff,
 `ownerOnly`, cross-store refusal, soft-deleted store, nonexistent id, and admin bypass.
+
+---
+
+#### T2.15 — Users and addresses
+
+### 20.1 One lock serialises a user's mutations: the user row itself
+
+The address limit (10), the first-address default and the default switch are all check-then-act
+sequences that two parallel requests can interleave. Three mechanisms were available: an advisory
+lock keyed by user, serializable transactions with retries, or `SELECT … FOR UPDATE` on the user
+row. The user row won: every mutation in this task already has a reason to lock it (profile patch
+compares the current email, deletion checks orders, admin status reads the current status), and
+locking the same row across modules also serialises address creation against account deletion and
+admin suspend — an address cannot be created into an account that is being deleted, and a suspend
+cannot slip between a delete's order check and its anonymisation. No new lock namespace to invent,
+no serialization failures to retry in the common path. Address mutations still pass `retries: 2`
+to `withTx`, but only as a backstop for a writer outside these modules racing the partial unique
+index (`ADDRESS_DEFAULT_CONFLICT` is mapped retryable); through the API the conflict cannot be
+attempted. Proven in e2e: two parallel make-default calls leave exactly one default, and two
+parallel creates at nine addresses resolve to one 201 and one `ADDRESS_LIMIT_REACHED` with ten
+rows, never eleven.
+
+### 20.2 Revocation inside someone else's transaction, deny-list after commit
+
+`SessionService.revokeAllForUser` opens its own transaction and audits `auth.logout_all`, so
+neither deletion nor suspend can call it: the status change, scrub, revocation and audit row must
+commit or roll back as one unit, and the audit action is `user.delete_account` /
+`user.status_change`, not a logout. `revokeAllForUserInTx(client, userId)` is the in-transaction
+variant — no audit row (the caller's row carries the revoked count), no cache write. The deny-list
+is written after commit, before the response, via `denySessions(familyIds)`: the cache is not
+transactional, so writing inside could deny a user whose deletion then rolled back, and answering
+before writing would leave a window where the deleted/suspended user's access token still works.
+
+The entries are per-family (`deny:sid:{family}`), deliberately not one `deny:user:{id}`. A
+`deny:user` entry would block a reactivated account's fresh login for the rest of the access TTL,
+and clearing it on reactivation would resurrect every access token minted before the suspension.
+Per-family entries avoid both: old tokens stay dead, new families were never denied. The e2e test
+asserts exactly that sequence (suspend → 401 → reactivate → old token still 401 → fresh OTP login
+works). `revokeAllForUser` (logout-all) keeps its single `deny:user` entry and its existing
+semantics; the repository method now returns `{ revokedTokens, familyIds }` so both callers share
+one statement.
+
+### 20.3 Deletion scrubs the address pin and text, not only the recipient fields
+
+The spec clears `recipient_*` and `landmark`; `address_text` and `location` are `NOT NULL`, so
+they cannot be nulled. Keeping them would retain the deleted customer's home address and exact
+pin — the data deletion exists to remove — on a soft-deleted row nobody should read again. They
+are overwritten instead: `address_text = 'Deleted address'`, `location` = the (0, 0) point, a
+sentinel outside Nepal that no API-accepted pin can equal (the bounding box is enforced on every
+write), plus `label`, `district`, `municipality`, `ward_no` and `tole` cleared. Order rows keep
+their own delivery snapshot untouched, for accounting. The user row likewise keeps its phone
+(order-history contact of record; the partial unique index already frees it for re-registration)
+while name, email, password hash and lockout state are removed.
+
+One residual race is documented rather than hidden: the order-insert trigger refuses a deleted
+customer, but reads the row without a lock, so an insert that reads "active" just before a
+deletion commits can still land once its foreign-key check unblocks. Phase 3 order placement must
+lock the customer row and check status inside the placement transaction — the same lock this task
+takes — which closes it from the other side.
+
+### 20.4 The smaller decisions where the spec was silent
+
+- **Exactly one default whenever any address exists** is the invariant, and three rules follow:
+  the first address is forced default even when the client sends `isDefault: false` (spec);
+  `PATCH isDefault: false` on the current default promotes the most recently created other
+  address; unsetting the only address's default is a 422 (`isDefault` / `sole_default`) rather
+  than a silent no-op or a default-less book. Deleting the default promotes the same way.
+- **Coordinates move as a pair.** `PATCH` with only one of `latitude`/`longitude` is a 422
+  (`coordinates_pair`): accepting one would move the pin along one axis to a place the customer
+  never picked. The bounds come from `NEPAL_BOUNDS` in `packages/shared` — already the one file
+  owning those numbers, shared with the clients — not a second copy in the API.
+- **Empty PATCH is a 422** on both `/me` and `/me/addresses/:id`: answering 200 to a change the
+  client never sent teaches it the change was saved. Optional address fields accept explicit
+  `null` to clear them; `email: null` clears the profile email. Sending the current email back in
+  another capitalisation is not a change and does not clear verification; emails are stored
+  lowercased (the column is `citext`, so uniqueness was already case-insensitive).
+- **Admin status refusals:** self-target and suspending another admin are 403 `FORBIDDEN`;
+  missing/deleted/malformed target is 404; a `pending_verification` target is the one new error
+  code, 409 `ACCOUNT_STATUS_CONFLICT` (added to `ERROR_CODES`, `API_ERROR_STATUS` and both i18n
+  dictionaries — the Nepali string needs human review), because this endpoint must never activate
+  an unverified account. Reactivating an admin is allowed (it only undoes an out-of-band
+  suspension), moving to the current status is an audited success, and reactivation clears the
+  login lockout so "active" is not a lie for the rest of a lock window. The response is
+  `{ id, role, status }`, not the target's profile.
+- **CSRF:** every unsafe T2.15 handler carries `CsrfGuard`. The global auth guard accepts the
+  `et_at` cookie on these routes too, so a cookie-authenticated PATCH/DELETE must prove the
+  double-submit header; bearer callers are exempt inside the guard. The e2e suite proves both
+  halves against the admin endpoint.
+- **First parameterized routes:** Nest spells a parameter `:id`, OpenAPI spells it `{id}`.
+  `collectRoutes` now normalises the served path to the OpenAPI form — the one place both
+  spellings meet — so the document binds its parameters properly and `compareRoutes` stays an
+  exact string comparison. `openapi.json` regenerated: 21 paths, 9 new operations, all with
+  `x-roles`.
+- **Profile patch writes no manual audit row** (the trigger fires only on status/phone/deleted
+  changes, and name/email are personal data that does not belong in a long-lived trail). A token
+  whose account row is gone answers 401 on `/me`, not 404: the session is what is invalid.
+
+### 20.5 Test counts at the end of T2.15
+
+PostgreSQL was reachable in this environment, so the DB suites ran for real; they still skip
+cleanly without `etarkari_test`. The delivered-order fixture is honest about the schema: orders
+must start `pending`, carry an item (deferred money validation), come from an approved open store
+with a delivery tier, and walk the state machine to `delivered` — all inserted through the owner
+connection, since the app role must not fabricate order history.
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     74 files           920 passed, 19 skipped
+  of which   users.service (unit, fakes)             9
+             addresses.service (unit, fakes)        12
+             admin-users.service (unit, fakes)       7
+             users-addresses.schema (unit)          10
+             users.controller (declarations)         4
+             session.service (+1 in-tx revocation)  17
+             users-addresses.e2e (real database)     8
+pnpm lint, pnpm typecheck, test:e2e (76 passed), openapi:check (21 paths): all green
+```
+
+The e2e suite covers the spec acceptance list: profile get/patch with language persisting and the
+email-verification rules; address CRUD with default promotion, cross-user 404 (including a
+malformed id), out-of-Nepal 422 and lone-coordinate 422; default switching and the address limit
+under parallel calls; the delete-account flow (access and refresh tokens dead, user anonymised,
+address scrubbed to the sentinel pin, device tokens gone, delivered order and its snapshot
+untouched, audit row present, same phone re-registers as a new account); active-order deletion
+blocked with 409; admin suspend → next request 401 → reactivate → fresh login works while the old
+token stays dead; and the self/admin/missing/pending refusals plus cookie CSRF on the admin
+endpoint. CI must still verify the same suite in its own database setup; nothing in T2.15 needs
+Redis.

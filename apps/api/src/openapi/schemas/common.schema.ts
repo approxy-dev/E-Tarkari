@@ -28,7 +28,7 @@ export const ValidationFieldErrorSchema = registry.register(
  * stay structurally identical, because this is what the document advertises and
  * that is what clients compile against.
  *
- * `code` is typed as a string rather than an enum of all 45 codes: the enum
+ * `code` is typed as a string rather than an enum of every code: the enum
  * would appear verbatim in the document and in every generated client, and a
  * client is supposed to tolerate an unrecognised code (it renders a generic
  * message), not fail to parse the response. The full list is published as a
@@ -72,7 +72,7 @@ export const ErrorEnvelopeSchema = registry.register(
 /**
  * The code-to-status table, published as a specification extension.
  *
- * A generated client needs the mapping, and it cannot be recovered from the 45
+ * A generated client needs the mapping, and it cannot be recovered from the
  * description strings. `API_ERROR_STATUS` stays the single source: this is a
  * copy, so a code added there without a rebuild cannot appear here differently.
  */

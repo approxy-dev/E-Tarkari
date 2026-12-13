@@ -16,6 +16,9 @@ import { SessionModule } from './auth/session.module.js';
 import { MobileAuthModule } from './auth/mobile-auth.module.js';
 import { ConsoleAuthModule } from './auth/console-auth.module.js';
 import { OwnershipModule } from './modules/ownership/ownership.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+import { AddressesModule } from './modules/addresses/addresses.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 
 @Module({
   imports: [
@@ -54,9 +57,14 @@ import { OwnershipModule } from './modules/ownership/ownership.module.js';
     // T2.14. Object-level authorization for the feature modules to come;
     // imported here so its provider is in the real graph from the start.
     OwnershipModule,
+    // T2.15. Profile, account deletion, the customer address book and
+    // admin suspend/reactivate.
+    UsersModule,
+    AddressesModule,
+    AdminModule,
     HealthModule,
     PublicConfigModule,
-    // Phase 2+: UsersModule, AddressesModule, StoresModule, ...
+    // Phase 2+: DevicesModule (T2.16), JobsModule (T2.17), StoresModule, ...
   ],
   providers: [
     // The global guard chain, in execution order (T2.14). Nest runs

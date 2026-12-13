@@ -75,7 +75,7 @@ function repoWith(overrides: Partial<Record<string, unknown>> = {}): SessionRepo
     findAccount: async () => ({ id: 'u1', role: 'customer', status: 'active', deleted_at: null }),
     markRotated: async () => true,
     revokeFamily: async () => 1,
-    revokeAllForUser: async () => 1,
+    revokeAllForUser: async () => ({ revokedTokens: 1, familyIds: ['family-1'] }),
     findFamily: async () => 'family-1',
     findFamilyForUser: async () => 'family-1',
     revokeFamilyForUser: async () => 1,
@@ -133,6 +133,41 @@ describe('SessionService deny-list', () => {
   });
 });
 
+describe('SessionService in-transaction revocation (T2.15)', () => {
+  it('revokes without auditing or deny-listing, and denySessions writes per family', async () => {
+    // Account deletion and admin suspend own the transaction and the audit
+    // row; the cache write must wait for their commit, so the in-tx variant
+    // touches neither. The deny entries are per family, not deny:user, so a
+    // reactivated account can sign in again immediately.
+    const sets: string[] = [];
+    const cache = {
+      ...fakeCache(),
+      set: async (key: string) => {
+        sets.push(key);
+      },
+    } as unknown as CacheStore;
+    const auditRecord = vi.fn(async () => true);
+    const service = build({
+      cache,
+      audit: { record: auditRecord } as unknown as AuditService,
+      repo: repoWith({
+        revokeAllForUser: async () => ({ revokedTokens: 3, familyIds: ['f1', 'f2'] }),
+      }),
+    });
+    const client = { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as TxClient;
+
+    await expect(service.revokeAllForUserInTx(client, 'u1')).resolves.toEqual({
+      revokedTokens: 3,
+      familyIds: ['f1', 'f2'],
+    });
+    expect(auditRecord).not.toHaveBeenCalled();
+    expect(sets).toEqual([]);
+
+    await service.denySessions(['f1', 'f2']);
+    expect(sets).toEqual(['deny:sid:f1', 'deny:sid:f2']);
+  });
+});
+
 describe('SessionService revocation when the cache is down', () => {
   it('still revokes rows and only logs the deny failure', async () => {
     // The row revocation is authoritative. A cache failure here must degrade to
@@ -144,7 +179,7 @@ describe('SessionService revocation when the cache is down', () => {
       repo: repoWith({
         revokeAllForUser: async (_client: TxClient, userId: string) => {
           revoked.push(userId);
-          return 3;
+          return { revokedTokens: 3, familyIds: ['family-1', 'family-2'] };
         },
       }),
     });

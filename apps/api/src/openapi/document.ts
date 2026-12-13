@@ -38,7 +38,7 @@ const METHOD_NAMES: Partial<Record<RequestMethod, DocumentedMethod>> = {
 export interface ApplicationRoute {
   /** Lowercase HTTP method, as OpenAPI and the registry use it. */
   method: DocumentedMethod;
-  /** Path with the global prefix applied, e.g. `/api/v1/users/:id`. */
+  /** Path with the global prefix applied, in OpenAPI form, e.g. `/api/v1/users/{id}`. */
   path: string;
   /** Controller class name, for error messages. */
   controller: string;
@@ -102,7 +102,12 @@ export function collectRoutes(app: INestApplicationContext): ApplicationRoute[] 
 
         routes.push({
           method,
-          path: servedPath(controllerPath, handlerPath),
+          // Nest spells a parameter `:id`; OpenAPI spells it `{id}`. The
+          // document must use the OpenAPI form for the parameter to bind,
+          // so the served route is normalised to that form here — the one
+          // place both spellings meet — and `compareRoutes` stays an exact
+          // string comparison.
+          path: servedPath(controllerPath, handlerPath).replace(/:([A-Za-z0-9_]+)/g, '{$1}'),
           controller: metatype.name,
           handler: name,
           roles,

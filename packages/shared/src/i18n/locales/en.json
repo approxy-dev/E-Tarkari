@@ -101,6 +101,7 @@
     "MFA_INVALID": "That authenticator or recovery code is not correct.",
     "CSRF_INVALID": "Your session could not be verified. Please reload and try again.",
     "ACCOUNT_HAS_ACTIVE_ORDERS": "You still have orders in progress. Please wait until they finish.",
+    "ACCOUNT_STATUS_CONFLICT": "This account cannot change to that status.",
     "ADDRESS_LIMIT_REACHED": "You have reached the maximum number of saved addresses.",
     "ADDRESS_DEFAULT_CONFLICT": "Another address was set as default at the same time. Please retry.",
     "ROLE_IMMUTABLE": "An account role cannot be changed.",
