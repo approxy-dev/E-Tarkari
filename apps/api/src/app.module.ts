@@ -19,6 +19,7 @@ import { OwnershipModule } from './modules/ownership/ownership.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { AddressesModule } from './modules/addresses/addresses.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
+import { DevicesModule } from './modules/devices/devices.module.js';
 
 @Module({
   imports: [
@@ -62,9 +63,11 @@ import { AdminModule } from './modules/admin/admin.module.js';
     UsersModule,
     AddressesModule,
     AdminModule,
+    // T2.16. Push-token registration for any signed-in role.
+    DevicesModule,
     HealthModule,
     PublicConfigModule,
-    // Phase 2+: DevicesModule (T2.16), JobsModule (T2.17), StoresModule, ...
+    // Phase 2+: JobsModule (T2.17), StoresModule, ...
   ],
   providers: [
     // The global guard chain, in execution order (T2.14). Nest runs

@@ -79,6 +79,7 @@ describe('log redaction', () => {
             code: 'SENTINEL-otp-code',
             refreshToken: 'SENTINEL-refresh-token',
             accessToken: 'SENTINEL-access-token',
+            pushToken: 'SENTINEL-push-token',
             totp: 'SENTINEL-totp',
             recoveryCode: 'SENTINEL-recovery-code',
             fullName: 'Sita Sharma',
@@ -94,6 +95,7 @@ describe('log redaction', () => {
       'SENTINEL-otp-code',
       'SENTINEL-refresh-token',
       'SENTINEL-access-token',
+      'SENTINEL-push-token',
       'SENTINEL-totp',
       'SENTINEL-recovery-code',
       '+9779812345678',
@@ -112,6 +114,7 @@ describe('log redaction', () => {
       {
         user: { id: 'u1', password: 'SENTINEL-nested-password' },
         session: { refreshToken: 'SENTINEL-nested-refresh' },
+        device: { pushToken: 'SENTINEL-nested-push' },
         result: { token: 'SENTINEL-nested-token' },
       },
       'service call',
@@ -121,6 +124,7 @@ describe('log redaction', () => {
     expect(output).not.toContain('SENTINEL-nested-password');
     expect(output).not.toContain('SENTINEL-nested-refresh');
     expect(output).not.toContain('SENTINEL-nested-token');
+    expect(output).not.toContain('SENTINEL-nested-push');
   });
 
   it('redacts set-cookie on the response', () => {
@@ -143,6 +147,7 @@ describe('log redaction', () => {
       'req.body.code',
       'req.body.refreshToken',
       'req.body.accessToken',
+      'req.body.pushToken',
       'req.body.newPassword',
       'req.body.currentPassword',
       'req.body.totp',

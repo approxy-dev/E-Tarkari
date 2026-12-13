@@ -1381,3 +1381,104 @@ blocked with 409; admin suspend → next request 401 → reactivate → fresh lo
 token stays dead; and the self/admin/missing/pending refusals plus cookie CSRF on the admin
 endpoint. CI must still verify the same suite in its own database setup; nothing in T2.15 needs
 Redis.
+
+---
+
+#### T2.16 — Device tokens
+
+### 21.1 Answers that reveal nothing: 200 on register, 204 on unregister
+
+The spec fixes the upsert and leaves the status codes open. `PUT /me/devices` answers **200**
+for a first registration, a refresh and a reassignment alike. 201-for-new would need a second
+query to distinguish insert from update — a query whose answer can race the upsert it describes
+— and the distinction itself leaks: on a shared phone, 200-vs-201 tells the new user whether
+the token was already registered, which usually means to the previous user. The body is
+`{ platform, lastSeenAt }` and deliberately not the token: the caller already holds it, and a
+secret that never travels in a response cannot leak from one (the repository does not even
+`RETURNING` it). `DELETE /me/devices` answers **204** whether it removed the caller's row,
+someone else's token was named, or the token is registered to nobody — the spec's "204/404
+consistently" resolved to the answer that is not an existence oracle, matching logout's
+idempotence (§17.3). A token whose account row is gone answers 401 on both, as `/me` does.
+
+### 21.2 Twenty devices per user, pruned rather than refused
+
+The spec sets no cap. Without one, a single account accumulates unbounded 4 KB rows and every
+notification fans out to all of them, so registration keeps at most `MAX_DEVICES_PER_USER = 20`
+— far beyond a person (phone, tablet, browser installs, a work phone) — and prunes the least
+recently seen beyond it in the same transaction. Pruning beats refusing with a limit error:
+the device in the caller's hand is the one that must receive the next notification, and the
+stale install from two phones ago is exactly what should fall off; an error would leave the
+current device unregistered until the user found a way to prune by hand, for which there is
+no endpoint. Two details make the prune honest. It serialises on the caller's user row, the
+§20.1 lock, so the cap is decided against a stable set and registration cannot race account
+deletion (which deletes these rows under the same lock); `retries: 2` covers the one deadlock
+that lock cannot prevent, two users swapping tokens while both prune. And the just-registered
+row is excluded from the prune set by id, because `now()` is the transaction timestamp and
+`last_seen_at` has no `created_at` beside it — a burst of registrations can tie, and a tie
+broken by id could prune the device the caller is holding. Ties among the other rows break by
+id too: arbitrary, but deterministic, and every tied row is equally stale by the only clock
+the table has. Proven in e2e both ways: staggered rows lose exactly the oldest, and a full
+cap of tied rows still keeps the new device.
+
+### 21.3 Token shape, the DELETE body, and the rate limit
+
+Validation is the spec's ≤4096 plus the minimum that keeps the stored value reachable:
+non-empty after trimming (trimming matches the `pushToken` field on `POST /auth/logout`, so
+all three endpoints that accept a token agree on the stored form), and no whitespace or
+control characters anywhere inside (`push_token_invalid`) — no provider issues such a token,
+so one present means truncation or a paste with prose around it, and storing it would
+register a device that silently never receives anything. There is no higher minimum and no
+character whitelist: token formats are provider-owned (Expo tokens carry brackets, web-push
+tokens are URLs), and inventing a shape would reject a legitimate provider the day one is
+added. `platform` is the `0001` CHECK verbatim, lowercase included; `'Android'` is a 422, not
+a value to guess at. Logout's field is left as T2.12 shipped it (trim, 1–4096): a token with
+internal whitespace can no longer be registered, so naming one at logout simply matches
+nothing and still answers 204 — tightening logout validation could only turn a session-ending
+call into a 422.
+
+The token travels in the `DELETE` body as the spec fixes it, never in the path or query, where
+it would land in access logs and proxies. Some client stacks and proxies strip `DELETE`
+bodies; those clients unregister through `POST /auth/logout` with `pushToken` instead, which
+is why that path exists and is regression-tested here (owner-only: another user's logout
+naming the token removes nothing — the gap §17.3's coverage left). Supertest sends the body
+and the e2e suite proves the server reads it.
+
+Both handlers share one per-user rate limit, `RATE_LIMITS.devices`: 30 mutations per
+15 minutes. A client registers on launch and on token rotation — a handful of calls a day —
+so this is generous headroom that still bounds token churn (each registration can reassign a
+row and prune) from one account across many IPs, which the global IP limit cannot see. One
+rule on both handlers is one shared bucket, deliberately: the budget is for device mutations,
+not for each verb. It is the first user-keyed `@RateLimit` route; the guard keys it
+`route:user:{id}` after `JwtAuthGuard` has attached the verified caller (§19.3) — which also
+means the next user-keyed route limit would share this bucket unless the guard's key gains a
+route component first; that is a deliberate decision for whoever adds it, not a default to
+inherit silently. `CsrfGuard`
+sits on both handlers like every unsafe T2.15 route, and the e2e suite proves the cookie
+half. One gap closed along the way: `pushToken` was missing from the log-redaction paths
+(`req.body.pushToken`, `*.pushToken` added, with sentinels in the logger test) — a push token
+can send notifications to a person's device and is treated as a secret everywhere else.
+
+### 21.4 Test counts at the end of T2.16
+
+PostgreSQL was reachable in this environment, so the DB suites ran for real; they still skip
+cleanly without `etarkari_test`.
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     78 files           951 passed, 19 skipped
+  of which   devices.service (unit, fakes)          7
+             devices.schema (unit)                 10
+             devices.controller (declarations)      3
+             devices.e2e (real database)           11
+pnpm lint, pnpm typecheck, test:e2e (87 passed), openapi:check (22 paths): all green
+```
+
+The e2e suite covers the spec acceptance list: idempotent re-registration (one row,
+`last_seen_at` and platform refreshed, token never echoed), reassignment to a second user,
+two users registering the same token concurrently leaving exactly one row, delete of another
+user's token answering 204 with the row intact (and the same 204 for an unknown token),
+delete of one's own via the `DELETE` body, every role registering (customer, rider, admin),
+401 before 422 for anonymous calls, 422 for a bad platform / over-long / empty /
+whitespace-bearing token, the 20-device cap pruning the oldest (including the all-tied
+case), cookie CSRF on both handlers, and logout unregistration for the owner only. CI must
+still verify the same suite in its own database setup; nothing in T2.16 needs Redis.

@@ -29,6 +29,10 @@
       "description": "The customer address book."
     },
     {
+      "name": "devices",
+      "description": "Push-token registration for the signed-in user."
+    },
+    {
       "name": "admin",
       "description": "Platform administration."
     },
@@ -675,6 +679,32 @@
         "additionalProperties": false,
         "description": "Save a delivery address. At most 10 active addresses per customer."
       },
+      "DeviceResponse": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android",
+              "web"
+            ],
+            "description": "The platform the token was issued for.",
+            "example": "android"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When this device last registered, as an ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "platform",
+          "lastSeenAt"
+        ],
+        "description": "The registered device. The push token itself is deliberately not echoed back: the caller already holds it, and a secret that never travels in a response cannot leak from one.",
+        "additionalProperties": false
+      },
       "ErrorEnvelope": {
         "type": "object",
         "properties": {
@@ -1110,6 +1140,34 @@
         "additionalProperties": false,
         "description": "Rotate a refresh token."
       },
+      "RegisterDeviceBody": {
+        "type": "object",
+        "properties": {
+          "pushToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "The provider-issued push token for this device installation. 1–4096 characters, no whitespace or control characters. It is treated as a secret: it is never echoed back or logged.",
+            "example": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android",
+              "web"
+            ],
+            "description": "The platform the token was issued for.",
+            "example": "android"
+          }
+        },
+        "required": [
+          "pushToken",
+          "platform"
+        ],
+        "additionalProperties": false,
+        "description": "Register (or refresh) this device for push notifications. Idempotent: registering the same token again updates its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller."
+      },
       "TokenPairResponse": {
         "type": "object",
         "properties": {
@@ -1213,6 +1271,23 @@
         ],
         "description": "A fresh, unconfirmed TOTP secret. Confirm with a code to enable it.",
         "additionalProperties": false
+      },
+      "UnregisterDeviceBody": {
+        "type": "object",
+        "properties": {
+          "pushToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "The provider-issued push token for this device installation. 1–4096 characters, no whitespace or control characters. It is treated as a secret: it is never echoed back or logged.",
+            "example": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"
+          }
+        },
+        "required": [
+          "pushToken"
+        ],
+        "additionalProperties": false,
+        "description": "Unregister this device. Only the caller’s own registration is removed; a token belonging to another user, or to nobody, is the same 204, so the answer never reveals whether a token is registered or to whom."
       },
       "UpdateAddressBody": {
         "type": "object",
@@ -3759,6 +3834,219 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/devices": {
+      "put": {
+        "operationId": "registerDevice",
+        "summary": "Register this device for push notifications",
+        "description": "Idempotent upsert keyed by the push token: registering the same token again refreshes its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller. Answers 200 for both a first registration and a refresh, so the response never reveals whether the token was already registered. At most 20 devices per user; registering beyond that prunes the least recently seen. The token is never echoed back. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "devices"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The registered device (platform and last-seen time; never the token).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unregisterDevice",
+        "summary": "Unregister this device from push notifications",
+        "description": "Removes only the caller’s own registration of the token in the request body. Answers 204 whether or not a row was removed — a token belonging to another user and a token registered to nobody are indistinguishable, so the endpoint cannot probe registrations. The token travels in the body, never the URL, where it would land in logs. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "devices"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnregisterDeviceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The device is unregistered (or never was the caller’s). No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

@@ -50,6 +50,16 @@ export const RATE_LIMITS = {
   consolePasswordChange: { key: 'user', limit: 10, windowSeconds: 15 * 60 },
   /** `GET /app/config` runs once per app launch; this bounds a misbehaving client. */
   appConfig: { key: 'ip', limit: 60, windowSeconds: 60 },
+  /**
+   * Device registration/unregistration (T2.16), per authenticated user.
+   * A client registers on launch and on token rotation — a handful of
+   * calls a day — so 30 per 15 minutes is generous headroom that still
+   * bounds token churn (each registration can reassign a row and prune)
+   * from a single account across many IPs, which the global IP limit
+   * cannot see. Both handlers share the rule and therefore one bucket:
+   * the budget is for device mutations, not for each verb separately.
+   */
+  devices: { key: 'user', limit: 30, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

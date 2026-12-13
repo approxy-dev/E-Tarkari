@@ -32,6 +32,8 @@ const REDACT_PATHS = [
   'req.body.recoveryCode',
   'req.body.refreshToken',
   'req.body.accessToken',
+  // A push token can send notifications to a person's device; T2.16.
+  'req.body.pushToken',
   'req.body.secretBase32',
 
   // Nested shapes: pino serializes a value under the key it was logged with, so
@@ -45,6 +47,7 @@ const REDACT_PATHS = [
   '*.recoveryCode',
   '*.refreshToken',
   '*.accessToken',
+  '*.pushToken',
   '*.secret',
   '*.secretBase32',
   '*.token',

@@ -5,6 +5,7 @@ import { registerMobileAuthPaths } from './paths/mobile-auth.paths.js';
 import { registerConsoleAuthPaths } from './paths/console-auth.paths.js';
 import { registerUsersPaths } from './paths/users.paths.js';
 import { registerAddressesPaths } from './paths/addresses.paths.js';
+import { registerDevicesPaths } from './paths/devices.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -15,6 +16,7 @@ import './schemas/mobile-auth.schema.js';
 import './schemas/console-auth.schema.js';
 import './schemas/users.schema.js';
 import './schemas/addresses.schema.js';
+import './schemas/devices.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -56,6 +58,7 @@ function ensurePathsRegistered(): void {
   registerConsoleAuthPaths(registry);
   registerUsersPaths(registry);
   registerAddressesPaths(registry);
+  registerDevicesPaths(registry);
   pathsRegistered = true;
 }
 
@@ -88,6 +91,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'app', description: 'Client startup configuration. No authentication.' },
       { name: 'users', description: 'The signed-in user’s profile and account deletion.' },
       { name: 'addresses', description: 'The customer address book.' },
+      { name: 'devices', description: 'Push-token registration for the signed-in user.' },
       { name: 'admin', description: 'Platform administration.' },
       {
         name: 'auth',
