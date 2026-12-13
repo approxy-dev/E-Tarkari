@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dictionaries, renderNotification, t } from './index';
+import { ERROR_CODES } from '../constants';
+import { dictionaries, errorMessages, renderNotification, t, translateError } from './index';
 import en from './locales/en.json';
 import ne from './locales/ne.json';
 
@@ -68,6 +69,35 @@ describe('t()', () => {
 
   it('falls back to English when a Nepali key is missing', () => {
     expect(t('common.appName', 'ne')).toBe('ई-तरकारी');
+  });
+});
+
+describe('errorMessages / translateError', () => {
+  it('exports a complete en + ne map over exactly the error codes', () => {
+    for (const language of ['en', 'ne'] as const) {
+      expect(Object.keys(errorMessages[language]).sort()).toEqual([...ERROR_CODES].sort());
+      for (const code of ERROR_CODES) {
+        expect(errorMessages[language][code].trim().length, `${language}:${code}`).toBeGreaterThan(
+          0,
+        );
+      }
+    }
+  });
+
+  it('renders an error code in the caller language', () => {
+    expect(translateError('NOT_FOUND', 'en')).toBe('We could not find that.');
+    expect(translateError('NOT_FOUND', 'ne')).toBe('त्यो भेटिएन।');
+    expect(translateError('NOT_FOUND')).toBe(translateError('NOT_FOUND', 'en'));
+  });
+
+  it('ignores the structured fields param when interpolating', () => {
+    // A validation failure carries params.fields (an array); rendering the
+    // headline message must not choke on it or stringify it into the text.
+    const rendered = translateError('VALIDATION_ERROR', 'en', {
+      fields: [{ field: 'phone', rule: 'invalid_format' }],
+    });
+    expect(rendered).toBe(errorMessages.en.VALIDATION_ERROR);
+    expect(rendered).not.toContain('phone');
   });
 });
 

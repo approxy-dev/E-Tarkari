@@ -1,0 +1,2474 @@
+/**
+ * GENERATED FILE — DO NOT EDIT.
+ *
+ * Generated from `apps/api/openapi.json` by
+ * `packages/shared/scripts/generate-api-types.mjs` (T2.19). To change this
+ * file, change the API's Zod schemas, re-export the OpenAPI document, and
+ * regenerate:
+ *
+ *   pnpm --filter @etarkari/api openapi:export
+ *   pnpm --filter @etarkari/shared generate:api-types
+ *
+ * CI regenerates and fails on a dirty diff, so a hand edit here fails the
+ * build rather than shipping. The shape mirrors `openapi-typescript`
+ * (`paths` / `components` / `operations`); `OPERATION_ROUTES` is the
+ * runtime method/path table the fetch wrapper dispatches on.
+ */
+
+export interface paths {
+  "/api/v1/admin/users/{id}/status": {
+    patch: operations["adminUpdateUserStatus"];
+  };
+  "/api/v1/app/config": {
+    get: operations["getAppConfig"];
+  };
+  "/api/v1/auth/console/login": {
+    post: operations["consoleLogin"];
+  };
+  "/api/v1/auth/console/login/totp": {
+    post: operations["consoleLoginTotp"];
+  };
+  "/api/v1/auth/console/logout": {
+    post: operations["consoleLogout"];
+  };
+  "/api/v1/auth/console/password/change": {
+    post: operations["consolePasswordChange"];
+  };
+  "/api/v1/auth/console/password/reset": {
+    post: operations["consolePasswordReset"];
+  };
+  "/api/v1/auth/console/refresh": {
+    post: operations["consoleRefresh"];
+  };
+  "/api/v1/auth/console/register": {
+    post: operations["registerStoreOwner"];
+  };
+  "/api/v1/auth/console/totp/enroll/confirm": {
+    post: operations["confirmTotpEnrollment"];
+  };
+  "/api/v1/auth/console/totp/enroll/start": {
+    post: operations["startTotpEnrollment"];
+  };
+  "/api/v1/auth/logout": {
+    post: operations["logout"];
+  };
+  "/api/v1/auth/logout-all": {
+    post: operations["logoutAll"];
+  };
+  "/api/v1/auth/otp/request": {
+    post: operations["requestOtp"];
+  };
+  "/api/v1/auth/otp/verify": {
+    post: operations["verifyOtp"];
+  };
+  "/api/v1/auth/refresh": {
+    post: operations["refreshSession"];
+  };
+  "/api/v1/me": {
+    get: operations["getProfile"];
+    delete: operations["deleteAccount"];
+    patch: operations["updateProfile"];
+  };
+  "/api/v1/me/addresses": {
+    get: operations["listAddresses"];
+    post: operations["createAddress"];
+  };
+  "/api/v1/me/addresses/{id}": {
+    get: operations["getAddress"];
+    delete: operations["deleteAddress"];
+    patch: operations["updateAddress"];
+  };
+  "/api/v1/me/devices": {
+    put: operations["registerDevice"];
+    delete: operations["unregisterDevice"];
+  };
+  "/health": {
+    get: operations["getHealth"];
+  };
+  "/ready": {
+    get: operations["getReadiness"];
+  };
+}
+
+export interface components {
+  schemas: {
+    /**
+     * Saved addresses, default first, then most recently created.
+     */
+    AddressListResponse: Array<components["schemas"]["AddressResponse"]>;
+    /**
+     * One saved delivery address.
+     */
+    AddressResponse: {
+      addressText: string;
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      district: string | null;
+      id: string;
+      /**
+       * Exactly one saved address is the default, when any exist.
+       */
+      isDefault: boolean;
+      /**
+       * Caller-chosen label, e.g. "Home".
+       */
+      label: string | null;
+      landmark: string | null;
+      latitude: number;
+      longitude: number;
+      municipality: string | null;
+      recipientName: string | null;
+      /**
+       * Normalized to E.164 when set.
+       */
+      recipientPhone: string | null;
+      tole: string | null;
+      /**
+       * ISO 8601 timestamp.
+       */
+      updatedAt: string;
+      wardNo: number | null;
+    };
+    /**
+     * Suspend or reactivate an account, with the reason for the audit log.
+     */
+    AdminUserStatusBody: {
+      /**
+       * Why the change is being made. Required, and recorded verbatim in the audit log, so it must not contain secrets.
+       */
+      reason: string;
+      /**
+       * The status to move the account to.
+       */
+      status: "active" | "suspended";
+    };
+    /**
+     * The account after the change. Deliberately not the full profile: an admin changing a status does not need the user’s phone or email.
+     */
+    AdminUserStatusResponse: {
+      id: string;
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      status: "active" | "suspended";
+    };
+    /**
+     * Configuration a client reads before authenticating.
+     */
+    AppConfig: {
+      /**
+       * When true the apps show a maintenance screen and stop all requests.
+       */
+      maintenance: boolean;
+      minAppVersion: {
+        /**
+         * Lowest supported Android version, e.g. "1.2.0".
+         */
+        android: string;
+        /**
+         * Lowest supported iOS version, e.g. "1.2.0".
+         */
+        ios: string;
+      };
+    };
+    /**
+     * The signed-in console user.
+     */
+    ConsoleAuthUser: {
+      /**
+       * The account email, or null when none is set.
+       */
+      email: string | null;
+      fullName: string;
+      id: string;
+      /**
+       * Masked, e.g. `+977********678`. The full number is never returned.
+       */
+      phone: string;
+      preferredLanguage: "en" | "ne";
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * No fields.
+     */
+    ConsoleEmptyBody: Record<string, never>;
+    /**
+     * Sign in to the console.
+     */
+    ConsoleLoginBody: {
+      /**
+       * Email address or Nepali mobile number, in any accepted spelling.
+       */
+      identifier: string;
+      /**
+       * The account password. A wrong value is 401 `INVALID_CREDENTIALS`.
+       */
+      password: string;
+    };
+    ConsoleLoginResponse: components["schemas"]["ConsoleSessionResponse"] | components["schemas"]["ConsoleMfaRequiredResponse"] | components["schemas"]["ConsoleMfaEnrollmentRequiredResponse"];
+    /**
+     * Complete a login that requires a second factor.
+     */
+    ConsoleLoginTotpBody: {
+      /**
+       * The six-digit authenticator code. Exactly one of `code` / `recoveryCode`.
+       */
+      code?: string;
+      /**
+       * The short-lived token from a login that answered `mfaRequired`. It is not a session and cannot be used as an access token.
+       */
+      mfaToken: string;
+      /**
+       * A single-use recovery code from enrollment. Exactly one of `code` / `recoveryCode`.
+       */
+      recoveryCode?: string;
+    };
+    /**
+     * An admin with no confirmed second factor must enroll one before any session is issued. No cookies are set.
+     */
+    ConsoleMfaEnrollmentRequiredResponse: {
+      /**
+       * Ten-minute token for the TOTP enrollment endpoints. No session exists yet.
+       */
+      enrollToken: string;
+      mfaEnrollmentRequired: true;
+    };
+    /**
+     * The password was correct; a second factor is owed. No cookies are set.
+     */
+    ConsoleMfaRequiredResponse: {
+      mfaRequired: true;
+      /**
+       * Five-minute token for `POST /auth/console/login/totp`. No session exists yet.
+       */
+      mfaToken: string;
+    };
+    /**
+     * Change the signed-in console user’s password. Every other session is revoked; this one continues.
+     */
+    ConsolePasswordChangeBody: {
+      /**
+       * The account password. A wrong value is 401 `INVALID_CREDENTIALS`.
+       */
+      currentPassword: string;
+      /**
+       * The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem.
+       */
+      newPassword: string;
+    };
+    /**
+     * Reset a console password with an SMS code. Revokes every session; sign in again with the new password afterwards.
+     */
+    ConsolePasswordResetBody: {
+      /**
+       * The six-digit `reset_password` code from `POST /auth/otp/request`.
+       */
+      code: string;
+      /**
+       * The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem.
+       */
+      newPassword: string;
+      /**
+       * The console account’s phone, in any accepted spelling.
+       */
+      phone: string;
+    };
+    /**
+     * Register a store owner with a verified phone and a password.
+     */
+    ConsoleRegisterBody: {
+      /**
+       * The six-digit `signup` code from `POST /auth/otp/request`.
+       */
+      code: string;
+      /**
+       * Optional login identifier. Stored unverified: nothing has proved ownership of the mailbox yet.
+       */
+      email?: string;
+      /**
+       * The store owner’s name.
+       */
+      fullName: string;
+      /**
+       * The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem.
+       */
+      password: string;
+      /**
+       * Nepali mobile number the signup code was sent to.
+       */
+      phone: string;
+    };
+    /**
+     * A session was issued in cookies; this is who it belongs to.
+     */
+    ConsoleSessionResponse: {
+      /**
+       * Access-cookie lifetime in seconds. Refresh before it lapses.
+       */
+      expiresIn: number;
+      user: components["schemas"]["ConsoleAuthUser"];
+    };
+    /**
+     * Save a delivery address. At most 10 active addresses per customer.
+     */
+    CreateAddressBody: {
+      addressText: string;
+      district?: string | null;
+      /**
+       * Make this the default address. The first saved address becomes the default automatically, even when this is `false`.
+       */
+      isDefault?: boolean;
+      label?: string | null;
+      landmark?: string | null;
+      /**
+       * Latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude: number;
+      /**
+       * Longitude, within Nepal (80 to 88.3).
+       */
+      longitude: number;
+      municipality?: string | null;
+      recipientName?: string | null;
+      /**
+       * Recipient’s Nepali mobile number, in any accepted spelling; stored normalized to E.164. `null` clears it.
+       */
+      recipientPhone?: string | null;
+      tole?: string | null;
+      /**
+       * Ward number, 1–35. `null` clears it.
+       */
+      wardNo?: number | null;
+    };
+    /**
+     * The registered device. The push token itself is deliberately not echoed back: the caller already holds it, and a secret that never travels in a response cannot leak from one.
+     */
+    DeviceResponse: {
+      /**
+       * When this device last registered, as an ISO 8601 timestamp.
+       */
+      lastSeenAt: string;
+      /**
+       * The platform the token was issued for.
+       */
+      platform: "ios" | "android" | "web";
+    };
+    /**
+     * The single error shape, used by every non-2xx response. The status code is always derived from the code, so the two cannot disagree.
+     */
+    ErrorEnvelope: {
+      /**
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED.
+       */
+      code: string;
+      /**
+       * Translation key such as "errors.NOT_FOUND", resolved by the client.
+       */
+      messageKey: string;
+      /**
+       * Values interpolated into the translated message. Never contains a secret or a submitted value.
+       */
+      params?: Record<string, string | number | Array<components["schemas"]["ValidationFieldError"]>>;
+      /**
+       * Correlates this response with a log line. Echoed from X-Request-Id.
+       */
+      requestId: string;
+      /**
+       * HTTP status, repeated in the body so a client need not read the header.
+       */
+      statusCode: number;
+    };
+    /**
+     * The process is alive. No dependency is checked, by design.
+     */
+    Liveness: {
+      /**
+       * Always "ok" when the process can answer at all.
+       */
+      status: "ok";
+      /**
+       * Seconds since the process started.
+       */
+      uptimeSeconds: number;
+    };
+    /**
+     * No fields. Ends every session of the caller.
+     */
+    LogoutAllBody: Record<string, never>;
+    /**
+     * End the current session.
+     */
+    LogoutBody: {
+      /**
+       * Optional. The device push token to unregister for this user, so the next person to sign in on this device does not receive the previous user's notifications.
+       */
+      pushToken?: string;
+      /**
+       * Optional. The session named by the access token is always ended; a refresh token belonging to the same user ends that session too. A token belonging to someone else is ignored.
+       */
+      refreshToken?: string;
+    };
+    /**
+     * A session and the user it belongs to.
+     */
+    MobileAuthResponse: {
+      /**
+       * Bearer access token. Short-lived; see `expiresIn`.
+       */
+      accessToken: string;
+      /**
+       * Access-token lifetime in seconds.
+       */
+      expiresIn: number;
+      /**
+       * Opaque refresh token. Rotates on every use; store the newest one.
+       */
+      refreshToken: string;
+      user: components["schemas"]["MobileAuthUser"];
+    };
+    /**
+     * The signed-in user.
+     */
+    MobileAuthUser: {
+      fullName: string;
+      id: string;
+      /**
+       * Masked, e.g. `+977********678`. The full number is never returned.
+       */
+      phone: string;
+      preferredLanguage: "en" | "ne";
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * Request a one-time code by SMS.
+     */
+    OtpRequestBody: {
+      /**
+       * Language for the SMS. Defaults to Nepali (`ne`).
+       */
+      language?: "en" | "ne";
+      /**
+       * Nepali mobile number. Domestic (`98…`, `098…`) and international (`+97798…`) spellings are accepted and normalized to E.164.
+       */
+      phone: string;
+      /**
+       * Why the code is being issued. `change_phone` is not public: it is issued to an authenticated user from the profile flow.
+       */
+      purpose: "signup" | "login" | "reset_password";
+    };
+    /**
+     * Identical whether or not an account exists for the phone, whether a code was actually sent, and whether the resend cooldown is active. Any difference would be an account-enumeration oracle.
+     */
+    OtpRequestResponse: {
+      ok: true;
+      /**
+       * Seconds to wait before requesting another code for this phone and purpose.
+       */
+      resendAfterSeconds: number;
+    };
+    /**
+     * Exchange a one-time code for a session.
+     */
+    OtpVerifyBody: {
+      /**
+       * The six-digit code from the SMS.
+       */
+      code: string;
+      /**
+       * Free-text device label stored with the session, e.g. "Pixel 8".
+       */
+      deviceInfo?: string;
+      /**
+       * Required for `signup`; rejected for `login`.
+       */
+      fullName?: string;
+      /**
+       * The phone the code was sent to, in any accepted spelling.
+       */
+      phone: string;
+      /**
+       * Signup only. Defaults to Nepali (`ne`), the database default.
+       */
+      preferredLanguage?: "en" | "ne";
+      /**
+       * `signup` creates a customer or rider account; `login` signs an existing one in. `reset_password` codes are consumed by the console password reset, not here, and are rejected with 422.
+       */
+      purpose: "signup" | "login";
+      /**
+       * Required for `signup`; rejected for `login`. Only `customer` and `rider` may self-register here — `admin`, `store_owner` and `store_staff` are a 422, never a created account.
+       */
+      role?: "customer" | "rider";
+    };
+    /**
+     * The signed-in user’s own profile.
+     */
+    ProfileResponse: {
+      /**
+       * The account email, or null when none is set.
+       */
+      email: string | null;
+      fullName: string;
+      id: string;
+      /**
+       * The full phone number. This is the caller’s own profile, so unlike the auth responses it is not masked.
+       */
+      phone: string;
+      /**
+       * Whether possession of the phone number has been proved by OTP.
+       */
+      phoneVerified: boolean;
+      preferredLanguage: "en" | "ne";
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * Whether traffic should be sent here. Served with 200 when healthy and 503 otherwise.
+     */
+    Readiness: {
+      checks: Array<components["schemas"]["ReadinessCheck"]>;
+      /**
+       * "ok" only when every configured dependency is up.
+       */
+      status: "ok" | "degraded" | "down";
+      uptimeSeconds: number;
+    };
+    /**
+     * The result of one readiness check.
+     */
+    ReadinessCheck: {
+      /**
+       * How long this check took, for spotting a degrading dependency.
+       */
+      latencyMs?: number;
+      /**
+       * "redis" is reported only when REDIS_URL is configured; the in-process memory adapter is never probed because it cannot fail.
+       */
+      name: "database" | "redis" | "storage";
+      status: "up" | "down";
+    };
+    /**
+     * Rotate a refresh token.
+     */
+    RefreshBody: {
+      /**
+       * The opaque refresh token issued by a previous verify or refresh. An unknown or expired value is `REFRESH_INVALID`, not a validation error, so any non-empty string is accepted here and judged by the session service.
+       */
+      refreshToken: string;
+    };
+    /**
+     * Register (or refresh) this device for push notifications. Idempotent: registering the same token again updates its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller.
+     */
+    RegisterDeviceBody: {
+      /**
+       * The platform the token was issued for.
+       */
+      platform: "ios" | "android" | "web";
+      /**
+       * The provider-issued push token for this device installation. 1–4096 characters, no whitespace or control characters. It is treated as a secret: it is never echoed back or logged.
+       */
+      pushToken: string;
+    };
+    /**
+     * A fresh token pair. The previous refresh token is now revoked.
+     */
+    TokenPairResponse: {
+      /**
+       * Bearer access token. Short-lived; see `expiresIn`.
+       */
+      accessToken: string;
+      /**
+       * Access-token lifetime in seconds.
+       */
+      expiresIn: number;
+      /**
+       * Opaque refresh token. Rotates on every use; store the newest one.
+       */
+      refreshToken: string;
+    };
+    /**
+     * Confirm TOTP enrollment. The spec table lists only `code`; `enrollToken` is required in the no-session flow because otherwise the request names no account.
+     */
+    TotpEnrollConfirmBody: {
+      /**
+       * The six-digit code from the authenticator app, proving the secret was stored.
+       */
+      code: string;
+      /**
+       * The same enrollment token used to start. Omit it when confirming with an existing session.
+       */
+      enrollToken?: string;
+    };
+    /**
+     * Enrollment confirmed and a session issued in cookies. Store the recovery codes somewhere safe; they cannot be shown again.
+     */
+    TotpEnrollConfirmResponse: {
+      expiresIn: number;
+      /**
+       * Ten single-use recovery codes, shown once. Only HMAC hashes are stored.
+       */
+      recoveryCodes: Array<string>;
+      user: components["schemas"]["ConsoleAuthUser"];
+    };
+    /**
+     * Start (or restart) TOTP enrollment. Returns the secret exactly once.
+     */
+    TotpEnrollStartBody: {
+      /**
+       * The token from a login that answered `mfaEnrollmentRequired`. Omit it when calling with an existing session (cookie or bearer).
+       */
+      enrollToken?: string;
+    };
+    /**
+     * A fresh, unconfirmed TOTP secret. Confirm with a code to enable it.
+     */
+    TotpEnrollStartResponse: {
+      /**
+       * `otpauth://` URI to render as a QR code for the authenticator app.
+       */
+      otpauthUri: string;
+      /**
+       * The same secret in base32, for manual entry. Shown once; the server stores it encrypted and never returns it again.
+       */
+      secretBase32: string;
+    };
+    /**
+     * Unregister this device. Only the caller’s own registration is removed; a token belonging to another user, or to nobody, is the same 204, so the answer never reveals whether a token is registered or to whom.
+     */
+    UnregisterDeviceBody: {
+      /**
+       * The provider-issued push token for this device installation. 1–4096 characters, no whitespace or control characters. It is treated as a secret: it is never echoed back or logged.
+       */
+      pushToken: string;
+    };
+    /**
+     * Partial address update. At least one field is required; `latitude` and `longitude` must be sent together. Optional text fields accept `null` to clear them.
+     */
+    UpdateAddressBody: {
+      addressText?: string;
+      district?: string | null;
+      /**
+       * `true` makes this the default. `false` on the current default promotes the most recently created other address; the only saved address cannot stop being the default (422).
+       */
+      isDefault?: boolean;
+      label?: string | null;
+      landmark?: string | null;
+      /**
+       * Latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude?: number;
+      /**
+       * Longitude, within Nepal (80 to 88.3).
+       */
+      longitude?: number;
+      municipality?: string | null;
+      recipientName?: string | null;
+      /**
+       * Recipient’s Nepali mobile number, in any accepted spelling; stored normalized to E.164. `null` clears it.
+       */
+      recipientPhone?: string | null;
+      tole?: string | null;
+      /**
+       * Ward number, 1–35. `null` clears it.
+       */
+      wardNo?: number | null;
+    };
+    /**
+     * Partial profile update. At least one field is required. The phone number and role cannot be changed here.
+     */
+    UpdateProfileBody: {
+      /**
+       * Email address. Stored lowercased and compared case-insensitively. Changing it clears email verification; send `null` to remove it.
+       */
+      email?: string | null;
+      /**
+       * 2–100 characters.
+       */
+      fullName?: string;
+      preferredLanguage?: "en" | "ne";
+    };
+    /**
+     * One field that failed validation.
+     */
+    ValidationFieldError: {
+      /**
+       * Dotted path of the offending field, e.g. "address.latitude".
+       */
+      field: string;
+      /**
+       * Which rule failed, e.g. "too_small". Never the submitted value.
+       */
+      rule: string;
+    };
+  };
+}
+
+export interface operations {
+  /**
+   * Suspend or reactivate an account (admin)
+   *
+   * The reason is required and recorded in the audit log. Suspending revokes every session of the target, so their next request is 401. An admin cannot target themselves (403) or suspend another admin (403); a missing or deleted target is 404; an account still pending verification is 409 `ACCOUNT_STATUS_CONFLICT`.
+   */
+  adminUpdateUserStatus: {
+    parameters: {
+      path: {
+        /**
+         * The target user id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminUserStatusBody"];
+      };
+    };
+    responses: {
+      /**
+       * The account after the change.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminUserStatusResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (self-target or suspending an admin) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live account with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_STATUS_CONFLICT`: the account is pending verification.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Confirm TOTP enrollment and sign in
+   *
+   * Verifies a code against the pending secret, enables MFA, mints ten single-use recovery codes (shown once; only HMAC hashes are stored) and completes the login. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  confirmTotpEnrollment: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["TotpEnrollConfirmBody"];
+      };
+    };
+    responses: {
+      /**
+       * MFA enabled, session in cookies, recovery codes in the body (once).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["TotpEnrollConfirmResponse"];
+        };
+      };
+      /**
+       * `UNAUTHORIZED` or `MFA_INVALID`: wrong code or bad/stale enroll token.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN`, `ACCOUNT_SUSPENDED`, or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Sign in to the console with a password
+   *
+   * Identifier is an email or Nepali mobile. Unknown identifier, wrong password and a locked account are the same 401 `INVALID_CREDENTIALS` (five failures lock the account for 15 minutes). Admins must have TOTP: without a confirmed factor the answer is `mfaEnrollmentRequired`, with one it is `mfaRequired` — in both cases no session or cookie is issued yet. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  consoleLogin: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConsoleLoginBody"];
+      };
+    };
+    responses: {
+      /**
+       * Either a session (cookies set), `mfaRequired`, or `mfaEnrollmentRequired` (no cookies in the MFA shapes).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ConsoleLoginResponse"];
+        };
+      };
+      /**
+       * `INVALID_CREDENTIALS`: see the operation description.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_SUSPENDED`: correct password, suspended account.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Complete a console login with a second factor
+   *
+   * Presents the `mfaToken` from login plus exactly one of a TOTP `code` or a single-use `recoveryCode`. A replayed TOTP code (same 30-second step spent twice) is refused. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  consoleLoginTotp: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConsoleLoginTotpBody"];
+      };
+    };
+    responses: {
+      /**
+       * Signed in. Session in cookies.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ConsoleSessionResponse"];
+        };
+      };
+      /**
+       * `MFA_INVALID`: wrong/replayed code, spent recovery code, or an expired/wrong-purpose `mfaToken`.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_SUSPENDED`: the account was suspended after the password step.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * End the console session
+   *
+   * Revokes the session family and clears all three cookies. Cookie-authenticated calls need `X-CSRF-Token`.
+   */
+  consoleLogout: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["ConsoleEmptyBody"];
+      };
+    };
+    responses: {
+      /**
+       * The session is ended and the cookies are cleared. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (non-console role) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Change the signed-in console password
+   *
+   * Verifies the current password, sets the new one, and revokes every other session; this session continues. Cookie-authenticated calls need `X-CSRF-Token`.
+   */
+  consolePasswordChange: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConsolePasswordChangeBody"];
+      };
+    };
+    responses: {
+      /**
+       * Password changed; other sessions revoked. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * `UNAUTHORIZED`, or `INVALID_CREDENTIALS` for a wrong current password.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Reset a console password with an SMS code
+   *
+   * Verifies a `reset_password` OTP (request one via `POST /auth/otp/request`), sets the new password, clears any lockout and revokes every session. Console accounts only; a customer/rider phone is the same `OTP_INVALID` as a wrong code. No session is issued — sign in with the new password.
+   */
+  consolePasswordReset: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConsolePasswordResetBody"];
+      };
+    };
+    responses: {
+      /**
+       * Password reset; all sessions revoked and cookies cleared. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * `OTP_INVALID`: the code or the account cannot reset this way.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Rotate the console session
+   *
+   * Reads the `et_rt` cookie, rotates it (each refresh token is single-use; presenting a rotated one revokes the whole session family as suspected theft) and resets all three cookies. Exempt from CSRF: no access cookie is involved and `SameSite=Strict` withholds `et_rt` cross-site. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  consoleRefresh: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["ConsoleEmptyBody"];
+      };
+    };
+    responses: {
+      /**
+       * A fresh session in cookies. The presented refresh token is now revoked.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ConsoleSessionResponse"];
+        };
+      };
+      /**
+       * `REFRESH_INVALID`, `REFRESH_REUSED` or `ACCOUNT_UNAVAILABLE`.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Save a delivery address
+   *
+   * Coordinates must fall inside Nepal. At most 10 active addresses; the eleventh is 409 `ADDRESS_LIMIT_REACHED`. The first address becomes the default automatically.
+   */
+  createAddress: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateAddressBody"];
+      };
+    };
+    responses: {
+      /**
+       * The saved address.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["AddressResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ADDRESS_LIMIT_REACHED`: 10 active addresses already saved.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete the signed-in customer’s account
+   *
+   * Anonymises the account, scrubs saved addresses, removes device tokens and revokes every session, in one transaction. Order history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists. Cookie-authenticated callers must send the CSRF header.
+   */
+  deleteAccount: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The account is deleted and every session revoked. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Delete a saved delivery address
+   *
+   * Soft delete. Deleting the default promotes the most recently created remaining address, so exactly one default remains whenever any address does.
+   */
+  deleteAddress: {
+    parameters: {
+      path: {
+        /**
+         * The address id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The address is deleted. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such address — including one belonging to another customer.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one saved delivery address
+   */
+  getAddress: {
+    parameters: {
+      path: {
+        /**
+         * The address id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The address.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AddressResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such address — including one belonging to another customer.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Startup configuration for mobile clients
+   *
+   * The force-update gate and maintenance switch. Public because a client must read this before it can authenticate.
+   */
+  getAppConfig: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The current values.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AppConfig"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Liveness probe
+   *
+   * Reports that the process is running. Deliberately checks no dependency: a liveness probe that reads the database makes an orchestrator restart healthy processes during a database blip.
+   */
+  getHealth: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The process is alive.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["Liveness"];
+        };
+      };
+    };
+  };
+  /**
+   * Get the signed-in user’s profile
+   *
+   * The full phone number is returned: it is the caller’s own. A session whose account no longer exists answers 401.
+   */
+  getProfile: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The caller’s profile.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ProfileResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Readiness probe
+   *
+   * Reports whether this instance should receive traffic. Checks the database always, and the cache only when REDIS_URL is configured. Returns 503 when any check fails, because a load balancer reads the status code and ignores the body.
+   */
+  getReadiness: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Every configured dependency is up.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["Readiness"];
+        };
+      };
+      /**
+       * At least one dependency is down. The body names which.
+       */
+      503: {
+        content: {
+          "application/json": components["schemas"]["Readiness"];
+        };
+      };
+    };
+  };
+  /**
+   * List saved delivery addresses
+   *
+   * Default first, then most recently created. Deleted addresses never appear.
+   */
+  listAddresses: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The caller’s saved addresses.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AddressListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * End the current session
+   *
+   * Always ends the session named by the access token. A presented `refreshToken` belonging to the caller ends that session too; a presented `pushToken` is unregistered for the caller. Idempotent.
+   */
+  logout: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["LogoutBody"];
+      };
+    };
+    responses: {
+      /**
+       * The session is ended. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * End every session of the caller
+   *
+   * Revokes every refresh-token family of the caller and deny-lists their live access tokens, including the one making this request.
+   */
+  logoutAll: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["LogoutAllBody"];
+      };
+    };
+    responses: {
+      /**
+       * Every session is ended. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Rotate a refresh token
+   *
+   * Each refresh token is single-use. Presenting an already-rotated token is treated as theft: the whole session family is revoked and the answer is 401 `REFRESH_REUSED`. Clients must serialize refresh calls.
+   */
+  refreshSession: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RefreshBody"];
+      };
+    };
+    responses: {
+      /**
+       * A fresh token pair. The presented refresh token is now revoked.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["TokenPairResponse"];
+        };
+      };
+      /**
+       * `REFRESH_INVALID`, `REFRESH_REUSED` or `ACCOUNT_UNAVAILABLE`.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Register this device for push notifications
+   *
+   * Idempotent upsert keyed by the push token: registering the same token again refreshes its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller. Answers 200 for both a first registration and a refresh, so the response never reveals whether the token was already registered. At most 20 devices per user; registering beyond that prunes the least recently seen. The token is never echoed back. Cookie-authenticated callers must send the CSRF header.
+   */
+  registerDevice: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RegisterDeviceBody"];
+      };
+    };
+    responses: {
+      /**
+       * The registered device (platform and last-seen time; never the token).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DeviceResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Register a store owner
+   *
+   * Verifies a `signup` OTP for the phone (request one via `POST /auth/otp/request`), validates the password policy, and creates an active `store_owner`. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  registerStoreOwner: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConsoleRegisterBody"];
+      };
+    };
+    responses: {
+      /**
+       * Registered and signed in. Session in cookies; phone masked in the body.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ConsoleSessionResponse"];
+        };
+      };
+      /**
+       * `OTP_INVALID`: the code is wrong, expired, exhausted or already used.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PHONE_TAKEN` or `EMAIL_TAKEN`: a live account already uses it.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Request a one-time code by SMS
+   *
+   * The response is identical whether or not an account exists for the phone, whether a code was sent, and whether the resend cooldown is active.
+   */
+  requestOtp: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OtpRequestBody"];
+      };
+    };
+    responses: {
+      /**
+       * The request was accepted. A code may or may not have been sent.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["OtpRequestResponse"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Start TOTP enrollment
+   *
+   * Callable with an `enrollToken` (admin first login) or an existing console session. Creates or replaces the unconfirmed secret and returns it exactly once; any previous secret stops working immediately. Cookie-authenticated calls need `X-CSRF-Token`.
+   */
+  startTotpEnrollment: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["TotpEnrollStartBody"];
+      };
+    };
+    responses: {
+      /**
+       * The `otpauth://` URI and base32 secret, shown once.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["TotpEnrollStartResponse"];
+        };
+      };
+      /**
+       * `UNAUTHORIZED` (no session/token) or `MFA_INVALID` (bad/stale enroll token).
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (non-console role) or `CSRF_INVALID` (missing CSRF header).
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Unregister this device from push notifications
+   *
+   * Removes only the caller’s own registration of the token in the request body. Answers 204 whether or not a row was removed — a token belonging to another user and a token registered to nobody are indistinguishable, so the endpoint cannot probe registrations. The token travels in the body, never the URL, where it would land in logs. Cookie-authenticated callers must send the CSRF header.
+   */
+  unregisterDevice: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UnregisterDeviceBody"];
+      };
+    };
+    responses: {
+      /**
+       * The device is unregistered (or never was the caller’s). No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Update a saved delivery address
+   *
+   * Partial update; `latitude` and `longitude` move together or not at all. `isDefault: true` switches the default atomically; `isDefault: false` on the current default promotes the most recent other address, and is 422 on the only saved address.
+   */
+  updateAddress: {
+    parameters: {
+      path: {
+        /**
+         * The address id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateAddressBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated address.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AddressResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such address — including one belonging to another customer.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Update the signed-in user’s profile
+   *
+   * Partial update of `fullName`, `preferredLanguage` and `email`. Changing the email clears its verification; sending the current email back does not. A duplicate live email is 409 `EMAIL_TAKEN`. Cookie-authenticated callers must send the CSRF header.
+   */
+  updateProfile: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateProfileBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated profile.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ProfileResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `EMAIL_TAKEN`: another live account uses that email.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Exchange a one-time code for a session (signup or login)
+   *
+   * Signup requires `fullName` and a `role` of `customer` or `rider`; other roles are a 422 and no account is created. A suspended account is refused with 403 only after a correct code. Every other failure — wrong, expired or exhausted code, unknown phone, console-role account — is the same 401 `OTP_INVALID`.
+   */
+  verifyOtp: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["OtpVerifyBody"];
+      };
+    };
+    responses: {
+      /**
+       * A session and the signed-in user (phone masked).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["MobileAuthResponse"];
+        };
+      };
+      /**
+       * `OTP_INVALID`: the code or the account cannot sign in this way.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_SUSPENDED`: correct code, suspended account.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+}
+
+/** Runtime dispatch table for the typed client: operationId -> method + path template. */
+export const OPERATION_ROUTES = {
+  adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
+  confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
+  consoleLogin: { method: "POST", path: "/api/v1/auth/console/login" },
+  consoleLoginTotp: { method: "POST", path: "/api/v1/auth/console/login/totp" },
+  consoleLogout: { method: "POST", path: "/api/v1/auth/console/logout" },
+  consolePasswordChange: { method: "POST", path: "/api/v1/auth/console/password/change" },
+  consolePasswordReset: { method: "POST", path: "/api/v1/auth/console/password/reset" },
+  consoleRefresh: { method: "POST", path: "/api/v1/auth/console/refresh" },
+  createAddress: { method: "POST", path: "/api/v1/me/addresses" },
+  deleteAccount: { method: "DELETE", path: "/api/v1/me" },
+  deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
+  getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
+  getAppConfig: { method: "GET", path: "/api/v1/app/config" },
+  getHealth: { method: "GET", path: "/health" },
+  getProfile: { method: "GET", path: "/api/v1/me" },
+  getReadiness: { method: "GET", path: "/ready" },
+  listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
+  logout: { method: "POST", path: "/api/v1/auth/logout" },
+  logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
+  refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
+  registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
+  registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
+  requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },
+  startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
+  unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
+  updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
+  updateProfile: { method: "PATCH", path: "/api/v1/me" },
+  verifyOtp: { method: "POST", path: "/api/v1/auth/otp/verify" },
+} as const;
+
+export type OperationId = keyof typeof OPERATION_ROUTES;
+
+export type ApiPath = keyof paths;

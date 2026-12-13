@@ -61,6 +61,20 @@ jobs:
           pnpm --filter @etarkari/api openapi:export
           git diff --exit-code apps/api/openapi.json
 
+      # The typed client types are generated from the document above and
+      # committed for the same reason. Regenerating after the export step
+      # means a schema change that was exported but not regenerated — or a
+      # hand edit to the generated file — fails here with the diff visible.
+      - name: Generated API client types are current
+        run: |
+          pnpm --filter @etarkari/shared generate:api-types
+          git diff --exit-code packages/shared/src/api-types/generated.ts
+
+      # The API returns messageKeys, never text: a code without an en or ne
+      # string renders as a raw token in the customer's UI.
+      - name: Error-code dictionaries are complete (en + ne)
+        run: pnpm shared:check-i18n
+
       - name: Secret scan
         run: pnpm secrets:scan
 

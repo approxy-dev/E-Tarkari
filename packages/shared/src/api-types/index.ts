@@ -1,9 +1,13 @@
 /**
- * Hand-written API contracts that both the server and the clients share.
- * From Phase 2 onwards, endpoint types are GENERATED from OpenAPI into
- * `generated.ts` in this folder; this file holds the envelopes and the
- * primitives that generation cannot express well.
+ * API contracts that both the server and the clients share.
+ *
+ * Endpoint types are GENERATED from OpenAPI into `generated.ts` in this
+ * folder (T2.19; regenerate, never hand-edit), and `./client` is the typed
+ * fetch wrapper over them. This file additionally holds the hand-written
+ * envelopes and primitives that generation cannot express well.
  */
+export * from './generated';
+export * from './client';
 import type { Language } from '../i18n/language';
 import type { OrderStatus, PaymentMethod, PaymentStatus, UserRole } from '../enums';
 import type { PublicOtpPurpose } from '../constants';

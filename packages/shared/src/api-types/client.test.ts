@@ -1,0 +1,309 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ApiClientError,
+  createApiClient,
+  type ApiFetch,
+  type ApiFetchInit,
+  type ApiFetchResponse,
+} from './client';
+import { OPERATION_ROUTES } from './generated';
+
+interface RecordedCall {
+  url: string;
+  init: ApiFetchInit;
+}
+
+function fakeResponse(
+  status: number,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): ApiFetchResponse {
+  const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+  const lower = Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+  return {
+    status,
+    headers: { get: (name) => lower[name.toLowerCase()] ?? null },
+    text: () => Promise.resolve(text),
+  };
+}
+
+function recordingFetch(response: ApiFetchResponse): { fetch: ApiFetch; calls: RecordedCall[] } {
+  const calls: RecordedCall[] = [];
+  return {
+    calls,
+    fetch: (url, init) => {
+      calls.push({ url, init });
+      return Promise.resolve(response);
+    },
+  };
+}
+
+describe('createApiClient', () => {
+  it('dispatches every generated operation to its method and path', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({ baseUrl: 'https://api.example.com/', fetch });
+
+    for (const [operation, route] of Object.entries(OPERATION_ROUTES)) {
+      const path = Object.fromEntries(
+        [...route.path.matchAll(/\{([^}]+)\}/g)].map((match) => [match[1], 'id-1']),
+      );
+      // Untyped on purpose: this proves the runtime table, the type-level
+      // shapes are asserted in client.typecheck.ts.
+      await (api.request as (op: string, options: unknown) => Promise<unknown>)(operation, {
+        path,
+        body: {},
+      });
+      const call = calls.at(-1);
+      expect(call?.init.method, operation).toBe(route.method);
+      expect(call?.url, operation).toBe(
+        `https://api.example.com${route.path.replaceAll('{id}', 'id-1')}`,
+      );
+    }
+    expect(calls).toHaveLength(28);
+  });
+
+  it('sends the access token as a bearer header, read fresh per call', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, { status: 'ok' }));
+    let token: string | null = 'first-token';
+    const api = createApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch,
+      getAccessToken: () => Promise.resolve(token),
+    });
+
+    await api.operations.getHealth();
+    token = 'rotated-token';
+    await api.operations.getHealth();
+    token = null;
+    await api.operations.getHealth();
+
+    expect(calls[0]?.init.headers.Authorization).toBe('Bearer first-token');
+    expect(calls[1]?.init.headers.Authorization).toBe('Bearer rotated-token');
+    expect(calls[2]?.init.headers.Authorization).toBeUndefined();
+    expect(calls[0]?.init.headers.Accept).toBe('application/json');
+  });
+
+  it('JSON-encodes the body and sets the content type', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, { ok: true }));
+    const api = createApiClient({ baseUrl: '', fetch });
+
+    await api.operations.requestOtp({ body: { phone: '+9779812345678', purpose: 'login' } });
+
+    expect(calls[0]?.url).toBe('/api/v1/auth/otp/request');
+    expect(calls[0]?.init.method).toBe('POST');
+    expect(calls[0]?.init.headers['Content-Type']).toBe('application/json');
+    expect(JSON.parse(calls[0]?.init.body ?? '')).toEqual({
+      phone: '+9779812345678',
+      purpose: 'login',
+    });
+  });
+
+  it('omits the body entirely when none is given (optional-body operations)', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(204));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+
+    await expect(api.operations.logout()).resolves.toBeUndefined();
+    expect(calls[0]?.init.body).toBeUndefined();
+    expect(calls[0]?.init.headers['Content-Type']).toBeUndefined();
+  });
+
+  it('resolves a 204 as void and a JSON body as the parsed value', async () => {
+    const noContent = recordingFetch(fakeResponse(204));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch: noContent.fetch });
+    await expect(api.operations.deleteAddress({ path: { id: 'a-1' } })).resolves.toBeUndefined();
+
+    const json = recordingFetch(fakeResponse(200, { status: 'ok', uptimeSeconds: 3 }));
+    const api2 = createApiClient({ baseUrl: 'https://api.example.com', fetch: json.fetch });
+    await expect(api2.operations.getHealth()).resolves.toEqual({
+      status: 'ok',
+      uptimeSeconds: 3,
+    });
+  });
+
+  it('URL-encodes path parameters and refuses a missing one', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+
+    await api.operations.getAddress({ path: { id: 'a/b c' } });
+    expect(calls[0]?.url).toBe('https://api.example.com/api/v1/me/addresses/a%2Fb%20c');
+
+    const untyped = api.request as (op: string, options?: unknown) => Promise<unknown>;
+    await expect(untyped('getAddress', { path: {} })).rejects.toThrow(TypeError);
+    await expect(untyped('getAddress')).rejects.toThrow(/Missing path parameter "id"/);
+  });
+
+  it('serializes query parameters, repeating arrays and skipping nullish values', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    // No current operation takes query parameters; the transport supports
+    // them so the first list endpoint does not need a client change.
+    const untyped = api.request as (op: string, options: unknown) => Promise<unknown>;
+    await untyped('listAddresses', {
+      query: { page: 2, tag: ['a', 'b'], search: undefined, filter: null, active: true },
+    });
+    expect(calls[0]?.url).toBe(
+      'https://api.example.com/api/v1/me/addresses?page=2&tag=a&tag=b&active=true',
+    );
+  });
+
+  it('passes credentials and the CSRF header for cookie-authenticated calls', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(204));
+    const api = createApiClient({
+      baseUrl: 'https://console.example.com',
+      fetch,
+      credentials: 'include',
+      getCsrfToken: () => 'csrf-value',
+    });
+
+    await api.operations.consoleLogout();
+    expect(calls[0]?.init.credentials).toBe('include');
+    expect(calls[0]?.init.headers['X-CSRF-Token']).toBe('csrf-value');
+
+    // Safe methods never carry the CSRF header, and a per-call credentials
+    // mode overrides the client default.
+    await api.request('getHealth', { credentials: 'omit' });
+    expect(calls[1]?.init.credentials).toBe('omit');
+    expect(calls[1]?.init.headers['X-CSRF-Token']).toBeUndefined();
+  });
+
+  it('lets per-call headers override client and default headers by name', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch,
+      headers: { 'X-App-Version': '1.0.0', Accept: 'application/json' },
+      getAccessToken: () => 'token',
+    });
+
+    await api.request('getHealth', {
+      headers: { 'X-App-Version': '1.1.0', Authorization: 'Bearer explicit' },
+    });
+    expect(calls[0]?.init.headers['X-App-Version']).toBe('1.1.0');
+    expect(calls[0]?.init.headers.Authorization).toBe('Bearer explicit');
+  });
+
+  it('maps the error envelope onto ApiClientError verbatim', async () => {
+    const envelope = {
+      statusCode: 422,
+      code: 'VALIDATION_ERROR',
+      messageKey: 'errors.VALIDATION_ERROR',
+      params: { fields: [{ field: 'phone', rule: 'invalid_format' }] },
+      requestId: 'req-123',
+    };
+    const { fetch } = recordingFetch(fakeResponse(422, envelope));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+
+    const error = await api.operations
+      .requestOtp({ body: { phone: 'x', purpose: 'login' } })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiClientError);
+    const apiError = error as ApiClientError;
+    expect(apiError.status).toBe(422);
+    expect(apiError.code).toBe('VALIDATION_ERROR');
+    expect(apiError.messageKey).toBe('errors.VALIDATION_ERROR');
+    expect(apiError.message).toBe('errors.VALIDATION_ERROR');
+    expect(apiError.params).toEqual({ fields: [{ field: 'phone', rule: 'invalid_format' }] });
+    expect(apiError.requestId).toBe('req-123');
+    expect(apiError.body).toEqual(envelope);
+  });
+
+  it('exposes Retry-After on rate limiting', async () => {
+    const { fetch } = recordingFetch(
+      fakeResponse(
+        429,
+        {
+          statusCode: 429,
+          code: 'RATE_LIMITED',
+          messageKey: 'errors.RATE_LIMITED',
+          requestId: 'req-9',
+        },
+        { 'Retry-After': '30' },
+      ),
+    );
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    const error = (await api.operations
+      .getAppConfig()
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error.code).toBe('RATE_LIMITED');
+    expect(error.retryAfterSeconds).toBe(30);
+  });
+
+  it('preserves a non-envelope error body (readiness 503) with a fallback code', async () => {
+    const report = { status: 'down', uptimeSeconds: 5, checks: [] };
+    const { fetch } = recordingFetch(fakeResponse(503, report, { 'X-Request-Id': 'req-ready' }));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+
+    const error = (await api.operations
+      .getReadiness()
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error.status).toBe(503);
+    expect(error.code).toBe('INTERNAL_ERROR');
+    expect(error.body).toEqual(report);
+    expect(error.requestId).toBe('req-ready');
+  });
+
+  it('falls back safely when the server sends an error code this build does not know', async () => {
+    const { fetch } = recordingFetch(
+      fakeResponse(409, {
+        statusCode: 409,
+        code: 'SOME_FUTURE_CODE',
+        messageKey: 'errors.SOME_FUTURE_CODE',
+        requestId: 'req-future',
+      }),
+    );
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    const error = (await api.operations
+      .getHealth()
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error.status).toBe(409);
+    expect(error.code).toBe('INTERNAL_ERROR');
+    expect((error.body as { code: string }).code).toBe('SOME_FUTURE_CODE');
+  });
+
+  it('wraps a transport failure with status 0 and the original cause', async () => {
+    const cause = new Error('socket hang up');
+    const api = createApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: () => Promise.reject(cause),
+    });
+    const error = (await api.operations
+      .getHealth()
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error.status).toBe(0);
+    expect(error.code).toBe('INTERNAL_ERROR');
+    expect(error.cause).toBe(cause);
+  });
+
+  it('rethrows an abort untouched instead of wrapping it', async () => {
+    const abort = new Error('The operation was aborted');
+    abort.name = 'AbortError';
+    const api = createApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: () => Promise.reject(abort),
+    });
+    await expect(api.operations.getHealth()).rejects.toBe(abort);
+  });
+
+  it('treats a non-JSON body as contract drift, preserving the raw text', async () => {
+    const { fetch } = recordingFetch(fakeResponse(502, '<html>Bad Gateway</html>'));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    const error = (await api.operations
+      .getHealth()
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error.status).toBe(502);
+    expect(error.code).toBe('INTERNAL_ERROR');
+    expect(error.body).toBe('<html>Bad Gateway</html>');
+  });
+
+  it('forwards the abort signal to fetch', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    const signal = { aborted: false };
+    await api.request('getHealth', { signal });
+    expect(calls[0]?.init.signal).toBe(signal);
+  });
+});

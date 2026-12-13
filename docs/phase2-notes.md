@@ -1753,3 +1753,144 @@ against `etarkari_test`; they skip the DB sides cleanly without it.
                    audit.service.integration (real database)       6
 pnpm lint, pnpm typecheck, test:e2e (196 passed), openapi:check: all green
 ```
+
+---
+
+#### T2.19 — Typed client and shared contracts
+
+### 24.1 The generator is vendored, not `openapi-typescript` — and no dependency was added
+
+The spec names `openapi-typescript` as a new devDependency of
+`packages/shared`. It is not in the tree (not even transitively), and adding
+it means `package.json` and `pnpm-lock.yaml` moving together or CI's
+`pnpm install --frozen-lockfile` breaks. `pnpm add` still cannot rewrite the
+lockfile in this workspace (the `chown` `EPERM` from §22.1), and the
+scratch-copy transplant used for BullMQ is a manual, error-prone operation
+to perform for a pure JSON-to-TypeScript transform over a document this repo
+generates itself from Zod schemas. The safest option was to vendor the
+transform: `packages/shared/scripts/generate-api-types.mjs`, Node built-ins
+only, zero new dependencies, lockfile untouched (verified: no lockfile
+diff). Whoever later wants the real tool on a normal filesystem can swap it
+in as a generator change, because the output shape deliberately mirrors
+`openapi-typescript` — `paths`, `components`, `operations` interfaces with
+descriptions as JSDoc. The one addition is `OPERATION_ROUTES`, the runtime
+`operationId -> { method, path }` table the fetch wrapper dispatches on;
+types alone cannot make a request, and `openapi-typescript` would have left
+that table to be hand-maintained next to the generated types, free to drift.
+
+Determinism is stronger than "same input file, same output": paths, schemas,
+operations, properties, parameters and status codes are all sorted before
+emission (enum/union member order is preserved — that order is authored
+meaning), so the output is a function of the document's content, not its key
+order. A unit test deep-shuffles the fixture's keys and asserts identical
+output; another regenerates from the committed `apps/api/openapi.json` and
+asserts byte-for-byte equality with the committed `generated.ts` (2,474
+lines, 22 paths, 28 operations, 41 schemas). `generated.ts` is in
+`.prettierignore` for the same reason `openapi.json` is (§12.8): the
+generator owns its formatting, or the CI drift diff fails on a file nobody
+edited.
+
+Scope is explicit and fails loudly. Supported: `$ref` into
+`components/{schemas,parameters,responses,requestBodies}`,
+`allOf`/`anyOf`/`oneOf`, `enum`, `const`, type arrays including `"null"`,
+objects with required/optional properties and `additionalProperties` as a
+schema/`false`/absent, arrays, primitives. Annotation-only `allOf` members
+(the 422 responses pair the error envelope with a description/example
+member) are dropped rather than intersected with `unknown`. Constructs that
+would change the type but are not modelled — `not`, `patternProperties`,
+`prefixItems`, `if`/`then`, discriminators, a missing or duplicated
+`operationId`, a path template that disagrees with its declared path
+parameters — throw with the offending location. A generator that guesses
+emits a wrong type that compiles; one that stops lands the failure on the
+person adding the schema, who extends the generator in the same change.
+
+### 24.2 The client: two call shapes, one implementation, one failure type
+
+`createApiClient({ baseUrl, getAccessToken?, getCsrfToken?, credentials?,
+headers?, fetch? })` in `packages/shared/src/api-types/client.ts`, exported
+from `@etarkari/shared/api-types` and flat from the package root. Calls come
+in two shapes over one implementation: `api.operations.getAddress({ path:
+{ id } })` (autocomplete lists every endpoint) and `api.request('requestOtp',
+{ body })` for code holding the operation id in a variable. Options are
+derived from the generated operation type — `path`/`query`/`headers`/`body`
+are required exactly when the document requires them, the options argument
+itself may be omitted when nothing is required (`api.operations.getHealth()`),
+and the resolved value is the operation's 2xx JSON body (`void` for 204;
+`getReadiness` resolves the 200 report, not the 503 one). Fetch is a
+structural seam (`ApiFetch`), not DOM lib types, so one build serves the
+Next.js console, Expo and Node; tests inject a fake. The access token is
+read fresh per call so a refresh between calls is picked up; cookie
+console calls pass `credentials: 'include'` and `getCsrfToken`, sent as
+`X-CSRF-Token` on unsafe methods only (§7.4). Path parameters are
+URL-encoded and a missing one throws before any request; query values
+serialize with arrays repeated and nullish values skipped (no current
+operation takes query parameters — the transport is ready for the first
+list endpoint). No current operation declares header or cookie parameters
+either; header parameters are typed into `options.headers` when they
+appear, cookie parameters remain the platform's business via `credentials`.
+
+Every failure rejects with `ApiClientError`. With the error envelope,
+`code`/`messageKey`/`params`/`requestId` are verbatim and `Retry-After` is
+exposed as `retryAfterSeconds`; `Error.message` is the `messageKey`, never
+user text. Two answers have no envelope and are mapped onto the same shape
+so callers handle exactly one failure type: a non-envelope HTTP error
+(`GET /ready` answering 503 with the readiness report is the live example)
+keeps its real `status` and parsed `body` with `code` falling back to
+`INTERNAL_ERROR` — the same fallback covers an envelope whose code this
+build does not know yet, with the raw body preserved for forward
+compatibility — and a transport failure gets `status: 0` with the original
+error on `cause`. An abort rethrows untouched, and a non-JSON body is
+treated as contract drift (a proxy error page) rather than handed to the
+caller typed as the operation's response. Compile-time shape assertions
+live in `client.typecheck.ts`: typechecked with the rest of `src`, never
+imported or bundled, because vitest strips types and test files are
+excluded from the shared tsconfig — the negative cases are
+`@ts-expect-error` lines that become errors themselves if the contract
+loosens.
+
+### 24.3 Error dictionaries: typed export plus a standalone check
+
+`errorMessages: Record<Language, Record<ErrorCode, string>>` and
+`translateError(code, language, params?)` are exported from the i18n entry.
+The `Record<ErrorCode, string>` annotation is the compile-time half of the
+contract: a new code without both strings fails shared typecheck.
+`pnpm shared:check-i18n` (root script, delegating to
+`packages/shared/scripts/check-i18n.mjs`) is the standalone/CI half: it
+parses `ERROR_CODES` from the constants source — so it needs no build — and
+fails on a missing or empty `en`/`ne` string or an orphan `errors.*` key
+(an orphan hides a rename; the constants test already forbade it, this
+fails earlier with a plainer message). A test asserts the source parse
+agrees with the imported constant, so the parser cannot silently drift from
+the real list. All 46 codes currently pass. No Nepali strings were added or
+changed in this task, so nothing new needs human review.
+
+CI's quality job gains two steps after "OpenAPI document is current":
+regenerate the client types and `git diff --exit-code` the generated file
+(regenerating after the export step means a schema change that was exported
+but not regenerated, or a hand edit, fails with the diff visible), then
+`pnpm shared:check-i18n`. CI itself was not run here; the workflow YAML was
+validated with a parser and both commands were run locally in the same
+order. One pre-existing problem was measured and left alone as out of
+scope: `pnpm format:check` fails on `main` today on two untouched files
+(`apps/api/src/openapi/schemas/{console,mobile}-auth.schema.ts`, verified
+against HEAD), which stops the quality job before the new steps until
+someone runs Prettier on them.
+
+### 24.4 Test counts at the end of T2.19
+
+```
+@etarkari/shared                      85 passed (was 51)
+  of which         client (unit, fake fetch)           17
+                   generate-api-types (unit)            9
+                   check-i18n (unit)                    5
+                   i18n error dictionaries (new)        3
+@etarkari/api     test:unit          770 passed, 19 skipped (api untouched;
+                                     run as a shared-dependency check)
+pnpm lint, pnpm typecheck (all 6 packages incl. admin + mobile explicitly),
+shared build (tsup, ESM+CJS+dts), shared:check-i18n (46 codes),
+check:api-types, generator byte-for-byte reproducibility: all green
+pnpm format:check: 2 pre-existing failures on HEAD, none introduced (24.3)
+```
+
+No routes, schemas or error codes changed, so `apps/api/openapi.json` is
+untouched; no migrations; no dependency or lockfile changes.

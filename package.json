@@ -34,7 +34,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test",
     "clean": "turbo run clean && rimraf node_modules .turbo apps/*/.next apps/*/dist packages/*/dist",
     "db:test-create": "node scripts/db.mjs test-create",
-    "db:test-drop": "node scripts/db.mjs test-drop"
+    "db:test-drop": "node scripts/db.mjs test-drop",
+    "shared:check-i18n": "pnpm --filter @etarkari/shared check:i18n"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
