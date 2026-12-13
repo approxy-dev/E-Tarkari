@@ -64,8 +64,19 @@ export interface ApiErrorBody {
   statusCode: number;
   code: ErrorCode;
   messageKey: string;
-  params?: Record<string, string | number>;
+  /**
+   * Values are interpolated into the client's translated message.
+   * `fields` is the one structured entry: `[{ field, rule }]` for a validation
+   * failure. It names the field and the rule, never the submitted value.
+   */
+  params?: Record<string, string | number | ValidationFieldError[]>;
   requestId: string;
+}
+
+/** A validation failure, described by field name and rule only. */
+export interface ValidationFieldError {
+  field: string;
+  rule: string;
 }
 
 export const API_ERROR_STATUS: Record<ErrorCode, number> = {

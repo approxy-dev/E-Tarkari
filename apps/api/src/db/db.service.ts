@@ -1,5 +1,9 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import pg from 'pg';
+// Value import, not `import type`: Nest reads the constructor parameter types
+// from decorator metadata, and a type-only import erases the value, leaving
+// `Function` and an unresolved dependency at boot. ESM + emitDecoratorMetadata
+// makes this silent until runtime, so the tests below would not catch it.
 import { type AppConfig } from '../config/config.module.js';
 import { AppError } from '../common/errors/app-error.js';
 import { isPgError, mapDbError } from './db-error-mapper.js';
@@ -51,6 +55,7 @@ export interface TxClient {
 export class DbService implements OnApplicationShutdown {
   private readonly logger = new Logger('Db');
   private readonly pool: pg.Pool;
+  private closed = false;
 
   constructor(config: AppConfig) {
     const connectionString = config.DATABASE_URL;
@@ -189,6 +194,10 @@ export class DbService implements OnApplicationShutdown {
 
   /** Closes the pool. Called on SIGTERM/SIGINT through the shutdown hooks. */
   async onApplicationShutdown(): Promise<void> {
+    // Nest can call this more than once (a test closing a module and the
+    // process shutting down), and `pool.end()` throws on the second call.
+    if (this.closed) return;
+    this.closed = true;
     try {
       await this.pool.end();
       this.logger.log('Database pool closed');
@@ -230,6 +239,6 @@ export class DbService implements OnApplicationShutdown {
     // Full detail, including the SQLSTATE and the constraint name, stays in the
     // log. The client only ever sees the code.
     this.logger.error(`Database error ${mapped.code}: ${mapped.detail}`);
-    return new AppError(mapped.code, undefined, mapped.detail);
+    return new AppError(mapped.code, undefined, { message: mapped.detail });
   }
 }

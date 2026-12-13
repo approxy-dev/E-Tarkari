@@ -71,6 +71,24 @@ export const apiRules = {
     '@typescript-eslint/no-floating-promises': 'error',
     '@typescript-eslint/no-misused-promises': 'error',
     '@typescript-eslint/no-explicit-any': 'error',
+    /**
+     * OFF for the API, deliberately.
+     *
+     * `consistent-type-imports` rewrites `import { X }` to `import type { X }`
+     * for anything used only in type position. A class used only as a
+     * constructor parameter is exactly that — but NestJS reads constructor
+     * parameter types from decorator metadata, and a type-only import is erased
+     * at build time, so the metadata becomes `Function` and the app fails at
+     * boot with "Nest can't resolve dependencies of X".
+     *
+     * The project is ESM with emitDecoratorMetadata, which is the combination
+     * where this happens silently: typecheck passes, unit tests pass (Vitest
+     * used esbuild and did not emit metadata either), and the failure only
+     * appears when the process starts. Turning the rule off here is cheaper
+     * than a comment on every injected class, and the convention it enforces is
+     * wrong for this file set.
+     */
+    '@typescript-eslint/consistent-type-imports': 'off',
   },
 };
 

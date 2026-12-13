@@ -6,15 +6,29 @@ import {
   Logger,
   type ExceptionFilter,
 } from '@nestjs/common';
-import type { ApiErrorBody, ErrorCode } from '@etarkari/shared/constants';
+import {
+  API_ERROR_STATUS,
+  type ApiErrorBody,
+  type ErrorCode,
+  type ValidationFieldError,
+} from '@etarkari/shared/constants';
 import type { Request, Response } from 'express';
 import { AppError } from '../errors/app-error.js';
-import { mapDbError } from '../../db/db-error-mapper.js';
+import { resolveRequestId } from '../middleware/request-id.middleware.js';
+import { isPgError, mapDbError } from '../../db/db-error-mapper.js';
 
 /**
  * Every error leaves the API in ONE shape:
+ *
  *   { statusCode, code, messageKey, params?, requestId }
- * Unknown errors are logged with full detail and returned as INTERNAL_ERROR.
+ *
+ * and the status code always comes from `API_ERROR_STATUS[code]`, never from a
+ * literal at the call site. A client that switches on `code` and a client that
+ * switches on `statusCode` must never be able to disagree.
+ *
+ * Nothing here serializes a stack trace, an exception message or a SQL string.
+ * The full detail goes to the log with the request id, which is the only link
+ * between what the customer saw and what actually happened.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -23,80 +37,136 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request & { requestId?: string; id?: string }>();
-    const requestId = request.requestId ?? request.id ?? 'unknown';
+    const request = ctx.getRequest<
+      Request & { requestId?: string; id?: string; method?: string; url?: string }
+    >();
+    const requestId = resolveRequestId(request);
+    const where = `${request.method ?? '-'} ${request.url ?? '-'}`;
 
-    let body: ApiErrorBody;
+    const { code, params } = this.normalize(exception, requestId, where);
+    const body: ApiErrorBody = {
+      statusCode: API_ERROR_STATUS[code],
+      code,
+      messageKey: `errors.${code}`,
+      ...(params ? { params } : {}),
+      requestId,
+    };
 
-    if (exception instanceof AppError) {
-      body = exception.toBody(requestId);
-    } else if (exception instanceof HttpException) {
-      const status = exception.getStatus();
-      const code = httpStatusToCode(status);
-      const payload = exception.getResponse();
-      body = {
-        statusCode: status,
-        code,
-        messageKey: `errors.${code}`,
-        ...(typeof payload === 'object' && payload && 'message' in payload
-          ? { params: { detail: String((payload as { message: unknown }).message) } }
-          : {}),
-        requestId,
-      };
-    } else if (looksLikePgError(exception)) {
-      const mapped = mapDbError(exception);
-      this.logger.error(`DB error mapped to ${mapped.code}: ${mapped.detail}`, undefined, {
-        requestId,
-      });
-      body = {
-        statusCode: statusFor(mapped.code),
-        code: mapped.code,
-        messageKey: `errors.${mapped.code}`,
-        requestId,
-      };
-    } else {
-      const detail = exception instanceof Error ? exception.stack : String(exception);
-      this.logger.error(`Unhandled error: ${detail}`, undefined, { requestId });
-      body = {
-        statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-        code: 'INTERNAL_ERROR',
-        messageKey: 'errors.INTERNAL_ERROR',
-        requestId,
-      };
+    // The response may already have been started (a streaming endpoint that
+    // failed mid-write); setting a status then throws from Express itself.
+    if (response.headersSent) {
+      this.logger.error(`Error after headers were sent at ${where}`, undefined, { requestId });
+      response.end();
+      return;
     }
 
     response.status(body.statusCode).json(body);
   }
+
+  /** Turns anything thrown into a code and optional params, logging detail. */
+  private normalize(
+    exception: unknown,
+    requestId: string,
+    where: string,
+  ): { code: ErrorCode; params?: ApiErrorBody['params'] } {
+    if (exception instanceof AppError) {
+      // Already a code. Log the message at a level that matches the severity:
+      // a 4xx is the client's mistake and does not deserve an error line.
+      if (exception.statusCode >= 500) {
+        this.logger.error(`${exception.code} at ${where}: ${exception.message}`, undefined, {
+          requestId,
+        });
+      }
+      return { code: exception.code, params: exception.params };
+    }
+
+    if (exception instanceof HttpException) {
+      const status = exception.getStatus();
+      const code = httpStatusToCode(status);
+      const payload = exception.getResponse();
+      // Nest's own exceptions (route not found, body parser failures) carry a
+      // `message` that is safe to forward as a *param*, not as the whole body:
+      // it is framework text, not user input.
+      const detail =
+        typeof payload === 'object' && payload !== null && 'message' in payload
+          ? (payload as { message: unknown }).message
+          : undefined;
+      const message = Array.isArray(detail)
+        ? detail.map(String).join('; ')
+        : typeof detail === 'string'
+          ? detail
+          : undefined;
+
+      if (status >= 500) {
+        this.logger.error(`HttpException ${status} at ${where}: ${message ?? ''}`, undefined, {
+          requestId,
+        });
+      }
+      return { code, params: message ? { detail: message } : undefined };
+    }
+
+    if (isPgError(exception)) {
+      const mapped = mapDbError(exception);
+      this.logger.error(`DB error ${mapped.code} at ${where}: ${mapped.detail}`, undefined, {
+        requestId,
+      });
+      return { code: mapped.code };
+    }
+
+    // A ZodError that escaped a pipe: same shape as a validation failure, so a
+    // caller that forgot to use the pipe still gets a usable error.
+    if (isZodError(exception)) {
+      const fields: ValidationFieldError[] = exception.issues.map((issue) => ({
+        field: issue.path.length > 0 ? issue.path.join('.') : '(body)',
+        rule: String(issue.code),
+      }));
+      return { code: 'VALIDATION_ERROR', params: { fields } };
+    }
+
+    const detail =
+      exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
+    this.logger.error(`Unhandled error at ${where}: ${detail}`, undefined, { requestId });
+    return { code: 'INTERNAL_ERROR' };
+  }
 }
 
-function looksLikePgError(value: unknown): boolean {
+/** True for a Zod v4 error, detected structurally so zod is not a hard import. */
+function isZodError(
+  value: unknown,
+): value is { issues: Array<{ path: PropertyKey[]; code: string }> } {
   return (
     typeof value === 'object' &&
     value !== null &&
-    'code' in value &&
-    typeof (value as { code: unknown }).code === 'string' &&
-    /^[0-9A-Z]{5}$/.test((value as { code: string }).code)
+    'issues' in value &&
+    Array.isArray((value as { issues: unknown }).issues)
   );
 }
 
+/**
+ * Maps a framework status to a code. The status is then taken from
+ * `API_ERROR_STATUS[code]` like everywhere else, so a 400 from the body parser
+ * becomes 422 VALIDATION_ERROR rather than leaking a second status convention.
+ */
 function httpStatusToCode(status: number): ErrorCode {
   switch (status) {
+    case HttpStatus.BAD_REQUEST:
+    case HttpStatus.UNPROCESSABLE_ENTITY:
+      return 'VALIDATION_ERROR';
     case HttpStatus.UNAUTHORIZED:
       return 'UNAUTHORIZED';
     case HttpStatus.FORBIDDEN:
       return 'FORBIDDEN';
     case HttpStatus.NOT_FOUND:
       return 'NOT_FOUND';
+    case HttpStatus.PAYLOAD_TOO_LARGE:
+      return 'VALIDATION_ERROR';
     case HttpStatus.TOO_MANY_REQUESTS:
       return 'RATE_LIMITED';
-    case HttpStatus.UNPROCESSABLE_ENTITY:
-    case HttpStatus.BAD_REQUEST:
-      return 'VALIDATION_ERROR';
+    case HttpStatus.NOT_IMPLEMENTED:
+      return 'NOT_IMPLEMENTED';
+    case HttpStatus.SERVICE_UNAVAILABLE:
+      return 'DB_TIMEOUT';
     default:
-      return 'INTERNAL_ERROR';
+      return status >= 500 ? 'INTERNAL_ERROR' : 'VALIDATION_ERROR';
   }
-}
-
-function statusFor(code: ErrorCode): number {
-  return code === 'INTERNAL_ERROR' ? HttpStatus.INTERNAL_SERVER_ERROR : HttpStatus.CONFLICT;
 }

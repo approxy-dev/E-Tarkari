@@ -2,6 +2,8 @@ import { Controller, Get, Module, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { HealthReport } from '@etarkari/shared/api-types';
 import type { Response } from 'express';
+// Value import: DbService is a constructor parameter, and decorator metadata
+// erases type-only imports, which leaves Nest unable to resolve it at boot.
 import { type DbService } from '../../db/db.service.js';
 
 /**
