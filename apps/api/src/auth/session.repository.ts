@@ -216,6 +216,47 @@ export class SessionRepository {
     return rows[0]?.family_id ?? null;
   }
 
+  /**
+   * The family a token belongs to, but only if it is this user's.
+   *
+   * Logout presents a refresh token alongside an authenticated access token.
+   * Possession of the refresh token alone would already be a session, so
+   * revoking across users would not be an escalation — but scoping the lookup
+   * means a logout can never be aimed at another account, and the answer for
+   * "someone else's token" is the same null as for "no such token".
+   */
+  async findFamilyForUser(
+    client: TxClient,
+    tokenHash: string,
+    userId: string,
+  ): Promise<string | null> {
+    const { rows } = await client.query<{ family_id: string }>(
+      `SELECT family_id FROM refresh_tokens WHERE token_hash = $1 AND user_id = $2`,
+      [tokenHash, userId],
+    );
+    return rows[0]?.family_id ?? null;
+  }
+
+  /**
+   * Revokes one family of one user.
+   *
+   * The `user_id` predicate is the same scoping as `findFamilyForUser`: the
+   * family id in an access token's `sid` claim was minted for that user, and
+   * the predicate keeps that true at the database even if a caller passes a
+   * family id from somewhere else.
+   */
+  async revokeFamilyForUser(client: TxClient, familyId: string, userId: string): Promise<number> {
+    const { rows } = await client.query<IdRow>(
+      `UPDATE refresh_tokens
+          SET revoked_at = COALESCE(revoked_at, now())
+        WHERE family_id = $1
+          AND user_id = $2
+        RETURNING id`,
+      [familyId, userId],
+    );
+    return rows.length;
+  }
+
   /** Hash a raw token for storage or lookup. The only correct way to compare one. */
   hash(token: string): string {
     return sha256Hex(token);

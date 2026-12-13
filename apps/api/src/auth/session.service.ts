@@ -277,6 +277,74 @@ export class SessionService {
   }
 
   /**
+   * Ends the session an access token belongs to (`sid` = family id).
+   *
+   * This is the logout path when the client presents no refresh token, or a
+   * stale one: the access token it authenticated with names the session to
+   * end, and ending only a presented refresh token's family would leave this
+   * session's refresh chain alive whenever the two disagreed. The deny entry
+   * is written even when no row changed, because the access token that named
+   * this family may still be live after its refresh rows were revoked by an
+   * earlier rotation or reuse response.
+   */
+  async revokeSessionForUser(
+    userId: string,
+    familyId: string,
+    context: SessionContext,
+  ): Promise<void> {
+    await this.db.withTx(userId, async (client) => {
+      const count = await this.repo.revokeFamilyForUser(client, familyId, userId);
+      await this.audit.record(client, {
+        actorUserId: userId,
+        action: 'auth.logout',
+        entityType: 'session',
+        entityId: familyId,
+        data: { revokedTokens: count, scope: 'current_session' },
+        ip: context.ip ?? null,
+      });
+    });
+
+    await this.denySession(familyId);
+  }
+
+  /**
+   * Ends the session a presented refresh token belongs to, if it is the
+   * caller's. Returns the family id revoked, or null when the token is
+   * unknown or belongs to another user — the two are indistinguishable to
+   * the caller, and neither is an error, because logout is idempotent.
+   *
+   * Returning the family lets the caller tell whether the presented token
+   * *was* the current session, so it does not revoke (and audit) the same
+   * family twice.
+   */
+  async revokeRefreshTokenForUser(
+    userId: string,
+    refreshToken: string,
+    context: SessionContext,
+  ): Promise<string | null> {
+    const tokenHash = this.repo.hash(refreshToken);
+
+    const revoked = await this.db.withTx(userId, async (client) => {
+      const familyId = await this.repo.findFamilyForUser(client, tokenHash, userId);
+      if (familyId === null) return null;
+
+      const count = await this.repo.revokeFamilyForUser(client, familyId, userId);
+      await this.audit.record(client, {
+        actorUserId: userId,
+        action: 'auth.logout',
+        entityType: 'session',
+        entityId: familyId,
+        data: { revokedTokens: count, scope: 'presented_refresh_token' },
+        ip: context.ip ?? null,
+      });
+      return familyId;
+    });
+
+    if (revoked !== null) await this.denySession(revoked);
+    return revoked;
+  }
+
+  /**
    * Ends every session of a user.
    *
    * One `deny:user:{id}` entry is enough to kill all of that user's live access

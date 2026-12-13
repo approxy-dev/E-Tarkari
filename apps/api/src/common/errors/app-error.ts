@@ -99,4 +99,13 @@ export const Errors = {
   refreshReused: () => new AppError('REFRESH_REUSED'),
   /** The session is real but the account is suspended or deleted. */
   accountUnavailable: () => new AppError('ACCOUNT_UNAVAILABLE'),
+  /**
+   * The credentials were correct and the account is suspended.
+   *
+   * Only ever thrown *after* the caller has proved possession of the
+   * credential (a valid OTP, a correct password). Thrown before that proof it
+   * would confirm both that the account exists and that it is suspended to
+   * anyone who knows the phone number.
+   */
+  accountSuspended: () => new AppError('ACCOUNT_SUSPENDED'),
 };

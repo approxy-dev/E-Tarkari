@@ -840,3 +840,128 @@ behaviour rather than hoping it does not happen.
 
 `session.service.integration` and `audit.service.integration` need `pnpm db:test-create` and skip
 cleanly without it.
+
+---
+
+#### T2.12 — Mobile auth endpoints (customer and rider)
+
+### 17.1 The ordering rule: shape, then code, then account state
+
+Three checks compete in `POST /auth/otp/verify`, and each wrong order fails differently:
+
+- **Account state before the code** leaks. A suspended account answering 403 to a request with a
+  wrong (or absent) code confirms both that the account exists and that it is suspended, to anyone
+  who knows the number. The request endpoint already suppresses sends to suspended accounts, so
+  the only way to reach the 403 is a code issued while the account was active — the e2e test
+  constructs exactly that (request, then suspend, then verify).
+- **The code before shape validation** burns a single-use credential on a request that could
+  never succeed. A signup with `role: 'admin'` or a missing name is a 422 the client can fix;
+  spending the code on it would force a resend (and the 60 s cooldown) for a typo. The e2e test
+  asserts the same code still signs the user up after the refused attempt.
+- So: **shape (422) → OTP verify/consume → account state**. Suspension is then named (403
+  `ACCOUNT_SUSPENDED`) only to a caller who has proved possession of the phone; unknown phone,
+  console role (`admin`/`store_owner`/`store_staff`) and non-active non-suspended statuses are
+  all the same 401 `OTP_INVALID`. The code is spent by the time suspension is reported, which is
+  correct: it was a credential for that attempt, and a suspended account cannot obtain a fresh
+  one either.
+
+### 17.2 `reset_password` is requestable but not verifiable here
+
+The spec table lists `reset_password` for `/auth/otp/request` and is silent about verify. It is
+rejected on mobile verify with 422, before the OTP is touched: the console password reset
+(T2.13) is what consumes that purpose, and a mobile verify that minted a session from a reset
+code would turn a password-reset credential into a login credential, collapsing the purpose
+separation the OTP HMAC is built on (`phone|purpose|code`). Signup-only fields
+(`fullName`/`role`/`preferredLanguage`) are likewise required for `signup` and rejected — not
+silently ignored — on `login`, so a client cannot believe it changed a role the server never
+read. Both rules live in the Zod schema (the same object the OpenAPI document is generated from)
+and are repeated in `MobileAuthService`, so an internal caller bypassing the pipe gets the same
+refusal.
+
+### 17.3 Logout ends the access token's session, not only the presented token's
+
+The spec body is `{ refreshToken?, pushToken? }`, which invites an implementation that revokes
+only the presented refresh token's family. That leaves the current session's refresh chain alive
+whenever the client presents a stale or already-rotated token — precisely the state a client
+that has lost track of its tokens is in. The implemented semantics:
+
+1. `pushToken` is unregistered first, scoped by `user_id` (the `device_tokens` table exists, so
+   removal is implemented now rather than deferred to T2.16; a token re-registered to the next
+   user on the same device must not be deletable by the previous user's logout).
+2. A presented `refreshToken` belonging to the caller ends that family. One belonging to
+   someone else, or to nobody, is ignored — 204 either way, nothing revealed.
+3. The family named by the access token's `sid` is always ended (unless step 2 already ended
+   it), and deny-listed, so the access token itself dies on the next request.
+
+`SessionService` gained `revokeSessionForUser` / `revokeRefreshTokenForUser` (user-scoped
+variants of the T2.11 revocation, auditing `auth.logout` with the caller as actor) rather than
+the mobile service reaching into `refresh_tokens` itself, which would have duplicated the
+deny-list logic. `logout-all` is `revokeAllForUser` unchanged; it does not unregister push
+tokens, because its body carries none and T2.16 owns the device lifecycle.
+
+### 17.4 Authentication before T2.14: a guard that does one honest thing
+
+Logout/logout-all are "any authenticated", but `JwtAuthGuard`/`RolesGuard` are T2.14.
+`BearerAuthGuard` (route-level `@UseGuards`, not global) verifies the bearer token through
+`TokenService`, checks `SessionService.isDenied`, and attaches `{ id, role, sessionId }` for
+`@CurrentUser()`. It makes no role decision and does not load the user row — the token plus
+deny-list is the session model, and logout must keep working for an account suspended after
+issuance. Only routes whose audience is genuinely "any" may use it until T2.14; the controller
+test pins each handler's `@ApiRoles`, rate limit and guard so a logout route cannot quietly
+become `public` with a matching document. Verify is limited per phone (10/15 min) and refresh
+per IP (60/min) via `@RateLimit`, in addition to the normalized-phone limiter inside
+`OtpService.verify` — the guard keys on the submitted spelling, the service on the canonical
+number, so reformatting cannot split the allowance.
+
+### 17.5 Smaller decisions where the spec was silent
+
+- **Status codes:** 200 for request/verify/refresh, 204 for logouts. Verify is a login as often
+  as a signup; answering 201 only when an account was created would distinguish the two (and
+  leak the signup-race outcome).
+- **Defaults:** omitted SMS `language` and signup `preferredLanguage` default to `ne`, matching
+  the `users.preferred_language` database default, not `DEFAULT_LANGUAGE = 'en'` in shared i18n
+  (which is a dictionary fallback, not a product default).
+- **Masked phone** in the `user` object uses `common/logging/mask.ts` (`+977********678`). There
+  are two `maskPhone` implementations in the tree (the SMS provider's keeps the last four
+  digits); the response uses the stricter one.
+- **Signup race:** `PHONE_TAKEN` from the insert continues as a login for the existing account
+  with its existing role — including the suspended/console refusals — rather than reporting the
+  caller's own number as taken.
+- **Audit:** `auth.login` is written in the same transaction as the insert (signup, actor = the
+  new user) or the `last_login_at`/`failed_login_count` update (login), before the session is
+  issued, per the spec order. Data carries method/purpose/role/client, never the phone.
+
+### 17.6 `.openapi()` only exists on schemas created after the registry runs
+
+Measured while wiring the document: `phoneSchema.openapi is not a function` when
+`auth/phone.schema.ts` was imported before `openapi/registry.ts`. The zod-to-openapi extension
+installs the method on schemas created after it runs; it does not retrofit existing ones. The
+registry's own comment already prescribed importing `z` from it — `phone.schema.ts` now does,
+which makes the order safe regardless of which module a test imports first. The request schemas
+live in `openapi/schemas/mobile-auth.schema.ts` and are the exact objects the controller
+validates with (ADR 0005); `openapi.json` was regenerated (8 paths) and `openapi:check` passes.
+
+### 17.7 Test counts at the end of T2.12
+
+PostgreSQL was reachable in this environment, so the DB suites ran for real rather than
+skipping; they still skip cleanly without `etarkari_test`.
+
+```
+@etarkari/shared                      51 passed
+@etarkari/api     54 files           656 passed, 19 skipped
+  of which   mobile-auth.service (unit, fakes)        28
+             mobile-auth.controller (declarations)     8
+             bearer-auth.guard (unit)                 20
+             mobile-auth.schema (unit)                15
+             session.service (unit, +4 revocation)    16
+             mobile-auth.e2e (real database)           9
+pnpm lint, pnpm typecheck, test:e2e (41 passed), openapi:check: all green
+```
+
+The e2e suite boots the real `AppModule` against `etarkari_test` with `DEV_FIXED_OTP` and the
+memory cache, and covers the spec acceptance list: signup → logout → login → refresh for
+customer and rider, `role: 'admin'` 422 with the code unburned, suspended 403, console-role
+`OTP_INVALID`, logout invalidating refresh and access tokens, logout-all killing both
+sessions, push-token removal, and byte-identical `/otp/request` bodies for existing vs unknown
+phones across all three purposes. CI must still verify the same suite in its own database
+setup; nothing in T2.12 needs Redis.

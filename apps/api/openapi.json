@@ -19,6 +19,10 @@
     {
       "name": "app",
       "description": "Client startup configuration. No authentication."
+    },
+    {
+      "name": "auth",
+      "description": "Customer and rider OTP authentication."
     }
   ],
   "x-error-status": {
@@ -69,6 +73,14 @@
     "NOT_IMPLEMENTED": 501
   },
   "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from `POST /auth/otp/verify` or `POST /auth/refresh`."
+      }
+    },
     "schemas": {
       "AppConfig": {
         "type": "object",
@@ -175,6 +187,225 @@
         "description": "The process is alive. No dependency is checked, by design.",
         "additionalProperties": false
       },
+      "LogoutAllBody": {
+        "type": "object",
+        "properties": {},
+        "default": {},
+        "additionalProperties": false,
+        "description": "No fields. Ends every session of the caller."
+      },
+      "LogoutBody": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Optional. The session named by the access token is always ended; a refresh token belonging to the same user ends that session too. A token belonging to someone else is ignored."
+          },
+          "pushToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Optional. The device push token to unregister for this user, so the next person to sign in on this device does not receive the previous user's notifications."
+          }
+        },
+        "default": {},
+        "additionalProperties": false,
+        "description": "End the current session."
+      },
+      "MobileAuthResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "Bearer access token. Short-lived; see `expiresIn`."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token. Rotates on every use; store the newest one."
+          },
+          "expiresIn": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Access-token lifetime in seconds."
+          },
+          "user": {
+            "$ref": "#/components/schemas/MobileAuthUser"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "user"
+        ],
+        "description": "A session and the user it belongs to.",
+        "additionalProperties": false
+      },
+      "MobileAuthUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Masked, e.g. `+977********678`. The full number is never returned."
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "fullName",
+          "phone",
+          "preferredLanguage",
+          "status"
+        ],
+        "description": "The signed-in user.",
+        "additionalProperties": false
+      },
+      "OtpRequestBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Nepali mobile number. Domestic (`98…`, `098…`) and international (`+97798…`) spellings are accepted and normalized to E.164.",
+            "example": "+9779812345678"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "signup",
+              "login",
+              "reset_password"
+            ],
+            "description": "Why the code is being issued. `change_phone` is not public: it is issued to an authenticated user from the profile flow."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ],
+            "description": "Language for the SMS. Defaults to Nepali (`ne`)."
+          }
+        },
+        "required": [
+          "phone",
+          "purpose"
+        ],
+        "additionalProperties": false,
+        "description": "Request a one-time code by SMS."
+      },
+      "OtpRequestResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "resendAfterSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Seconds to wait before requesting another code for this phone and purpose."
+          }
+        },
+        "required": [
+          "ok",
+          "resendAfterSeconds"
+        ],
+        "description": "Identical whether or not an account exists for the phone, whether a code was actually sent, and whether the resend cooldown is active. Any difference would be an account-enumeration oracle.",
+        "additionalProperties": false
+      },
+      "OtpVerifyBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "The phone the code was sent to, in any accepted spelling.",
+            "example": "+9779812345678"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "signup",
+              "login"
+            ],
+            "description": "`signup` creates a customer or rider account; `login` signs an existing one in. `reset_password` codes are consumed by the console password reset, not here, and are rejected with 422."
+          },
+          "code": {
+            "type": "string",
+            "description": "The six-digit code from the SMS."
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "description": "Required for `signup`; rejected for `login`."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "rider"
+            ],
+            "description": "Required for `signup`; rejected for `login`. Only `customer` and `rider` may self-register here — `admin`, `store_owner` and `store_staff` are a 422, never a created account."
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ],
+            "description": "Signup only. Defaults to Nepali (`ne`), the database default."
+          },
+          "deviceInfo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Free-text device label stored with the session, e.g. \"Pixel 8\"."
+          }
+        },
+        "required": [
+          "phone",
+          "purpose",
+          "code"
+        ],
+        "additionalProperties": false,
+        "description": "Exchange a one-time code for a session."
+      },
       "Readiness": {
         "type": "object",
         "properties": {
@@ -236,6 +467,47 @@
           "status"
         ],
         "description": "The result of one readiness check.",
+        "additionalProperties": false
+      },
+      "RefreshBody": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The opaque refresh token issued by a previous verify or refresh. An unknown or expired value is `REFRESH_INVALID`, not a validation error, so any non-empty string is accepted here and judged by the session service."
+          }
+        },
+        "required": [
+          "refreshToken"
+        ],
+        "additionalProperties": false,
+        "description": "Rotate a refresh token."
+      },
+      "TokenPairResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "Bearer access token. Short-lived; see `expiresIn`."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Opaque refresh token. Rotates on every use; store the newest one."
+          },
+          "expiresIn": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Access-token lifetime in seconds."
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn"
+        ],
+        "description": "A fresh token pair. The previous refresh token is now revoked.",
         "additionalProperties": false
       },
       "ValidationFieldError": {
@@ -339,6 +611,482 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AppConfig"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/otp/request": {
+      "post": {
+        "operationId": "requestOtp",
+        "summary": "Request a one-time code by SMS",
+        "description": "The response is identical whether or not an account exists for the phone, whether a code was sent, and whether the resend cooldown is active.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpRequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request was accepted. A code may or may not have been sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/otp/verify": {
+      "post": {
+        "operationId": "verifyOtp",
+        "summary": "Exchange a one-time code for a session (signup or login)",
+        "description": "Signup requires `fullName` and a `role` of `customer` or `rider`; other roles are a 422 and no account is created. A suspended account is refused with 403 only after a correct code. Every other failure — wrong, expired or exhausted code, unknown phone, console-role account — is the same 401 `OTP_INVALID`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpVerifyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A session and the signed-in user (phone masked).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAuthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`OTP_INVALID`: the code or the account cannot sign in this way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_SUSPENDED`: correct code, suspended account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refreshSession",
+        "summary": "Rotate a refresh token",
+        "description": "Each refresh token is single-use. Presenting an already-rotated token is treated as theft: the whole session family is revoked and the answer is 401 `REFRESH_REUSED`. Clients must serialize refresh calls.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A fresh token pair. The presented refresh token is now revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`REFRESH_INVALID`, `REFRESH_REUSED` or `ACCOUNT_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "summary": "End the current session",
+        "description": "Always ends the session named by the access token. A presented `refreshToken` belonging to the caller ends that session too; a presented `pushToken` is unregistered for the caller. Idempotent.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The session is ended. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout-all": {
+      "post": {
+        "operationId": "logoutAll",
+        "summary": "End every session of the caller",
+        "description": "Revokes every refresh-token family of the caller and deny-lists their live access tokens, including the one making this request.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogoutAllBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Every session is ended. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

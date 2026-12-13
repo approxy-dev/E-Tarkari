@@ -1,0 +1,400 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import { normalizeNepaliPhone } from '@etarkari/shared/constants';
+import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
+import { AuditService } from '../common/audit/audit.service.js';
+import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
+import { AppError, Errors } from '../common/errors/app-error.js';
+import { maskPhone } from '../common/logging/mask.js';
+import { DbService } from '../db/db.service.js';
+import { MobileAuthRepository, type MobileUserRow } from './mobile-auth.repository.js';
+import { OtpService, type OtpRequestResult } from './otp.service.js';
+import { SessionService, type TokenPair } from './session.service.js';
+
+/**
+ * Customer and rider authentication over OTP (T2.12).
+ *
+ * ## The ordering rule this file exists to get right
+ *
+ * Validation first, OTP second, account state last:
+ *
+ *   1. **Shape** (role is customer/rider, signup has a name) is checked before
+ *      the code is touched, so a malformed request is a 422 the client can
+ *      fix and retry with the *same* code. Burning a single-use code on a
+ *      request that could never succeed would punish exactly the user who
+ *      mistyped their name.
+ *   2. **The OTP** is verified and consumed next. Until it succeeds, nothing
+ *      about the account is revealed: a wrong code for a suspended account, a
+ *      console account and a non-existent account are all `OTP_INVALID`.
+ *   3. **Account state** is judged only after the caller has proved possession
+ *      of the phone. That is what makes `403 ACCOUNT_SUSPENDED` safe to
+ *      return: it is told to the account holder, not to anyone who knows the
+ *      number. The code is spent by then, which is correct — it was a
+ *      credential for this attempt, and a suspended account cannot use a
+ *      fresh one either (the request endpoint suppresses the send).
+ *
+ * `reset_password` is refused at step 1. The purpose is requestable because
+ * the console reset flow (T2.13) consumes it; a mobile verify that minted a
+ * session from a reset code would turn a password-reset credential into a
+ * login credential and collapse the purpose separation in the OTP hash.
+ *
+ * ## Signup racing an existing phone
+ *
+ * The request endpoint suppresses a signup code when an account already
+ * exists, so a valid signup code normally means the phone was free when it
+ * was issued. If the account appears between request and verify (a second
+ * device, a retry that actually succeeded), the insert hits `uq_users_phone`
+ * and the flow continues as a login for that account, with the usual state
+ * checks. The alternative — `PHONE_TAKEN` after a correct code — would tell
+ * the holder of the phone that their own number is taken, by themselves.
+ */
+
+export interface MobileOtpRequestInput {
+  phone: string;
+  purpose: 'signup' | 'login' | 'reset_password';
+  language?: 'en' | 'ne';
+}
+
+export interface MobileOtpVerifyInput {
+  phone: string;
+  purpose: 'signup' | 'login';
+  code: string;
+  fullName?: string;
+  role?: 'customer' | 'rider';
+  preferredLanguage?: 'en' | 'ne';
+  deviceInfo?: string;
+}
+
+/** Where the request came from, as far as it can be known. */
+export interface MobileAuthContext {
+  ip: string;
+}
+
+/** The user object the client receives. The phone is masked, always. */
+export interface MobileAuthUser {
+  id: string;
+  role: UserRole;
+  fullName: string;
+  phone: string;
+  preferredLanguage: 'en' | 'ne';
+  status: 'pending_verification' | 'active' | 'suspended' | 'deleted';
+}
+
+export interface MobileAuthResult extends TokenPair {
+  user: MobileAuthUser;
+}
+
+/** Roles that may sign in through the mobile OTP flow. */
+const MOBILE_ROLES: ReadonlySet<string> = new Set(['customer', 'rider']);
+
+@Injectable()
+export class MobileAuthService {
+  private readonly logger = new Logger('MobileAuth');
+
+  constructor(
+    private readonly otp: OtpService,
+    private readonly sessions: SessionService,
+    private readonly repo: MobileAuthRepository,
+    private readonly db: DbService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * Requests a code. The anti-enumeration behaviour — identical body for
+   * known and unknown phones, suppressed sends, cooldown, daily caps — is
+   * `OtpService`'s; this only supplies the defaults the HTTP layer leaves
+   * optional. The SMS language defaults to Nepali, matching the database
+   * default for `preferred_language`.
+   */
+  requestOtp(input: MobileOtpRequestInput, context: MobileAuthContext): Promise<OtpRequestResult> {
+    return this.otp.request({
+      phone: input.phone,
+      purpose: input.purpose,
+      ip: context.ip,
+      language: input.language ?? 'ne',
+    });
+  }
+
+  /**
+   * Verifies a code and returns a session.
+   *
+   * The input type already excludes `reset_password` and non-mobile roles;
+   * the runtime checks below repeat that because this service is also a
+   * boundary for internal callers, and a cast at some future call site must
+   * not become a privilege-escalation path. Both checks run before the OTP
+   * is consumed.
+   */
+  async verifyOtp(
+    input: MobileOtpVerifyInput,
+    context: MobileAuthContext,
+  ): Promise<MobileAuthResult> {
+    this.assertVerifyShape(input);
+
+    // Consumes the code on success, spends an attempt on failure. The phone
+    // arrives normalized from the schema; `OtpService` normalizes again, so
+    // an internal caller passing a domestic spelling still works.
+    await this.otp.verify({ phone: input.phone, purpose: input.purpose, code: input.code });
+
+    const phone = this.normalizedPhone(input.phone);
+    const user =
+      input.purpose === 'signup'
+        ? await this.signupOrLogin(input, phone, context)
+        : await this.login(phone, context);
+
+    const pair = await this.sessions.issue(user.id, {
+      client: 'mobile',
+      deviceInfo: cleanDeviceInfo(input.deviceInfo),
+      ip: context.ip,
+    });
+
+    return { ...pair, user: toMobileAuthUser(user) };
+  }
+
+  /**
+   * Rotates a refresh token. All of the semantics — reuse detection, family
+   * revocation, account-state checks — are `SessionService.rotate`'s; the
+   * mobile surface only fixes the client type so a console refresh token
+   * chain and a mobile one are distinguishable in the row.
+   */
+  refresh(refreshToken: string, context: MobileAuthContext): Promise<TokenPair> {
+    return this.sessions.rotate(refreshToken, { client: 'mobile', ip: context.ip });
+  }
+
+  /**
+   * Ends the caller's current session, and optionally one more.
+   *
+   * Semantics, in order:
+   *
+   *   1. A presented `pushToken` is unregistered for this user first, while
+   *      the access token is still valid, so a failure later can be retried
+   *      with the same credentials.
+   *   2. A presented `refreshToken` belonging to this user ends that family
+   *      (the "log out the other device whose token I still hold" case). One
+   *      belonging to someone else, or to nobody, is ignored — logout answers
+   *      204 either way and reveals nothing about the token.
+   *   3. The session named by the access token (`sid`) is always ended,
+   *      unless step 2 already ended it. Ending only the presented token
+   *      would leave the current session's refresh chain alive whenever the
+   *      client presented a stale or rotated token, which is precisely the
+   *      state a client that lost track of its tokens is in.
+   *
+   * Idempotent throughout: every step is a no-op when its target is already
+   * gone, so a retried logout after a dropped response still succeeds — with
+   * a *fresh* access token, since the old one is deny-listed by step 3.
+   */
+  async logout(
+    caller: AuthenticatedUser,
+    input: { refreshToken?: string; pushToken?: string },
+    context: MobileAuthContext,
+  ): Promise<void> {
+    const sessionContext = { client: 'mobile' as const, ip: context.ip };
+
+    if (input.pushToken) {
+      await this.db.withTx(caller.id, (client) =>
+        this.repo.deleteDeviceToken(client, caller.id, input.pushToken as string),
+      );
+    }
+
+    let currentEnded = false;
+    if (input.refreshToken) {
+      const familyId = await this.sessions.revokeRefreshTokenForUser(
+        caller.id,
+        input.refreshToken,
+        sessionContext,
+      );
+      currentEnded = familyId === caller.sessionId;
+    }
+
+    if (!currentEnded) {
+      await this.sessions.revokeSessionForUser(caller.id, caller.sessionId, sessionContext);
+    }
+  }
+
+  /**
+   * Ends every session of the caller, including the one making the request.
+   * Device push tokens are left registered: this endpoint takes no token to
+   * unregister, and T2.16 owns the device lifecycle.
+   */
+  async logoutAll(caller: AuthenticatedUser, context: MobileAuthContext): Promise<void> {
+    await this.sessions.revokeAllForUser(caller.id, { client: 'mobile', ip: context.ip });
+  }
+
+  /**
+   * Shape checks that must pass before the OTP is spent.
+   *
+   * The HTTP schema enforces the same rules; repeating them here keeps the
+   * service safe for a caller that bypasses the pipe, at the cost of two
+   * small lists that the tests hold in agreement.
+   */
+  private assertVerifyShape(input: MobileOtpVerifyInput): void {
+    const purpose: string = input.purpose;
+    if (purpose !== 'signup' && purpose !== 'login') {
+      throw Errors.validation([{ field: 'purpose', rule: 'not_allowed' }]);
+    }
+
+    if (purpose === 'signup') {
+      const fields: Array<{ field: string; rule: string }> = [];
+      const fullName = input.fullName?.trim() ?? '';
+      if (fullName.length < 2 || fullName.length > 100) {
+        fields.push({
+          field: 'fullName',
+          rule: fullName.length === 0 ? 'required' : 'invalid',
+        });
+      }
+      if (input.role === undefined) {
+        fields.push({ field: 'role', rule: 'required' });
+      } else if (!MOBILE_ROLES.has(input.role)) {
+        // `admin`, `store_owner`, `store_staff`: never self-registered here.
+        fields.push({ field: 'role', rule: 'not_allowed' });
+      }
+      if (fields.length > 0) throw Errors.validation(fields);
+      return;
+    }
+
+    const fields = (['fullName', 'role', 'preferredLanguage'] as const)
+      .filter((field) => input[field] !== undefined)
+      .map((field) => ({ field, rule: 'not_allowed' }));
+    if (fields.length > 0) throw Errors.validation(fields);
+  }
+
+  /**
+   * The phone in the canonical form the database stores.
+   *
+   * `OtpService.verify` has already accepted the number, so normalization
+   * cannot fail here in practice; if it somehow does, the answer is the same
+   * `OTP_INVALID` as a wrong code rather than a 422 that distinguishes the
+   * branch.
+   */
+  private normalizedPhone(phone: string): string {
+    const normalized = normalizeNepaliPhone(phone);
+    if (normalized === null) throw Errors.otpInvalid();
+    return normalized;
+  }
+
+  /**
+   * Creates the account, or logs into the one that won the race.
+   *
+   * The insert and its `auth.login` audit row commit together, with the new
+   * user as the actor. `last_login_at` is set by the insert itself, so the
+   * "always touch the login" step of the login path has no separate update
+   * to do here.
+   */
+  private async signupOrLogin(
+    input: MobileOtpVerifyInput,
+    phone: string,
+    context: MobileAuthContext,
+  ): Promise<MobileUserRow> {
+    const id = randomUUID();
+    // Shape was asserted before the OTP was spent, so these are present.
+    const fullName = (input.fullName as string).trim();
+    const role = input.role as 'customer' | 'rider';
+    const preferredLanguage = input.preferredLanguage ?? 'ne';
+
+    try {
+      return await this.db.withTx(id, async (client) => {
+        const user = await this.repo.insertUser(client, {
+          id,
+          phone,
+          fullName,
+          role,
+          preferredLanguage,
+        });
+        await this.audit.record(client, {
+          actorUserId: user.id,
+          action: 'auth.login',
+          entityType: 'user',
+          entityId: user.id,
+          data: { method: 'otp', purpose: 'signup', role: user.role, client: 'mobile' },
+          ip: context.ip,
+        });
+        return user;
+      });
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== 'PHONE_TAKEN') throw error;
+      // The account appeared between the OTP request and this verify. The
+      // caller proved possession of the phone, so this is a login — with the
+      // existing account's role, not the requested one.
+      this.logger.log(`Signup for ${maskPhone(phone)} raced an existing account; logging in`);
+      return this.login(phone, context);
+    }
+  }
+
+  /**
+   * Logs an existing account in, after the OTP has been consumed.
+   *
+   * Every refusal except suspension is `OTP_INVALID`: not found, a console
+   * role (admin/store_owner/store_staff sign in through the console, and
+   * confirming that a phone belongs to one would be a targeting hint), and
+   * any non-active status other than suspended. Suspension alone is named,
+   * because the spec requires it and the caller has just proved the phone
+   * is theirs.
+   *
+   * Rider KYC is deliberately not consulted: a rider must be able to sign
+   * in to submit KYC in the first place.
+   */
+  private async login(phone: string, context: MobileAuthContext): Promise<MobileUserRow> {
+    const user = await this.repo.findByPhone(phone);
+    if (user === null) throw Errors.otpInvalid();
+    if (!MOBILE_ROLES.has(user.role)) throw Errors.otpInvalid();
+    if (user.status === 'suspended') throw Errors.accountSuspended();
+    if (user.status !== 'active') throw Errors.otpInvalid();
+
+    await this.db.withTx(user.id, async (client) => {
+      const touched = await this.repo.touchLogin(client, user.id);
+      if (!touched) {
+        // Deleted between the lookup and the update. Refuse inside the
+        // transaction so no audit row claims a login that did not happen.
+        throw Errors.otpInvalid();
+      }
+      await this.audit.record(client, {
+        actorUserId: user.id,
+        action: 'auth.login',
+        entityType: 'user',
+        entityId: user.id,
+        data: { method: 'otp', purpose: 'login', role: user.role, client: 'mobile' },
+        ip: context.ip,
+      });
+    });
+
+    return user;
+  }
+}
+
+/** Trims a device label, treating an empty one as absent. */
+function cleanDeviceInfo(deviceInfo: string | undefined): string | null {
+  const trimmed = deviceInfo?.trim() ?? '';
+  return trimmed.length > 0 ? trimmed.slice(0, 255) : null;
+}
+
+/**
+ * The row as the client may see it.
+ *
+ * Role and language are checked against their enums rather than cast: a
+ * value outside them means the schema and the code have drifted, and putting
+ * it in a response (or a token) would defer the failure to somewhere it
+ * looks like a client bug.
+ */
+function toMobileAuthUser(user: MobileUserRow): MobileAuthUser {
+  if (!USER_ROLES.includes(user.role as UserRole)) {
+    throw Errors.internal(
+      `user ${user.id} has role ${JSON.stringify(user.role)}, which is not in USER_ROLES`,
+    );
+  }
+  if (user.preferred_language !== 'en' && user.preferred_language !== 'ne') {
+    throw Errors.internal(
+      `user ${user.id} has preferred_language ${JSON.stringify(user.preferred_language)}`,
+    );
+  }
+  const statuses = ['pending_verification', 'active', 'suspended', 'deleted'] as const;
+  if (!statuses.includes(user.status as (typeof statuses)[number])) {
+    throw Errors.internal(`user ${user.id} has status ${JSON.stringify(user.status)}`);
+  }
+  return {
+    id: user.id,
+    role: user.role as UserRole,
+    fullName: user.full_name,
+    phone: maskPhone(user.phone),
+    preferredLanguage: user.preferred_language,
+    status: user.status as MobileAuthUser['status'],
+  };
+}

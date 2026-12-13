@@ -1,12 +1,14 @@
 import { OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import { registerAppConfigPaths } from './paths/app-config.paths.js';
 import { registerHealthPaths } from './paths/health.paths.js';
+import { registerMobileAuthPaths } from './paths/mobile-auth.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
 import './schemas/app-config.schema.js';
 import './schemas/common.schema.js';
 import './schemas/health.schema.js';
+import './schemas/mobile-auth.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -44,6 +46,7 @@ function ensurePathsRegistered(): void {
   if (pathsRegistered) return;
   registerHealthPaths(registry);
   registerAppConfigPaths(registry);
+  registerMobileAuthPaths(registry);
   pathsRegistered = true;
 }
 
@@ -74,6 +77,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     tags: [
       { name: 'health', description: 'Liveness and readiness. No authentication.' },
       { name: 'app', description: 'Client startup configuration. No authentication.' },
+      { name: 'auth', description: 'Customer and rider OTP authentication.' },
     ],
     'x-error-status': ERROR_CODE_TABLE,
   });

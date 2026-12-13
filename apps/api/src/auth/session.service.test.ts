@@ -77,6 +77,8 @@ function repoWith(overrides: Partial<Record<string, unknown>> = {}): SessionRepo
     revokeFamily: async () => 1,
     revokeAllForUser: async () => 1,
     findFamily: async () => 'family-1',
+    findFamilyForUser: async () => 'family-1',
+    revokeFamilyForUser: async () => 1,
     ...overrides,
   } as unknown as SessionRepository;
 }
@@ -290,5 +292,61 @@ describe('SessionService rotation refusals', () => {
     });
 
     await expect(service.rotate('token', MOBILE)).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+  });
+});
+
+describe('SessionService user-scoped revocation (T2.12 logout)', () => {
+  it('revokes the named family for the user and deny-lists it', async () => {
+    const cache = fakeCache();
+    const revokeFamilyForUser = vi.fn(async () => 2);
+    const service = build({ cache, repo: repoWith({ revokeFamilyForUser }) });
+
+    await service.revokeSessionForUser('u1', 'family-9', MOBILE);
+
+    expect(revokeFamilyForUser).toHaveBeenCalledWith(expect.anything(), 'family-9', 'u1');
+    expect(cache.sets).toContain('deny:sid:family-9');
+  });
+
+  it('deny-lists the family even when no row changed', async () => {
+    // The refresh rows may already be revoked while the access token that
+    // named this family is still live; logout must still kill that token.
+    const cache = fakeCache();
+    const service = build({
+      cache,
+      repo: repoWith({ revokeFamilyForUser: async () => 0 }),
+    });
+
+    await service.revokeSessionForUser('u1', 'family-9', MOBILE);
+    expect(cache.sets).toContain('deny:sid:family-9');
+  });
+
+  it('revokes a presented token only when it belongs to the caller', async () => {
+    const cache = fakeCache();
+    const findFamilyForUser = vi.fn(async () => 'family-7');
+    const revokeFamilyForUser = vi.fn(async () => 1);
+    const service = build({ cache, repo: repoWith({ findFamilyForUser, revokeFamilyForUser }) });
+
+    await expect(service.revokeRefreshTokenForUser('u1', 'raw-token', MOBILE)).resolves.toBe(
+      'family-7',
+    );
+    // Looked up by hash, scoped to the caller — never by the raw token.
+    expect(findFamilyForUser).toHaveBeenCalledWith(expect.anything(), 'hash:raw-token', 'u1');
+    expect(revokeFamilyForUser).toHaveBeenCalledWith(expect.anything(), 'family-7', 'u1');
+    expect(cache.sets).toContain('deny:sid:family-7');
+  });
+
+  it('ignores a presented token that is unknown or another user’s', async () => {
+    const cache = fakeCache();
+    const revokeFamilyForUser = vi.fn(async () => 1);
+    const service = build({
+      cache,
+      repo: repoWith({ findFamilyForUser: async () => null, revokeFamilyForUser }),
+    });
+
+    await expect(
+      service.revokeRefreshTokenForUser('u1', 'someone-elses', MOBILE),
+    ).resolves.toBeNull();
+    expect(revokeFamilyForUser).not.toHaveBeenCalled();
+    expect(cache.sets).toEqual([]);
   });
 });

@@ -10,8 +10,7 @@ import { buildLoggerConfig } from './common/logging/logger.config.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { CryptoModule } from './crypto/crypto.module.js';
 import { SmsModule } from './sms/sms.module.js';
-import { OtpModule } from './auth/otp.module.js';
-import { SessionModule } from './auth/session.module.js';
+import { MobileAuthModule } from './auth/mobile-auth.module.js';
 
 @Module({
   imports: [
@@ -35,13 +34,10 @@ import { SessionModule } from './auth/session.module.js';
     CacheModule,
     CryptoModule,
     SmsModule,
-    // T2.10. Exposes `OtpService` for T2.12's mobile auth endpoints; it has no
-    // controller of its own, because a route that verifies a code but cannot yet
-    // mint a session would be a broken contract in the published document.
-    OtpModule,
-    // T2.11. Tokens and rotating refresh tokens; no controller for the same
-    // reason as `OtpModule` above.
-    SessionModule,
+    // T2.12. Customer/rider OTP auth. It imports `OtpModule` (T2.10) and
+    // `SessionModule` (T2.11), so their providers stay in the real graph —
+    // which is what catches an `import type` DI failure at boot.
+    MobileAuthModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...

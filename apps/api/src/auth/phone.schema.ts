@@ -1,4 +1,9 @@
-import { z } from 'zod';
+// `z` from the OpenAPI registry, not from `zod` directly: importing the
+// registry is what installs `.openapi()`, and it only installs it on schemas
+// created afterwards — measured: a schema built before the extension runs
+// has no `.openapi` method, which is how the mobile-auth document failed to
+// build when this file was imported first.
+import { z } from '../openapi/registry.js';
 import { normalizeNepaliPhone } from '@etarkari/shared/constants';
 
 /**
