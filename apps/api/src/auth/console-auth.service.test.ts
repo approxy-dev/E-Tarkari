@@ -85,6 +85,7 @@ interface Fakes {
   confirmMfa: ReturnType<typeof vi.fn>;
   advanceMfaStep: ReturnType<typeof vi.fn>;
   insertRecoveryCodes: ReturnType<typeof vi.fn>;
+  revokeRecoveryCodes: ReturnType<typeof vi.fn>;
   consumeRecoveryCode: ReturnType<typeof vi.fn>;
   auditRecord: ReturnType<typeof vi.fn>;
   passwordVerify: ReturnType<typeof vi.fn>;
@@ -102,6 +103,7 @@ function build(
     advanceOk?: boolean;
     confirmOk?: boolean;
     consumeOk?: boolean;
+    revokedCount?: number;
     limitedKey?: string;
     purposeUserId?: string;
     purposeError?: unknown;
@@ -175,6 +177,7 @@ function build(
   const confirmMfa = vi.fn(async () => options.confirmOk ?? true);
   const advanceMfaStep = vi.fn(async () => options.advanceOk ?? true);
   const insertRecoveryCodes = vi.fn(async () => undefined);
+  const revokeRecoveryCodes = vi.fn(async () => options.revokedCount ?? 0);
   const consumeRecoveryCode = vi.fn(async () => options.consumeOk ?? true);
   const repo = {
     findByPhone,
@@ -191,6 +194,7 @@ function build(
     confirmMfa,
     advanceMfaStep,
     insertRecoveryCodes,
+    revokeRecoveryCodes,
     consumeRecoveryCode,
   } as unknown as ConsoleAuthRepository;
 
@@ -262,6 +266,7 @@ function build(
     confirmMfa,
     advanceMfaStep,
     insertRecoveryCodes,
+    revokeRecoveryCodes,
     consumeRecoveryCode,
     auditRecord,
     passwordVerify,
@@ -617,6 +622,12 @@ describe('ConsoleAuthService enrollment', () => {
       USER_ID,
       expect.arrayContaining([expect.stringMatching(/^[0-9a-f]{64}$/)]),
     );
+    // Previous codes are revoked in the same transaction, before the new
+    // set is inserted, so rotation never accumulates valid codes (T3.01).
+    expect(fakes.revokeRecoveryCodes).toHaveBeenCalledWith(expect.anything(), USER_ID);
+    expect(fakes.revokeRecoveryCodes.mock.invocationCallOrder[0]).toBeLessThan(
+      fakes.insertRecoveryCodes.mock.invocationCallOrder[0] as number,
+    );
     expect(fakes.auditRecord).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ action: 'auth.mfa_enrolled' }),
@@ -631,6 +642,7 @@ describe('ConsoleAuthService enrollment', () => {
       wrong.service.enrollConfirm({ code: badCode, enrollToken: 'enroll-token' }, undefined, CTX),
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
     expect(wrong.confirmMfa).not.toHaveBeenCalled();
+    expect(wrong.revokeRecoveryCodes).not.toHaveBeenCalled();
 
     const enabled = build({ user: userRow({ role: 'admin' }), mfa: mfaRow() });
     await expect(

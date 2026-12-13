@@ -362,12 +362,19 @@ export class ConsoleAuthService {
   /**
    * Confirms enrollment, mints recovery codes, and completes the login.
    *
-   * The guarded confirm update, the recovery-code inserts and the audit row
-   * commit together, so a code can never exist for an enrollment that did
-   * not confirm, and two concurrent confirms produce exactly one set of
-   * recovery codes. When the caller also held a session (rotation), that
-   * session is revoked once the new one exists: the old authenticator entry
-   * and the old session die together.
+   * The guarded confirm update, the revocation of any previous enrollment's
+   * recovery codes, the new recovery-code inserts and the audit row commit
+   * together, so a code can never exist for an enrollment that did not
+   * confirm, two concurrent confirms produce exactly one set of recovery
+   * codes, and rotation never leaves the old codes alive alongside the new
+   * secret (T3.01; before migration 0004 they accumulated, phase2-notes
+   * §18.5). Revocation happens at confirm, not at enroll start: starting
+   * already kills the old secret, and an abandoned rotation must not also
+   * strand the user without the recovery codes that are their way back in
+   * — the old codes die at the exact moment their replacements are minted.
+   * When the caller also held a session (rotation), that session is revoked
+   * once the new one exists: the old authenticator entry and the old
+   * session die together.
    */
   async enrollConfirm(
     input: TotpEnrollConfirmBody,
@@ -393,13 +400,14 @@ export class ConsoleAuthService {
         step,
       });
       if (!confirmed) throw Errors.mfaInvalid();
+      const revokedRecoveryCodes = await this.repo.revokeRecoveryCodes(client, user.id);
       await this.repo.insertRecoveryCodes(client, user.id, codeHashes);
       await this.audit.record(client, {
         actorUserId: user.id,
         action: AUDIT_ACTIONS.mfaEnrolled,
         entityType: 'user',
         entityId: user.id,
-        data: { role: user.role, client: 'web' },
+        data: { role: user.role, client: 'web', revokedRecoveryCodes },
         ip: context.ip,
       });
     });

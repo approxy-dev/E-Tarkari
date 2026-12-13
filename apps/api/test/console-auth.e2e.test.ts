@@ -602,6 +602,59 @@ describeDb('console auth (e2e)', () => {
     expect(totpLogin.status).toBe(200);
   });
 
+  it('TOTP rotation kills the old recovery codes; the new set works (T3.01)', async () => {
+    const ip = nextIp();
+    const owner = await insertConsoleUser('store_owner');
+    const cookies = jar(await login(ip, owner.phone));
+
+    async function enrollWith(jarValues: Map<string, string>) {
+      const started = await post(`${BASE}/totp/enroll/start`, ip)
+        .set('Cookie', cookieHeader(jarValues))
+        .set('X-CSRF-Token', jarValues.get('et_csrf') as string)
+        .send({});
+      expect(started.status).toBe(200);
+      const secret = base32Decode(started.body.secretBase32 as string) as Buffer;
+      const confirmed = await post(`${BASE}/totp/enroll/confirm`, ip)
+        .set('Cookie', cookieHeader(jarValues))
+        .set('X-CSRF-Token', jarValues.get('et_csrf') as string)
+        .send({ code: totpCodeForStep(secret, totpStep(new Date())) });
+      expect(confirmed.status).toBe(200);
+      expect(confirmed.body.recoveryCodes).toHaveLength(10);
+      return { codes: confirmed.body.recoveryCodes as string[], jar: jar(confirmed) };
+    }
+
+    const first = await enrollWith(cookies.values);
+    // Rotate from the session the first enrollment issued.
+    const second = await enrollWith(first.jar.values);
+    expect(second.codes).not.toEqual(first.codes);
+
+    // Exactly one live set remains: the ten new codes, none of the old.
+    const live = await helper.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM user_recovery_codes
+        WHERE user_id = $1 AND used_at IS NULL`,
+      [owner.id],
+    );
+    expect(live[0]?.n).toBe('10');
+
+    // An old code is refused at login...
+    const staleLogin = await login(ip, owner.phone);
+    expect(staleLogin.body.mfaRequired).toBe(true);
+    const stale = await post(`${BASE}/login/totp`, ip).send({
+      mfaToken: staleLogin.body.mfaToken,
+      recoveryCode: first.codes[0],
+    });
+    expect(stale.status).toBe(401);
+    expect(stale.body.code).toBe('MFA_INVALID');
+
+    // ...and a new code completes it.
+    const freshLogin = await login(ip, owner.phone);
+    const fresh = await post(`${BASE}/login/totp`, ip).send({
+      mfaToken: freshLogin.body.mfaToken,
+      recoveryCode: second.codes[0],
+    });
+    expect(fresh.status).toBe(200);
+  });
+
   it('refresh without a cookie and logout without auth are refused', async () => {
     const ip = nextIp();
     const refresh = await post(`${BASE}/refresh`, ip).send({});

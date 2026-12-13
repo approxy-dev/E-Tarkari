@@ -78,5 +78,35 @@ SELECT public.hc_denied('H11 earnings cannot be deleted',                $q$DELE
 SELECT public.hc_denied('H12 MFA secrets cannot be deleted',          $q$DELETE FROM user_mfa$q$);
 SELECT public.hc_denied('H13 recovery codes cannot be rewritten',      $q$UPDATE user_recovery_codes SET used_at = NULL$q$);
 SELECT public.hc_denied('H14 recovery codes cannot be deleted',        $q$DELETE FROM user_recovery_codes$q$);
+-- Phase 3 T3.01 (0004): function EXECUTE lockdown. The four owner-only
+-- callable functions must refuse app_backend outright (each statement below
+-- would succeed if EXECUTE were still granted); H1 above proves the
+-- trigger-internal path into recalc/recompute still works.
+SELECT public.hc_denied('H15 partition creation is owner-only',        $q$SELECT ensure_rlh_partition((now() + interval '6 months')::date)$q$);
+SELECT public.hc_denied('H16 partition retention is owner-only',       $q$SELECT drop_old_rlh_partitions(3)$q$);
+SELECT public.hc_denied('H17 order subtotal recalc is not directly callable', $q$SELECT recalc_order_subtotals(ARRAY[]::uuid[])$q$);
+SELECT public.hc_denied('H18 payment-status recompute is not directly callable', $q$SELECT recompute_payment_status('00000000-0000-0000-0000-00000000e001')$q$);
+SELECT CASE WHEN has_function_privilege('app_backend', 'store_is_open_now(uuid)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'delivery_quote(uuid, geography)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'available_orders_for_rider(uuid, integer)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'create_rider_payout(uuid, character varying, character varying, uuid)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'setting_num(text, numeric)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'consume_recovery_code(uuid, text)', 'EXECUTE')
+             AND has_function_privilege('app_backend', 'revoke_recovery_codes(uuid)', 'EXECUTE')
+            THEN 'PASS' ELSE 'FAIL' END || ' H19 the API function set stays executable by app_backend';
+SELECT CASE WHEN NOT has_function_privilege('public', 'ensure_rlh_partition(date)', 'EXECUTE')
+             AND NOT has_function_privilege('public', 'recalc_order_subtotals(uuid[])', 'EXECUTE')
+             AND NOT has_function_privilege('public', 'revoke_recovery_codes(uuid)', 'EXECUTE')
+             AND NOT has_function_privilege('public', 'set_updated_at()', 'EXECUTE')
+            THEN 'PASS' ELSE 'FAIL' END || ' H20 PUBLIC holds no EXECUTE on schema functions';
+-- Recovery-code revocation through the definer function: own codes yes,
+-- somebody else's no (the actor is app.user_id, set to ...0011 above).
+INSERT INTO user_recovery_codes(user_id, code_hash) VALUES
+  ('00000000-0000-0000-0000-000000000011', 'hc-own-code'),
+  ('00000000-0000-0000-0000-000000000012', 'hc-other-code');
+SELECT CASE WHEN revoke_recovery_codes('00000000-0000-0000-0000-000000000011') = 1
+            THEN 'PASS' ELSE 'FAIL' END || ' H21 app_backend can revoke the acting user''s recovery codes';
+SELECT public.hc_denied('H22 app_backend cannot revoke another user''s recovery codes',
+  $q$SELECT revoke_recovery_codes('00000000-0000-0000-0000-000000000012')$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

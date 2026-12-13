@@ -11,11 +11,10 @@ import { DbService, type Row, type TxClient } from '../db/db.service.js';
  *     upsert that replaces the secret in place, never a delete-and-insert.
  *   - `app_backend` cannot `UPDATE` or `DELETE` `user_recovery_codes`, so a
  *     code is consumed only through the `consume_recovery_code()` SECURITY
- *     DEFINER function, which makes single-use atomic in the database.
- *     A consequence: codes from a previous enrollment cannot be invalidated
- *     by the application and remain usable until spent. That is recorded in
- *     §18 of `docs/phase2-notes.md`; the fix, if wanted, is a migration, not
- *     a wider grant.
+ *     DEFINER function, which makes single-use atomic in the database, and
+ *     a previous enrollment's codes are invalidated only through
+ *     `revoke_recovery_codes()` (migration `0004`, T3.01) — still not a
+ *     wider grant.
  *
  * Every lookup filters `deleted_at IS NULL` (phone/email are unique only
  * among live users) and, where the console is the audience, the console role
@@ -315,6 +314,23 @@ export class ConsoleAuthRepository {
       [userId, step],
     );
     return rows.length === 1;
+  }
+
+  /**
+   * Revokes every unused recovery code the user holds, returning the count.
+   *
+   * Through the `revoke_recovery_codes()` SECURITY DEFINER function (0004):
+   * `app_backend` has no DELETE on the table. The function also refuses
+   * when the transaction actor (`app.user_id`, set by `withTx`) is somebody
+   * else, so a wrong user id here fails loudly instead of revoking a
+   * stranger's codes. Spent codes are kept by the function as evidence.
+   */
+  async revokeRecoveryCodes(client: TxClient, userId: string): Promise<number> {
+    const { rows } = await client.query<{ revoked: number }>(
+      `SELECT revoke_recovery_codes($1) AS revoked`,
+      [userId],
+    );
+    return rows[0]?.revoked ?? 0;
   }
 
   /** Stores the HMAC hashes of freshly generated recovery codes. */

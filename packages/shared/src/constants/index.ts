@@ -52,6 +52,9 @@ export const ERROR_CODES = [
   'RELATED_RECORD_NOT_FOUND',
   'DB_TIMEOUT',
   'NOT_IMPLEMENTED',
+
+  // ---- Phase 3: stores and catalog --------------------------------------
+  'SLUG_TAKEN',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -132,6 +135,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // The database gave up rather than the request being wrong: retryable.
   DB_TIMEOUT: 503,
   NOT_IMPLEMENTED: 501,
+
+  // ---- Phase 3: stores and catalog --------------------------------------
+  // A slug collision is a conflict with existing state, like PHONE_TAKEN.
+  SLUG_TAKEN: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

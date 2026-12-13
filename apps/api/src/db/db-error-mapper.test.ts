@@ -38,6 +38,58 @@ describe('mapDbError', () => {
     );
   });
 
+  // Exact prose from the 0001 triggers (G3): one test per message, using the
+  // string the trigger actually raises, not an invented CODE: prefix.
+  it('maps store trigger prose to store codes', () => {
+    // orders_derive_total: RAISE EXCEPTION 'store is closed right now'
+    expect(mapDbError({ code: 'P0001', message: 'store is closed right now' }).code).toBe(
+      'STORE_CLOSED',
+    );
+    // orders_derive_total: RAISE EXCEPTION 'store is not available'
+    expect(mapDbError({ code: 'P0001', message: 'store is not available' }).code).toBe(
+      'STORE_NOT_APPROVED',
+    );
+  });
+
+  it('maps role-reference trigger prose to ROLE_MISMATCH', () => {
+    // assert_user_role: '%.% must reference a % user'
+    expect(
+      mapDbError({
+        code: 'P0001',
+        message: 'stores.owner_id must reference a store_owner user',
+      }).code,
+    ).toBe('ROLE_MISMATCH');
+    expect(
+      mapDbError({
+        code: 'P0001',
+        message: 'store_staff.user_id must reference a store_staff user',
+      }).code,
+    ).toBe('ROLE_MISMATCH');
+  });
+
+  it('maps slug unique violations to SLUG_TAKEN', () => {
+    expect(mapDbError({ code: '23505', constraint: 'uq_stores_slug' }).code).toBe('SLUG_TAKEN');
+    expect(mapDbError({ code: '23505', constraint: 'categories_slug_key' }).code).toBe(
+      'SLUG_TAKEN',
+    );
+    // Constraint field lost, name still in the message.
+    expect(
+      mapDbError({
+        code: '23505',
+        message: 'duplicate key value violates unique constraint "uq_stores_slug"',
+      }).code,
+    ).toBe('SLUG_TAKEN');
+  });
+
+  it('maps product/variant name unique violations to VALIDATION_ERROR', () => {
+    expect(mapDbError({ code: '23505', constraint: 'uq_product_name_per_store' }).code).toBe(
+      'VALIDATION_ERROR',
+    );
+    expect(
+      mapDbError({ code: '23505', constraint: 'product_variants_product_id_name_en_key' }).code,
+    ).toBe('VALIDATION_ERROR');
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

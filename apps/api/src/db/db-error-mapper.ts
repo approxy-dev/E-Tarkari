@@ -39,6 +39,11 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/^REFRESH_REUSED|refresh token (?:was )?reused/i, 'REFRESH_REUSED'],
 
   // ---- Phase 3-5: orders, stock, coupons ---------------------------------
+  // Trigger prose, verbatim from 0001 (orders_derive_total): the anchored
+  // CODE: prefixes below are for functions that raise them, but the schema's
+  // triggers raise sentences, and an unmapped sentence is a 500 (G3).
+  [/store is closed right now/i, 'STORE_CLOSED'],
+  [/store is not available/i, 'STORE_NOT_APPROVED'],
   [/^OUT_OF_STOCK/i, 'OUT_OF_STOCK'],
   [/^STORE_CLOSED/i, 'STORE_CLOSED'],
   [/^STORE_NOT_APPROVED/i, 'STORE_NOT_APPROVED'],
@@ -74,6 +79,14 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // "set the others false" update run in one transaction. Surfacing it as a
   // retryable conflict is better than a 500, and the log still flags the bug.
   [/uq_default_address|default_address/i, 'ADDRESS_DEFAULT_CONFLICT'],
+  // Phase 3 catalog/store uniques. Slug collisions get their own code so a
+  // client can point at the slug field; a duplicate product/variant name is
+  // a plain validation failure (the name is user-typed, not an identifier
+  // the client derived). Constraint names are the live ones from 0001:
+  // uq_stores_slug (partial index), categories_slug_key (column UNIQUE),
+  // uq_product_name_per_store, product_variants_product_id_name_en_key.
+  [/uq_stores_slug|categories_slug_key/i, 'SLUG_TAKEN'],
+  [/uq_product_name_per_store|product_variants_product_id_name_en_key/i, 'VALIDATION_ERROR'],
   [/chk_phone_format|phone_format/i, 'VALIDATION_ERROR'],
   [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
   [/inventory/i, 'OUT_OF_STOCK'],
@@ -133,8 +146,13 @@ export function isPgError(value: unknown): boolean {
 export function mapDbError(error: unknown): MappedDbError {
   const pgError = (typeof error === 'object' && error !== null ? error : {}) as PgLikeError;
   const sqlstate = str(pgError.code);
-  const constraint = str(pgError.constraint);
   const message = str(pgError.message) || (error instanceof Error ? error.message : String(error));
+  // `pg` normally fills `constraint`, but not on every path (a wrapped or
+  // re-thrown error can lose it while keeping the message). The unique-
+  // violation message names the constraint, so recover it from there rather
+  // than degrading a known 409 to the SQLSTATE fallback.
+  const constraint =
+    str(pgError.constraint) || /unique constraint "([^"]+)"/.exec(message)?.[1] || '';
 
   for (const [pattern, code] of MESSAGE_PREFIX_TO_CODE) {
     if (pattern.test(message)) {
