@@ -118,6 +118,12 @@ const PUBLIC_ALLOWLIST = [
   // slug profile before login; non-approved stores are absent/404.
   'GET /api/v1/stores',
   'GET /api/v1/stores/{slug}',
+  // T4.02: anonymous shoppers browse/search an approved store's
+  // catalog and read a public product before login; non-approved
+  // stores and inactive/deleted products are the same 404, with no
+  // optional-auth widening for anyone.
+  'GET /api/v1/stores/{id}/catalog',
+  'GET /api/v1/products/{id}',
   // T3.05: anonymous shoppers browse the active category tree;
   // inactive categories and their subtrees are absent from it.
   'GET /api/v1/categories',

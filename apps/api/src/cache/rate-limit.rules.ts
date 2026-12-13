@@ -239,6 +239,15 @@ export const RATE_LIMITS = {
    * also spend this bucket; see the discovery controller.
    */
   publicStores: { bucket: 'publicStores', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Public catalog discovery + product detail (T4.02): per IP at the
+   * global bound, like `publicStores`/`publicProducts` — anonymous
+   * shoppers browse and search before login, and this is the
+   * shopfront's main traffic. A separate bucket from the shelf's
+   * `publicProducts` so search-as-you-type cannot spend the budget
+   * the console list reads under (and the reverse).
+   */
+  publicCatalog: { bucket: 'publicCatalog', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

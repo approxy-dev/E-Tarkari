@@ -13,6 +13,7 @@ import { registerStoreDiscoveryPaths } from './paths/store-discovery.paths.js';
 import { registerCategoriesPaths } from './paths/categories.paths.js';
 import { registerProductsPaths } from './paths/products.paths.js';
 import { registerVariantsPaths } from './paths/variants.paths.js';
+import { registerCatalogPaths } from './paths/catalog.paths.js';
 import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
@@ -34,6 +35,7 @@ import './schemas/store-discovery.schema.js';
 import './schemas/categories.schema.js';
 import './schemas/products.schema.js';
 import './schemas/variants.schema.js';
+import './schemas/catalog.schema.js';
 import './schemas/inventory.schema.js';
 import './schemas/batches.schema.js';
 
@@ -85,6 +87,7 @@ function ensurePathsRegistered(): void {
   registerCategoriesPaths(registry);
   registerProductsPaths(registry);
   registerVariantsPaths(registry);
+  registerCatalogPaths(registry);
   registerInventoryPaths(registry);
   registerBatchPaths(registry);
   registerAdminStoresPaths(registry);

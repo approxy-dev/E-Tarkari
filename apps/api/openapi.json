@@ -602,6 +602,268 @@
         "description": "One stock batch. Quantities and cost are decimal strings, never JSON numbers; dates are calendar dates.",
         "additionalProperties": false
       },
+      "CatalogProduct": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "categoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "descriptionEn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descriptionNe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the main image, when one is set."
+          },
+          "extraImageUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Public URLs of the extra images, in display order."
+          },
+          "baseUnit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "Unit stock is counted in."
+          },
+          "isOrganic": {
+            "type": "boolean"
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inStock": {
+            "type": "boolean",
+            "description": "Whether some active variant can still be ordered (`availableUnits` above zero). False with variants present means everything is out of stock; false with no variants means nothing is sellable yet."
+          },
+          "minVariantPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cheapest active variant’s price, NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer — offers are summarized, not applied."
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogVariant"
+            },
+            "description": "Active variants in creation order, availability embedded."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferSummary"
+            },
+            "description": "Approved, active, in-window offers applicable to this product (store, platform and targeted), soonest-ending first."
+          }
+        },
+        "required": [
+          "id",
+          "storeId",
+          "categoryId",
+          "nameEn",
+          "nameNe",
+          "descriptionEn",
+          "descriptionNe",
+          "imageUrl",
+          "extraImageUrls",
+          "baseUnit",
+          "isOrganic",
+          "origin",
+          "inStock",
+          "minVariantPrice",
+          "variants",
+          "offers"
+        ],
+        "description": "One active product of an approved store, for discovery.",
+        "additionalProperties": false
+      },
+      "CatalogQuery": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only products in this category or any of its active subcategories (products are filed in leaf categories, so a parent rolls up). An unknown or inactive category simply matches no products."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Ranked search over the English name, Nepali name and search keywords: substring matches plus trigram similarity, so `golbheda`, `गोलभेडा` and `tomato` all find the tomato and a typo like `tomto` still ranks it first. `%` and `_` are literal characters. With a query, results order by relevance; without one, by shelf order.",
+            "example": "golbheda"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering (relevance with a query, shelf order without): restart the walk when the query or filters change."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Catalog query for one approved store. Active products only, variants and applicable offers embedded."
+      },
+      "CatalogResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogProduct"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of a store’s catalog: relevance order with a `query`, shelf order (`sortOrder`, `nameEn`, `id`) without.",
+        "additionalProperties": false
+      },
+      "CatalogStoreSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openNow": {
+            "type": "boolean",
+            "description": "Open at this moment: switched on and inside today’s hours."
+          },
+          "isOpen": {
+            "type": "boolean",
+            "description": "The owner’s open switch, regardless of hours. `openNow` is the verdict."
+          },
+          "ratingAvg": {
+            "type": "string",
+            "description": "Decimal string, 0–5."
+          },
+          "ratingCount": {
+            "type": "integer"
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Base minimum order, decimal string NPR."
+          },
+          "freeDeliveryAbove": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string, NPR."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameEn",
+          "nameNe",
+          "logoUrl",
+          "openNow",
+          "isOpen",
+          "ratingAvg",
+          "ratingCount",
+          "minOrderAmount",
+          "freeDeliveryAbove"
+        ],
+        "description": "The approved store selling this product.",
+        "additionalProperties": false
+      },
+      "CatalogVariant": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VariantResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "availableUnits": {
+                "type": "string",
+                "description": "Sold units that can still be ordered right now (`v_variant_stock.available_units`: available stock per `baseQty`, rounded down to `qtyStep`), decimal string with trailing zeros trimmed. `\"0\"` is out of stock — shown, not hidden. A snapshot, not a reservation: the cart does not hold stock."
+              }
+            },
+            "required": [
+              "availableUnits"
+            ]
+          }
+        ],
+        "description": "One active variant with live availability.",
+        "additionalProperties": false
+      },
       "CategoryAdminListQuery": {
         "type": "object",
         "properties": {
@@ -2935,6 +3197,92 @@
         "additionalProperties": false,
         "description": "Near-expiry list query."
       },
+      "OfferSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "store"
+            ],
+            "description": "`platform` offers run everywhere; `store` offers belong to this store."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Coupon code to present at checkout, or null for an auto-applied sale."
+          },
+          "titleEn": {
+            "type": "string"
+          },
+          "titleNe": {
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed_amount",
+              "free_delivery"
+            ]
+          },
+          "discountValue": {
+            "type": "string",
+            "description": "Decimal string: percent for `percentage`, NPR for `fixed_amount`, `\"0.00\"` for `free_delivery`."
+          },
+          "maxDiscountAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cap on the computed discount, NPR decimal string, when set."
+          },
+          "minOrderAmount": {
+            "type": "string",
+            "description": "Cart minimum for the offer to apply, NPR decimal string; `\"0.00\"` is none."
+          },
+          "appliesTo": {
+            "type": "string",
+            "enum": [
+              "all_products",
+              "categories",
+              "products"
+            ],
+            "description": "Whether the offer covers every product, targeted categories (subtree included) or targeted products. This product is covered either way — that is why the offer is listed."
+          },
+          "firstOrderOnly": {
+            "type": "boolean",
+            "description": "Only a customer’s first order qualifies; evaluated at quote time."
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp the offer stops applying."
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "code",
+          "titleEn",
+          "titleNe",
+          "discountType",
+          "discountValue",
+          "maxDiscountAmount",
+          "minOrderAmount",
+          "appliesTo",
+          "firstOrderOnly",
+          "endsAt"
+        ],
+        "description": "An approved, active, in-window offer applicable to this product. Summary only — no discount is computed here.",
+        "additionalProperties": false
+      },
       "OtpRequestBody": {
         "type": "object",
         "properties": {
@@ -3421,6 +3769,97 @@
           "phoneVerified"
         ],
         "description": "The signed-in user’s own profile.",
+        "additionalProperties": false
+      },
+      "PublicProductDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CatalogProduct"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "isPerishable": {
+                "type": "boolean"
+              },
+              "shelfLifeDays": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "storageNoteEn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "storageNoteNe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "isReturnable": {
+                "type": "boolean"
+              },
+              "isRefundable": {
+                "type": "boolean"
+              },
+              "returnWindowHours": {
+                "type": "integer"
+              },
+              "returnPolicyNoteEn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "returnPolicyNoteNe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "attributes": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "store": {
+                "$ref": "#/components/schemas/CatalogStoreSummary"
+              }
+            },
+            "required": [
+              "isPerishable",
+              "shelfLifeDays",
+              "storageNoteEn",
+              "storageNoteNe",
+              "isReturnable",
+              "isRefundable",
+              "returnWindowHours",
+              "returnPolicyNoteEn",
+              "returnPolicyNoteNe",
+              "attributes",
+              "store"
+            ]
+          }
+        ],
+        "description": "One active product of an approved store with variants, offers and store summary. Anything else is the same 404 as missing.",
         "additionalProperties": false
       },
       "PublicStoreDetail": {
@@ -13932,6 +14371,223 @@
           },
           "404": {
             "description": "`NOT_FOUND`: no such store, product or variant — including one belonging to another store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/catalog": {
+      "get": {
+        "operationId": "getStoreCatalog",
+        "summary": "Browse and search an approved store’s catalog",
+        "description": "Public. Active products of an approved store only — a pending, suspended, closed, deleted or missing store is the same 404. Each product embeds its active variants with live `availableUnits` (out-of-stock variants show `\"0\"`, never hidden), `minVariantPrice`, `inStock`, and the approved, in-window offers applicable to it (store, platform and targeted; summarized, no discount computed). `categoryId` rolls up active subcategories. `query` is ranked trigram search over the English name, Nepali name and search keywords (`golbheda`, `गोलभेडा` and `tomato` all find the tomato); with a query the order is relevance, without one shelf order. Keyset pagination; briefly cacheable (`Cache-Control: public, max-age=30`). The management-shaped shelf (`GET /stores/{id}/products`) remains the owner’s view.",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only products in this category or any of its active subcategories (products are filed in leaf categories, so a parent rolls up). An unknown or inactive category simply matches no products."
+            },
+            "required": false,
+            "description": "Only products in this category or any of its active subcategories (products are filed in leaf categories, so a parent rolls up). An unknown or inactive category simply matches no products.",
+            "name": "categoryId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Ranked search over the English name, Nepali name and search keywords: substring matches plus trigram similarity, so `golbheda`, `गोलभेडा` and `tomato` all find the tomato and a typo like `tomto` still ranks it first. `%` and `_` are literal characters. With a query, results order by relevance; without one, by shelf order.",
+              "example": "golbheda"
+            },
+            "required": false,
+            "description": "Ranked search over the English name, Nepali name and search keywords: substring matches plus trigram similarity, so `golbheda`, `गोलभेडा` and `tomato` all find the tomato and a typo like `tomto` still ranks it first. `%` and `_` are literal characters. With a query, results order by relevance; without one, by shelf order.",
+            "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering (relevance with a query, shelf order without): restart the walk when the query or filters change."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering (relevance with a query, shelf order without): restart the walk when the query or filters change.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of the store’s catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no approved store with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}": {
+      "get": {
+        "operationId": "getPublicProduct",
+        "summary": "Get a public product by id",
+        "description": "Public. One active product of an approved store: variants with live `availableUnits`, applicable offers summarized, freshness/return policy, and a store summary (`slug`, names, `openNow`). Inactive, deleted and unapproved-store products answer the same 404 as missing. Briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "products"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The product id."
+            },
+            "required": true,
+            "description": "The product id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The public product.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProductDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no active product of an approved store with that id.",
             "content": {
               "application/json": {
                 "schema": {

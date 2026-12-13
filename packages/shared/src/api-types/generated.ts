@@ -127,6 +127,9 @@ export interface paths {
   "/api/v1/me/uploads/{id}/download": {
     get: operations["downloadUpload"];
   };
+  "/api/v1/products/{id}": {
+    get: operations["getPublicProduct"];
+  };
   "/api/v1/stores": {
     get: operations["listStores"];
     post: operations["createStore"];
@@ -141,6 +144,9 @@ export interface paths {
   };
   "/api/v1/stores/{id}/batches/near-expiry": {
     get: operations["listNearExpiryBatches"];
+  };
+  "/api/v1/stores/{id}/catalog": {
+    get: operations["getStoreCatalog"];
   };
   "/api/v1/stores/{id}/close": {
     post: operations["closeStore"];
@@ -434,6 +440,119 @@ export interface components {
       status: "available" | "depleted" | "expired" | "discarded";
       supplierName: string | null;
     };
+    /**
+     * One active product of an approved store, for discovery.
+     */
+    CatalogProduct: {
+      /**
+       * Unit stock is counted in.
+       */
+      baseUnit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      categoryId: string | null;
+      descriptionEn: string | null;
+      descriptionNe: string | null;
+      /**
+       * Public URLs of the extra images, in display order.
+       */
+      extraImageUrls: Array<string>;
+      id: string;
+      /**
+       * Public URL of the main image, when one is set.
+       */
+      imageUrl: string | null;
+      /**
+       * Whether some active variant can still be ordered (`availableUnits` above zero). False with variants present means everything is out of stock; false with no variants means nothing is sellable yet.
+       */
+      inStock: boolean;
+      isOrganic: boolean;
+      /**
+       * Cheapest active variant’s price, NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer — offers are summarized, not applied.
+       */
+      minVariantPrice: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Approved, active, in-window offers applicable to this product (store, platform and targeted), soonest-ending first.
+       */
+      offers: Array<components["schemas"]["OfferSummary"]>;
+      origin: string | null;
+      storeId: string;
+      /**
+       * Active variants in creation order, availability embedded.
+       */
+      variants: Array<components["schemas"]["CatalogVariant"]>;
+    };
+    /**
+     * Catalog query for one approved store. Active products only, variants and applicable offers embedded.
+     */
+    CatalogQuery: {
+      /**
+       * Only products in this category or any of its active subcategories (products are filed in leaf categories, so a parent rolls up). An unknown or inactive category simply matches no products.
+       */
+      categoryId?: string;
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering (relevance with a query, shelf order without): restart the walk when the query or filters change.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Ranked search over the English name, Nepali name and search keywords: substring matches plus trigram similarity, so `golbheda`, `गोलभेडा` and `tomato` all find the tomato and a typo like `tomto` still ranks it first. `%` and `_` are literal characters. With a query, results order by relevance; without one, by shelf order.
+       */
+      query?: string;
+    };
+    /**
+     * One keyset page of a store’s catalog: relevance order with a `query`, shelf order (`sortOrder`, `nameEn`, `id`) without.
+     */
+    CatalogResponse: {
+      items: Array<components["schemas"]["CatalogProduct"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * The approved store selling this product.
+     */
+    CatalogStoreSummary: {
+      /**
+       * Decimal string, NPR.
+       */
+      freeDeliveryAbove: string | null;
+      id: string;
+      /**
+       * The owner’s open switch, regardless of hours. `openNow` is the verdict.
+       */
+      isOpen: boolean;
+      logoUrl: string | null;
+      /**
+       * Base minimum order, decimal string NPR.
+       */
+      minOrderAmount: string;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Open at this moment: switched on and inside today’s hours.
+       */
+      openNow: boolean;
+      /**
+       * Decimal string, 0–5.
+       */
+      ratingAvg: string;
+      ratingCount: number;
+      slug: string;
+    };
+    /**
+     * One active variant with live availability.
+     */
+    CatalogVariant: components["schemas"]["VariantResponse"] & ({
+      /**
+       * Sold units that can still be ordered right now (`v_variant_stock.available_units`: available stock per `baseQty`, rounded down to `qtyStep`), decimal string with trailing zeros trimmed. `"0"` is out of stock — shown, not hidden. A snapshot, not a reservation: the cart does not hold stock.
+       */
+      availableUnits: string;
+    });
     /**
      * Admin category list query.
      */
@@ -1458,6 +1577,47 @@ export interface components {
       limit?: number | null;
     };
     /**
+     * An approved, active, in-window offer applicable to this product. Summary only — no discount is computed here.
+     */
+    OfferSummary: {
+      /**
+       * Whether the offer covers every product, targeted categories (subtree included) or targeted products. This product is covered either way — that is why the offer is listed.
+       */
+      appliesTo: "all_products" | "categories" | "products";
+      /**
+       * Coupon code to present at checkout, or null for an auto-applied sale.
+       */
+      code: string | null;
+      discountType: "percentage" | "fixed_amount" | "free_delivery";
+      /**
+       * Decimal string: percent for `percentage`, NPR for `fixed_amount`, `"0.00"` for `free_delivery`.
+       */
+      discountValue: string;
+      /**
+       * ISO 8601 timestamp the offer stops applying.
+       */
+      endsAt: string;
+      /**
+       * Only a customer’s first order qualifies; evaluated at quote time.
+       */
+      firstOrderOnly: boolean;
+      id: string;
+      /**
+       * Cap on the computed discount, NPR decimal string, when set.
+       */
+      maxDiscountAmount: string | null;
+      /**
+       * Cart minimum for the offer to apply, NPR decimal string; `"0.00"` is none.
+       */
+      minOrderAmount: string;
+      /**
+       * `platform` offers run everywhere; `store` offers belong to this store.
+       */
+      scope: "platform" | "store";
+      titleEn: string;
+      titleNe: string;
+    };
+    /**
      * Request a one-time code by SMS.
      */
     OtpRequestBody: {
@@ -1642,6 +1802,22 @@ export interface components {
       role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
       status: "pending_verification" | "active" | "suspended" | "deleted";
     };
+    /**
+     * One active product of an approved store with variants, offers and store summary. Anything else is the same 404 as missing.
+     */
+    PublicProductDetail: components["schemas"]["CatalogProduct"] & ({
+      attributes: Record<string, string | number | boolean | null>;
+      isPerishable: boolean;
+      isRefundable: boolean;
+      isReturnable: boolean;
+      returnPolicyNoteEn: string | null;
+      returnPolicyNoteNe: string | null;
+      returnWindowHours: number;
+      shelfLifeDays: number | null;
+      storageNoteEn: string | null;
+      storageNoteNe: string | null;
+      store: components["schemas"]["CatalogStoreSummary"];
+    });
     /**
      * One approved store as shoppers see it. Pending, suspended, closed, deleted and missing slugs answer the same 404.
      */
@@ -5857,6 +6033,58 @@ export interface operations {
     };
   };
   /**
+   * Get a public product by id
+   *
+   * Public. One active product of an approved store: variants with live `availableUnits`, applicable offers summarized, freshness/return policy, and a store summary (`slug`, names, `openNow`). Inactive, deleted and unapproved-store products answer the same 404 as missing. Briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  getPublicProduct: {
+    parameters: {
+      path: {
+        /**
+         * The product id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The public product.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PublicProductDetail"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no active product of an approved store with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Fetch a confirmed public file
    *
    * Public-purpose imagery (store logos/banners, product/category/banner images) for anonymous shoppers, with immutable cache headers. Private purposes, unconfirmed grants and absent keys all answer the same 404.
@@ -6119,6 +6347,83 @@ export interface operations {
        * `NOT_FOUND`: no approved store with that slug.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Browse and search an approved store’s catalog
+   *
+   * Public. Active products of an approved store only — a pending, suspended, closed, deleted or missing store is the same 404. Each product embeds its active variants with live `availableUnits` (out-of-stock variants show `"0"`, never hidden), `minVariantPrice`, `inStock`, and the approved, in-window offers applicable to it (store, platform and targeted; summarized, no discount computed). `categoryId` rolls up active subcategories. `query` is ranked trigram search over the English name, Nepali name and search keywords (`golbheda`, `गोलभेडा` and `tomato` all find the tomato); with a query the order is relevance, without one shelf order. Keyset pagination; briefly cacheable (`Cache-Control: public, max-age=30`). The management-shaped shelf (`GET /stores/{id}/products`) remains the owner’s view.
+   */
+  getStoreCatalog: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Only products in this category or any of its active subcategories (products are filed in leaf categories, so a parent rolls up). An unknown or inactive category simply matches no products.
+         */
+        categoryId?: string;
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one. A cursor is a position in one ordering (relevance with a query, shelf order without): restart the walk when the query or filters change.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Ranked search over the English name, Nepali name and search keywords: substring matches plus trigram similarity, so `golbheda`, `गोलभेडा` and `tomato` all find the tomato and a typo like `tomto` still ranks it first. `%` and `_` are literal characters. With a query, results order by relevance; without one, by shelf order.
+         */
+        query?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One keyset page of the store’s catalog.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CatalogResponse"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no approved store with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -9380,11 +9685,13 @@ export const OPERATION_ROUTES = {
   getHealth: { method: "GET", path: "/health" },
   getProductVariant: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   getProfile: { method: "GET", path: "/api/v1/me" },
+  getPublicProduct: { method: "GET", path: "/api/v1/products/{id}" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreBatch: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   getStoreBySlug: { method: "GET", path: "/api/v1/stores/{slug}" },
+  getStoreCatalog: { method: "GET", path: "/api/v1/stores/{id}/catalog" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },
   getStoreInventoryItem: { method: "GET", path: "/api/v1/stores/{id}/inventory/{productId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
