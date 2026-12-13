@@ -66,6 +66,11 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/^ORDER_NOT_PAYABLE/i, 'ORDER_NOT_PAYABLE'],
   [/^ACCOUNT_SUSPENDED/i, 'ACCOUNT_SUSPENDED'],
   [/^PAYMENT_FAILED/i, 'PAYMENT_FAILED'],
+  // guard_item_store (0001) prose, verbatim: a cart/order line whose
+  // variant belongs to another store. The cart service answers the
+  // 422 field error first (T4.04); this is the race backstop and
+  // must not be a 500.
+  [/belongs to a different store/i, 'VALIDATION_ERROR'],
 ];
 
 /**
@@ -127,6 +132,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/chk_movement_sign|inventory_movements_.*_check/i, 'VALIDATION_ERROR'],
   [/chk_reserved_le_onhand|inventory_.*_check/i, 'OUT_OF_STOCK'],
   [/inventory/i, 'OUT_OF_STOCK'],
+  // Cart uniques (T4.04): one active cart per (customer, store) and
+  // one line per variant. The user-row lock serialises a customer's
+  // writers, so reaching these means a writer outside that lock;
+  // a 422 the client can retry beats a 500.
+  [/uq_active_cart|cart_items_cart_id_variant_id_key/i, 'VALIDATION_ERROR'],
   [/offer|redemption|coupon/i, 'COUPON_INVALID'],
   [/wallet/i, 'VALIDATION_ERROR'],
 ];

@@ -65,6 +65,10 @@
       "description": "The customer’s saved products, price/stock current."
     },
     {
+      "name": "cart",
+      "description": "The customer’s cart, one active cart per store."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -123,7 +127,8 @@
     "VARIANT_NAME_TAKEN": 409,
     "VARIANT_SKU_TAKEN": 409,
     "STORE_STATUS_CONFLICT": 409,
-    "FAVORITE_LIMIT_REACHED": 409
+    "FAVORITE_LIMIT_REACHED": 409,
+    "CART_LIMIT_REACHED": 409
   },
   "components": {
     "securitySchemes": {
@@ -141,6 +146,34 @@
       }
     },
     "schemas": {
+      "AddCartItem": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store the cart belongs to; the variant must be sold by this store."
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The variant to add."
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "How much to add, in sold units, as a decimal string (never a JSON number). Adding a variant already in the cart **increments** its line; the merged quantity is validated against the variant’s min/max/step rules and current stock. Above zero.",
+            "example": "0.500"
+          }
+        },
+        "required": [
+          "storeId",
+          "variantId",
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "description": "Add (or increment) one cart line, creating the active cart if needed."
+      },
       "AddressListResponse": {
         "type": "array",
         "items": {
@@ -605,6 +638,248 @@
           "receivedAt"
         ],
         "description": "One stock batch. Quantities and cost are decimal strings, never JSON numbers; dates are calendar dates.",
+        "additionalProperties": false
+      },
+      "CartItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The cart-item id PATCH/DELETE address."
+          },
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameNe": {
+            "type": "string"
+          },
+          "variantNameEn": {
+            "type": "string"
+          },
+          "variantNameNe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What one sold unit of this variant is."
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the product’s main image, when set."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Line quantity in sold units, decimal string (3dp)."
+          },
+          "unitPriceAtAdd": {
+            "type": "string",
+            "description": "The variant price when the line was first added, NPR decimal string. Increments and quantity edits keep this snapshot; removing and re-adding takes a fresh one."
+          },
+          "currentUnitPrice": {
+            "type": "string",
+            "description": "The variant’s price right now, NPR decimal string. Totals use this."
+          },
+          "currentMrp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current maximum retail price when set, for strikethrough display."
+          },
+          "priceChanged": {
+            "type": "boolean",
+            "description": "Whether `currentUnitPrice` differs from `unitPriceAtAdd` (the `PRICE_CHANGED` flag, per line — never an error here; the customer reviews the cart at the new price)."
+          },
+          "lineTotal": {
+            "type": "string",
+            "description": "Current price × quantity, rounded half-up to the paisa (the `order_items.line_total` arithmetic), NPR decimal string."
+          },
+          "availableUnits": {
+            "type": "string",
+            "description": "Sold units orderable right now (`v_variant_stock`), decimal string trimmed. The cart does not reserve stock, so this can fall below the line quantity after adding. `\"0\"` when out of stock or the variant/product/store is no longer live."
+          },
+          "inStock": {
+            "type": "boolean",
+            "description": "Whether any of this variant can still be ordered (`availableUnits > 0`, live)."
+          },
+          "stockSufficient": {
+            "type": "boolean",
+            "description": "Whether current stock covers this line’s full quantity."
+          },
+          "allowFractional": {
+            "type": "boolean",
+            "description": "Whether fractional quantities of the unit are allowed."
+          },
+          "minOrderQty": {
+            "type": "string",
+            "description": "Smallest orderable quantity, decimal string (3dp)."
+          },
+          "qtyStep": {
+            "type": "string",
+            "description": "Quantities are multiples of this, decimal string (3dp)."
+          },
+          "maxOrderQty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Largest orderable quantity, decimal string (3dp), or null for no cap."
+          },
+          "addedAt": {
+            "type": "string",
+            "description": "When the line was first added, ISO 8601."
+          }
+        },
+        "required": [
+          "id",
+          "variantId",
+          "productId",
+          "productNameEn",
+          "productNameNe",
+          "variantNameEn",
+          "variantNameNe",
+          "unit",
+          "imageUrl",
+          "quantity",
+          "unitPriceAtAdd",
+          "currentUnitPrice",
+          "currentMrp",
+          "priceChanged",
+          "lineTotal",
+          "availableUnits",
+          "inStock",
+          "stockSufficient",
+          "allowFractional",
+          "minOrderQty",
+          "qtyStep",
+          "maxOrderQty",
+          "addedAt"
+        ],
+        "description": "One cart line with live price/stock. Lines whose product, variant or store stopped being live stay visible (so the customer can remove them) with `availableUnits: \"0\"`.",
+        "additionalProperties": false
+      },
+      "CartQuery": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from."
+          }
+        },
+        "required": [
+          "storeId"
+        ],
+        "additionalProperties": false,
+        "description": "Cart read/clear query: which store’s cart."
+      },
+      "CartResponse": {
+        "type": "object",
+        "properties": {
+          "cart": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CartSummary"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The active cart, or null when none exists yet (no row is created until the first add) or after clearing."
+              }
+            ]
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store this cart (or empty answer) belongs to."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartItem"
+            },
+            "description": "Lines in the order they were first added."
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Sum of the rounded line totals at current prices, NPR decimal string. Before offers and delivery (quote, T4.05)."
+          },
+          "itemCount": {
+            "type": "integer",
+            "description": "Number of distinct lines. Quantities are not summed across lines — they sell in different units."
+          }
+        },
+        "required": [
+          "cart",
+          "storeId",
+          "items",
+          "subtotal",
+          "itemCount"
+        ],
+        "description": "The caller’s active cart at one store, or the empty shape (`cart: null`, no items, zero subtotal) when there is none.",
+        "additionalProperties": false
+      },
+      "CartSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "converted",
+              "abandoned"
+            ],
+            "description": "Always `active` here; converted/abandoned carts are not returned."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last cart activity (any line change bumps it). An active cart untouched for 7 days is abandoned by the cleanup job."
+          }
+        },
+        "required": [
+          "id",
+          "storeId",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "The active cart row, without its lines.",
         "additionalProperties": false
       },
       "CatalogProduct": {
@@ -2646,7 +2921,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED."
           },
           "messageKey": {
             "type": "string",
@@ -3579,6 +3854,22 @@
         ],
         "additionalProperties": false,
         "description": "Exchange a one-time code for a session."
+      },
+      "PatchCartItem": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9]\\d{0,6})(?:\\.\\d{1,3})?$",
+            "description": "The line’s new quantity in sold units, decimal string. `\"0\"` removes the line (a stepper decrementing to zero). Any other value is validated against min/max/step and current stock.",
+            "example": "1.500"
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "description": "Set one cart line’s quantity."
       },
       "ProductDetailResponse": {
         "allOf": [
@@ -17510,6 +17801,564 @@
           },
           "403": {
             "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/cart": {
+      "get": {
+        "operationId": "getCart",
+        "summary": "Read the active cart at a store",
+        "description": "One active cart per customer per store. With no active cart at an approved store the answer is the empty envelope (`cart: null`, no items, `\"0.00\"` subtotal) and nothing is written — the cart row is created by the first add. Lines are priced and stocked live: totals use current prices, `unitPriceAtAdd` keeps the first-add snapshot and `priceChanged` flags a moved price per line. A cart at a store since suspended stays readable; a missing or unapproved store with no cart is 404.",
+        "tags": [
+          "cart"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from."
+            },
+            "required": true,
+            "description": "The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from.",
+            "name": "storeId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole cart envelope as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live store with that id and no cart there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearCart",
+        "summary": "Clear (abandon) the cart at a store",
+        "description": "Abandons the active cart at the store and answers the empty envelope; the next add mints a fresh cart. Idempotent: no cart is the same answer, and the store need not still be approved — a customer can always clear their own cart. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "cart"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from."
+            },
+            "required": true,
+            "description": "The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from.",
+            "name": "storeId",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole cart envelope as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/cart/items": {
+      "post": {
+        "operationId": "addCartItem",
+        "summary": "Add or increment a cart line",
+        "description": "Creates the active cart for the store if needed and adds the variant, **incrementing** its line when already present; the merged quantity is validated against min/max/step and current stock (validated, not reserved). The first add snapshots `unitPriceAtAdd`; increments keep it. At most 100 distinct lines. Answers 200 with the whole cart whether the cart, the line, or neither was created. A live variant of another store is 422; an inactive variant/product or unapproved store is 404. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "cart"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCartItem"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The whole cart envelope as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live store, or no live variant (inactive, deleted-product and unapproved-store variants included).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OUT_OF_STOCK`: the resulting quantity exceeds current stock (`params.availableUnits` is what can still be ordered; the cart does not reserve). On add, `CART_LIMIT_REACHED` is also a 409: 100 distinct lines already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`QTY_MIN_INVALID` / `QTY_MAX_INVALID` / `QTY_STEP_INVALID`: the resulting quantity breaks the variant’s min/max/step rules (the bound is in `params`). Also `VALIDATION_ERROR` for a malformed body, and on add a live variant of another store (`variant_store_mismatch`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/cart/items/{id}": {
+      "patch": {
+        "operationId": "patchCartItem",
+        "summary": "Set a cart line’s quantity",
+        "description": "Sets the line to the given quantity, validated against min/max/step and current stock; `\"0\"` removes the line. The `unitPriceAtAdd` snapshot is unchanged. A line whose variant/product/store stopped being live can still be resized or removed (stock check skipped; checkout refuses it). Another customer’s line is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "cart"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The cart-item id from a cart response."
+            },
+            "required": true,
+            "description": "The cart-item id from a cart response.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchCartItem"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The whole cart envelope as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such line in the caller’s active cart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`OUT_OF_STOCK`: the resulting quantity exceeds current stock (`params.availableUnits` is what can still be ordered; the cart does not reserve). On add, `CART_LIMIT_REACHED` is also a 409: 100 distinct lines already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`QTY_MIN_INVALID` / `QTY_MAX_INVALID` / `QTY_STEP_INVALID`: the resulting quantity breaks the variant’s min/max/step rules (the bound is in `params`). Also `VALIDATION_ERROR` for a malformed body, and on add a live variant of another store (`variant_store_mismatch`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeCartItem",
+        "summary": "Remove a cart line",
+        "description": "Removes the line and answers the resulting cart (which stays active even when now empty). Another customer’s line is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "cart"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The cart-item id from a cart response."
+            },
+            "required": true,
+            "description": "The cart-item id from a cart response.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole cart envelope as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such line in the caller’s active cart.",
             "content": {
               "application/json": {
                 "schema": {

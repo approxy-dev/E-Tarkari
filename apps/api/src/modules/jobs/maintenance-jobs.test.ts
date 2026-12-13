@@ -4,6 +4,7 @@ import type { StoragePort } from '../../storage/storage.port.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import {
   BATCH_EXPIRY_JOB,
+  CART_CLEANUP_JOB,
   DRIFT_CHECK_JOB,
   MaintenanceJobs,
   OTP_CLEANUP_JOB,
@@ -60,7 +61,7 @@ function build(options: { rowCount?: number; driftCount?: string } = {}): Fakes 
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the five jobs with their cadences and staggered first runs', () => {
+  it('registers the six jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -69,6 +70,7 @@ describe('MaintenanceJobs definitions', () => {
       [DRIFT_CHECK_JOB, 15 * 60 * 1000, 60 * 1000],
       [UPLOAD_CLEANUP_JOB, 60 * 60 * 1000, 7 * 60 * 1000],
       [BATCH_EXPIRY_JOB, DAY_MS, 8 * 60 * 1000],
+      [CART_CLEANUP_JOB, DAY_MS, 9 * 60 * 1000],
     ]);
   });
 
@@ -293,5 +295,26 @@ describe('batch-expiry (T3.09)', () => {
     expect(fakes.audits).toEqual([]);
     // NOW is midday UTC on the 13th, still the 13th in Kathmandu.
     expect(fakes.queries[0]?.params).toEqual(['2026-12-13']);
+  });
+});
+
+describe('cart-cleanup (T4.04)', () => {
+  it('abandons active carts untouched for seven days, as a null-actor transaction', async () => {
+    const fakes = build({ rowCount: 4 });
+    const result = await fakes.jobs.abandonStaleCarts(NOW);
+    expect(result).toEqual({ rowsAffected: 4, detail: 'abandoned=4' });
+    expect(fakes.txActors).toEqual([null]);
+    expect(fakes.queries).toHaveLength(1);
+    expect(fakes.queries[0]?.text).toContain("UPDATE carts SET status = 'abandoned'");
+    expect(fakes.queries[0]?.text).toContain("status = 'active' AND updated_at < $1");
+    expect(fakes.queries[0]?.params).toEqual([new Date(NOW - 7 * DAY_MS)]);
+  });
+
+  it('nothing stale is a clean no-op (twice-run safe: only active carts match)', async () => {
+    const fakes = build({ rowCount: 0 });
+    await expect(fakes.jobs.abandonStaleCarts(NOW)).resolves.toEqual({
+      rowsAffected: 0,
+      detail: 'abandoned=0',
+    });
   });
 });

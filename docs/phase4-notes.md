@@ -464,3 +464,159 @@ and `check:api-types` clean (65 paths, 98 operations). No
 migration, so no `db:verify` in this task. Suites ran against the
 existing `etarkari_test` (Postgres 16 + PostGIS on 127.0.0.1:5433)
 with token-isolated fixtures, as they are designed to.
+
+---
+
+## 4. T4.04 — Cart
+
+`src/modules/cart/cart.{controller,service,repository,rules}.ts`,
+five customer-only operations, no migration: `carts`/`cart_items`
+already carry the shape — one active cart per (customer, store)
+(`uq_active_cart`, partial on `status = 'active'`), one line per
+variant (`UNIQUE (cart_id, variant_id)`), the `unit_price_at_add`
+snapshot, `guard_item_store`, and **no totals columns**, so totals
+are recomputed from current prices on every read and can never go
+stale in storage. OpenAPI regenerated (68 paths, 103 operations)
+with the shared client; the role matrix gained the five operations'
+allowed-empty-body answers (read/clear/add/patch 422 without
+`storeId`/body, dummy item DELETE 404). One new error code,
+`CART_LIMIT_REACHED` (409, en+ne — 55 codes); `QTY_MIN_INVALID` /
+`QTY_MAX_INVALID` / `QTY_STEP_INVALID` / `OUT_OF_STOCK` already
+existed with strings. The stale-cart job joined the maintenance
+registry (`cart-cleanup`, daily, `docs/ops-jobs.md` updated).
+
+### 4.1 The envelope, and no row until the first add
+
+Every operation answers one envelope — `{ cart, storeId, items,
+subtotal, itemCount }` — with 200, POST and the DELETEs included:
+whether the POST created the cart, created the line or only
+incremented it is not distinguished, and a client always syncs
+lines and totals from the response. `GET /me/cart?storeId` with no
+active cart at an approved store answers `{ cart: null, items: [],
+subtotal: "0.00", itemCount: 0 }` and writes nothing; the cart row
+is created by the first add. A missing/unapproved store with no
+cart is the catalog 404, so the endpoint probes nothing discovery
+does not show — but a cart that already exists at a since-suspended
+store stays readable and clearable (its lines render at zero
+availability, §4.3). `DELETE /me/cart?storeId` (the `storeId` is
+required: carts are per store) **abandons** rather than deletes —
+lines stay as history, `uq_active_cart` frees, the next add mints a
+fresh cart — the same transition the cleanup job performs, and
+idempotent when no cart exists. Deleting the last line keeps the
+now-empty active cart. `itemCount` counts distinct lines;
+quantities are not summed across units (the favorites reasoning,
+§3.1). Lines render in first-added order; increments do not move
+them.
+
+### 4.2 Increment, snapshot, and quantity judgement
+
+POST **increments** an existing line; the **merged** quantity is
+what the variant's rules judge (an increment below `minOrderQty` is
+fine when the line already satisfies it; POST `"0"` is
+`QTY_MIN_INVALID` naming the minimum). PATCH sets the quantity, and
+PATCH `"0"` removes the line — a stepper decrementing to zero.
+Validation order is fixed: minimum, maximum, step/whole, then
+stock, each its own code with the bound in `params`
+(`minOrderQty`/`maxOrderQty`/`qtyStep`/`availableUnits`), computed
+in BigInt milli-units. Stock is **validated, not reserved**: a
+merged/set quantity above `v_variant_stock.available_units` is 409
+`OUT_OF_STOCK`; stock draining afterwards renders
+`stockSufficient: false` (beside catalog-meaning `inStock` =
+some available) and placement re-validates. A failed add rolls
+back whole, including a just-created cart — no empty carts from
+refused adds.
+
+`unitPriceAtAdd` is the **first-add** price and is never refreshed
+by an increment or a PATCH: refreshing it would erase the
+`priceChanged` flag for units added before the move. Remove +
+re-add takes a fresh snapshot. `priceChanged` is a per-line flag,
+never an error; `lineTotal`/`subtotal` use current prices, rounded
+half-up per line in BigInt paisa — the `order_items.line_total`
+arithmetic — and the subtotal sums the rounded lines, so displayed
+lines add up to the displayed subtotal and a cart subtotal is what
+placement will derive at the same prices.
+
+Cross-store is **422**, non-live is **404**: a live variant of
+another store named against this store is a mismatched pair the
+client can fix (`variant_store_mismatch` field error on
+`variantId`); an inactive variant/product, a deleted product or an
+unapproved store is the catalog's indistinguishable 404.
+`guard_item_store` prose and the two cart uniques joined
+`db-error-mapper` as 422 backstops. At most **100 distinct lines**
+per cart: a new line beyond that is 409 `CART_LIMIT_REACHED`
+(`params.max`), an increment at the cap still succeeds — refusing
+rather than pruning, as with favorites (§3.3).
+
+### 4.3 Non-live lines stay visible; locks; the cleanup job
+
+Admission requires liveness; rendering does not. A line whose
+variant/product was deactivated or whose store was suspended stays
+in the cart with `availableUnits: "0"`, `inStock: false` — a cart
+is pending money, not a saved list, and silently dropping lines
+would lose the customer's intent (contrast favorites, §3.2). The
+mask is explicit in the view query: `v_variant_stock` filters only
+variant/product activity, so without it a suspended store's line
+would advertise stock nobody can order (found by e2e). PATCH of a
+non-live line skips only the stock check — the customer must still
+manage their own cart, and checkout is where the line is refused;
+min/max/step still judge. The cart view is one statement (cart row
+
+- lines as a JSON aggregate), so a read is a single snapshot.
+
+Mutations serialise on the caller's user row (the favorites lock),
+then the cart row: parallel adds of one variant merge exactly
+(e2e-proven), the cap is decided against a stable set, and a
+mutation cannot write into a cart the cleanup job is abandoning.
+Every mutation touches the cart row so `updated_at` is last
+activity (`cart_items` has no trigger into `carts`). No audit
+rows — the roadmap's call. Rate limits: `cartReads` 120/min per
+user, `cartMutations` 300/15 min per user shared by all four
+mutations (stepper tapping is the shopfront's busiest legitimate
+pattern). CSRF guard on every mutation.
+
+`cart-cleanup` runs daily (first run ~9 min after boot, staggered
+after batch-expiry): `active` carts with `updated_at` older than
+7 days flip to `abandoned`, idempotently, logging `abandoned=<n>`
+in the finish line and at `warn` when non-zero. Backdating a live
+cart to test it is impossible through the app role — the
+`set_updated_at` trigger rewrites `updated_at` on any UPDATE — so
+e2e inserts stale/fresh/converted carts directly and runs
+`MaintenanceJobs.abandonStaleCarts` manually, twice.
+
+### 4.4 Tests and verification
+
+New: `cart.rules.test.ts` (min/max/step/whole/stock codes and
+params in the fixed order, half-up line rounding incl. the
+16.665 → 16.67 case, subtotal-of-rounded-lines),
+`cart.service.test.ts` (empty envelope without a write, lazy
+create + snapshot, increment without snapshot refresh, merged
+judgement, cross-store 422 vs non-live 404, cap refusing new /
+admitting increment, PATCH-zero removal, non-live PATCH skipping
+stock, clear-as-abandon, rider 403, dead-account 401),
+`cart.schema.test.ts` (decimal strings only, strict shapes),
+mapper backstop cases, job definition/cutoff cases, role-matrix
+entries, shared dispatch count 98 → 103, and
+`test/cart.e2e.test.ts` (13 tests: empty GET writing no row with
+missing/suspended-store 404s; add/increment/patch/zero-remove/
+delete/clear-abandon/re-add walk with exact totals; every quantity
+code with params and no cart left by failures; cross-store 422 and
+the 404 matrix; price edit flagging the line with the snapshot
+surviving an increment; non-live line visible/resizable and
+suspended-store cart readable/clearable; the 100-line cap;
+five parallel adds merging to one line; isolation; anonymous 401
+and rider/owner 403 on every verb; cookie CSRF; the cleanup job
+abandoning only the stale active cart, twice-run safe).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 1921 passed / 19 skipped (130
+files; the Redis contract), API e2e 679 passed (25 files), shared
+85 passed, `shared:check-i18n` 55 codes en+ne, `openapi:check`
+and `check:api-types` clean (68 paths, 103 operations). No
+migration, so no `db:verify` in this task. Suites ran against the
+existing `etarkari_test` (Postgres 16 + PostGIS on 127.0.0.1:5433)
+with token-isolated fixtures, as they are designed to. One trap
+for the next task: the OpenAPI export reads `ERROR_CODES` from the
+**built** shared package, so a new error code needs
+`pnpm --filter @etarkari/shared build` before `openapi:export`, or
+the document's code list lags and `openapi:check` fails after the
+next build — exactly how it was caught here.

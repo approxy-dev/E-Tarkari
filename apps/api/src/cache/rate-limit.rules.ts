@@ -269,6 +269,23 @@ export const RATE_LIMITS = {
     limit: 120,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Cart read (T4.04): per authenticated customer, like favorite
+   * reads — the cart is private state joining live price/stock per
+   * line, and a stolen session should not poll it faster than this;
+   * the global IP limit is the outer bound.
+   */
+  cartReads: { bucket: 'cartReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Cart mutations (T4.04): add/patch/remove/clear share one per-user
+   * bucket, because the budget is for building a cart, not each
+   * verb. Stepper tapping through a weekly shop is the busiest
+   * legitimate pattern in the shopfront — hundreds of calls in a
+   * sitting — so 300 per 15 minutes, while still bounding a loop
+   * churning lines against the 100-line cap from one account across
+   * many IPs, which the global IP limit cannot see.
+   */
+  cartMutations: { bucket: 'cartMutations', key: 'user', limit: 300, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

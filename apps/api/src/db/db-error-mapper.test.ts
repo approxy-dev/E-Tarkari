@@ -134,6 +134,21 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps cart backstops to VALIDATION_ERROR (T4.04)', () => {
+    // guard_item_store prose and the two cart uniques: the service
+    // answers first under the user lock; a racing writer outside it
+    // must still be 422, never 500.
+    expect(
+      mapDbError({
+        code: 'P0001',
+        message: 'variant 66666666-6666-4666-8666-666666666666 belongs to a different store',
+      }).code,
+    ).toBe('VALIDATION_ERROR');
+    for (const constraint of ['uq_active_cart', 'cart_items_cart_id_variant_id_key']) {
+      expect(mapDbError({ code: '23505', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
+  });
+
   it('maps store-config constraint backstops to VALIDATION_ERROR (T3.04)', () => {
     // Live constraint names from 0001 (verified against the catalog).
     for (const constraint of [

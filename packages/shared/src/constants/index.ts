@@ -64,6 +64,7 @@ export const ERROR_CODES = [
 
   // ---- Phase 4: discovery, cart, checkout, orders, offers ----------------
   'FAVORITE_LIMIT_REACHED',
+  'CART_LIMIT_REACHED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -169,6 +170,9 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // The favorites cap (T4.03), like ADDRESS_LIMIT_REACHED: a conflict
   // with the caller's own saved state, resolved by removing one first.
   FAVORITE_LIMIT_REACHED: 409,
+  // The cart line cap (T4.04), same shape: a conflict with the
+  // caller's own cart, resolved by removing a line first.
+  CART_LIMIT_REACHED: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

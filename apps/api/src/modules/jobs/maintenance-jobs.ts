@@ -9,8 +9,9 @@ import type { JobDefinition, JobResult } from './job-runner.js';
 
 /**
  * The maintenance jobs themselves (T2.17, upload expiry added T3.02,
- * batch expiry T3.09): three cleanups, one reconciliation check and
- * one lifecycle flip, as plain functions over the database (plus
+ * batch expiry T3.09, stale-cart abandonment T4.04): three cleanups,
+ * one reconciliation check and two lifecycle flips, as plain
+ * functions over the database (plus
  * the storage port for upload bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
@@ -50,6 +51,8 @@ export const DRIFT_CHECK_JOB = 'drift-check';
 export const UPLOAD_CLEANUP_JOB = 'upload-cleanup';
 /** Available batches past their expiry date (Kathmandu day), daily (T3.09). */
 export const BATCH_EXPIRY_JOB = 'batch-expiry';
+/** Active carts untouched for seven days become abandoned, daily (T4.04). */
+export const CART_CLEANUP_JOB = 'cart-cleanup';
 
 /**
  * Where a non-zero drift count is reported.
@@ -154,6 +157,15 @@ export class MaintenanceJobs {
         intervalMs: DAY_MS,
         initialDelayMs: 8 * 60 * 1000,
         run: () => this.expireBatches(clock()),
+      },
+      {
+        name: CART_CLEANUP_JOB,
+        // Daily: staleness is a seven-day boundary, so one run a day
+        // flips everything that crossed it. First run staggered
+        // after batch-expiry.
+        intervalMs: DAY_MS,
+        initialDelayMs: 9 * 60 * 1000,
+        run: () => this.abandonStaleCarts(clock()),
       },
     ];
   }
@@ -308,6 +320,44 @@ export class MaintenanceJobs {
       );
     }
     return { rowsAffected: flipped, detail: `expired=${flipped}` };
+  }
+
+  /**
+   * Abandons active carts untouched for seven days (T4.04):
+   * `status = 'active' AND updated_at < now - 7 days` flips to
+   * `abandoned`, the same transition `DELETE /me/cart` performs.
+   * Lines stay as history; `uq_active_cart` frees, so the customer's
+   * next add at that store mints a fresh cart instead of resurrecting
+   * week-old prices and stock assumptions. Every cart mutation bumps
+   * `updated_at` (the service touches the cart row), so the boundary
+   * is last activity, not creation.
+   *
+   * Idempotent: only `active` carts match, so a second run finds
+   * nothing the first took. A cart being mutated concurrently holds
+   * its row lock and bumps `updated_at`, so it is not abandoned
+   * underneath the mutation. No audit rows — a cart is not
+   * consequential (the roadmap's call) — but a non-zero run logs at
+   * `warn` with the count, and the finish log carries
+   * `abandoned=<n>`.
+   */
+  async abandonStaleCarts(nowMs: number): Promise<JobResult> {
+    const cutoff = new Date(nowMs - 7 * DAY_MS);
+    const abandoned = await this.db.withTx(null, async (client) => {
+      const result = await client.query(
+        `UPDATE carts SET status = 'abandoned'
+          WHERE status = 'active' AND updated_at < $1`,
+        [cutoff],
+      );
+      return result.rowCount ?? 0;
+    });
+    if (abandoned > 0) {
+      this.logger.warn(
+        `cart-cleanup abandoned ${abandoned} active cart(s) untouched ` +
+          'for over 7 days. Their lines remain as history; the next ' +
+          'add at each store starts a fresh cart.',
+      );
+    }
+    return { rowsAffected: abandoned, detail: `abandoned=${abandoned}` };
   }
 
   /**

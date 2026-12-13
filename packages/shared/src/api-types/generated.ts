@@ -108,6 +108,17 @@ export interface paths {
     delete: operations["deleteAddress"];
     patch: operations["updateAddress"];
   };
+  "/api/v1/me/cart": {
+    get: operations["getCart"];
+    delete: operations["clearCart"];
+  };
+  "/api/v1/me/cart/items": {
+    post: operations["addCartItem"];
+  };
+  "/api/v1/me/cart/items/{id}": {
+    delete: operations["removeCartItem"];
+    patch: operations["patchCartItem"];
+  };
   "/api/v1/me/devices": {
     put: operations["registerDevice"];
     delete: operations["unregisterDevice"];
@@ -248,6 +259,23 @@ export interface paths {
 
 export interface components {
   schemas: {
+    /**
+     * Add (or increment) one cart line, creating the active cart if needed.
+     */
+    AddCartItem: {
+      /**
+       * How much to add, in sold units, as a decimal string (never a JSON number). Adding a variant already in the cart **increments** its line; the merged quantity is validated against the variant’s min/max/step rules and current stock. Above zero.
+       */
+      quantity: string;
+      /**
+       * The store the cart belongs to; the variant must be sold by this store.
+       */
+      storeId: string;
+      /**
+       * The variant to add.
+       */
+      variantId: string;
+    };
     /**
      * Saved addresses, default first, then most recently created.
      */
@@ -446,6 +474,132 @@ export interface components {
       remainingQty: string;
       status: "available" | "depleted" | "expired" | "discarded";
       supplierName: string | null;
+    };
+    /**
+     * One cart line with live price/stock. Lines whose product, variant or store stopped being live stay visible (so the customer can remove them) with `availableUnits: "0"`.
+     */
+    CartItem: {
+      /**
+       * When the line was first added, ISO 8601.
+       */
+      addedAt: string;
+      /**
+       * Whether fractional quantities of the unit are allowed.
+       */
+      allowFractional: boolean;
+      /**
+       * Sold units orderable right now (`v_variant_stock`), decimal string trimmed. The cart does not reserve stock, so this can fall below the line quantity after adding. `"0"` when out of stock or the variant/product/store is no longer live.
+       */
+      availableUnits: string;
+      /**
+       * Current maximum retail price when set, for strikethrough display.
+       */
+      currentMrp: string | null;
+      /**
+       * The variant’s price right now, NPR decimal string. Totals use this.
+       */
+      currentUnitPrice: string;
+      /**
+       * The cart-item id PATCH/DELETE address.
+       */
+      id: string;
+      /**
+       * Public URL of the product’s main image, when set.
+       */
+      imageUrl: string | null;
+      /**
+       * Whether any of this variant can still be ordered (`availableUnits > 0`, live).
+       */
+      inStock: boolean;
+      /**
+       * Current price × quantity, rounded half-up to the paisa (the `order_items.line_total` arithmetic), NPR decimal string.
+       */
+      lineTotal: string;
+      /**
+       * Largest orderable quantity, decimal string (3dp), or null for no cap.
+       */
+      maxOrderQty: string | null;
+      /**
+       * Smallest orderable quantity, decimal string (3dp).
+       */
+      minOrderQty: string;
+      /**
+       * Whether `currentUnitPrice` differs from `unitPriceAtAdd` (the `PRICE_CHANGED` flag, per line — never an error here; the customer reviews the cart at the new price).
+       */
+      priceChanged: boolean;
+      productId: string;
+      productNameEn: string;
+      productNameNe: string;
+      /**
+       * Quantities are multiples of this, decimal string (3dp).
+       */
+      qtyStep: string;
+      /**
+       * Line quantity in sold units, decimal string (3dp).
+       */
+      quantity: string;
+      /**
+       * Whether current stock covers this line’s full quantity.
+       */
+      stockSufficient: boolean;
+      /**
+       * What one sold unit of this variant is.
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * The variant price when the line was first added, NPR decimal string. Increments and quantity edits keep this snapshot; removing and re-adding takes a fresh one.
+       */
+      unitPriceAtAdd: string;
+      variantId: string;
+      variantNameEn: string;
+      variantNameNe: string;
+    };
+    /**
+     * Cart read/clear query: which store’s cart.
+     */
+    CartQuery: {
+      /**
+       * The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from.
+       */
+      storeId: string;
+    };
+    /**
+     * The caller’s active cart at one store, or the empty shape (`cart: null`, no items, zero subtotal) when there is none.
+     */
+    CartResponse: {
+      cart: components["schemas"]["CartSummary"] & Record<string, unknown> | null;
+      /**
+       * Number of distinct lines. Quantities are not summed across lines — they sell in different units.
+       */
+      itemCount: number;
+      /**
+       * Lines in the order they were first added.
+       */
+      items: Array<components["schemas"]["CartItem"]>;
+      /**
+       * The store this cart (or empty answer) belongs to.
+       */
+      storeId: string;
+      /**
+       * Sum of the rounded line totals at current prices, NPR decimal string. Before offers and delivery (quote, T4.05).
+       */
+      subtotal: string;
+    };
+    /**
+     * The active cart row, without its lines.
+     */
+    CartSummary: {
+      createdAt: string;
+      id: string;
+      /**
+       * Always `active` here; converted/abandoned carts are not returned.
+       */
+      status: "active" | "converted" | "abandoned";
+      storeId: string;
+      /**
+       * Last cart activity (any line change bumps it). An active cart untouched for 7 days is abandoned by the cleanup job.
+       */
+      updatedAt: string;
     };
     /**
      * One active product of an approved store, for discovery.
@@ -1334,7 +1488,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED.
        */
       code: string;
       /**
@@ -1762,6 +1916,15 @@ export interface components {
        * Required for `signup`; rejected for `login`. Only `customer` and `rider` may self-register here — `admin`, `store_owner` and `store_staff` are a 422, never a created account.
        */
       role?: "customer" | "rider";
+    };
+    /**
+     * Set one cart line’s quantity.
+     */
+    PatchCartItem: {
+      /**
+       * The line’s new quantity in sold units, decimal string. `"0"` removes the line (a stepper decrementing to zero). Any other value is validated against min/max/step and current stock.
+       */
+      quantity: string;
     };
     /**
      * One product with its variants embedded (creation order).
@@ -2848,6 +3011,90 @@ export interface components {
 
 export interface operations {
   /**
+   * Add or increment a cart line
+   *
+   * Creates the active cart for the store if needed and adds the variant, **incrementing** its line when already present; the merged quantity is validated against min/max/step and current stock (validated, not reserved). The first add snapshots `unitPriceAtAdd`; increments keep it. At most 100 distinct lines. Answers 200 with the whole cart whether the cart, the line, or neither was created. A live variant of another store is 422; an inactive variant/product or unapproved store is 404. Cookie-authenticated callers must send the CSRF header.
+   */
+  addCartItem: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["AddCartItem"];
+      };
+    };
+    responses: {
+      /**
+       * The whole cart envelope as it now stands.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live store, or no live variant (inactive, deleted-product and unapproved-store variants included).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `OUT_OF_STOCK`: the resulting quantity exceeds current stock (`params.availableUnits` is what can still be ordered; the cart does not reserve). On add, `CART_LIMIT_REACHED` is also a 409: 100 distinct lines already.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `QTY_MIN_INVALID` / `QTY_MAX_INVALID` / `QTY_STEP_INVALID`: the resulting quantity breaks the variant’s min/max/step rules (the bound is in `params`). Also `VALIDATION_ERROR` for a malformed body, and on add a live variant of another store (`variant_store_mismatch`).
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Save a product to favorites
    *
    * Idempotent: saving an already-saved product answers the same 200 with the same favorite (original `favoritedAt`, current price/stock), so a retry is safe and the list order does not move. The product must be live — active, not deleted, of an approved store — or the answer is the same 404 as a missing product. At most 500 favorites per customer; saving a new one beyond that is 409 `FAVORITE_LIMIT_REACHED` (a repeat save at the cap still succeeds). Cookie-authenticated callers must send the CSRF header.
@@ -3419,6 +3666,74 @@ export interface operations {
        * `ACCOUNT_STATUS_CONFLICT`: the account is pending verification.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Clear (abandon) the cart at a store
+   *
+   * Abandons the active cart at the store and answers the empty envelope; the next add mints a fresh cart. Idempotent: no cart is the same answer, and the store need not still be approved — a customer can always clear their own cart. Cookie-authenticated callers must send the CSRF header.
+   */
+  clearCart: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from.
+         */
+        storeId: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The whole cart envelope as it now stands.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -5792,6 +6107,82 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["AppConfig"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Read the active cart at a store
+   *
+   * One active cart per customer per store. With no active cart at an approved store the answer is the empty envelope (`cart: null`, no items, `"0.00"` subtotal) and nothing is written — the cart row is created by the first add. Lines are priced and stocked live: totals use current prices, `unitPriceAtAdd` keeps the first-add snapshot and `priceChanged` flags a moved price per line. A cart at a store since suspended stays readable; a missing or unapproved store with no cart is 404.
+   */
+  getCart: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * The store whose cart to read. Carts are per store: a customer may hold one active cart at each store they shop from.
+         */
+        storeId: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The whole cart envelope as it now stands.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live store with that id and no cart there.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /**
@@ -8231,6 +8622,95 @@ export interface operations {
     };
   };
   /**
+   * Set a cart line’s quantity
+   *
+   * Sets the line to the given quantity, validated against min/max/step and current stock; `"0"` removes the line. The `unitPriceAtAdd` snapshot is unchanged. A line whose variant/product/store stopped being live can still be resized or removed (stock check skipped; checkout refuses it). Another customer’s line is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   */
+  patchCartItem: {
+    parameters: {
+      path: {
+        /**
+         * The cart-item id from a cart response.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["PatchCartItem"];
+      };
+    };
+    responses: {
+      /**
+       * The whole cart envelope as it now stands.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such line in the caller’s active cart.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `OUT_OF_STOCK`: the resulting quantity exceeds current stock (`params.availableUnits` is what can still be ordered; the cart does not reserve). On add, `CART_LIMIT_REACHED` is also a 409: 100 distinct lines already.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `QTY_MIN_INVALID` / `QTY_MAX_INVALID` / `QTY_STEP_INVALID`: the resulting quantity breaks the variant’s min/max/step rules (the bound is in `params`). Also `VALIDATION_ERROR` for a malformed body, and on add a live variant of another store (`variant_store_mismatch`).
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Rotate a refresh token
    *
    * Each refresh token is single-use. Presenting an already-rotated token is treated as theft: the whole session family is revoked and the answer is 401 `REFRESH_REUSED`. Clients must serialize refresh calls.
@@ -8404,6 +8884,74 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Remove a cart line
+   *
+   * Removes the line and answers the resulting cart (which stays active even when now empty). Another customer’s line is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   */
+  removeCartItem: {
+    parameters: {
+      path: {
+        /**
+         * The cart-item id from a cart response.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The whole cart envelope as it now stands.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CartResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such line in the caller’s active cart.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -9931,6 +10479,7 @@ export interface operations {
 
 /** Runtime dispatch table for the typed client: operationId -> method + path template. */
 export const OPERATION_ROUTES = {
+  addCartItem: { method: "POST", path: "/api/v1/me/cart/items" },
   addFavorite: { method: "PUT", path: "/api/v1/me/favorites/{productId}" },
   addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
   adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
@@ -9938,6 +10487,7 @@ export const OPERATION_ROUTES = {
   adminSuspendStore: { method: "POST", path: "/api/v1/admin/stores/{id}/suspend" },
   adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
+  clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
   confirmUpload: { method: "POST", path: "/api/v1/me/uploads/{id}/confirm" },
@@ -9971,6 +10521,7 @@ export const OPERATION_ROUTES = {
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
+  getCart: { method: "GET", path: "/api/v1/me/cart" },
   getCategoryTree: { method: "GET", path: "/api/v1/categories" },
   getDeliveryQuote: { method: "GET", path: "/api/v1/stores/{id}/delivery-quote" },
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
@@ -10007,9 +10558,11 @@ export const OPERATION_ROUTES = {
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
   openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
+  patchCartItem: { method: "PATCH", path: "/api/v1/me/cart/items/{id}" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
+  removeCartItem: { method: "DELETE", path: "/api/v1/me/cart/items/{id}" },
   removeFavorite: { method: "DELETE", path: "/api/v1/me/favorites/{productId}" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
   replaceStoreHours: { method: "PUT", path: "/api/v1/stores/{id}/hours" },

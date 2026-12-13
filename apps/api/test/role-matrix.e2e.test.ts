@@ -287,6 +287,15 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/me/favorites': 200,
   'PUT /api/v1/me/favorites/{productId}': 404,
   'DELETE /api/v1/me/favorites/{productId}': 204,
+  // T4.04 cart (customer only). Empty body: the cart read/clear need
+  // a storeId query and add/patch need bodies (422); the dummy item
+  // id is nobody's line (404 on PATCH-with-body it would also be,
+  // but validation answers first).
+  'GET /api/v1/me/cart': 422,
+  'POST /api/v1/me/cart/items': 422,
+  'PATCH /api/v1/me/cart/items/{id}': 422,
+  'DELETE /api/v1/me/cart/items/{id}': 404,
+  'DELETE /api/v1/me/cart': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */
