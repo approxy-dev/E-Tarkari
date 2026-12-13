@@ -1,0 +1,662 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { AuditService } from '../../common/audit/audit.service.js';
+import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
+import { AppError } from '../../common/errors/app-error.js';
+import type { AppConfig } from '../../config/config.module.js';
+import type { DbService } from '../../db/db.service.js';
+import type { PlaceOrderRequest } from '../../openapi/schemas/orders.schema.js';
+import type {
+  CheckoutRepository,
+  QuoteLineRow,
+  StoreQuoteRow,
+} from '../checkout/checkout.repository.js';
+import type { OfferDiscountService } from '../offers/offer-discount.service.js';
+import type { OfferEvaluation } from '../offers/offer-discount.rules.js';
+import type {
+  AddressSnapshotRow,
+  LockedCustomerRow,
+  OrdersRepository,
+  PlacedOrderItemRow,
+  PlacedOrderRow,
+} from './orders.repository.js';
+import { deliveryCodeHash } from './orders.rules.js';
+import { OrdersService } from './orders.service.js';
+
+/**
+ * Placement decisions against fakes (T4.07): idempotent replay and
+ * conflict, verdicts thrown in quote order, COD/wallet/eSewa
+ * payment handling, discount-before-insert, cart conversion and
+ * the audit row. The e2e suite proves the same against real
+ * PostgreSQL, including reservation, oversell and double-submit.
+ */
+
+const CUSTOMER: AuthenticatedUser = {
+  id: '11111111-1111-4111-8111-111111111111',
+  role: 'customer',
+  sessionId: 'family-1',
+};
+const STORE_ID = '44444444-4444-4444-8444-444444444444';
+const OTHER_STORE_ID = '44444444-4444-4444-8444-444444444445';
+const PRODUCT_ID = '55555555-5555-4555-8555-555555555555';
+const VARIANT_ID = '66666666-6666-4666-8666-666666666666';
+const CART_ID = '77777777-7777-4777-8777-777777777777';
+const ADDRESS_ID = '88888888-8888-4888-8888-888888888888';
+const ORDER_ID = '99999999-9999-4999-8999-999999999999';
+const KEY = 'checkout-key-0001';
+const HMAC_KEY = 'test-hmac-key-at-least-32-bytes-long';
+
+const BODY: PlaceOrderRequest = {
+  storeId: STORE_ID,
+  items: [{ variantId: VARIANT_ID, quantity: '2' }],
+  addressId: ADDRESS_ID,
+  paymentMethod: 'cod',
+};
+
+function storeRow(overrides: Partial<StoreQuoteRow> = {}): StoreQuoteRow {
+  return {
+    store_id: STORE_ID,
+    open_now: true,
+    free_delivery_above: null,
+    serviceable: true,
+    distance_m: '812.4',
+    fee: '50.00',
+    min_order: '200.00',
+    reason: null,
+    zone_covers: false,
+    ...overrides,
+  };
+}
+
+function lineRow(overrides: Partial<QuoteLineRow> = {}): QuoteLineRow {
+  return {
+    variant_id: VARIANT_ID,
+    product_id: PRODUCT_ID,
+    store_id: STORE_ID,
+    product_name_en: 'Tomato',
+    product_name_ne: 'गोलभेडा',
+    variant_name_en: 'Per kg',
+    variant_name_ne: 'प्रति केजी',
+    unit: 'kg',
+    price: '100.00',
+    quantity: null,
+    is_live: true,
+    allow_fractional: true,
+    min_order_qty: '0.500',
+    qty_step: '0.250',
+    max_order_qty: null,
+    available_units: '10.25',
+    category_ancestor_ids: [],
+    ...overrides,
+  };
+}
+
+function placedRow(overrides: Partial<PlacedOrderRow> = {}): PlacedOrderRow {
+  return {
+    id: ORDER_ID,
+    order_number: '100001',
+    store_id: STORE_ID,
+    delivery_address_id: ADDRESS_ID,
+    status: 'pending',
+    payment_method: 'cod',
+    payment_status: 'pending',
+    subtotal: '200.00',
+    discount_total: '0.00',
+    delivery_fee: '50.00',
+    delivery_discount: '0.00',
+    tax_total: '0.00',
+    packaging_fee: '0.00',
+    total: '250.00',
+    offer_id: null,
+    offer_code: null,
+    delivery_instructions: null,
+    scheduled_for_ms: null,
+    scheduled_for: null,
+    placed_at: '2026-12-14T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function placedItem(overrides: Partial<PlacedOrderItemRow> = {}): PlacedOrderItemRow {
+  return {
+    variant_id: VARIANT_ID,
+    product_name_en: 'Tomato',
+    product_name_ne: 'गोलभेडा',
+    variant_name_en: 'Per kg',
+    variant_name_ne: 'प्रति केजी',
+    unit: 'kg',
+    quantity: '2.000',
+    unit_price: '100.00',
+    line_total: '200.00',
+    ...overrides,
+  };
+}
+
+function evaluation(overrides: Partial<OfferEvaluation> = {}): OfferEvaluation {
+  return {
+    offer: {
+      id: '99999999-9999-4999-8999-999999999998',
+      scope: 'store',
+      storeId: STORE_ID,
+      code: 'FEST50',
+      titleEn: 'Festival',
+      titleNe: 'चाड',
+      discountType: 'fixed_amount',
+      discountValue: '50.00',
+      maxDiscountAmount: null,
+      minOrderAmount: '0.00',
+      appliesTo: 'all_products',
+      targetProductIds: [],
+      targetCategoryIds: [],
+      startsAt: new Date(),
+      endsAt: new Date(Date.now() + 3600_000),
+      usageLimitTotal: null,
+      usageLimitPerUser: 1,
+      usedCount: 0,
+      firstOrderOnly: false,
+      approval: 'approved',
+      isActive: true,
+      userRedemptionCount: 0,
+    },
+    applied: true,
+    rejectionCode: null,
+    generic: false,
+    eligibleSubtotalPaisa: 20000n,
+    discountPaisa: 5000n,
+    deliveryDiscountPaisa: 0n,
+    ...overrides,
+  };
+}
+
+interface BuildOptions {
+  customer?: LockedCustomerRow | null;
+  existing?: PlacedOrderRow | null;
+  existingItems?: PlacedOrderItemRow[];
+  address?: AddressSnapshotRow | null;
+  store?: StoreQuoteRow | null;
+  lines?: QuoteLineRow[];
+  cart?: { store_id: string; status: string } | null;
+  codEnabled?: boolean;
+  walletBalance?: string;
+  outcome?: { evaluation: OfferEvaluation | null; requestedCode: string | null };
+  placed?: PlacedOrderRow;
+}
+
+function build(options: BuildOptions = {}) {
+  const calls: string[] = [];
+  const repo = {
+    lockCustomer: vi.fn(async (): Promise<LockedCustomerRow | null> =>
+      options.customer === undefined
+        ? { status: 'active', full_name: 'Test User', phone: '+9779812345678', deleted_at: null }
+        : options.customer,
+    ),
+    findByIdempotencyKey: vi.fn(async () => options.existing ?? null),
+    findOrder: vi.fn(async () => options.placed ?? placedRow()),
+    orderItems: vi.fn(async () => options.existingItems ?? [placedItem()]),
+    findOwnedAddress: vi.fn(async (): Promise<AddressSnapshotRow | null> =>
+      options.address === undefined
+        ? {
+            recipient_name: null,
+            recipient_phone: null,
+            address_text: 'Main Road, Dhangadhi',
+            latitude: 28.687,
+            longitude: 80.589,
+          }
+        : options.address,
+    ),
+    codEnabled: vi.fn(async () => options.codEnabled ?? true),
+    walletBalance: vi.fn(async () => options.walletBalance ?? '0.00'),
+    insertOrder: vi.fn(async () => {
+      calls.push('insertOrder');
+    }),
+    insertItems: vi.fn(async () => {
+      calls.push('insertItems');
+    }),
+    insertRedemption: vi.fn(async () => {
+      calls.push('insertRedemption');
+    }),
+    debitWallet: vi.fn(async () => {
+      calls.push('debitWallet');
+    }),
+    convertCart: vi.fn(async () => {
+      calls.push('convertCart');
+      return 1;
+    }),
+  };
+  const checkoutRepo = {
+    storeQuote: vi.fn(async () => (options.store === undefined ? storeRow() : options.store)),
+    findOwnedCart: vi.fn(async () =>
+      options.cart === undefined ? { store_id: STORE_ID, status: 'active' } : options.cart,
+    ),
+    cartLines: vi.fn(async () =>
+      (options.lines ?? [lineRow()]).map((row) => ({ ...row, quantity: '2.000' })),
+    ),
+    variantLines: vi.fn(async () => options.lines ?? [lineRow()]),
+  };
+  const discounts = {
+    evaluate: vi.fn(async () => {
+      calls.push('evaluate');
+      return options.outcome ?? { evaluation: null, requestedCode: null };
+    }),
+  };
+  const audit = { record: vi.fn(async () => true) };
+  const db = {
+    withTx: vi.fn(async (_actor: string, fn: (client: object) => Promise<unknown>) => fn({})),
+  };
+  const config = { requireSecret: vi.fn(() => HMAC_KEY) };
+  const service = new OrdersService(
+    db as unknown as DbService,
+    repo as unknown as OrdersRepository,
+    checkoutRepo as unknown as CheckoutRepository,
+    discounts as unknown as OfferDiscountService,
+    audit as unknown as AuditService,
+    config as unknown as AppConfig,
+  );
+  return { service, repo, checkoutRepo, discounts, audit, calls };
+}
+
+async function codeOf(promise: Promise<unknown>): Promise<AppError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof AppError) return error;
+    throw error;
+  }
+  throw new Error('expected placement to throw');
+}
+
+describe('order placement', () => {
+  it('places a COD order: snapshot fallback, hashed code returned once, audit row', async () => {
+    const { service, repo, audit, calls } = build();
+    const result = await service.place(CUSTOMER, BODY, KEY, { ip: '198.51.100.1' });
+
+    expect(result.replayed).toBe(false);
+    expect(result.order).toMatchObject({
+      id: ORDER_ID,
+      orderNumber: '100001',
+      status: 'pending',
+      paymentMethod: 'cod',
+      paymentStatus: 'pending',
+      subtotal: '200.00',
+      deliveryFee: '50.00',
+      total: '250.00',
+      offerId: null,
+    });
+    expect(result.order.deliveryCode).toMatch(/^\d{4}$/);
+    expect(result.order.items).toHaveLength(1);
+
+    const inserted = repo.insertOrder.mock.calls[0]![1] as Record<string, unknown>;
+    // Address recipient unset: the account's name/phone snapshot.
+    expect(inserted.recipientName).toBe('Test User');
+    expect(inserted.recipientPhone).toBe('+9779812345678');
+    expect(inserted.idempotencyKey).toBe(KEY);
+    // Only the HMAC is stored, bound to the generated order id.
+    expect(inserted.deliveryCodeHash).toBe(
+      deliveryCodeHash(HMAC_KEY, inserted.id as string, result.order.deliveryCode!),
+    );
+    expect(repo.insertItems).toHaveBeenCalledWith(expect.anything(), inserted.id, [
+      { variantId: VARIANT_ID, quantity: '2.000' },
+    ]);
+    expect(repo.insertRedemption).not.toHaveBeenCalled();
+    expect(repo.debitWallet).not.toHaveBeenCalled();
+    expect(repo.convertCart).not.toHaveBeenCalled();
+    // Discount judged before the order row exists (first-order rule).
+    expect(calls.indexOf('evaluate')).toBeLessThan(calls.indexOf('insertOrder'));
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'order.place', entityType: 'order' }),
+    );
+    const auditData = (audit.record.mock.calls[0]![1] as { data: Record<string, unknown> }).data;
+    expect(JSON.stringify(auditData)).not.toContain(result.order.deliveryCode);
+    expect(JSON.stringify(auditData)).not.toContain(KEY);
+  });
+
+  it('places from a cart and converts it', async () => {
+    const { service, repo } = build();
+    const result = await service.place(
+      CUSTOMER,
+      { storeId: STORE_ID, cartId: CART_ID, addressId: ADDRESS_ID, paymentMethod: 'cod' },
+      KEY,
+    );
+    expect(result.replayed).toBe(false);
+    expect(repo.convertCart).toHaveBeenCalledWith(expect.anything(), CART_ID);
+  });
+
+  it('replays the same key and order without writing again', async () => {
+    const { service, repo, audit } = build({ existing: placedRow() });
+    // Quantity spelling differs; the order is the same.
+    const result = await service.place(
+      CUSTOMER,
+      { ...BODY, items: [{ variantId: VARIANT_ID, quantity: '2.000' }] },
+      KEY,
+    );
+    expect(result.replayed).toBe(true);
+    expect(result.order.id).toBe(ORDER_ID);
+    expect(result.order.deliveryCode).toBeNull();
+    expect(repo.insertOrder).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('replays even when the store has since closed and the schedule passed', async () => {
+    const scheduled = new Date(Date.now() - 3600_000);
+    const { service } = build({
+      existing: placedRow({
+        scheduled_for_ms: String(scheduled.getTime()),
+        scheduled_for: scheduled.toISOString(),
+      }),
+      store: storeRow({ open_now: false }),
+    });
+    const result = await service.place(
+      CUSTOMER,
+      { ...BODY, scheduledFor: scheduled.toISOString() },
+      KEY,
+    );
+    expect(result.replayed).toBe(true);
+  });
+
+  it('refuses the same key with a different order as a conflict', async () => {
+    for (const body of [
+      { ...BODY, paymentMethod: 'wallet' as const },
+      { ...BODY, items: [{ variantId: VARIANT_ID, quantity: '3' }] },
+      { ...BODY, offerCode: 'FEST50' },
+      { ...BODY, deliveryInstructions: 'Ring twice' },
+    ]) {
+      const { service, repo } = build({ existing: placedRow() });
+      const error = await codeOf(service.place(CUSTOMER, body, KEY));
+      expect(error.code).toBe('IDEMPOTENCY_CONFLICT');
+      expect(error.statusCode).toBe(409);
+      expect(repo.insertOrder).not.toHaveBeenCalled();
+    }
+  });
+
+  it('requires the key and the customer role before any read', async () => {
+    const { service, repo } = build();
+    expect((await codeOf(service.place(CUSTOMER, BODY, undefined))).code).toBe('VALIDATION_ERROR');
+    expect((await codeOf(service.place(CUSTOMER, BODY, 'short'))).code).toBe('VALIDATION_ERROR');
+    const rider: AuthenticatedUser = { ...CUSTOMER, role: 'rider' };
+    expect((await codeOf(service.place(rider, BODY, KEY))).code).toBe('FORBIDDEN');
+    expect(repo.lockCustomer).not.toHaveBeenCalled();
+  });
+
+  it('rejects a suspended customer and a deleted account distinctly', async () => {
+    const suspended = build({
+      customer: { status: 'suspended', full_name: 'T', phone: '+9779812345678', deleted_at: null },
+    });
+    expect((await codeOf(suspended.service.place(CUSTOMER, BODY, KEY))).code).toBe(
+      'ACCOUNT_UNAVAILABLE',
+    );
+    const deleted = build({
+      customer: {
+        status: 'deleted',
+        full_name: 'T',
+        phone: '+9779812345678',
+        deleted_at: new Date(),
+      },
+    });
+    expect((await codeOf(deleted.service.place(CUSTOMER, BODY, KEY))).code).toBe('UNAUTHORIZED');
+    const gone = build({ customer: null });
+    expect((await codeOf(gone.service.place(CUSTOMER, BODY, KEY))).code).toBe('UNAUTHORIZED');
+  });
+
+  it('answers eSewa/Khalti 501 and switched-off COD 422, writing nothing', async () => {
+    for (const paymentMethod of ['esewa', 'khalti'] as const) {
+      const { service, repo } = build();
+      const error = await codeOf(service.place(CUSTOMER, { ...BODY, paymentMethod }, KEY));
+      expect(error.code).toBe('NOT_IMPLEMENTED');
+      expect(error.statusCode).toBe(501);
+      expect(repo.insertOrder).not.toHaveBeenCalled();
+    }
+    const { service, repo } = build({ codEnabled: false });
+    const error = await codeOf(service.place(CUSTOMER, BODY, KEY));
+    expect(error.code).toBe('PAYMENT_METHOD_UNAVAILABLE');
+    expect(error.params).toEqual({ paymentMethod: 'cod' });
+    expect(repo.insertOrder).not.toHaveBeenCalled();
+    // Wallet is unaffected by the COD switch.
+    const wallet = build({ codEnabled: false, walletBalance: '1000.00' });
+    await expect(
+      wallet.service.place(CUSTOMER, { ...BODY, paymentMethod: 'wallet' }, KEY),
+    ).resolves.toMatchObject({ replayed: false });
+  });
+
+  it('judges the scheduled window and passes the schedule through', async () => {
+    const { service } = build();
+    const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+    const error = await codeOf(service.place(CUSTOMER, { ...BODY, scheduledFor: soon }, KEY));
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.params?.fields).toEqual([
+      { field: 'scheduledFor', rule: 'scheduled_for_too_soon' },
+    ]);
+    const far = new Date(Date.now() + 8 * 24 * 3600_000).toISOString();
+    expect(
+      (await codeOf(service.place(CUSTOMER, { ...BODY, scheduledFor: far }, KEY))).params?.fields,
+    ).toEqual([{ field: 'scheduledFor', rule: 'scheduled_for_too_far' }]);
+
+    const ok = build();
+    const scheduledFor = new Date(Date.now() + 2 * 3600_000).toISOString();
+    await ok.service.place(CUSTOMER, { ...BODY, scheduledFor }, KEY);
+    expect(ok.checkoutRepo.storeQuote).toHaveBeenCalledWith(
+      STORE_ID,
+      28.687,
+      80.589,
+      scheduledFor,
+      expect.anything(),
+    );
+    const inserted = ok.repo.insertOrder.mock.calls[0]![1] as Record<string, unknown>;
+    expect(inserted.scheduledFor).toBe(scheduledFor);
+  });
+
+  it('throws quote verdicts as hard errors in the fixed order, with bounds', async () => {
+    const closed = build({ store: storeRow({ open_now: false }) });
+    expect((await codeOf(closed.service.place(CUSTOMER, BODY, KEY))).code).toBe('STORE_CLOSED');
+    expect(closed.discounts.evaluate).not.toHaveBeenCalled();
+
+    const range = build({
+      store: storeRow({ serviceable: false, fee: null, min_order: null, reason: 'out_of_range' }),
+    });
+    const rangeError = await codeOf(range.service.place(CUSTOMER, BODY, KEY));
+    expect(rangeError.code).toBe('OUT_OF_RANGE');
+    expect(rangeError.params).toEqual({ distanceM: 812 });
+
+    const noTier = build({
+      store: storeRow({ serviceable: false, fee: null, min_order: null, reason: 'no_fee_tier' }),
+    });
+    expect((await codeOf(noTier.service.place(CUSTOMER, BODY, KEY))).code).toBe(
+      'DELIVERY_UNAVAILABLE',
+    );
+
+    const minimum = build({ store: storeRow({ min_order: '300.00' }) });
+    const minError = await codeOf(minimum.service.place(CUSTOMER, BODY, KEY));
+    expect(minError.code).toBe('MIN_ORDER_NOT_MET');
+    expect(minError.params).toEqual({ minOrderAmount: '300.00', subtotal: '200.00' });
+
+    const short = build({ lines: [lineRow({ available_units: '1.5' })] });
+    const stockError = await codeOf(short.service.place(CUSTOMER, BODY, KEY));
+    expect(stockError.code).toBe('OUT_OF_STOCK');
+    expect(stockError.params).toEqual({
+      variantId: VARIANT_ID,
+      quantity: '2.000',
+      availableUnits: '1.5',
+    });
+
+    const gone = build({ lines: [lineRow({ is_live: false, available_units: '0' })] });
+    expect((await codeOf(gone.service.place(CUSTOMER, BODY, KEY))).code).toBe('ITEM_UNAVAILABLE');
+
+    const tooSmall = build({ store: storeRow({ min_order: '0.00' }) });
+    const qtyError = await codeOf(
+      tooSmall.service.place(
+        CUSTOMER,
+        { ...BODY, items: [{ variantId: VARIANT_ID, quantity: '0.25' }] },
+        KEY,
+      ),
+    );
+    expect(qtyError.code).toBe('QTY_MIN_INVALID');
+    expect(qtyError.params).toMatchObject({ minOrderQty: '0.500' });
+  });
+
+  it('refuses a rejected coupon with its code; an unknown code is generic', async () => {
+    const expired = build({
+      outcome: {
+        evaluation: evaluation({ applied: false, rejectionCode: 'COUPON_EXPIRED' }),
+        requestedCode: 'FEST50',
+      },
+    });
+    const error = await codeOf(
+      expired.service.place(CUSTOMER, { ...BODY, offerCode: 'FEST50' }, KEY),
+    );
+    expect(error.code).toBe('COUPON_EXPIRED');
+    expect(expired.repo.insertOrder).not.toHaveBeenCalled();
+
+    const unknown = build({ outcome: { evaluation: null, requestedCode: 'NOPE' } });
+    expect(
+      (await codeOf(unknown.service.place(CUSTOMER, { ...BODY, offerCode: 'NOPE' }, KEY))).code,
+    ).toBe('COUPON_INVALID');
+  });
+
+  it('redeems an applied coupon for its total benefit', async () => {
+    const { service, repo } = build({
+      outcome: { evaluation: evaluation(), requestedCode: 'FEST50' },
+      placed: placedRow({
+        discount_total: '50.00',
+        total: '200.00',
+        offer_id: evaluation().offer.id,
+        offer_code: 'FEST50',
+      }),
+    });
+    const result = await service.place(CUSTOMER, { ...BODY, offerCode: 'fest50' }, KEY);
+    expect(result.order.discount).toBe('50.00');
+    const inserted = repo.insertOrder.mock.calls[0]![1] as Record<string, unknown>;
+    expect(inserted.discountTotal).toBe('50.00');
+    expect(inserted.deliveryDiscount).toBe('0.00');
+    expect(repo.insertRedemption).toHaveBeenCalledWith(expect.anything(), {
+      offerId: evaluation().offer.id,
+      customerId: CUSTOMER.id,
+      orderId: inserted.id,
+      discountAmount: '50.00',
+    });
+  });
+
+  it('redeems a free-delivery offer for the waived fee, discount_total zero', async () => {
+    const freeDelivery = evaluation({
+      discountPaisa: 0n,
+      deliveryDiscountPaisa: 5000n,
+      offer: { ...evaluation().offer, discountType: 'free_delivery', code: null },
+    });
+    const { service, repo } = build({
+      outcome: { evaluation: freeDelivery, requestedCode: null },
+    });
+    await service.place(CUSTOMER, BODY, KEY);
+    const inserted = repo.insertOrder.mock.calls[0]![1] as Record<string, unknown>;
+    expect(inserted.discountTotal).toBe('0.00');
+    expect(inserted.deliveryDiscount).toBe('50.00');
+    expect(repo.insertRedemption).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ discountAmount: '50.00' }),
+    );
+  });
+
+  it('debits the wallet for the total; insufficient balance places nothing', async () => {
+    const ok = build({
+      walletBalance: '250.00',
+      placed: placedRow({ payment_method: 'wallet', payment_status: 'paid' }),
+    });
+    const result = await ok.service.place(CUSTOMER, { ...BODY, paymentMethod: 'wallet' }, KEY);
+    expect(result.order.paymentStatus).toBe('paid');
+    const inserted = ok.repo.insertOrder.mock.calls[0]![1] as Record<string, unknown>;
+    expect(ok.repo.debitWallet).toHaveBeenCalledWith(expect.anything(), {
+      customerId: CUSTOMER.id,
+      orderId: inserted.id,
+      amount: '250.00',
+    });
+
+    const short = build({ walletBalance: '100.00' });
+    const error = await codeOf(
+      short.service.place(CUSTOMER, { ...BODY, paymentMethod: 'wallet' }, KEY),
+    );
+    expect(error.code).toBe('INSUFFICIENT_WALLET_BALANCE');
+    expect(error.params).toEqual({ total: '250.00', balance: '100.00' });
+    expect(short.repo.insertOrder).not.toHaveBeenCalled();
+  });
+
+  it('a zero-total wallet order is paid by construction, with no debit', async () => {
+    const { service, repo } = build({
+      store: storeRow({ free_delivery_above: '200.00' }),
+      outcome: {
+        evaluation: evaluation({ discountPaisa: 20000n }),
+        requestedCode: 'FEST50',
+      },
+      placed: placedRow({
+        payment_method: 'wallet',
+        payment_status: 'paid',
+        discount_total: '200.00',
+        delivery_discount: '50.00',
+        total: '0.00',
+      }),
+    });
+    await service.place(CUSTOMER, { ...BODY, paymentMethod: 'wallet', offerCode: 'FEST50' }, KEY);
+    const inserted = repo.insertOrder.mock.calls[0]![1] as Record<string, unknown>;
+    expect(inserted.paymentStatus).toBe('paid');
+    expect(repo.debitWallet).not.toHaveBeenCalled();
+  });
+
+  it('hard incoherence is the quote matrix: foreign address/cart, cross-store, empty cart', async () => {
+    const noAddress = build({ address: null });
+    expect((await codeOf(noAddress.service.place(CUSTOMER, BODY, KEY))).code).toBe('NOT_FOUND');
+
+    const noStore = build({ store: null });
+    expect((await codeOf(noStore.service.place(CUSTOMER, BODY, KEY))).code).toBe('NOT_FOUND');
+
+    const foreignCart = build({ cart: null });
+    expect(
+      (
+        await codeOf(
+          foreignCart.service.place(
+            CUSTOMER,
+            { storeId: STORE_ID, cartId: CART_ID, addressId: ADDRESS_ID, paymentMethod: 'cod' },
+            KEY,
+          ),
+        )
+      ).code,
+    ).toBe('NOT_FOUND');
+
+    const convertedCart = build({ cart: { store_id: STORE_ID, status: 'converted' } });
+    expect(
+      (
+        await codeOf(
+          convertedCart.service.place(
+            CUSTOMER,
+            { storeId: STORE_ID, cartId: CART_ID, addressId: ADDRESS_ID, paymentMethod: 'cod' },
+            KEY,
+          ),
+        )
+      ).code,
+    ).toBe('NOT_FOUND');
+
+    const otherStoreCart = build({ cart: { store_id: OTHER_STORE_ID, status: 'active' } });
+    const cartError = await codeOf(
+      otherStoreCart.service.place(
+        CUSTOMER,
+        { storeId: STORE_ID, cartId: CART_ID, addressId: ADDRESS_ID, paymentMethod: 'cod' },
+        KEY,
+      ),
+    );
+    expect(cartError.params?.fields).toEqual([{ field: 'cartId', rule: 'cart_store_mismatch' }]);
+
+    const emptyCart = build({ lines: [] });
+    const emptyError = await codeOf(
+      emptyCart.service.place(
+        CUSTOMER,
+        { storeId: STORE_ID, cartId: CART_ID, addressId: ADDRESS_ID, paymentMethod: 'cod' },
+        KEY,
+      ),
+    );
+    expect(emptyError.params?.fields).toEqual([{ field: 'cartId', rule: 'cart_empty' }]);
+
+    const crossStore = build({ lines: [lineRow({ store_id: OTHER_STORE_ID })] });
+    const crossError = await codeOf(crossStore.service.place(CUSTOMER, BODY, KEY));
+    expect(crossError.params?.fields).toEqual([{ field: 'items', rule: 'variant_store_mismatch' }]);
+
+    const missingVariant = build({ lines: [] });
+    expect((await codeOf(missingVariant.service.place(CUSTOMER, BODY, KEY))).code).toBe(
+      'NOT_FOUND',
+    );
+  });
+});

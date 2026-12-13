@@ -20,7 +20,8 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * the admin's reason — see phase3-notes §10) and the T4.06 offer
  * actions (the trigger owns create/deactivate/watched updates;
  * `offer.update` covers the rest, `offer.approve`/`offer.reject`
- * carry the decision reason). A rename here splits the audit trail for one event
+ * carry the decision reason) and the T4.07 `order.place` action
+ * (no audit trigger on `orders`). A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
  */
@@ -47,6 +48,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'offer.approve',
         'offer.reject',
         'offer.update',
+        'order.place',
         'category.deactivate',
         'category.update',
         'product.create',

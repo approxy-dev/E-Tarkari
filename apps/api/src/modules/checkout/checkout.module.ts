@@ -7,13 +7,14 @@ import { CheckoutService } from './checkout.service.js';
 
 /**
  * Checkout quote (T4.05). `OffersModule` supplies the shared
- * discount computation placement (T4.07) will reuse; `DbModule`
- * is global.
+ * discount computation placement (T4.07) reuses, and placement
+ * reuses `CheckoutRepository`'s reads inside its transaction so
+ * quote and placement judge identical rows; `DbModule` is global.
  */
 @Module({
   imports: [OffersModule],
   controllers: [CheckoutController],
   providers: [CheckoutRepository, CheckoutService, CsrfGuard],
-  exports: [CheckoutService],
+  exports: [CheckoutService, CheckoutRepository],
 })
 export class CheckoutModule {}

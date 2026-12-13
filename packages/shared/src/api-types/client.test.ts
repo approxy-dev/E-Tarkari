@@ -68,7 +68,7 @@ describe('createApiClient', () => {
     // store operations at T3.10, +2 discovery operations at T4.01,
     // +2 catalog operations at T4.02, +3 favorites operations at T4.03, +5 cart operations at T4.04,
     // +1 checkout quote at T4.05, +12 offer operations at T4.06.
-    expect(calls).toHaveLength(116);
+    expect(calls).toHaveLength(117);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

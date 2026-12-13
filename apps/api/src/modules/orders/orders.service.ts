@@ -1,0 +1,527 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
+import { AppError, Errors } from '../../common/errors/app-error.js';
+// Value imports: injected classes, decorator metadata (ADR 0002).
+import { AuditService } from '../../common/audit/audit.service.js';
+import { AppConfig } from '../../config/config.module.js';
+import { randomDigits } from '../../crypto/random.js';
+import { DbService, type TxClient } from '../../db/db.service.js';
+import type { PlaceOrderRequest, PlaceOrderResponse } from '../../openapi/schemas/orders.schema.js';
+import { formatMilli, formatPaisa, lineTotalPaisa, trimMilli } from '../cart/cart.rules.js';
+import { CheckoutRepository, type QuoteLineRow } from '../checkout/checkout.repository.js';
+import { lineIssues, orderVerdicts } from '../checkout/checkout.rules.js';
+import { OfferDiscountService } from '../offers/offer-discount.service.js';
+import { moneyToPaisa, quantityToMilli } from '../products/variant-rules.js';
+import {
+  OrdersRepository,
+  type PlacedOrderItemRow,
+  type PlacedOrderRow,
+} from './orders.repository.js';
+import {
+  assertScheduledWindow,
+  deliveryCodeHash,
+  fingerprintItems,
+  normalizeInstructions,
+  normalizeOfferCode,
+  parseIdempotencyKey,
+  sameFingerprint,
+  type OrderFingerprint,
+} from './orders.rules.js';
+
+/**
+ * Order placement (T4.07), customer only by the global
+ * `RolesGuard` and repeated here for internal callers.
+ *
+ * Decisions where the roadmap was silent, recorded in
+ * `docs/phase4-notes.md` §7:
+ *
+ *   1. **One transaction, customer row locked first.** The lock
+ *      closes the deletion race, serialises one customer's
+ *      placements (a double-submit's second transaction waits, then
+ *      replays the first's order — one order, one reservation),
+ *      and makes the cart/address reads stable. Cross-customer
+ *      oversell is decided by `reserve_item_stock`'s inventory row
+ *      lock; lines insert sorted by product so shared products
+ *      lock in one order. A refused placement rolls back whole —
+ *      no partial order, reservation, redemption or debit.
+ *   2. **Quote verdicts become hard errors, same codes, same
+ *      order.** Placement re-judges exactly what the quote judged
+ *      (the shared repository reads and `lineIssues`), then throws
+ *      the first verdict in the quote's fixed order with the
+ *      offending line's bounds in `params`. Hard incoherence
+ *      (foreign cart/address, cross-store variant, empty cart) is
+ *      the quote's 404/422 matrix unchanged.
+ *   3. **Idempotency-Key required; replay is semantic.** First
+ *      placement 201 with the delivery code; same key + same order
+ *      200 with the original (`deliveryCode: null` — only the HMAC
+ *      is stored); same key + different order 409
+ *      `IDEMPOTENCY_CONFLICT`. The replay check runs before every
+ *      state judgement, so a retry after the store closed, the
+ *      schedule passed or COD was switched off still answers the
+ *      order it placed.
+ *   4. **COD and wallet place; eSewa/Khalti are 501.** COD honours
+ *      `cod_enabled` (422 `PAYMENT_METHOD_UNAVAILABLE`) and writes
+ *      no payment row — the DB records the cash at delivery.
+ *      Wallet debits through the ledger in this transaction (the
+ *      only wallet write the app role may make; `apply_wallet_txn`
+ *      refuses a negative balance) beside a paid payment row, so
+ *      insufficient balance rolls the order back. The Phase 4 goal
+ *      is COD; wallet already works because the ledger supports it
+ *      and the roadmap accepts `cod` and `wallet` until Phase 5.
+ *   5. **Discount evaluated before the order insert** (the
+ *      first-order check must not count the order being placed),
+ *      redemption amount is the offer's total benefit
+ *      (phase4-notes §5.3), tax/packaging are 0 (G12), and the
+ *      response is re-read from the DB rows so the totals shown
+ *      are the totals derived.
+ */
+
+/** The placement outcome: the order, and whether it is a replay. */
+export interface PlaceOrderResult {
+  order: PlaceOrderResponse;
+  replayed: boolean;
+}
+
+interface PricedLine {
+  row: QuoteLineRow;
+  quantity: string;
+  quantityMilli: bigint;
+  lineTotalPaisa: bigint;
+  issues: ReturnType<typeof lineIssues>;
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    private readonly db: DbService,
+    private readonly repo: OrdersRepository,
+    private readonly checkoutRepo: CheckoutRepository,
+    private readonly discounts: OfferDiscountService,
+    private readonly audit: AuditService,
+    private readonly config: AppConfig,
+  ) {}
+
+  /** `POST /me/orders`: place, or replay the order this key placed. */
+  async place(
+    caller: AuthenticatedUser,
+    body: PlaceOrderRequest,
+    idempotencyKeyHeader: string | string[] | undefined,
+    options: { ip?: string | null } = {},
+  ): Promise<PlaceOrderResult> {
+    if (caller.role !== 'customer') throw Errors.forbidden();
+    const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
+
+    return this.db.withTx(
+      caller.id,
+      async (client) => {
+        const customer = await this.repo.lockCustomer(client, caller.id);
+        if (customer === null || customer.deleted_at !== null) throw Errors.unauthorized();
+        if (customer.status !== 'active') throw Errors.accountUnavailable();
+
+        const existing = await this.repo.findByIdempotencyKey(client, caller.id, idempotencyKey);
+        if (existing !== null) {
+          const requested = await this.requestFingerprint(client, caller.id, body);
+          if (
+            !sameFingerprint(
+              requested,
+              existingFingerprint(existing, await this.repo.orderItems(client, existing.id)),
+            )
+          ) {
+            throw new AppError('IDEMPOTENCY_CONFLICT');
+          }
+          const items = await this.repo.orderItems(client, existing.id);
+          return { order: toWire(existing, items, null), replayed: true };
+        }
+
+        if (body.paymentMethod === 'esewa' || body.paymentMethod === 'khalti') {
+          throw Errors.notImplemented(
+            `${body.paymentMethod} payments are not implemented until Phase 5`,
+          );
+        }
+        if (body.scheduledFor !== undefined) {
+          assertScheduledWindow(new Date(body.scheduledFor), new Date());
+        }
+        if (body.paymentMethod === 'cod' && !(await this.repo.codEnabled(client))) {
+          throw new AppError('PAYMENT_METHOD_UNAVAILABLE', { paymentMethod: 'cod' });
+        }
+
+        const address = await this.repo.findOwnedAddress(client, caller.id, body.addressId);
+        if (address === null) throw Errors.notFound('address');
+        const store = await this.checkoutRepo.storeQuote(
+          body.storeId,
+          address.latitude,
+          address.longitude,
+          body.scheduledFor ?? null,
+          client,
+        );
+        if (store === null) throw Errors.notFound('store');
+
+        const lines = await this.resolveLines(client, caller.id, body);
+        const subtotalPaisa = lines.reduce((sum, line) => sum + line.lineTotalPaisa, 0n);
+        const feePaisa = store.fee === null ? null : moneyToPaisa(store.fee);
+        const thresholdCoversDelivery =
+          feePaisa !== null &&
+          store.free_delivery_above !== null &&
+          subtotalPaisa >= moneyToPaisa(store.free_delivery_above);
+
+        // The quote's verdicts, thrown: first in the fixed order,
+        // before any write. The coupon is judged only once the
+        // order itself is placeable — its verdict ranks last.
+        const verdicts = orderVerdicts([
+          ...(!store.open_now ? (['STORE_CLOSED'] as const) : []),
+          ...(store.reason === 'out_of_range' ? (['OUT_OF_RANGE'] as const) : []),
+          ...(store.reason === 'no_fee_tier' ? (['DELIVERY_UNAVAILABLE'] as const) : []),
+          ...(feePaisa !== null &&
+          store.min_order !== null &&
+          subtotalPaisa < moneyToPaisa(store.min_order)
+            ? (['MIN_ORDER_NOT_MET'] as const)
+            : []),
+          ...lines.flatMap((line) => line.issues),
+        ]);
+        if (verdicts.length > 0) {
+          throw verdictError(verdicts[0]!, { store, lines, subtotalPaisa });
+        }
+
+        // Before the order insert: the first-order check counts
+        // prior orders and must not see this one (phase4-notes §5.3).
+        const { evaluation, requestedCode } = await this.discounts.evaluate(client, {
+          customerId: caller.id,
+          storeId: body.storeId,
+          lines: lines.map((line) => ({
+            productId: line.row.product_id,
+            categoryAncestorIds: line.row.category_ancestor_ids,
+            lineTotalPaisa: line.lineTotalPaisa,
+          })),
+          subtotalPaisa,
+          deliveryFeePaisa: feePaisa,
+          thresholdCoversDelivery,
+          offerCode: body.offerCode,
+        });
+        if (requestedCode !== null && (evaluation === null || !evaluation.applied)) {
+          throw new AppError(evaluation?.rejectionCode ?? 'COUPON_INVALID', {
+            offerCode: requestedCode,
+          });
+        }
+        const applied = evaluation?.applied ? evaluation : null;
+        const discountPaisa = applied?.discountPaisa ?? 0n;
+        const deliveryDiscountPaisa = thresholdCoversDelivery
+          ? (feePaisa ?? 0n)
+          : (applied?.deliveryDiscountPaisa ?? 0n);
+        const totalPaisa = subtotalPaisa - discountPaisa + (feePaisa ?? 0n) - deliveryDiscountPaisa;
+
+        if (body.paymentMethod === 'wallet' && totalPaisa > 0n) {
+          const balance = await this.repo.walletBalance(client, caller.id);
+          if (moneyToPaisa(balance) < totalPaisa) {
+            throw new AppError('INSUFFICIENT_WALLET_BALANCE', {
+              total: formatPaisa(totalPaisa),
+              balance,
+            });
+          }
+        }
+
+        const orderId = randomUUID();
+        const deliveryCode = randomDigits(4);
+        await this.repo.insertOrder(client, {
+          id: orderId,
+          storeId: body.storeId,
+          customerId: caller.id,
+          addressId: body.addressId,
+          // The address's recipient when set, else the account's —
+          // the order columns are NOT NULL, the address's are not.
+          recipientName: address.recipient_name ?? customer.full_name,
+          recipientPhone: address.recipient_phone ?? customer.phone,
+          deliveryAddressText: address.address_text,
+          latitude: address.latitude,
+          longitude: address.longitude,
+          deliveryInstructions: normalizeInstructions(body.deliveryInstructions),
+          scheduledFor: body.scheduledFor ?? null,
+          offerId: applied?.offer.id ?? null,
+          discountTotal: formatPaisa(discountPaisa),
+          deliveryDiscount: formatPaisa(deliveryDiscountPaisa),
+          paymentMethod: body.paymentMethod,
+          // A zero-total wallet order owes nothing and can carry no
+          // payment row (`amount > 0`); it is paid by construction.
+          paymentStatus: body.paymentMethod === 'wallet' && totalPaisa === 0n ? 'paid' : 'pending',
+          deliveryCodeHash: deliveryCodeHash(
+            this.config.requireSecret('HMAC_KEY'),
+            orderId,
+            deliveryCode,
+          ),
+          idempotencyKey,
+        });
+
+        // Sorted by product: reservation locks inventory rows in a
+        // deterministic order across concurrent placements.
+        const insertOrder = [...lines].sort(
+          (a, b) =>
+            a.row.product_id.localeCompare(b.row.product_id) ||
+            a.row.variant_id.localeCompare(b.row.variant_id),
+        );
+        await this.repo.insertItems(
+          client,
+          orderId,
+          insertOrder.map((line) => ({
+            variantId: line.row.variant_id,
+            quantity: formatMilli(line.quantityMilli),
+          })),
+        );
+
+        if (applied !== null) {
+          await this.repo.insertRedemption(client, {
+            offerId: applied.offer.id,
+            customerId: caller.id,
+            orderId,
+            discountAmount: formatPaisa(applied.discountPaisa + applied.deliveryDiscountPaisa),
+          });
+        }
+
+        if (body.paymentMethod === 'wallet' && totalPaisa > 0n) {
+          await this.repo.debitWallet(client, {
+            customerId: caller.id,
+            orderId,
+            amount: formatPaisa(totalPaisa),
+          });
+        }
+
+        if (body.cartId !== undefined) {
+          const converted = await this.repo.convertCart(client, body.cartId);
+          if (converted !== 1) {
+            throw Errors.internal(`cart ${body.cartId} was not active at conversion`);
+          }
+        }
+
+        const placed = await this.repo.findOrder(client, orderId);
+        const items = await this.repo.orderItems(client, orderId);
+        await this.audit.record(client, {
+          actorUserId: caller.id,
+          action: 'order.place',
+          entityType: 'order',
+          entityId: orderId,
+          data: {
+            storeId: body.storeId,
+            orderNumber: placed.order_number,
+            paymentMethod: body.paymentMethod,
+            total: placed.total,
+            itemCount: items.length,
+            offerId: placed.offer_id,
+            scheduledFor: placed.scheduled_for,
+          },
+          ip: options.ip ?? null,
+        });
+
+        return {
+          order: toWire(placed, orderByInput(items, lines), deliveryCode),
+          replayed: false,
+        };
+      },
+      // Deadlock/serialization retries are safe: the transaction
+      // rolled back whole, and the idempotency check inside makes
+      // a re-run answer the placed order instead of placing twice.
+      { retries: 2 },
+    );
+  }
+
+  /**
+   * The request's semantic fingerprint for replay judgement. A
+   * cart selection reads the cart's lines in whatever state the
+   * cart now is (converted by the original placement, normally);
+   * a cart that is missing or another customer's cannot be the
+   * order this key placed, so it fingerprints as a mismatch
+   * rather than leaking a 404 under a used key.
+   */
+  private async requestFingerprint(
+    client: TxClient,
+    customerId: string,
+    body: PlaceOrderRequest,
+  ): Promise<OrderFingerprint> {
+    let items: Map<string, bigint>;
+    if (body.cartId !== undefined) {
+      const cart = await this.checkoutRepo.findOwnedCart(customerId, body.cartId, client);
+      if (cart === null) {
+        items = new Map([['missing-cart', 0n]]);
+      } else {
+        const rows = await this.checkoutRepo.cartLines(body.cartId, client);
+        items = fingerprintItems(
+          rows.map((row) => ({ variantId: row.variant_id, quantity: row.quantity! })),
+        );
+      }
+    } else {
+      items = fingerprintItems(body.items!);
+    }
+    return {
+      storeId: body.storeId,
+      addressId: body.addressId,
+      paymentMethod: body.paymentMethod,
+      scheduledForMs:
+        body.scheduledFor === undefined ? null : new Date(body.scheduledFor).getTime(),
+      deliveryInstructions: normalizeInstructions(body.deliveryInstructions),
+      offerCode: normalizeOfferCode(body.offerCode),
+      items,
+    };
+  }
+
+  /**
+   * The lines to place, in cart/input order — the quote's hard
+   * errors unchanged: foreign/non-active cart and missing variant
+   * are the one 404, a cart or variant of another store and an
+   * empty cart are 422s. State the quote itemised as verdicts
+   * (unavailable, short, mis-quantitied) is priced here and
+   * thrown by the caller.
+   */
+  private async resolveLines(
+    client: TxClient,
+    customerId: string,
+    body: PlaceOrderRequest,
+  ): Promise<PricedLine[]> {
+    let resolved: Array<{ row: QuoteLineRow; quantity: string }>;
+    if (body.cartId !== undefined) {
+      const cart = await this.checkoutRepo.findOwnedCart(customerId, body.cartId, client);
+      if (cart === null || cart.status !== 'active') throw Errors.notFound('cart');
+      if (cart.store_id !== body.storeId) {
+        throw Errors.validation([{ field: 'cartId', rule: 'cart_store_mismatch' }]);
+      }
+      const rows = await this.checkoutRepo.cartLines(body.cartId, client);
+      if (rows.length === 0) {
+        throw Errors.validation([{ field: 'cartId', rule: 'cart_empty' }]);
+      }
+      resolved = rows.map((row) => ({ row, quantity: row.quantity! }));
+    } else {
+      const items = body.items!;
+      const rows = await this.checkoutRepo.variantLines(
+        items.map((item) => item.variantId),
+        client,
+      );
+      const byId = new Map(rows.map((row) => [row.variant_id, row]));
+      resolved = items.map((item) => {
+        const row = byId.get(item.variantId);
+        if (row === undefined) throw Errors.notFound('variant');
+        if (row.store_id !== body.storeId) {
+          throw Errors.validation([{ field: 'items', rule: 'variant_store_mismatch' }]);
+        }
+        return { row, quantity: item.quantity };
+      });
+    }
+    return resolved.map(({ row, quantity }) => {
+      const quantityMilli = quantityToMilli(quantity);
+      return {
+        row,
+        quantity,
+        quantityMilli,
+        lineTotalPaisa: lineTotalPaisa(row.price, quantity),
+        issues: lineIssues(quantityMilli, row, row.is_live, row.available_units),
+      };
+    });
+  }
+}
+
+/** The placed order's fingerprint, from its stored rows. */
+function existingFingerprint(
+  order: PlacedOrderRow,
+  items: readonly PlacedOrderItemRow[],
+): OrderFingerprint {
+  return {
+    storeId: order.store_id,
+    addressId: order.delivery_address_id,
+    paymentMethod: order.payment_method,
+    scheduledForMs: order.scheduled_for_ms === null ? null : Number(order.scheduled_for_ms),
+    deliveryInstructions: normalizeInstructions(order.delivery_instructions),
+    offerCode: normalizeOfferCode(order.offer_code),
+    items: fingerprintItems(
+      items.map((item) => ({ variantId: item.variant_id, quantity: item.quantity })),
+    ),
+  };
+}
+
+/** The first quote verdict as the hard error placement throws. */
+function verdictError(
+  code: ReturnType<typeof orderVerdicts>[number],
+  context: {
+    store: { distance_m: string | null; min_order: string | null };
+    lines: readonly PricedLine[];
+    subtotalPaisa: bigint;
+  },
+): AppError {
+  switch (code) {
+    case 'OUT_OF_RANGE':
+      return new AppError(code, {
+        distanceM:
+          context.store.distance_m === null ? 0 : Math.round(Number(context.store.distance_m)),
+      });
+    case 'MIN_ORDER_NOT_MET':
+      return new AppError(code, {
+        minOrderAmount: context.store.min_order ?? '0.00',
+        subtotal: formatPaisa(context.subtotalPaisa),
+      });
+    case 'ITEM_UNAVAILABLE':
+    case 'OUT_OF_STOCK':
+    case 'QTY_MIN_INVALID':
+    case 'QTY_MAX_INVALID':
+    case 'QTY_STEP_INVALID': {
+      const line = context.lines.find((candidate) => candidate.issues.includes(code))!;
+      const params: Record<string, string> = {
+        variantId: line.row.variant_id,
+        quantity: formatMilli(line.quantityMilli),
+      };
+      if (code === 'QTY_MIN_INVALID') {
+        params.minOrderQty = formatMilli(quantityToMilli(line.row.min_order_qty));
+      } else if (code === 'QTY_MAX_INVALID' && line.row.max_order_qty !== null) {
+        params.maxOrderQty = formatMilli(quantityToMilli(line.row.max_order_qty));
+      } else if (code === 'QTY_STEP_INVALID') {
+        params.qtyStep = formatMilli(quantityToMilli(line.row.qty_step));
+      } else if (code === 'OUT_OF_STOCK') {
+        params.availableUnits = trimMilli(quantityToMilli(line.row.available_units));
+      }
+      return new AppError(code, params);
+    }
+    default:
+      // STORE_CLOSED and DELIVERY_UNAVAILABLE carry no bound to name.
+      return new AppError(code);
+  }
+}
+
+/** Snapshot items back in cart/input order for the 201. */
+function orderByInput(
+  items: readonly PlacedOrderItemRow[],
+  lines: readonly PricedLine[],
+): PlacedOrderItemRow[] {
+  const byVariant = new Map(items.map((item) => [item.variant_id, item]));
+  return lines.map((line) => byVariant.get(line.row.variant_id)!);
+}
+
+function toWire(
+  order: PlacedOrderRow,
+  items: readonly PlacedOrderItemRow[],
+  deliveryCode: string | null,
+): PlaceOrderResponse {
+  return {
+    id: order.id,
+    orderNumber: order.order_number,
+    storeId: order.store_id,
+    status: order.status as PlaceOrderResponse['status'],
+    paymentMethod: order.payment_method as PlaceOrderResponse['paymentMethod'],
+    paymentStatus: order.payment_status as PlaceOrderResponse['paymentStatus'],
+    subtotal: order.subtotal,
+    discount: order.discount_total,
+    deliveryFee: order.delivery_fee,
+    deliveryDiscount: order.delivery_discount,
+    taxTotal: order.tax_total,
+    packagingFee: order.packaging_fee,
+    total: order.total,
+    offerId: order.offer_id,
+    deliveryCode,
+    items: items.map((item) => ({
+      variantId: item.variant_id,
+      productNameEn: item.product_name_en,
+      productNameNe: item.product_name_ne,
+      variantNameEn: item.variant_name_en,
+      variantNameNe: item.variant_name_ne,
+      unit: item.unit as PlaceOrderResponse['items'][number]['unit'],
+      quantity: item.quantity,
+      unitPrice: item.unit_price,
+      lineTotal: item.line_total,
+    })),
+    placedAt: order.placed_at,
+    scheduledFor: order.scheduled_for,
+  };
+}

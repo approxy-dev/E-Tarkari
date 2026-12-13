@@ -144,7 +144,9 @@
     "DELIVERY_UNAVAILABLE": 422,
     "INSUFFICIENT_WALLET_BALANCE": 402,
     "COUPON_CODE_TAKEN": 409,
-    "OFFER_STATUS_CONFLICT": 409
+    "OFFER_STATUS_CONFLICT": 409,
+    "PAYMENT_METHOD_UNAVAILABLE": 422,
+    "IDEMPOTENCY_CONFLICT": 409
   },
   "components": {
     "securitySchemes": {
@@ -3640,7 +3642,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT."
           },
           "messageKey": {
             "type": "string",
@@ -4830,6 +4832,265 @@
         ],
         "additionalProperties": false,
         "description": "Set one cart line’s quantity."
+      },
+      "PlacedOrderItem": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameEn": {
+            "type": "string"
+          },
+          "productNameNe": {
+            "type": "string"
+          },
+          "variantNameEn": {
+            "type": "string"
+          },
+          "variantNameNe": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "What one sold unit of this variant is."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Ordered quantity in sold units, decimal string (3dp)."
+          },
+          "unitPrice": {
+            "type": "string",
+            "description": "Price at placement, NPR decimal string."
+          },
+          "lineTotal": {
+            "type": "string",
+            "description": "Unit price × quantity, rounded half-up, NPR decimal string."
+          }
+        },
+        "required": [
+          "variantId",
+          "productNameEn",
+          "productNameNe",
+          "variantNameEn",
+          "variantNameNe",
+          "unit",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "description": "One placed order line at its placement snapshot.",
+        "additionalProperties": false
+      },
+      "PlaceOrderRequest": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store being ordered from."
+          },
+          "cartId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The caller’s active cart at this store; it becomes `converted` when the order places. Exactly one of `cartId` and `items`."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckoutQuoteItem"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Lines selected directly, 1–100 (the cart line cap), each variant once. Exactly one of `cartId` and `items`."
+          },
+          "addressId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A saved address of the caller’s to deliver to. The order snapshots recipient, text and pin, so later address edits do not move a placed order. Another customer’s address is the same 404 as a missing one."
+          },
+          "offerCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "A coupon code to apply (case-insensitive). With a code, that offer applies or placement refuses with its code — no silent fallback. Without one, the best eligible auto-applied offer (a sale with no code) applies.",
+            "example": "FEST50"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ],
+            "description": "`cod` (cash at the door, subject to the `cod_enabled` platform setting) and `wallet` (debited from the wallet ledger in the placement transaction) place now; `esewa` and `khalti` answer 501 `NOT_IMPLEMENTED` until their Phase 5 adapters exist.",
+            "example": "cod"
+          },
+          "scheduledFor": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When delivery is wanted, ISO 8601 with offset: at least 30 minutes ahead and at most 7 days out. Store-open is judged at that time (the store’s hours in its timezone); prices, stock and offers are judged at placement."
+          },
+          "deliveryInstructions": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Free-text instructions for the rider, at most 500 characters.",
+            "example": "Ring the bell twice; gate code is with the guard."
+          }
+        },
+        "required": [
+          "storeId",
+          "addressId",
+          "paymentMethod"
+        ],
+        "additionalProperties": false,
+        "description": "An order-placement request: one store, one selection (cart or items), one saved address, one payment method. Send with a required `Idempotency-Key` header."
+      },
+      "PlaceOrderResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number (`order_number_seq`), as a decimal string."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ],
+            "description": "`pending` at placement."
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "`pending` for COD (cash at the door); `paid` for a wallet order."
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Sum of the rounded line totals, NPR decimal string."
+          },
+          "discount": {
+            "type": "string",
+            "description": "Goods discount from the applied offer, NPR decimal string."
+          },
+          "deliveryFee": {
+            "type": "string",
+            "description": "Delivery fee the DB derived, NPR decimal string."
+          },
+          "deliveryDiscount": {
+            "type": "string",
+            "description": "Delivery fee waived — by an applied free-delivery offer or the store’s free-delivery threshold — NPR decimal string."
+          },
+          "taxTotal": {
+            "type": "string",
+            "description": "Always `\"0.00\"` in the pilot (no tax config source)."
+          },
+          "packagingFee": {
+            "type": "string",
+            "description": "Always `\"0.00\"` in the pilot (no packaging config source)."
+          },
+          "total": {
+            "type": "string",
+            "description": "`subtotal - discount + deliveryFee - deliveryDiscount`, NPR decimal string — the DB-derived total, equal to a verdict-free quote at the same prices."
+          },
+          "offerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The applied offer (coupon or auto-applied sale), or null."
+          },
+          "deliveryCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The 4-digit handover code, returned once on the 201. Only its HMAC is stored, so an idempotent replay answers null."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlacedOrderItem"
+            },
+            "description": "Lines in cart/input order."
+          },
+          "placedAt": {
+            "type": "string",
+            "description": "When the order was placed, ISO 8601 UTC."
+          },
+          "scheduledFor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scheduled delivery time, ISO 8601 UTC, or null for as-soon-as-possible."
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "storeId",
+          "status",
+          "paymentMethod",
+          "paymentStatus",
+          "subtotal",
+          "discount",
+          "deliveryFee",
+          "deliveryDiscount",
+          "taxTotal",
+          "packagingFee",
+          "total",
+          "offerId",
+          "deliveryCode",
+          "items",
+          "placedAt",
+          "scheduledFor"
+        ],
+        "description": "The placed order summary. 201 on first placement; 200 with the same body (but `deliveryCode: null`) on an idempotent replay.",
+        "additionalProperties": false
       },
       "ProductDetailResponse": {
         "allOf": [
@@ -21267,6 +21528,158 @@
           },
           "500": {
             "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders": {
+      "post": {
+        "operationId": "placeOrder",
+        "summary": "Place an order (idempotent)",
+        "description": "Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until Phase 5. `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "checkout"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._~-]{8,100}$",
+              "description": "Client-minted key for this placement attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same order; mint a fresh key for a new order."
+            },
+            "required": true,
+            "description": "Client-minted key for this placement attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same order; mint a fresh key for a new order.",
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay: the order this key already placed, with `deliveryCode: null`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOrderResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The placed order, with the delivery code returned once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "`INSUFFICIENT_WALLET_BALANCE`: a wallet order beyond the balance. Nothing was placed or debited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no approved store with that id, no such cart or address of the caller’s (another customer’s is the same), a non-active cart, or a missing variant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`IDEMPOTENCY_CONFLICT` (the key already placed a different order), `STORE_CLOSED`, `ITEM_UNAVAILABLE`, `OUT_OF_STOCK` or `COUPON_LIMIT_REACHED`. Nothing was placed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`VALIDATION_ERROR` (malformed shape, missing/malformed `Idempotency-Key`, both/neither of `cartId`/`items`, duplicate variants, a variant or cart of another store, an empty cart, `scheduledFor` inside 30 minutes or beyond 7 days), `OUT_OF_RANGE`, `DELIVERY_UNAVAILABLE`, `MIN_ORDER_NOT_MET`, a `QTY_*` line rule, a coupon rejection (`COUPON_INVALID` and kin), or `PAYMENT_METHOD_UNAVAILABLE` (COD switched off).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "`NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist until Phase 5; use `cod` or `wallet`.",
             "content": {
               "application/json": {
                 "schema": {

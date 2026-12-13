@@ -318,6 +318,9 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'DELETE /api/v1/admin/offers/{id}': 404,
   'POST /api/v1/admin/offers/{id}/approve': 404,
   'POST /api/v1/admin/offers/{id}/reject': 404,
+  // T4.07 order placement (customer only). Empty body and no
+  // Idempotency-Key: validation refuses before any state is read.
+  'POST /api/v1/me/orders': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

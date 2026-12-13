@@ -148,6 +148,9 @@ export interface paths {
     put: operations["addFavorite"];
     delete: operations["removeFavorite"];
   };
+  "/api/v1/me/orders": {
+    post: operations["placeOrder"];
+  };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
   };
@@ -1829,7 +1832,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT.
        */
       code: string;
       /**
@@ -2349,6 +2352,137 @@ export interface components {
        * The line’s new quantity in sold units, decimal string. `"0"` removes the line (a stepper decrementing to zero). Any other value is validated against min/max/step and current stock.
        */
       quantity: string;
+    };
+    /**
+     * An order-placement request: one store, one selection (cart or items), one saved address, one payment method. Send with a required `Idempotency-Key` header.
+     */
+    PlaceOrderRequest: {
+      /**
+       * A saved address of the caller’s to deliver to. The order snapshots recipient, text and pin, so later address edits do not move a placed order. Another customer’s address is the same 404 as a missing one.
+       */
+      addressId: string;
+      /**
+       * The caller’s active cart at this store; it becomes `converted` when the order places. Exactly one of `cartId` and `items`.
+       */
+      cartId?: string;
+      /**
+       * Free-text instructions for the rider, at most 500 characters.
+       */
+      deliveryInstructions?: string;
+      /**
+       * Lines selected directly, 1–100 (the cart line cap), each variant once. Exactly one of `cartId` and `items`.
+       */
+      items?: Array<components["schemas"]["CheckoutQuoteItem"]>;
+      /**
+       * A coupon code to apply (case-insensitive). With a code, that offer applies or placement refuses with its code — no silent fallback. Without one, the best eligible auto-applied offer (a sale with no code) applies.
+       */
+      offerCode?: string;
+      /**
+       * `cod` (cash at the door, subject to the `cod_enabled` platform setting) and `wallet` (debited from the wallet ledger in the placement transaction) place now; `esewa` and `khalti` answer 501 `NOT_IMPLEMENTED` until their Phase 5 adapters exist.
+       */
+      paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
+      /**
+       * When delivery is wanted, ISO 8601 with offset: at least 30 minutes ahead and at most 7 days out. Store-open is judged at that time (the store’s hours in its timezone); prices, stock and offers are judged at placement.
+       */
+      scheduledFor?: string;
+      /**
+       * The store being ordered from.
+       */
+      storeId: string;
+    };
+    /**
+     * The placed order summary. 201 on first placement; 200 with the same body (but `deliveryCode: null`) on an idempotent replay.
+     */
+    PlaceOrderResponse: {
+      /**
+       * The 4-digit handover code, returned once on the 201. Only its HMAC is stored, so an idempotent replay answers null.
+       */
+      deliveryCode: string | null;
+      /**
+       * Delivery fee waived — by an applied free-delivery offer or the store’s free-delivery threshold — NPR decimal string.
+       */
+      deliveryDiscount: string;
+      /**
+       * Delivery fee the DB derived, NPR decimal string.
+       */
+      deliveryFee: string;
+      /**
+       * Goods discount from the applied offer, NPR decimal string.
+       */
+      discount: string;
+      id: string;
+      /**
+       * Lines in cart/input order.
+       */
+      items: Array<components["schemas"]["PlacedOrderItem"]>;
+      /**
+       * The applied offer (coupon or auto-applied sale), or null.
+       */
+      offerId: string | null;
+      /**
+       * The human order number (`order_number_seq`), as a decimal string.
+       */
+      orderNumber: string;
+      /**
+       * Always `"0.00"` in the pilot (no packaging config source).
+       */
+      packagingFee: string;
+      paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
+      /**
+       * `pending` for COD (cash at the door); `paid` for a wallet order.
+       */
+      paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      /**
+       * When the order was placed, ISO 8601 UTC.
+       */
+      placedAt: string;
+      /**
+       * The scheduled delivery time, ISO 8601 UTC, or null for as-soon-as-possible.
+       */
+      scheduledFor: string | null;
+      /**
+       * `pending` at placement.
+       */
+      status: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+      storeId: string;
+      /**
+       * Sum of the rounded line totals, NPR decimal string.
+       */
+      subtotal: string;
+      /**
+       * Always `"0.00"` in the pilot (no tax config source).
+       */
+      taxTotal: string;
+      /**
+       * `subtotal - discount + deliveryFee - deliveryDiscount`, NPR decimal string — the DB-derived total, equal to a verdict-free quote at the same prices.
+       */
+      total: string;
+    };
+    /**
+     * One placed order line at its placement snapshot.
+     */
+    PlacedOrderItem: {
+      /**
+       * Unit price × quantity, rounded half-up, NPR decimal string.
+       */
+      lineTotal: string;
+      productNameEn: string;
+      productNameNe: string;
+      /**
+       * Ordered quantity in sold units, decimal string (3dp).
+       */
+      quantity: string;
+      /**
+       * What one sold unit of this variant is.
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      /**
+       * Price at placement, NPR decimal string.
+       */
+      unitPrice: string;
+      variantId: string;
+      variantNameEn: string;
+      variantNameNe: string;
     };
     /**
      * One product with its variants embedded (creation order).
@@ -9946,6 +10080,119 @@ export interface operations {
     };
   };
   /**
+   * Place an order (idempotent)
+   *
+   * Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until Phase 5. `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.
+   */
+  placeOrder: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: {
+        /**
+         * Client-minted key for this placement attempt, 8–100 characters of `[A-Za-z0-9._~-]` (a UUID fits). Reuse it only to retry the same order; mint a fresh key for a new order.
+         */
+        "Idempotency-Key": string;
+      };
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["PlaceOrderRequest"];
+      };
+    };
+    responses: {
+      /**
+       * Idempotent replay: the order this key already placed, with `deliveryCode: null`.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PlaceOrderResponse"];
+        };
+      };
+      /**
+       * The placed order, with the delivery code returned once.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["PlaceOrderResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `INSUFFICIENT_WALLET_BALANCE`: a wallet order beyond the balance. Nothing was placed or debited.
+       */
+      402: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no approved store with that id, no such cart or address of the caller’s (another customer’s is the same), a non-active cart, or a missing variant.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `IDEMPOTENCY_CONFLICT` (the key already placed a different order), `STORE_CLOSED`, `ITEM_UNAVAILABLE`, `OUT_OF_STOCK` or `COUPON_LIMIT_REACHED`. Nothing was placed.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VALIDATION_ERROR` (malformed shape, missing/malformed `Idempotency-Key`, both/neither of `cartId`/`items`, duplicate variants, a variant or cart of another store, an empty cart, `scheduledFor` inside 30 minutes or beyond 7 days), `OUT_OF_RANGE`, `DELIVERY_UNAVAILABLE`, `MIN_ORDER_NOT_MET`, a `QTY_*` line rule, a coupon rejection (`COUPON_INVALID` and kin), or `PAYMENT_METHOD_UNAVAILABLE` (COD switched off).
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist until Phase 5; use `cod` or `wallet`.
+       */
+      501: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Quote a checkout (advisory, writes nothing)
    *
    * Itemised estimate for one store, one selection (`cartId` xor `items`) and one delivery point (`addressId` xor coordinates), shaped as placement (T4.07) will accept it. State placement would refuse — closed store, out-of-range or unpriced point, minimum not met, unavailable/short/mis-quantitied lines, a rejected coupon — is a 200 body whose `verdicts` name every reason; totals are still itemised, with `total: null` when the point is unpriced. A supplied `offerCode` applies or is rejected (no fallback); without one the best eligible auto-applied offer applies. `scheduledFor` judges store-open at that time. Nothing is written, reserved or consumed, and placement re-validates everything. Cookie-authenticated callers must send the CSRF header.
@@ -12150,6 +12397,7 @@ export const OPERATION_ROUTES = {
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
   openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
   patchCartItem: { method: "PATCH", path: "/api/v1/me/cart/items/{id}" },
+  placeOrder: { method: "POST", path: "/api/v1/me/orders" },
   quoteCheckout: { method: "POST", path: "/api/v1/me/checkout/quote" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },

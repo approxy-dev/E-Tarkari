@@ -194,7 +194,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/store_hours_store_id_day_of_week_open_time_key/i, 'VALIDATION_ERROR'],
   [/store_hours_.*_check|delivery_fee_tiers_.*_check|delivery_zones_.*_check/i, 'VALIDATION_ERROR'],
   [/chk_phone_format|phone_format/i, 'VALIDATION_ERROR'],
-  [/uq_order_idem|idempotency/i, 'VALIDATION_ERROR'],
+  // The customer-row lock serialises one customer's placements, so
+  // reaching the idempotency unique means a writer outside that
+  // lock (T4.07); it answers the same conflict a payload-mismatched
+  // replay does, never a 500.
+  [/uq_order_idem|idempotency/i, 'IDEMPOTENCY_CONFLICT'],
   // Inventory (T3.08). A store movement's sign/zero CHECKs are
   // validation (the service answers field errors first; these are
   // the backstop) and must be matched before the balance CHECKs

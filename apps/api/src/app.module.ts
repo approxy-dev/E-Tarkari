@@ -31,6 +31,7 @@ import { FavoritesModule } from './modules/favorites/favorites.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { CheckoutModule } from './modules/checkout/checkout.module.js';
 import { OffersModule } from './modules/offers/offers.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
 
 @Module({
   imports: [
@@ -100,6 +101,8 @@ import { OffersModule } from './modules/offers/offers.module.js';
     // T4.06. Offers CRUD + approval (also imported by CheckoutModule
     // for the discount service; Nest deduplicates the module).
     OffersModule,
+    // T4.07. Order placement: one transaction, idempotent replay.
+    OrdersModule,
     HealthModule,
     PublicConfigModule,
   ],

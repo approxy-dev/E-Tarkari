@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { PlaceOrderRequestSchema } from './orders.schema.js';
+
+/**
+ * Order-placement wire shape (T4.07): the quote's selection
+ * (`cartId` xor `items`) delivered to a saved address, a payment
+ * method from the DB enum, decimal-string quantities, strict body.
+ * The Idempotency-Key is a header, judged in `orders.rules`.
+ */
+
+const STORE_ID = '44444444-4444-4444-8444-444444444444';
+const VARIANT_ID = '66666666-6666-4666-8666-666666666666';
+const CART_ID = '77777777-7777-4777-8777-777777777777';
+const ADDRESS_ID = '88888888-8888-4888-8888-888888888888';
+
+const BASE = { storeId: STORE_ID, addressId: ADDRESS_ID, paymentMethod: 'cod' };
+const ITEMS = [{ variantId: VARIANT_ID, quantity: '1.500' }];
+
+function rulesOf(body: unknown): string[] {
+  const result = PlaceOrderRequestSchema.safeParse(body);
+  if (result.success) return [];
+  return result.error.issues.flatMap((issue) => {
+    const params = (issue as { params?: { rule?: string } }).params;
+    return params?.rule === undefined ? [] : [params.rule];
+  });
+}
+
+describe('place order schema', () => {
+  it('accepts cart and items selections, every payment method, code and schedule', () => {
+    expect(PlaceOrderRequestSchema.parse({ ...BASE, cartId: CART_ID })).toMatchObject({
+      cartId: CART_ID,
+      paymentMethod: 'cod',
+    });
+    for (const paymentMethod of ['cod', 'wallet', 'esewa', 'khalti']) {
+      expect(
+        PlaceOrderRequestSchema.parse({ ...BASE, items: ITEMS, paymentMethod }).paymentMethod,
+      ).toBe(paymentMethod);
+    }
+    expect(
+      PlaceOrderRequestSchema.parse({
+        ...BASE,
+        items: ITEMS,
+        offerCode: ' FEST50 ',
+        scheduledFor: '2026-12-15T10:00:00+05:45',
+        deliveryInstructions: '  Ring twice  ',
+      }),
+    ).toMatchObject({ offerCode: 'FEST50', deliveryInstructions: 'Ring twice' });
+  });
+
+  it('requires exactly one of cartId and items, each variant once', () => {
+    expect(rulesOf(BASE)).toContain('cart_or_items_required');
+    expect(rulesOf({ ...BASE, cartId: CART_ID, items: ITEMS })).toContain(
+      'cart_and_items_conflict',
+    );
+    expect(rulesOf({ ...BASE, items: [...ITEMS, ...ITEMS] })).toContain('duplicate_variant');
+    expect(PlaceOrderRequestSchema.safeParse({ ...BASE, items: [] }).success).toBe(false);
+  });
+
+  it('requires the address and payment method; coordinates are not a placement point', () => {
+    const { addressId: _addressId, ...noAddress } = BASE;
+    expect(PlaceOrderRequestSchema.safeParse({ ...noAddress, items: ITEMS }).success).toBe(false);
+    const { paymentMethod: _paymentMethod, ...noMethod } = BASE;
+    expect(PlaceOrderRequestSchema.safeParse({ ...noMethod, items: ITEMS }).success).toBe(false);
+    expect(
+      PlaceOrderRequestSchema.safeParse({
+        ...BASE,
+        items: ITEMS,
+        latitude: 28.687,
+        longitude: 80.589,
+      }).success,
+    ).toBe(false);
+    expect(
+      PlaceOrderRequestSchema.safeParse({ ...BASE, items: ITEMS, paymentMethod: 'card' }).success,
+    ).toBe(false);
+  });
+
+  it('quantities are decimal strings; instructions are capped; the body is strict', () => {
+    expect(
+      PlaceOrderRequestSchema.safeParse({
+        ...BASE,
+        items: [{ variantId: VARIANT_ID, quantity: 1.5 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      PlaceOrderRequestSchema.safeParse({
+        ...BASE,
+        items: ITEMS,
+        deliveryInstructions: 'x'.repeat(501),
+      }).success,
+    ).toBe(false);
+    expect(
+      PlaceOrderRequestSchema.safeParse({ ...BASE, items: ITEMS, total: '1.00' }).success,
+    ).toBe(false);
+  });
+});

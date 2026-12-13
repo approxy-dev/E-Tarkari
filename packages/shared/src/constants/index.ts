@@ -82,6 +82,11 @@ export const ERROR_CODES = [
   // approve/reject transition the offer's approval state forbids.
   'COUPON_CODE_TAKEN',
   'OFFER_STATUS_CONFLICT',
+  // Order placement (T4.07): the chosen payment method is switched
+  // off platform-wide (`cod_enabled`), and an Idempotency-Key was
+  // replayed with a different order than the one it first placed.
+  'PAYMENT_METHOD_UNAVAILABLE',
+  'IDEMPOTENCY_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -213,6 +218,15 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   COUPON_CODE_TAKEN: 409,
   // Like STORE_STATUS_CONFLICT: an illegal approval transition (T4.06).
   OFFER_STATUS_CONFLICT: 409,
+  // The method is real but switched off (T4.07, `cod_enabled`):
+  // 422 like the coupon rejections — choose another method and the
+  // same order places. Distinct from NOT_IMPLEMENTED (501), which
+  // is a method the platform has not built at all (eSewa/Khalti).
+  PAYMENT_METHOD_UNAVAILABLE: 422,
+  // An Idempotency-Key replayed with a different payload (T4.07):
+  // a conflict with the order that key already placed; the client
+  // must mint a fresh key for a genuinely new order.
+  IDEMPOTENCY_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

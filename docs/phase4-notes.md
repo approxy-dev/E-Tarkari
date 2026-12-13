@@ -996,3 +996,173 @@ fixtures from repeated runs had outgrown the categories suite's
 100-row first page — database pollution, not a regression,
 confirmed by the suite passing on the fresh database. Shared
 was built before `openapi:export` (the T4.04 trap).
+
+---
+
+## 7. T4.07 — Order placement
+
+`src/modules/orders/orders.{controller,service,repository,rules}.ts`,
+one customer operation `POST /me/orders`, no migration: the orders
+triggers (derive-total, fill-item, reserve, redemption guard,
+deferred money validator, wallet ledger) already carry the rules.
+OpenAPI regenerated (76 paths, 117 operations) with the shared
+client; the role matrix gained the operation's allowed-empty-body
+answer (422). Two new error codes (en+ne — 65 codes):
+`PAYMENT_METHOD_UNAVAILABLE` (422) and `IDEMPOTENCY_CONFLICT`
+(409). `CheckoutRepository`'s reads gained an optional transaction
+client, so placement re-validates the identical rows the quote
+judged, inside the placing transaction.
+
+### 7.1 One transaction, customer row locked first
+
+The customer row lock is the serialisation point every customer
+mutation shares: it closes the Phase 2 deletion race (placement
+cannot slip past a concurrent account deletion — deleted is 401,
+non-active `ACCOUNT_UNAVAILABLE`, the DB trigger's own code), it
+serialises one customer's placements so a double-submit's second
+transaction waits and then replays the first's order, and it makes
+the cart/address reads stable (the cart row is additionally
+`FOR UPDATE`, so the stale-cart job cannot abandon a cart
+mid-placement; conversion asserts exactly one active row).
+Cross-customer oversell is decided by `reserve_item_stock`'s
+inventory row lock; lines insert in one multi-row statement sorted
+by product, so two placements sharing products lock inventory in
+the same order instead of deadlocking (deadlock/serialization
+retries are on, and safe: the idempotency check inside the
+transaction makes a re-run answer the placed order). A refused
+placement rolls back whole — no partial order, reservation,
+redemption or debit, proven for oversell and insufficient wallet.
+
+Quote verdicts become hard errors with the same codes in the
+quote's fixed order (`STORE_CLOSED`, geography, minimum, line
+issues), thrown before any write with the offending line's bounds
+in `params`; the coupon is evaluated only once the order itself is
+placeable (its verdict ranks last) and **before the order insert**
+(the §5.3 first-order rule), its rejection thrown with its code.
+Hard incoherence is the quote's matrix unchanged (foreign
+cart/address 404, cross-store 422, empty cart 422). The address
+snapshot falls back to the account's name/phone when the address
+carries no recipient (the order columns are NOT NULL, the
+address's are not). The response is re-read from the DB rows, so
+the totals shown are the totals derived; tax/packaging are 0
+(G12).
+
+### 7.2 Idempotency: required key, semantic replay
+
+`Idempotency-Key` is a required header, 8–100 characters of
+`[A-Za-z0-9._~-]`, scoped to the customer by
+`uq_order_idem (customer_id, idempotency_key)`; missing/malformed
+is 422 naming the header — there is no keyless path, because
+keyless placement is the double-order the header exists to
+prevent. First placement answers **201** with the delivery code;
+a replay with the same key and the same order answers **200**
+with the original and `deliveryCode: null` (only the HMAC is
+stored, so the code cannot be re-derived — it is returned once,
+as the roadmap fixes); the same key with a different order is
+409 `IDEMPOTENCY_CONFLICT`, and the unique index is mapped to the
+same code as the race backstop.
+
+Replay judgement is **semantic, not byte-wise**, derived from the
+stored order (no fingerprint column exists): store, address,
+payment method, scheduled instant, trimmed instructions, the
+applied offer's code upper-cased (null for none/auto — a supplied
+code that did not apply never placed an order, because placement
+refuses a rejected code), and variant→quantity in milli-units.
+The selection may arrive as the cart that placed the order
+(converted by then; its lines are the order's) or as the
+equivalent `items`. The replay check runs before every state
+judgement, so a retry after the store closed, the schedule
+passed, COD was switched off or the coupon exhausted still
+answers the order it placed; a suspended account is refused
+before replay (its sessions are revoked anyway).
+
+The delivery code is 4 digits from the CSPRNG, stored as
+`HMAC(HMAC_KEY, "delivery-code|<orderId>|<code>")` hex — the
+order id (app-generated so the hash can bind before the insert)
+makes the same code hash differently per order. **T6.06's verify
+must recompute exactly this.** Handoff for T4.08: its roadmap
+line shows the delivery code on order detail "only while
+undelivered", but a hash-only code cannot be redisplayed; that
+task must either regenerate the code on read (invalidating the
+placement response's copy) or drop the display — decided there,
+not silently here.
+
+### 7.3 Payment methods: COD and wallet place, eSewa/Khalti 501
+
+`esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` before any state is
+read (after replay) — never a fake success, per the phase goal.
+COD honours `cod_enabled`, read inside the transaction: a present
+row enables COD only when exactly JSON `true` (malformed fails
+closed), an absent row is the seeded default; switched off is 422
+`PAYMENT_METHOD_UNAVAILABLE` with `paymentMethod` in params,
+distinct from 501 because the method exists and another choice
+places the same order. No COD payment row is written — the DB
+creates the paid COD payment at delivery, when the cash exists.
+
+**Wallet places now**, ahead of T5.04's wallet surface: the
+roadmap accepts `cod` and `wallet` until Phase 5, and the ledger
+already supports the debit — 0002 revokes writes on `wallets`
+itself, but `wallet_transactions` INSERT is the sanctioned path
+and `apply_wallet_txn` (SECURITY DEFINER) applies it and refuses
+a negative balance, rolling the placement back. Placement
+pre-checks the balance for a param-carrying
+`INSUFFICIENT_WALLET_BALANCE` (402, total and balance) and the
+trigger remains the authority; the debit (`order_payment`,
+negative total) and a paid `payments` row land in the placing
+transaction, so `payment_status` is `paid` and a later refund
+routes back to the wallet by the DB's own effects. A zero-total
+wallet order is `paid` by construction with no debit/payment row
+(`amount > 0` forbids the row). T5.04 inherits a working debit;
+its remaining scope is the wallet read/top-up surface.
+
+### 7.4 Scheduled orders, audit, rate limit
+
+`scheduledFor` must be **30 minutes to 7 days** ahead (422
+`scheduled_for_too_soon` / `scheduled_for_too_far`): inside half
+an hour the honest answer is an immediate order, and beyond a
+week the reservation would freeze speculation. Store-open is
+judged at the scheduled instant by the quote's rule (approved,
+switched on, inside that day's hours in the store timezone — G17
+closed); prices, stock and offers are judged at placement, as the
+quote promised. The DB trigger's own past/approval checks remain
+the backstop.
+
+Audit `order.place` (entity `order` joined `AuditEntityType`)
+inside the placing transaction: store, order number, payment
+method, total, line count, offer, schedule — never the delivery
+code or the idempotency key; a replay writes no second row. Rate
+limit `orderPlacement` 30/15 min per user (retries spend the same
+bucket; a flaky network still fits). CSRF guard as everywhere.
+
+### 7.5 Tests and verification
+
+New: `orders.rules.test.ts` (10: key shape, scheduled window
+boundaries, semantic fingerprint incl. quantity spelling and
+every differing field, hash binding), `orders.schema.test.ts`
+(4: XOR, duplicates, address/method required, strictness),
+`orders.service.test.ts` (16: snapshot fallback + hashed code +
+audit without secrets, cart conversion, replay/conflict,
+suspended/deleted, 501/COD-off, scheduled window, verdict order
+with bounds, coupon rejection/redemption benefit incl.
+free-delivery, wallet debit/insufficient/zero-total, incoherence
+matrix), audit catalog entry, role-matrix entry, shared dispatch
+count 116 → 117, and `test/order-placement.e2e.test.ts` (12:
+happy path reserves/snapshots/code-hash/audit/no COD payment;
+quote == placed with cart conversion; replay 200 + conflict 409
+
+- missing/short key 422; parallel double-submit one order;
+  oversell no partial; two-customer last-unit race; coupon
+  redemption + `used_count` + replay not re-consuming + per-user
+  limit; suspended/anonymous/rider/CSRF; scheduled hours +
+  window; eSewa/Khalti 501 + COD switch; wallet exact debit +
+  insufficient; verdict/incoherence matrix).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2146 passed / 19 skipped (142
+files; the Redis contract), API e2e 792 passed (28 files),
+shared 85 passed, `shared:check-i18n` 65 codes en+ne,
+`openapi:check` and `check:api-types` clean (76 paths, 117
+operations). No migration, so no `db:verify` in this task.
+`etarkari_test` was refreshed first (`db:test-create`, 6
+migrations). Shared was built before `openapi:export` (the T4.04
+trap).

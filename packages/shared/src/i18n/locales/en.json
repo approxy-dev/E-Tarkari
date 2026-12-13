@@ -125,7 +125,9 @@
     "DELIVERY_UNAVAILABLE": "Delivery is not available to this address right now.",
     "INSUFFICIENT_WALLET_BALANCE": "Your wallet balance is not enough for this payment.",
     "COUPON_CODE_TAKEN": "That coupon code is already in use.",
-    "OFFER_STATUS_CONFLICT": "This offer's current status does not allow that change."
+    "OFFER_STATUS_CONFLICT": "This offer's current status does not allow that change.",
+    "PAYMENT_METHOD_UNAVAILABLE": "This payment method is not available right now. Please choose another.",
+    "IDEMPOTENCY_CONFLICT": "This order request was already used for a different order. Please try placing the order again."
   },
   "units": {
     "kg": "kg",

@@ -329,6 +329,15 @@ export const RATE_LIMITS = {
    * 120/min rather than the quote's tighter 60.
    */
   publicOffers: { bucket: 'publicOffers', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Order placement (T4.07): per authenticated customer. A real
+   * customer places a handful of orders a day; retries with the
+   * same Idempotency-Key are legitimate and spend the same bucket,
+   * so 30 per 15 minutes leaves room for a flaky network while
+   * bounding a loop minting orders (each reserving stock and
+   * consuming coupon usage) from one account across many IPs.
+   */
+  orderPlacement: { bucket: 'orderPlacement', key: 'user', limit: 30, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

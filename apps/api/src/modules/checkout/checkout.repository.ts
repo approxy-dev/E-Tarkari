@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { DbService, type Row } from '../../db/db.service.js';
+import { DbService, type Row, type TxClient } from '../../db/db.service.js';
 
 /**
- * The checkout-quote reads (T4.05). Reads only — a quote writes
- * nothing, takes no locks and reserves no stock; placement
- * (T4.07) re-validates everything under lock. The reads are
+ * The checkout reads (T4.05 quote, T4.07 placement). A quote
+ * writes nothing, takes no locks and reserves no stock, reading
+ * through the pool; placement passes its transaction client and
+ * re-validates the same facts inside the placing transaction, so
+ * quote and placement judge identical rows the identical way. The reads are
  * separate statements on purpose: money coherence comes from
  * computing totals from the lines as read, and every other fact
  * (fee, open state, offer limits) is advisory at the instant it
@@ -100,7 +102,8 @@ export class CheckoutRepository {
     customerId: string,
     addressId: string,
   ): Promise<{ latitude: number; longitude: number } | null> {
-    return this.db.queryOne<{ latitude: number; longitude: number }>(
+    return this.queryOne<{ latitude: number; longitude: number }>(
+      null,
       `SELECT ST_Y(location::geometry) AS latitude,
               ST_X(location::geometry) AS longitude
          FROM addresses
@@ -128,8 +131,10 @@ export class CheckoutRepository {
     latitude: number,
     longitude: number,
     scheduledFor: string | null,
+    client: TxClient | null = null,
   ): Promise<StoreQuoteRow | null> {
-    return this.db.queryOne<StoreQuoteRow>(
+    return this.queryOne<StoreQuoteRow>(
+      client,
       `WITH point AS (
          SELECT ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography AS pt
        )
@@ -169,16 +174,24 @@ export class CheckoutRepository {
   async findOwnedCart(
     customerId: string,
     cartId: string,
+    client: TxClient | null = null,
   ): Promise<{ store_id: string; status: string } | null> {
-    return this.db.queryOne<{ store_id: string; status: string }>(
-      'SELECT store_id, status FROM carts WHERE id = $1 AND customer_id = $2',
+    // Placement (client given) locks the cart row: the stale-cart
+    // job must not abandon a cart mid-placement, and the convert at
+    // the end of the transaction then flips a row nobody else moved.
+    return this.queryOne<{ store_id: string; status: string }>(
+      client,
+      `SELECT store_id, status FROM carts WHERE id = $1 AND customer_id = $2${
+        client === null ? '' : ' FOR UPDATE'
+      }`,
       [cartId, customerId],
     );
   }
 
   /** A cart's lines in first-added order, priced and stocked live. */
-  async cartLines(cartId: string): Promise<QuoteLineRow[]> {
-    return this.db.query<QuoteLineRow>(
+  async cartLines(cartId: string, client: TxClient | null = null): Promise<QuoteLineRow[]> {
+    return this.query<QuoteLineRow>(
+      client,
       `SELECT line.*, ci.quantity::text AS quantity
          FROM cart_items ci
          JOIN LATERAL (${LINE_SELECT} WHERE v.id = ci.variant_id) line ON true
@@ -189,11 +202,37 @@ export class CheckoutRepository {
   }
 
   /** The named variants, in no promised order (the service restores input order). */
-  async variantLines(variantIds: readonly string[]): Promise<QuoteLineRow[]> {
-    return this.db.query<QuoteLineRow>(
+  async variantLines(
+    variantIds: readonly string[],
+    client: TxClient | null = null,
+  ): Promise<QuoteLineRow[]> {
+    return this.query<QuoteLineRow>(
+      client,
       `SELECT line.*, NULL::text AS quantity
          FROM (${LINE_SELECT} WHERE v.id = ANY($1::uuid[])) line`,
       [variantIds],
     );
+  }
+
+  /** Runs a read on the transaction client when given, else the pool. */
+  private async query<T extends Row>(
+    client: TxClient | null,
+    text: string,
+    params: readonly unknown[],
+  ): Promise<T[]> {
+    if (client !== null) {
+      const { rows } = await client.query<T>(text, params);
+      return rows;
+    }
+    return this.db.query<T>(text, params);
+  }
+
+  private async queryOne<T extends Row>(
+    client: TxClient | null,
+    text: string,
+    params: readonly unknown[],
+  ): Promise<T | null> {
+    const rows = await this.query<T>(client, text, params);
+    return rows[0] ?? null;
   }
 }

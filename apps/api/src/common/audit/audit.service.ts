@@ -231,6 +231,16 @@ export const AUDIT_ACTIONS = {
   offerApprove: 'offer.approve',
   /** An admin rejected a store offer (T4.06); same trigger pairing as `offerApprove`. */
   offerReject: 'offer.reject',
+  /**
+   * A customer placed an order (T4.07). No audit trigger exists on
+   * `orders` (`order_status_history` records the status, not the
+   * placement facts), so the API writes the placement record inside
+   * the placing transaction. Data: store id, order number, payment
+   * method, total, line count, offer id, scheduled time — never the
+   * delivery code or the idempotency key. An idempotent replay
+   * writes no second row.
+   */
+  orderPlace: 'order.place',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -239,7 +249,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 /**
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
- * T3.07, `batch` at T3.09, `offer` at T4.06). Note the DB triggers write entity_type
+ * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -253,7 +263,8 @@ export type AuditEntityType =
   | 'variant'
   | 'inventory'
   | 'batch'
-  | 'offer';
+  | 'offer'
+  | 'order';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

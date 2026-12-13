@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { AppError } from '../../common/errors/app-error.js';
+import {
+  assertScheduledWindow,
+  deliveryCodeHash,
+  fingerprintItems,
+  normalizeInstructions,
+  normalizeOfferCode,
+  parseIdempotencyKey,
+  sameFingerprint,
+  type OrderFingerprint,
+} from './orders.rules.js';
+
+/**
+ * Placement decisions against the pure rules (T4.07): the
+ * idempotency key's shape, the scheduled window, the semantic
+ * replay fingerprint and the delivery-code hash. The service and
+ * e2e suites prove the same rules wired to the database.
+ */
+
+function fieldsOf(fn: () => unknown): Array<{ field: string; rule: string }> {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof AppError) {
+      expect(error.code).toBe('VALIDATION_ERROR');
+      return error.params?.fields as Array<{ field: string; rule: string }>;
+    }
+    throw error;
+  }
+  throw new Error('expected a validation error');
+}
+
+describe('parseIdempotencyKey', () => {
+  it('accepts a UUID and a prefixed client key', () => {
+    expect(parseIdempotencyKey('123e4567-e89b-42d3-a456-426614174000')).toBe(
+      '123e4567-e89b-42d3-a456-426614174000',
+    );
+    expect(parseIdempotencyKey('checkout_ABC-123.xyz~1')).toBe('checkout_ABC-123.xyz~1');
+    expect(parseIdempotencyKey('a'.repeat(100))).toBe('a'.repeat(100));
+  });
+
+  it('refuses a missing or blank key as required', () => {
+    for (const header of [undefined, '', '   ']) {
+      expect(fieldsOf(() => parseIdempotencyKey(header))).toEqual([
+        { field: 'Idempotency-Key', rule: 'idempotency_key_required' },
+      ]);
+    }
+  });
+
+  it('refuses short, long, spaced and repeated keys as invalid', () => {
+    for (const header of ['short', 'a'.repeat(101), 'has a space in it', 'key/with/slashes']) {
+      expect(fieldsOf(() => parseIdempotencyKey(header))).toEqual([
+        { field: 'Idempotency-Key', rule: 'idempotency_key_invalid' },
+      ]);
+    }
+    expect(fieldsOf(() => parseIdempotencyKey(['key-one-123', 'key-two-123']))).toEqual([
+      { field: 'Idempotency-Key', rule: 'idempotency_key_invalid' },
+    ]);
+  });
+});
+
+describe('assertScheduledWindow', () => {
+  const now = new Date('2026-12-14T00:00:00.000Z');
+
+  it('accepts 30 minutes to 7 days ahead, boundaries included', () => {
+    expect(() => assertScheduledWindow(new Date(now.getTime() + 30 * 60_000), now)).not.toThrow();
+    expect(() =>
+      assertScheduledWindow(new Date(now.getTime() + 7 * 24 * 60 * 60_000), now),
+    ).not.toThrow();
+  });
+
+  it('refuses the past and inside the lead as too soon', () => {
+    for (const offsetMs of [-60_000, 0, 29 * 60_000]) {
+      expect(
+        fieldsOf(() => assertScheduledWindow(new Date(now.getTime() + offsetMs), now)),
+      ).toEqual([{ field: 'scheduledFor', rule: 'scheduled_for_too_soon' }]);
+    }
+  });
+
+  it('refuses beyond the horizon as too far', () => {
+    expect(
+      fieldsOf(() =>
+        assertScheduledWindow(new Date(now.getTime() + 7 * 24 * 60 * 60_000 + 1), now),
+      ),
+    ).toEqual([{ field: 'scheduledFor', rule: 'scheduled_for_too_far' }]);
+  });
+});
+
+function fingerprint(overrides: Partial<OrderFingerprint> = {}): OrderFingerprint {
+  return {
+    storeId: 'store-1',
+    addressId: 'address-1',
+    paymentMethod: 'cod',
+    scheduledForMs: null,
+    deliveryInstructions: null,
+    offerCode: null,
+    items: fingerprintItems([{ variantId: 'variant-1', quantity: '2' }]),
+    ...overrides,
+  };
+}
+
+describe('sameFingerprint', () => {
+  it('matches semantically: quantity spelling and item order do not matter', () => {
+    const a = fingerprint({
+      items: fingerprintItems([
+        { variantId: 'variant-1', quantity: '2' },
+        { variantId: 'variant-2', quantity: '0.500' },
+      ]),
+    });
+    const b = fingerprint({
+      items: fingerprintItems([
+        { variantId: 'variant-2', quantity: '0.5' },
+        { variantId: 'variant-1', quantity: '2.000' },
+      ]),
+    });
+    expect(sameFingerprint(a, b)).toBe(true);
+  });
+
+  it('differs on every order-defining field', () => {
+    const base = fingerprint();
+    const variants: Array<Partial<OrderFingerprint>> = [
+      { storeId: 'store-2' },
+      { addressId: 'address-2' },
+      { addressId: null },
+      { paymentMethod: 'wallet' },
+      { scheduledForMs: 1_700_000_000_000 },
+      { deliveryInstructions: 'Ring twice' },
+      { offerCode: 'FEST50' },
+      { items: fingerprintItems([{ variantId: 'variant-1', quantity: '3' }]) },
+      { items: fingerprintItems([{ variantId: 'variant-2', quantity: '2' }]) },
+      { items: new Map() },
+    ];
+    for (const variant of variants) {
+      expect(sameFingerprint(base, fingerprint(variant))).toBe(false);
+    }
+  });
+
+  it('normalises instructions and offer codes for comparison', () => {
+    expect(normalizeInstructions('  Ring twice  ')).toBe('Ring twice');
+    expect(normalizeInstructions('   ')).toBeNull();
+    expect(normalizeInstructions(undefined)).toBeNull();
+    expect(normalizeOfferCode(' fest50 ')).toBe('FEST50');
+    expect(normalizeOfferCode('')).toBeNull();
+    expect(normalizeOfferCode(null)).toBeNull();
+  });
+});
+
+describe('deliveryCodeHash', () => {
+  it('binds the code to the order and the key', () => {
+    const hash = deliveryCodeHash('hmac-key', 'order-1', '1234');
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(deliveryCodeHash('hmac-key', 'order-1', '1234')).toBe(hash);
+    // Same code, another order or another key: a different hash, so
+    // a leaked hash matches nothing else.
+    expect(deliveryCodeHash('hmac-key', 'order-2', '1234')).not.toBe(hash);
+    expect(deliveryCodeHash('other-key', 'order-1', '1234')).not.toBe(hash);
+    expect(deliveryCodeHash('hmac-key', 'order-1', '1235')).not.toBe(hash);
+  });
+});
