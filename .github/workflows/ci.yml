@@ -11,7 +11,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: "22"
   PNPM_VERSION: "9.12.0"
 
 jobs:
@@ -32,7 +31,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          # Single source of truth: the same version developers pin locally.
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install
@@ -58,8 +58,8 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Job 2: the database suite on PostgreSQL 15 and 16 with PostGIS.
-  # Runs migrations, seeds, sql_tests_v5.sql and the hardening check.
-  # Skips cleanly while db/migrations is empty (Phase 0).
+  # Runs migrations, seeds, sql_tests_v5.sql, the least-privilege check and the
+  # concurrency races. Cold cache: a green run always means a real run.
   # ---------------------------------------------------------------------------
   database:
     name: Database (PostGIS ${{ matrix.pg }})
@@ -87,7 +87,13 @@ jobs:
       PGHOST: localhost
       PGPORT: "5432"
       PGDATABASE: etarkari
+      # POSTGRES_USER is the bootstrap superuser in this image, and it is the
+      # schema owner. `hardening` needs a superuser (it does SET ROLE), so the
+      # superuser variables point at the same role.
+      PGUSER: etarkari_owner
       PGPASSWORD: etarkari_owner_dev_pw
+      PGSUPERUSER: etarkari_owner
+      PGSUPERPASSWORD: etarkari_owner_dev_pw
       DB_OWNER_USER: etarkari_owner
       DB_OWNER_PASSWORD: etarkari_owner_dev_pw
       DB_APP_USER: app_backend
@@ -101,20 +107,14 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Create app role and extensions
-        run: |
-          psql -v ON_ERROR_STOP=1 -d postgres -f db/init/01-extensions.sql
-          sed -i 's/app_backend_dev_pw/${{ env.DB_APP_PASSWORD }}/' /dev/null || true
-
-      - name: Create the least-privilege role with a login password
-        run: |
-          psql -v ON_ERROR_STOP=1 -c "ALTER ROLE app_backend WITH LOGIN PASSWORD '${DB_APP_PASSWORD}';"
+      - name: Create the least-privilege role and extensions
+        run: psql -v ON_ERROR_STOP=1 -d postgres -f db/init/01-extensions.sql
 
       - name: Migrate
         run: node scripts/db.mjs migrate
