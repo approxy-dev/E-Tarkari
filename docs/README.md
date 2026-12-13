@@ -7,6 +7,7 @@
 | `runbooks/`            | Operational procedures a person follows by hand.                                                                                                                                                                                                |
 | `PHASE2_AGENT_SPEC.md` | The Phase 2 spec (backend foundation and identity), reconciled against the repo. Historical once Phase 2 exits; the ADRs and READMEs are the living record.                                                                                     |
 | `phase2-notes.md`      | Phase 2 working notes: findings per task, §25 is the final verification and definition-of-done audit.                                                                                                                                           |
+| `ROADMAP.md`           | Phases 3–11 plan derived from the schema after Phase 2: stores/catalog, orders, payments, rider, management/notifications, web, console, mobile, launch. Task IDs `T3.01`–`T11.10`.                                                             |
 | `ops-jobs.md`          | Scheduled work: API maintenance jobs and the owner-role partition cron.                                                                                                                                                                         |
 
 ## Decisions
