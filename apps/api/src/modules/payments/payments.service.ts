@@ -38,12 +38,19 @@ import { isOnlineMethod, notPayableReason } from './payments.rules.js';
  *      is a commitment away from cash; the customer can still
  *      switch between wallet and providers, or cancel while the
  *      order is cancellable.
- *   3. **Wallet pays now; providers pend.** Wallet debits the
- *      ledger beside a `paid` payment in this transaction (the
- *      placement pattern; insufficient balance rolls everything
- *      back, supersede included). `esewa`/`khalti` write the
- *      `pending` payment and ask the provider port for the
- *      redirect — `null` until the T5.03 adapters exist.
+ *   3. **Wallet pays now; providers pend — or refuse.** Wallet
+ *      debits the ledger beside a `paid` payment in this
+ *      transaction (the placement pattern; insufficient balance
+ *      rolls everything back, supersede included).
+ *      `esewa`/`khalti` write the `pending` payment and ask the
+ *      provider port for the redirect inside the same
+ *      transaction: the T5.03 stub adapters throw
+ *      `NOT_IMPLEMENTED`, so initiation answers 501 and rolls
+ *      back whole — no orphan pending row, no method switch,
+ *      order unpaid (and still acceptable as the COD order it
+ *      was, since nothing switched). A real adapter's HTTP call
+ *      must move out of the transaction; the two-phase shape is
+ *      recorded on the port.
  *   4. **Replay and reuse answer 200, creation 201.** The
  *      `Idempotency-Key` (required, payer-scoped) replays the same
  *      payment for the same order+method whatever state it has
@@ -143,14 +150,27 @@ export class PaymentsService {
         // Reuse a live attempt for the same method at the current
         // total — reopening checkout must not mint a second
         // pending payment or fail the page the customer may
-        // already have open at the provider.
+        // already have open at the provider. The redirect is not
+        // stored, so reuse re-asks the provider for the handoff
+        // for the existing payment: with the stub adapters that
+        // throw is the same honest 501 as a fresh initiation (a
+        // legacy pending row must not become a way around it),
+        // and the rollback leaves the pending attempt untouched.
         if (isOnlineMethod(method)) {
           const pending = await this.repo.pendingPayments(client, orderId);
           const reusable = pending.find(
             (payment) => payment.method === method && moneyToPaisa(payment.amount) === totalPaisa,
           );
           if (reusable !== undefined) {
-            return { payment: toWire(reusable, null), created: false };
+            const { redirect } = await this.provider.initiate({
+              paymentId: reusable.id,
+              orderId,
+              userId: caller.id,
+              purpose: 'order',
+              method,
+              amount: reusable.amount,
+            });
+            return { payment: toWire(reusable, redirect), created: false };
           }
         }
 
@@ -194,13 +214,17 @@ export class PaymentsService {
             provider: onlineMethod,
             idempotencyKey,
           });
-          // Inside the transaction: a throwing adapter (T5.03's
-          // fail-loud stub) rolls the initiation back whole — no
-          // orphan pending row, no method switch, order unpaid.
+          // Inside the transaction: a throwing adapter (the
+          // T5.03 fail-loud stub) rolls the initiation back whole
+          // — no orphan pending row, no supersede, no method
+          // switch, order unpaid. A real adapter's network call
+          // moves out of the transaction at T11.05 (see the port).
           redirect = (
             await this.provider.initiate({
               paymentId: payment.id,
               orderId,
+              userId: caller.id,
+              purpose: 'order',
               method: onlineMethod,
               amount: order.total,
             })

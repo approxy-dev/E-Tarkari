@@ -20,10 +20,13 @@ import { registry, z } from '../registry.js';
  *   - **`wallet` pays now.** Initiating by wallet debits the
  *     ledger and writes the paid payment in the same transaction
  *     (the placement pattern), so a COD order can switch to wallet
- *     any time before delivery. `esewa`/`khalti` create the
- *     `pending` payment the T5.03 adapters will drive; `redirect`
- *     is the placeholder those adapters fill — always `null` until
- *     then, never a fabricated provider URL.
+ *     any time before delivery. `esewa`/`khalti` go through the
+ *     provider port (T5.03): the stub adapters throw
+ *     `NOT_IMPLEMENTED`, so initiation answers 501 and rolls back
+ *     whole — no pending row, no method switch — until merchant
+ *     credentials exist and T11.05 implements them. `redirect` is
+ *     the handoff a real adapter fills, never a fabricated
+ *     provider URL.
  *   - **`Idempotency-Key` is a required header**, scoped to the
  *     payer by `uq_payment_idempotency` (T5.01): the same key and
  *     the same order+method replays the same payment (200), the
@@ -38,8 +41,9 @@ export const InitiatePaymentRequestSchema = registry.register(
       method: z.enum(PAYMENT_METHODS).openapi({
         description:
           'How to pay this order. `wallet` debits the wallet ledger ' +
-          'and pays immediately; `esewa`/`khalti` create a `pending` ' +
-          'payment for the provider flow; `cod` needs no initiation ' +
+          'and pays immediately; `esewa`/`khalti` start the provider ' +
+          'flow (501 `NOT_IMPLEMENTED` until the provider adapters ' +
+          'go live); `cod` needs no initiation ' +
           '(cash is recorded at delivery) and is refused with 409 ' +
           '`ORDER_NOT_PAYABLE`. The amount is the order’s current ' +
           'total, read server-side — it is never taken from the client.',
@@ -58,13 +62,12 @@ export type InitiatePaymentRequest = z.infer<typeof InitiatePaymentRequestSchema
 
 /**
  * Where the client sends the customer to pay at the provider.
- * Placeholder until the T5.03 adapters exist: initiation answers
- * `redirect: null` and the payment stays `pending`. The shape is
- * the generic one both providers fit — a URL, plus form fields to
- * POST there when the provider wants a signed form (eSewa) rather
- * than a plain redirect (Khalti). No provider payload or secret
+ * The shape is the generic one both providers fit — a URL, plus
+ * form fields to POST there when the provider wants a signed form
+ * rather than a plain redirect. No provider payload or secret
  * ever rides this object beyond what the provider itself requires
- * the browser to carry.
+ * the browser to carry. Until the adapters go live (T11.05)
+ * online initiation answers 501 instead of a redirect.
  */
 export const PaymentRedirectSchema = registry.register(
   'PaymentRedirect',
@@ -108,8 +111,9 @@ export const OrderPaymentSchema = registry.register(
         .nullable()
         .describe('The provider name for `esewa`/`khalti`; null for `wallet`/`cod`.'),
       redirect: PaymentRedirectSchema.nullable().describe(
-        'The provider handoff, or null: always null until the T5.03 ' +
-          'adapters exist, and null on reads and replays (it is not stored).',
+        'The provider handoff on a fresh online initiation or a ' +
+          'reused pending attempt; null for wallet, and null on ' +
+          'reads and idempotent replays (it is not stored).',
       ),
       createdAt: z.string().describe('When the attempt was created, ISO 8601 UTC.'),
       paidAt: z
@@ -143,3 +147,32 @@ export const OrderPaymentsResponseSchema = registry.register(
     }),
 );
 export type OrderPaymentsResponse = z.infer<typeof OrderPaymentsResponseSchema>;
+
+/**
+ * The webhook acknowledgement (T5.03): what a verified, accepted
+ * provider callback answers. `duplicate` is the idempotent
+ * re-delivery answer — the callback was already judged and
+ * nothing changed. The request body is provider-shaped and
+ * signature-gated, so it has no schema here beyond the operation
+ * description; a real adapter may need a provider-specific ack
+ * format, which is on its requirements list.
+ */
+export const PaymentWebhookAckSchema = registry.register(
+  'PaymentWebhookAck',
+  z
+    .object({
+      received: z.literal(true),
+      outcome: z
+        .enum(['paid', 'failed', 'duplicate'])
+        .describe(
+          'What the callback did: marked the payment `paid` or ' +
+            '`failed`, or `duplicate` — already judged, no change.',
+        ),
+      paymentId: z.string().uuid().describe('The payment the callback named.'),
+    })
+    .openapi({
+      description: 'A verified provider callback, accepted.',
+      additionalProperties: false,
+    }),
+);
+export type PaymentWebhookAck = z.infer<typeof PaymentWebhookAckSchema>;

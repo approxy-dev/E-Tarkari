@@ -22,30 +22,33 @@ import {
 } from './db-test-helper.js';
 
 /**
- * T5.02 acceptance over real HTTP against real PostgreSQL:
+ * T5.02 initiation + T5.03 stub acceptance over real HTTP against
+ * real PostgreSQL:
  *
- *   - `esewa` initiation creates the `pending` payment for the
- *     order's current total (never a client amount), switches
- *     `orders.payment_method` (the store then cannot accept the
- *     unpaid online order), audits `payment.initiate`, and the
- *     attempts list renders it with no provider payload;
- *   - replay with the same Idempotency-Key answers the same
- *     payment (sequential and parallel double-submit), the same
- *     key for a different method/order is 409, a live pending
- *     attempt is reused under a fresh key, and a different method
- *     supersedes the pending attempt to `failed`;
+ *   - `esewa`/`khalti` initiation answers 501 `NOT_IMPLEMENTED`
+ *     and rolls back whole: no payment row, no method switch, the
+ *     order unpaid and still the COD order it was (the accept
+ *     guard arms only once a real adapter switches the method);
+ *     the webhook stub refuses 501 and an unknown provider 404s;
+ *   - parallel double-submit with one key creates one payment
+ *     (wallet, the method that pays today);
  *   - `cod` is refused `ORDER_NOT_PAYABLE` with guidance, a
  *     missing key and a client `amount` are 422;
  *   - `wallet` pays a pending COD order: exact ledger debit, paid
  *     payment, order paid and method switched — and a later
  *     under-weigh queues the weight-adjustment refund the switch
- *     enables; insufficient balance rolls back whole, pending
- *     attempt and method included;
+ *     enables; insufficient balance rolls back whole, a seeded
+ *     pending attempt and the method included;
  *   - the amount after a weigh adjustment is the adjusted total;
- *   - a failed attempt leaves `payment_status` `failed` and a
- *     fresh initiation succeeds; paid/cancelled orders refuse;
+ *   - a failed attempt can be retried (provider retry still 501,
+ *     wallet pays); paid/cancelled orders refuse;
  *   - foreign order 404 on both operations, anonymous 401, rider
  *     403, cookie without CSRF 403.
+ *
+ * The pending-provider happy path (replay/reuse/supersede, the
+ * accept block, webhook marking paid) is proven with a simulated
+ * adapter in `payment-webhook.e2e.test.ts`, since the real
+ * adapters are stubs until T11.05.
  *
  * Amounts assert against the order's own total, because another
  * suite's live platform auto-offer may legitimately discount a
@@ -192,6 +195,28 @@ describeDb('payment initiation (e2e)', () => {
     );
   }
 
+  /**
+   * A pending provider attempt as a live adapter (or the T5.02-era
+   * local provider) would have left it, seeded directly because
+   * the stub adapters refuse to create one. Switches the order
+   * method to match, as initiation would have.
+   */
+  async function seedPendingAttempt(
+    customerId: string,
+    order: OrderBody,
+    method: 'esewa' | 'khalti',
+  ): Promise<string> {
+    const rows = await helper.query<{ id: string }>(
+      `INSERT INTO payments (order_id, user_id, purpose, method, amount, status,
+                             provider, idempotency_key)
+       VALUES ($1, $2, 'order', $3::payment_method, $4, 'pending', $3, $5)
+       RETURNING id`,
+      [order.id, customerId, method, order.total, nextKey()],
+    );
+    await helper.query(`UPDATE orders SET payment_method = $2 WHERE id = $1`, [order.id, method]);
+    return rows[0].id;
+  }
+
   async function walletBalance(customerId: string): Promise<string> {
     const rows = await helper.query<{ balance: string }>(
       `SELECT COALESCE((SELECT balance FROM wallets WHERE user_id = $1), 0)::text AS balance`,
@@ -238,6 +263,8 @@ describeDb('payment initiation (e2e)', () => {
     process.env.COOKIE_SECURE = 'false';
     delete process.env.COOKIE_DOMAIN;
     delete process.env.REDIS_URL;
+    delete process.env.ESEWA_ENABLED;
+    delete process.env.KHALTI_ENABLED;
     process.env.STORAGE_PROVIDER = 'local';
     process.env.STORAGE_LOCAL_DIR = storageDir;
 
@@ -313,107 +340,66 @@ describeDb('payment initiation (e2e)', () => {
     Object.assign(process.env, savedEnv);
   });
 
-  it('esewa initiation pends for the order total, switches method, blocks accept, audits', async () => {
+  it('esewa/khalti initiation is 501 and rolls back whole; webhook stub refuses', async () => {
     const customer = await makeCustomer();
     const order = await placeCod(customer);
-    const key = nextKey();
 
-    const payment = await initiateOk(customer.token, order.id, 'esewa', key);
-    expect(payment).toMatchObject({
-      orderId: order.id,
-      purpose: 'order',
-      method: 'esewa',
-      status: 'pending',
-      amount: order.total,
-      provider: 'esewa',
-      redirect: null,
-      paidAt: null,
-    });
-    expect(Object.keys(payment).sort()).toEqual(
-      [
-        'amount',
-        'createdAt',
-        'id',
-        'method',
-        'orderId',
-        'paidAt',
-        'provider',
-        'purpose',
-        'redirect',
-        'status',
-      ].sort(),
-    );
+    for (const method of ['esewa', 'khalti']) {
+      const res = await initiate(customer.token, order.id, method);
+      expect(res.status, JSON.stringify(res.body)).toBe(501);
+      expect(res.body.code).toBe('NOT_IMPLEMENTED');
+    }
 
-    const row = await orderRow(order.id);
-    expect(row.payment_method).toBe('esewa');
-    expect(row.payment_status).toBe('pending');
-
-    // The unpaid online order cannot be accepted (the DB guard,
-    // surfaced by the store surface).
-    const accept = await act(order.id, 'accept');
-    expect(accept.status).toBe(409);
-    expect(accept.body.code).toBe('ORDER_NOT_PAYABLE');
-
-    const audit = await helper.query<{ new_data: Record<string, unknown> }>(
-      `SELECT new_data FROM audit_logs
-        WHERE entity_type = 'payment' AND entity_id = $1 AND action = 'payment.initiate'`,
-      [payment.id],
-    );
-    expect(audit).toHaveLength(1);
-    expect(audit[0].new_data).toMatchObject({
-      orderId: order.id,
-      method: 'esewa',
-      amount: order.total,
-      previousPaymentMethod: 'cod',
-    });
-    expect(JSON.stringify(audit[0].new_data)).not.toContain(key);
-
-    // Replay: same key/order/method answers the same payment, 200.
-    const replay = await initiate(customer.token, order.id, 'esewa', key);
-    expect(replay.status).toBe(200);
-    expect(replay.body.id).toBe(payment.id);
-
-    // The same key for a different method, and for a different
-    // order, is a conflict — not a second payment.
-    const conflict = await initiate(customer.token, order.id, 'khalti', key);
-    expect(conflict.status).toBe(409);
-    expect(conflict.body.code).toBe('IDEMPOTENCY_CONFLICT');
-    const otherOrder = await placeCod(customer);
-    const conflictOrder = await initiate(customer.token, otherOrder.id, 'esewa', key);
-    expect(conflictOrder.status).toBe(409);
-    expect(conflictOrder.body.code).toBe('IDEMPOTENCY_CONFLICT');
-
-    // A fresh key for the same method at the same total reuses
-    // the live pending attempt.
-    const reused = await initiate(customer.token, order.id, 'esewa');
-    expect(reused.status).toBe(200);
-    expect(reused.body.id).toBe(payment.id);
+    // Rollback whole: no orphan pending row, no method switch,
+    // order unpaid — and no audit row for an initiation that
+    // never happened.
     expect(
       await countRows('SELECT count(*)::text AS count FROM payments WHERE order_id = $1', [
         order.id,
       ]),
-    ).toBe(1);
-
-    // A different method supersedes: new pending khalti, the
-    // esewa attempt failed, both listed oldest first.
-    const khalti = await initiateOk(customer.token, order.id, 'khalti');
-    expect(khalti.amount).toBe(order.total);
+    ).toBe(0);
+    const row = await orderRow(order.id);
+    expect(row.payment_method).toBe('cod');
+    expect(row.payment_status).toBe('pending');
     const list = await call('get', `${BASE}/me/orders/${order.id}/payments`, customer.token);
     expect(list.status).toBe(200);
-    expect(list.body.items.map((item: PaymentBody) => [item.method, item.status])).toEqual([
-      ['esewa', 'failed'],
-      ['khalti', 'pending'],
-    ]);
-    expect((await orderRow(order.id)).payment_method).toBe('khalti');
+    expect(list.body.items).toEqual([]);
+    expect(
+      await countRows(
+        `SELECT count(*)::text AS count FROM audit_logs
+          WHERE action = 'payment.initiate' AND new_data->>'orderId' = $1`,
+        [order.id],
+      ),
+    ).toBe(0);
+
+    // Nothing switched, so the order is still the COD order it
+    // was and the store may accept it as cash. The accept guard
+    // arms when a real adapter switches the method (proven with
+    // the simulated adapter in the webhook suite).
+    expect((await act(order.id, 'accept')).status).toBe(200);
+
+    // The webhook exists, is public, and the stub rejects before
+    // reading any state; an unknown provider is the plain 404.
+    for (const provider of ['esewa', 'khalti']) {
+      const hook = await call('post', `${BASE}/webhooks/payments/${provider}`).send({
+        anything: true,
+      });
+      expect(hook.status, JSON.stringify(hook.body)).toBe(501);
+      expect(hook.body.code).toBe('NOT_IMPLEMENTED');
+    }
+    const unknown = await call('post', `${BASE}/webhooks/payments/paypal`).send({});
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.code).toBe('NOT_FOUND');
   });
 
   it('parallel double-submit with one key creates one payment', async () => {
     const customer = await makeCustomer();
+    await fundWallet(customer.id, '1000');
     const order = await placeCod(customer);
     const key = nextKey();
     const [first, second] = await Promise.all([
-      initiate(customer.token, order.id, 'esewa', key),
-      initiate(customer.token, order.id, 'esewa', key),
+      initiate(customer.token, order.id, 'wallet', key),
+      initiate(customer.token, order.id, 'wallet', key),
     ]);
     expect([first.status, second.status].sort()).toEqual([200, 201]);
     expect(first.body.id).toBe(second.body.id);
@@ -497,7 +483,8 @@ describeDb('payment initiation (e2e)', () => {
     const customer = await makeCustomer();
     await fundWallet(customer.id, '10');
     const order = await placeCod(customer);
-    const pending = await initiateOk(customer.token, order.id, 'esewa');
+    const pendingId = await seedPendingAttempt(customer.id, order, 'esewa');
+    const pending = { id: pendingId };
 
     const res = await initiate(customer.token, order.id, 'wallet');
     expect(res.status).toBe(402);
@@ -531,7 +518,8 @@ describeDb('payment initiation (e2e)', () => {
     const adjustedTotal = (ready.body as OrderBody).total;
     expect(Number(adjustedTotal)).toBeLessThan(Number(order.total));
 
-    const payment = await initiateOk(customer.token, order.id, 'esewa');
+    await fundWallet(customer.id, '1000');
+    const payment = await initiateOk(customer.token, order.id, 'wallet');
     expect(payment.amount).toBe(adjustedTotal);
     expect(payment.amount).toBe((await orderRow(order.id)).total);
   });
@@ -562,14 +550,21 @@ describeDb('payment initiation (e2e)', () => {
   it('a failed attempt can be retried; a cancelled order refuses', async () => {
     const customer = await makeCustomer();
     const order = await placeCod(customer);
-    const failed = await initiateOk(customer.token, order.id, 'esewa');
-    // The provider callback's failure walk (T5.03 drives it for real).
-    await helper.query(`UPDATE payments SET status = 'failed' WHERE id = $1`, [failed.id]);
+    const failedId = await seedPendingAttempt(customer.id, order, 'esewa');
+    // The provider callback's failure walk.
+    await helper.query(`UPDATE payments SET status = 'failed' WHERE id = $1`, [failedId]);
     expect((await orderRow(order.id)).payment_status).toBe('failed');
 
-    const retry = await initiateOk(customer.token, order.id, 'khalti');
-    expect(retry.status).toBe('pending');
-    expect((await orderRow(order.id)).payment_status).toBe('pending');
+    // A provider retry still meets the stub and changes nothing.
+    const providerRetry = await initiate(customer.token, order.id, 'khalti');
+    expect(providerRetry.status).toBe(501);
+    expect((await orderRow(order.id)).payment_status).toBe('failed');
+    expect((await orderRow(order.id)).payment_method).toBe('esewa');
+
+    await fundWallet(customer.id, '1000');
+    const retry = await initiateOk(customer.token, order.id, 'wallet');
+    expect(retry.status).toBe('paid');
+    expect((await orderRow(order.id)).payment_status).toBe('paid');
 
     const cancelled = await placeCod(customer);
     const cancel = await call(

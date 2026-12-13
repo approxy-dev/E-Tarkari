@@ -84,6 +84,12 @@ function harness() {
   const audit = { record: vi.fn(async () => true) };
   const provider: PaymentProviderPort = {
     initiate: vi.fn(async () => ({ redirect: null })),
+    verifyCallback: vi.fn(async () => {
+      throw new AppError('NOT_IMPLEMENTED');
+    }),
+    refund: vi.fn(async () => {
+      throw new AppError('NOT_IMPLEMENTED');
+    }),
   };
   const db = {
     withTx: vi.fn(async (_actor: string, fn: (client: object) => Promise<unknown>) => fn({})),
@@ -135,6 +141,8 @@ describe('PaymentsService.initiate', () => {
     expect(provider.initiate).toHaveBeenCalledWith({
       paymentId: PAYMENT_ID,
       orderId: ORDER_ID,
+      userId: CUSTOMER.id,
+      purpose: 'order',
       method: 'esewa',
       amount: '290.00',
     });
@@ -198,6 +206,18 @@ describe('PaymentsService.initiate', () => {
     expect(repo.supersedePending).not.toHaveBeenCalled();
     expect(repo.insertPayment).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('reuse re-asks the provider for the redirect; the stub throw propagates (T5.03)', async () => {
+    const { service, repo, provider } = harness();
+    repo.pendingPayments.mockResolvedValue([paymentRow()]);
+    vi.mocked(provider.initiate).mockRejectedValue(new AppError('NOT_IMPLEMENTED'));
+    await expect(
+      service.initiate(CUSTOMER, ORDER_ID, { method: 'esewa' }, 'other-key-0002'),
+    ).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    // The pending attempt was not superseded or rewritten on the way out.
+    expect(repo.supersedePending).not.toHaveBeenCalled();
+    expect(repo.insertPayment).not.toHaveBeenCalled();
   });
 
   it('supersedes a stale pending attempt when the total moved or the method changed', async () => {

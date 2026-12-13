@@ -104,7 +104,8 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
     OffersModule,
     // T4.07. Order placement: one transaction, idempotent replay.
     OrdersModule,
-    // T5.02. Payment initiation: pending provider payments, wallet pays now.
+    // T5.02/T5.03. Payments: initiation (wallet pays now, provider
+    // stubs refuse 501) and the signature-gated provider webhook.
     PaymentsModule,
     HealthModule,
     PublicConfigModule,

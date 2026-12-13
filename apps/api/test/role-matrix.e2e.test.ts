@@ -151,6 +151,10 @@ const PUBLIC_ALLOWLIST = [
   'POST /api/v1/auth/otp/request',
   'POST /api/v1/auth/otp/verify',
   'POST /api/v1/auth/refresh',
+  // T5.03: the provider webhook has no session; the adapter's
+  // signature verification is the authentication (stub refuses
+  // 501 until T11.05).
+  'POST /api/v1/webhooks/payments/{provider}',
 ] as const;
 
 /**

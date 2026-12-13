@@ -59,7 +59,7 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
       '`OUT_OF_STOCK`, the coupon codes, …). `cod` honours the ' +
       '`cod_enabled` platform setting; `wallet` debits the wallet ' +
       'ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until ' +
-      'Phase 5. `scheduledFor` (30 minutes to 7 days ahead) judges ' +
+      'the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges ' +
       'store-open at that time. Cookie-authenticated callers must ' +
       'send the CSRF header.',
     tags: ['checkout'],
@@ -118,7 +118,7 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
       ),
       501: errorResponse(
         '`NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist ' +
-          'until Phase 5; use `cod` or `wallet`.',
+          'yet (T11.05); use `cod` or `wallet`.',
       ),
       ...COMMON_ERROR_RESPONSES,
     },

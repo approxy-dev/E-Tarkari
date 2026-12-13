@@ -390,6 +390,17 @@ export const RATE_LIMITS = {
    * settles, beside the order-detail poll.
    */
   paymentReads: { bucket: 'paymentReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Provider payment webhooks (T5.03): per IP, because the caller
+   * is the provider, not a user — there is no session to key on,
+   * and the signature is the authentication. 120/min at the
+   * global bound: a provider legitimately bursts callbacks (and
+   * retries them) from few addresses, so a tighter limit would
+   * refuse real money events, while the bound still caps a flood
+   * of forged callbacks at the signature check. Separate bucket
+   * so webhook traffic never spends a customer's budget.
+   */
+  paymentWebhooks: { bucket: 'paymentWebhooks', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

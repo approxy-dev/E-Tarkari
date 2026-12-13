@@ -181,6 +181,37 @@ export class AppConfig implements Env {
     return this.env.S3_PUBLIC_BASE_URL;
   }
 
+  get ESEWA_ENABLED(): boolean {
+    return this.env.ESEWA_ENABLED;
+  }
+  get ESEWA_MERCHANT_ID(): string | undefined {
+    return this.env.ESEWA_MERCHANT_ID;
+  }
+  get ESEWA_SECRET_KEY(): string | undefined {
+    return this.env.ESEWA_SECRET_KEY;
+  }
+  get ESEWA_BASE_URL(): string | undefined {
+    return this.env.ESEWA_BASE_URL;
+  }
+  get ESEWA_CALLBACK_URL(): string | undefined {
+    return this.env.ESEWA_CALLBACK_URL;
+  }
+  get KHALTI_ENABLED(): boolean {
+    return this.env.KHALTI_ENABLED;
+  }
+  get KHALTI_MERCHANT_ID(): string | undefined {
+    return this.env.KHALTI_MERCHANT_ID;
+  }
+  get KHALTI_SECRET_KEY(): string | undefined {
+    return this.env.KHALTI_SECRET_KEY;
+  }
+  get KHALTI_BASE_URL(): string | undefined {
+    return this.env.KHALTI_BASE_URL;
+  }
+  get KHALTI_CALLBACK_URL(): string | undefined {
+    return this.env.KHALTI_CALLBACK_URL;
+  }
+
   get RUN_JOBS(): boolean {
     return this.env.RUN_JOBS;
   }

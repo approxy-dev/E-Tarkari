@@ -480,3 +480,80 @@ describe('validateEnv object storage (T3.02)', () => {
     expect(message).not.toContain('SENTINEL');
   });
 });
+
+describe('validateEnv payment providers (T5.03)', () => {
+  it('defaults both providers to disabled', () => {
+    const env = validateEnv({ NODE_ENV: 'development' });
+    expect(env.ESEWA_ENABLED).toBe(false);
+    expect(env.KHALTI_ENABLED).toBe(false);
+  });
+
+  it('refuses enabling eSewa without credentials, naming each missing variable', () => {
+    let message = '';
+    try {
+      validateEnv({ ESEWA_ENABLED: 'true', ESEWA_MERCHANT_ID: 'SENTINEL-merchant' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    for (const name of ['ESEWA_SECRET_KEY', 'ESEWA_BASE_URL', 'ESEWA_CALLBACK_URL']) {
+      expect(message).toContain(name);
+    }
+    expect(message).not.toContain('SENTINEL');
+  });
+
+  it('refuses enabling Khalti with no credentials at all, naming all four', () => {
+    let message = '';
+    try {
+      validateEnv({ KHALTI_ENABLED: 'true' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    for (const name of [
+      'KHALTI_MERCHANT_ID',
+      'KHALTI_SECRET_KEY',
+      'KHALTI_BASE_URL',
+      'KHALTI_CALLBACK_URL',
+    ]) {
+      expect(message).toContain(name);
+    }
+  });
+
+  it('accepts an enabled provider with the full https set', () => {
+    const env = validateEnv({
+      ESEWA_ENABLED: 'true',
+      ESEWA_MERCHANT_ID: 'example-merchant',
+      ESEWA_SECRET_KEY: 'example-secret',
+      ESEWA_BASE_URL: 'https://provider.example.invalid',
+      ESEWA_CALLBACK_URL: 'https://api.example.invalid/api/v1/webhooks/payments/esewa',
+    });
+    expect(env.ESEWA_ENABLED).toBe(true);
+  });
+
+  it('refuses plaintext provider URLs when enabled, loopback excepted', () => {
+    expect(() =>
+      validateEnv({
+        KHALTI_ENABLED: 'true',
+        KHALTI_MERCHANT_ID: 'example-merchant',
+        KHALTI_SECRET_KEY: 'example-secret',
+        KHALTI_BASE_URL: 'http://provider.example.invalid',
+        KHALTI_CALLBACK_URL: 'https://api.example.invalid/api/v1/webhooks/payments/khalti',
+      }),
+    ).toThrow(/KHALTI_BASE_URL.*https/s);
+    const env = validateEnv({
+      KHALTI_ENABLED: 'true',
+      KHALTI_MERCHANT_ID: 'example-merchant',
+      KHALTI_SECRET_KEY: 'example-secret',
+      KHALTI_BASE_URL: 'http://localhost:9999',
+      KHALTI_CALLBACK_URL: 'http://127.0.0.1:4000/api/v1/webhooks/payments/khalti',
+    });
+    expect(env.KHALTI_ENABLED).toBe(true);
+  });
+
+  it('allows credentials while disabled (pre-provisioning)', () => {
+    const env = validateEnv({
+      ESEWA_MERCHANT_ID: 'example-merchant',
+      ESEWA_SECRET_KEY: 'example-secret',
+    });
+    expect(env.ESEWA_ENABLED).toBe(false);
+  });
+});

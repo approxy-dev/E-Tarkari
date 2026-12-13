@@ -8,7 +8,7 @@
 /** A method initiation can be asked for — the full enum, `cod` included so it can be refused with guidance. */
 export type InitiationMethod = 'cod' | 'esewa' | 'khalti' | 'wallet';
 
-/** The provider methods: initiation creates a `pending` payment for the T5.03 adapters. */
+/** The provider methods: initiation goes through the provider port (stub until T11.05). */
 export function isOnlineMethod(method: InitiationMethod): method is 'esewa' | 'khalti' {
   return method === 'esewa' || method === 'khalti';
 }

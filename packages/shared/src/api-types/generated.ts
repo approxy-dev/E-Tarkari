@@ -311,6 +311,9 @@ export interface paths {
   "/api/v1/uploads/{purpose}/{fileName}": {
     get: operations["getPublicUpload"];
   };
+  "/api/v1/webhooks/payments/{provider}": {
+    post: operations["paymentProviderWebhook"];
+  };
   "/health": {
     get: operations["getHealth"];
   };
@@ -1987,7 +1990,7 @@ export interface components {
      */
     InitiatePaymentRequest: {
       /**
-       * How to pay this order. `wallet` debits the wallet ledger and pays immediately; `esewa`/`khalti` create a `pending` payment for the provider flow; `cod` needs no initiation (cash is recorded at delivery) and is refused with 409 `ORDER_NOT_PAYABLE`. The amount is the order’s current total, read server-side — it is never taken from the client.
+       * How to pay this order. `wallet` debits the wallet ledger and pays immediately; `esewa`/`khalti` start the provider flow (501 `NOT_IMPLEMENTED` until the provider adapters go live); `cod` needs no initiation (cash is recorded at delivery) and is refused with 409 `ORDER_NOT_PAYABLE`. The amount is the order’s current total, read server-side — it is never taken from the client.
        */
       method: "cod" | "esewa" | "khalti" | "wallet";
     };
@@ -2732,6 +2735,20 @@ export interface components {
       url: string;
     };
     /**
+     * A verified provider callback, accepted.
+     */
+    PaymentWebhookAck: {
+      /**
+       * What the callback did: marked the payment `paid` or `failed`, or `duplicate` — already judged, no change.
+       */
+      outcome: "paid" | "failed" | "duplicate";
+      /**
+       * The payment the callback named.
+       */
+      paymentId: string;
+      received: true;
+    };
+    /**
      * An order-placement request: one store, one selection (cart or items), one saved address, one payment method. Send with a required `Idempotency-Key` header.
      */
     PlaceOrderRequest: {
@@ -2756,7 +2773,7 @@ export interface components {
        */
       offerCode?: string;
       /**
-       * `cod` (cash at the door, subject to the `cod_enabled` platform setting) and `wallet` (debited from the wallet ledger in the placement transaction) place now; `esewa` and `khalti` answer 501 `NOT_IMPLEMENTED` until their Phase 5 adapters exist.
+       * `cod` (cash at the door, subject to the `cod_enabled` platform setting) and `wallet` (debited from the wallet ledger in the placement transaction) place now; `esewa` and `khalti` answer 501 `NOT_IMPLEMENTED` until their provider adapters go live (T11.05).
        */
       paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
       /**
@@ -9369,7 +9386,7 @@ export interface operations {
   /**
    * Initiate a payment for one of my orders
    *
-   * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment and switch the order’s method — an unpaid online order cannot be accepted by the store — with `redirect: null` until the provider adapters exist. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment, switch the order’s method — an unpaid online order cannot be accepted by the store — and answer the provider `redirect`. Until the provider adapters go live (T11.05) they answer 501 `NOT_IMPLEMENTED` and roll back whole: no pending payment, no method switch, order unpaid. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
    */
   initiateOrderPayment: {
     parameters: {
@@ -9403,7 +9420,7 @@ export interface operations {
         };
       };
       /**
-       * The created payment: `pending` for `esewa`/`khalti` (with `redirect: null` until the provider adapters exist), `paid` for `wallet`.
+       * The created payment: `pending` for `esewa`/`khalti` with the provider `redirect`, `paid` for `wallet`.
        */
       201: {
         content: {
@@ -9470,6 +9487,14 @@ export interface operations {
        * An unexpected error. The body carries a code and a request id, never detail.
        */
       500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not live yet (T11.05). The initiation rolled back whole — no pending payment, no method switch, order unpaid; pay by `wallet` or keep `cod`.
+       */
+      501: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -11342,9 +11367,99 @@ export interface operations {
     };
   };
   /**
+   * Provider payment callback (signature-gated)
+   *
+   * The server-to-server callback a payment provider sends when a customer pays or fails to pay. Public because the provider has no session: the adapter verifies the signature over the raw request bytes before any state is read, and only a verified callback is judged. A verified `paid` callback marks the pending payment paid (storing the provider transaction id and the redacted payload) and the order payment status recomputes; `failed` fails the attempt. Re-delivery of the same callback is a duplicate no-op ack. An amount that differs from the payment is 409 `PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; a callback naming an unknown payment is 404 so the provider keeps retrying; a paid callback for an already failed/superseded attempt is 409 `PAYMENT_STATUS_CONFLICT`. The body shape is the provider’s own. Until the adapters go live (T11.05) every callback answers 501 `NOT_IMPLEMENTED`; an unknown provider name is 404. Rate-limited per IP.
+   */
+  paymentProviderWebhook: {
+    parameters: {
+      path: {
+        /**
+         * The calling provider.
+         */
+        provider: "esewa" | "khalti";
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": Record<string, unknown>;
+        "application/x-www-form-urlencoded": Record<string, unknown>;
+      };
+    };
+    responses: {
+      /**
+       * Verified and accepted: the payment was marked `paid` or `failed`, or the callback was a `duplicate` of one already judged.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PaymentWebhookAck"];
+        };
+      };
+      /**
+       * `UNAUTHORIZED`: the callback signature did not verify. Nothing was read or written.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: unknown provider name, or a verified callback naming a payment that does not exist here — the provider should keep retrying/alerting.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PAYMENT_AMOUNT_MISMATCH` (the callback amount differs from the payment; it stays pending) or `PAYMENT_STATUS_CONFLICT` (the attempt already failed, was superseded, or the transaction id was replayed against another payment).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: the provider adapter is not live yet (T11.05); no signature was checked and nothing changed.
+       */
+      501: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Place an order (idempotent)
    *
-   * Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until Phase 5. `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.
+   * Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.
    */
   placeOrder: {
     parameters: {
@@ -11445,7 +11560,7 @@ export interface operations {
         };
       };
       /**
-       * `NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist until Phase 5; use `cod` or `wallet`.
+       * `NOT_IMPLEMENTED`: `esewa`/`khalti` payments do not exist yet (T11.05); use `cod` or `wallet`.
        */
       501: {
         content: {
@@ -14017,6 +14132,7 @@ export const OPERATION_ROUTES = {
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
   openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
   patchCartItem: { method: "PATCH", path: "/api/v1/me/cart/items/{id}" },
+  paymentProviderWebhook: { method: "POST", path: "/api/v1/webhooks/payments/{provider}" },
   placeOrder: { method: "POST", path: "/api/v1/me/orders" },
   prepareStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/preparing" },
   quoteCheckout: { method: "POST", path: "/api/v1/me/checkout/quote" },

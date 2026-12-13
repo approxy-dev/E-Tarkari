@@ -14,6 +14,7 @@ import { globalRateLimitMiddleware } from './common/middleware/global-rate-limit
 import { RateLimiterService } from './cache/rate-limiter.service.js';
 import { GLOBAL_RATE_LIMIT } from './cache/rate-limit.rules.js';
 import { documentAndVerify, asSwaggerDocument } from './openapi/verify.js';
+import { configureBodyParsers } from './http/body-parsers.js';
 import { API_GLOBAL_PREFIX, GLOBAL_PREFIX_EXEMPT_ROUTES } from './http/routing.js';
 
 async function bootstrap(): Promise<void> {
@@ -28,7 +29,13 @@ async function bootstrap(): Promise<void> {
   // variable names and exits.
   const preflight = validateEnv();
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    // Preserves raw request bytes for the payment webhook's
+    // signature verification; configureBodyParsers drops them on
+    // every other path. See http/body-parsers.ts.
+    rawBody: true,
+  });
 
   const logger = app.get(Logger);
   app.useLogger(logger);
@@ -44,20 +51,11 @@ async function bootstrap(): Promise<void> {
   // Do not advertise the framework.
   app.disable('x-powered-by');
 
-  // A 100 KB body limit. Every JSON endpoint accepts small documents; without a
-  // limit, one client can allocate memory faster than the event loop frees it.
-  // Nest's default parser is replaced rather than layered, so there is exactly
-  // one parser and one limit in effect.
-  //
-  // The one raw-body route, PUT /me/uploads/:id/content (T3.02), needs no
-  // parser and gets none: image/pdf content types match neither parser, so
-  // the request stream reaches the handler untouched and is streamed to
-  // storage under the grant's declared-size cap (at most 10 MiB, enforced
-  // while streaming, never buffered). Registering a raw parser here with a
-  // larger limit would buffer whole files in memory and apply to every
-  // route; the per-grant cap in the storage adapter is the right bound.
-  app.useBodyParser('json', { limit: '100kb' });
-  app.useBodyParser('urlencoded', { limit: '100kb', extended: false });
+  // 100 KB JSON/form parsers, replacing Nest's defaults, with the
+  // payment webhook's raw bytes preserved for signature
+  // verification (T5.03) and the raw-upload route left parserless
+  // (T3.02). See http/body-parsers.ts for the reasoning.
+  configureBodyParsers(app);
 
   app.use(
     helmet({

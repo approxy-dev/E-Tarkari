@@ -321,6 +321,21 @@ export const AUDIT_ACTIONS = {
    * attempt writes no second row.
    */
   paymentInitiate: 'payment.initiate',
+  /**
+   * A verified provider callback reached the webhook (T5.03).
+   * Actor is null — the caller is the provider, authenticated by
+   * signature, not a user. One row per verified callback outcome
+   * (paid, failed, duplicate, amount mismatch, unknown payment,
+   * conflicting transaction), because the callback that did not
+   * mark anything paid is exactly the one a dispute asks about.
+   * Data: provider, provider transaction id, outcome, order id,
+   * expected/received amounts — never the payload or any secret
+   * (the redacted payload lives on the payment row). An
+   * unverified callback writes no row: the stub's 501 and a bad
+   * signature's 401 are refused before any state is read, and
+   * auditing unauthenticated input would let anyone fill the log.
+   */
+  paymentWebhook: 'payment.webhook',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

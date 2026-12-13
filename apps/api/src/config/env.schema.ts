@@ -242,6 +242,39 @@ export const envSchema = z
      */
     S3_PUBLIC_BASE_URL: z.string().url().optional(),
 
+    /**
+     * Online payment providers (T5.03). Each provider is enabled
+     * separately and defaults to disabled: initiation by a disabled
+     * (or not-yet-implemented) provider answers 501
+     * `NOT_IMPLEMENTED` and rolls back whole, while COD and wallet
+     * keep working. Enabling a provider requires its full
+     * credential set (checked below) so a half-configured deployment
+     * refuses to boot naming each missing variable, instead of
+     * failing at the first checkout. Even enabled with credentials,
+     * the adapters are fail-loud stubs until T11.05 — no endpoint,
+     * signature scheme or credential is ever guessed (the SMS/S3
+     * stub rule), so every value here comes from the provider's
+     * documentation for the actual merchant account.
+     */
+    ESEWA_ENABLED: bool.default(false),
+    /** Merchant/product id issued by eSewa for this account. Never guessed. */
+    ESEWA_MERCHANT_ID: z.string().min(1).optional(),
+    /** Signing secret issued by eSewa for this account. Never guessed. */
+    ESEWA_SECRET_KEY: z.string().min(1).optional(),
+    /** Provider API base URL from eSewa's docs for this account. Never guessed. */
+    ESEWA_BASE_URL: z.string().url().optional(),
+    /** Callback/return URL registered with eSewa for this deployment. */
+    ESEWA_CALLBACK_URL: z.string().url().optional(),
+    KHALTI_ENABLED: bool.default(false),
+    /** Merchant id issued by Khalti for this account. Never guessed. */
+    KHALTI_MERCHANT_ID: z.string().min(1).optional(),
+    /** Signing secret issued by Khalti for this account. Never guessed. */
+    KHALTI_SECRET_KEY: z.string().min(1).optional(),
+    /** Provider API base URL from Khalti's docs for this account. Never guessed. */
+    KHALTI_BASE_URL: z.string().url().optional(),
+    /** Callback/return URL registered with Khalti for this deployment. */
+    KHALTI_CALLBACK_URL: z.string().url().optional(),
+
     /** Exactly one instance may run scheduled jobs. */
     RUN_JOBS: bool.default(true),
 
@@ -334,6 +367,48 @@ export const envSchema = z
             code: 'custom',
             path: [key],
             message: 'is required when STORAGE_PROVIDER=s3',
+          });
+        }
+      }
+    }
+
+    // Enabling a payment provider without its full credential set is
+    // a boot error in every environment (T5.03), for the S3 reason:
+    // "which variables are missing" is answered by the schema,
+    // naming each one, rather than rediscovered at the first
+    // checkout. Credentials set while disabled are allowed
+    // (pre-provisioning a deployment before the flip); the adapter
+    // still refuses while disabled. Provider URLs must be https
+    // when enabled — signed payment traffic and callback payloads
+    // do not travel plaintext — except loopback, so a local sandbox
+    // harness stays possible.
+    for (const provider of ['ESEWA', 'KHALTI'] as const) {
+      if (!value[`${provider}_ENABLED`]) continue;
+      const required = [
+        `${provider}_MERCHANT_ID`,
+        `${provider}_SECRET_KEY`,
+        `${provider}_BASE_URL`,
+        `${provider}_CALLBACK_URL`,
+      ] as const;
+      for (const key of required) {
+        if (!value[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `is required when ${provider}_ENABLED=true`,
+          });
+        }
+      }
+      for (const key of [`${provider}_BASE_URL`, `${provider}_CALLBACK_URL`] as const) {
+        const raw = value[key];
+        if (!raw) continue;
+        const url = new URL(raw);
+        const loopback = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+        if (url.protocol !== 'https:' && !loopback) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `must use https when ${provider}_ENABLED=true (loopback excepted)`,
           });
         }
       }

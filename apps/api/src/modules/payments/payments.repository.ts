@@ -37,6 +37,24 @@ export interface LockedPayableOrderRow extends Row {
   total: string;
 }
 
+/**
+ * One `payments` row as the webhook judges it (T5.03): the payer
+ * and provider transaction beside the customer-surface fields.
+ * The stored payload is never read back — it is dispute evidence,
+ * not state.
+ */
+export interface WebhookPaymentRow extends Row {
+  id: string;
+  order_id: string | null;
+  user_id: string;
+  purpose: string;
+  method: string;
+  status: string;
+  amount: string;
+  provider: string | null;
+  provider_txn_id: string | null;
+}
+
 /** One `payments` row as the customer surface renders it. Provider payload never leaves the DB. */
 export interface PaymentRow extends Row {
   id: string;
@@ -255,6 +273,115 @@ export class PaymentsRepository {
     return this.db.query<PaymentRow>(
       `${PAYMENT_SELECT} WHERE order_id = $1 ORDER BY created_at, id`,
       [orderId],
+    );
+  }
+
+  /**
+   * Locks the payment a verified callback names (T5.03). The row
+   * lock serialises duplicate deliveries of the same callback:
+   * the second transaction waits, then re-reads the decided
+   * state and answers duplicate instead of marking twice. Null
+   * when no such payment exists — the webhook's unknown-payment
+   * answer, never a guess at a neighbouring row.
+   */
+  async lockPaymentById(client: TxClient, paymentId: string): Promise<WebhookPaymentRow | null> {
+    const { rows } = await client.query<WebhookPaymentRow>(
+      `SELECT id, order_id, user_id, purpose, method, status,
+              amount::text AS amount, provider, provider_txn_id
+         FROM payments
+        WHERE id = $1
+        FOR UPDATE`,
+      [paymentId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * The payment already carrying this provider transaction, if
+   * any — the `uq_payment_provider_txn` dedupe read. A hit naming
+   * a different payment than the callback's is a replayed
+   * transaction, refused rather than acked.
+   */
+  async findByProviderTxn(
+    client: TxClient,
+    provider: string,
+    providerTxnId: string,
+  ): Promise<WebhookPaymentRow | null> {
+    const { rows } = await client.query<WebhookPaymentRow>(
+      `SELECT id, order_id, user_id, purpose, method, status,
+              amount::text AS amount, provider, provider_txn_id
+         FROM payments
+        WHERE provider = $1 AND provider_txn_id = $2`,
+      [provider, providerTxnId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * The verified-callback walk: `pending → paid` filling
+   * `provider_txn_id`/`provider_payload` in the same update (the
+   * T5.01 guard freezes provider fields once the payment leaves
+   * `pending`, so they must land together), `paid_at` stamped by
+   * the same statement. The status predicate is repeated so a
+   * row decided between lock and update matches nothing instead
+   * of walking illegally — the guard would refuse anyway, this
+   * keeps the refusal a value, not an exception. The
+   * `recompute_payment_status` trigger moves the order.
+   */
+  async markPaidFromCallback(
+    client: TxClient,
+    paymentId: string,
+    providerTxnId: string,
+    redactedPayloadJson: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE payments
+          SET status = 'paid', paid_at = now(),
+              provider_txn_id = $2, provider_payload = $3::jsonb
+        WHERE id = $1 AND status = 'pending'
+        RETURNING id`,
+      [paymentId, providerTxnId, redactedPayloadJson],
+    );
+    return rows.length === 1;
+  }
+
+  /** The failed-callback walk: `pending → failed`, provider fields in the same update. */
+  async markFailedFromCallback(
+    client: TxClient,
+    paymentId: string,
+    providerTxnId: string,
+    redactedPayloadJson: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE payments
+          SET status = 'failed',
+              provider_txn_id = $2, provider_payload = $3::jsonb
+        WHERE id = $1 AND status = 'pending'
+        RETURNING id`,
+      [paymentId, providerTxnId, redactedPayloadJson],
+    );
+    return rows.length === 1;
+  }
+
+  /**
+   * Stores the callback evidence on a still-`pending` payment
+   * without walking it — the amount-mismatch case: the payload is
+   * dispute evidence, the payment stays payable, and a corrected
+   * callback carrying the same transaction id can still mark it
+   * paid (provider fields may change while `pending`; the guard
+   * freezes them only on leaving it).
+   */
+  async storeCallbackEvidence(
+    client: TxClient,
+    paymentId: string,
+    providerTxnId: string,
+    redactedPayloadJson: string,
+  ): Promise<void> {
+    await client.query(
+      `UPDATE payments
+          SET provider_txn_id = $2, provider_payload = $3::jsonb
+        WHERE id = $1 AND status = 'pending'`,
+      [paymentId, providerTxnId, redactedPayloadJson],
     );
   }
 }

@@ -6,6 +6,7 @@ import {
   InitiatePaymentRequestSchema,
   OrderPaymentSchema,
   OrderPaymentsResponseSchema,
+  PaymentWebhookAckSchema,
 } from '../schemas/payments.schema.js';
 import {
   COMMON_ERROR_RESPONSES,
@@ -15,9 +16,10 @@ import {
 } from './health.paths.js';
 
 /**
- * Registers the customer payment operations (T5.02). The
- * `x-roles` values duplicate the controller's `@Roles('customer')`;
- * `compareRoutes` checks the two agree at boot.
+ * Registers the payment operations (T5.02 initiation, T5.03
+ * webhook). The `x-roles` values duplicate the controllers'
+ * `@Roles('customer')` / `@Public()`; `compareRoutes` checks the
+ * two agree at boot.
  */
 
 function errorResponse(description: string) {
@@ -39,10 +41,13 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       'under the order lock inside the initiating transaction, so ' +
       'a weighed total is charged as weighed. `wallet` debits the ' +
       'wallet ledger and pays immediately (a COD order switches ' +
-      'to wallet); `esewa`/`khalti` create a `pending` payment ' +
-      'and switch the order’s method — an unpaid online order ' +
-      'cannot be accepted by the store — with `redirect: null` ' +
-      'until the provider adapters exist. `cod` needs no ' +
+      'to wallet); `esewa`/`khalti` create a `pending` payment, ' +
+      'switch the order’s method — an unpaid online order cannot ' +
+      'be accepted by the store — and answer the provider ' +
+      '`redirect`. Until the provider adapters go live (T11.05) ' +
+      'they answer 501 `NOT_IMPLEMENTED` and roll back whole: no ' +
+      'pending payment, no method switch, order unpaid. `cod` ' +
+      'needs no ' +
       'initiation (cash is recorded at delivery) and is refused ' +
       '409 `ORDER_NOT_PAYABLE` with `reason: ' +
       'cod_needs_no_initiation`; there is no switch back to COD ' +
@@ -84,8 +89,7 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       201: {
         description:
           'The created payment: `pending` for `esewa`/`khalti` ' +
-          '(with `redirect: null` until the provider adapters ' +
-          'exist), `paid` for `wallet`.',
+          'with the provider `redirect`, `paid` for `wallet`.',
         content: { 'application/json': { schema: OrderPaymentSchema } },
       },
       200: {
@@ -113,6 +117,12 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
         '`INSUFFICIENT_WALLET_BALANCE`: a wallet payment beyond ' +
           'the balance. Nothing was debited and no pending ' +
           'attempt was superseded.',
+      ),
+      501: errorResponse(
+        '`NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not ' +
+          'live yet (T11.05). The initiation rolled back whole — ' +
+          'no pending payment, no method switch, order unpaid; ' +
+          'pay by `wallet` or keep `cod`.',
       ),
       ...COMMON_ERROR_RESPONSES,
     },
@@ -147,6 +157,87 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       403: FORBIDDEN_RESPONSE,
       404: errorResponse('`NOT_FOUND`: no such order of the caller’s.'),
       422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('webhooks/payments', '{provider}'),
+    operationId: 'paymentProviderWebhook',
+    summary: 'Provider payment callback (signature-gated)',
+    description:
+      'The server-to-server callback a payment provider sends ' +
+      'when a customer pays or fails to pay. Public because the ' +
+      'provider has no session: the adapter verifies the ' +
+      'signature over the raw request bytes before any state is ' +
+      'read, and only a verified callback is judged. A verified ' +
+      '`paid` callback marks the pending payment paid (storing ' +
+      'the provider transaction id and the redacted payload) and ' +
+      'the order payment status recomputes; `failed` fails the ' +
+      'attempt. Re-delivery of the same callback is a duplicate ' +
+      'no-op ack. An amount that differs from the payment is 409 ' +
+      '`PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; ' +
+      'a callback naming an unknown payment is 404 so the ' +
+      'provider keeps retrying; a paid callback for an already ' +
+      'failed/superseded attempt is 409 ' +
+      '`PAYMENT_STATUS_CONFLICT`. The body shape is the ' +
+      'provider’s own. Until the adapters go live (T11.05) every ' +
+      'callback answers 501 `NOT_IMPLEMENTED`; an unknown ' +
+      'provider name is 404. Rate-limited per IP.',
+    tags: ['payments'],
+    'x-roles': ['public'],
+    request: {
+      params: z.object({
+        provider: z.enum(['esewa', 'khalti']).openapi({ description: 'The calling provider.' }),
+      }),
+      body: {
+        content: {
+          'application/json': {
+            schema: z
+              .object({})
+              .passthrough()
+              .openapi({
+                description:
+                  'The provider callback payload, in the provider’s ' +
+                  'own shape, signed per its documented scheme.',
+                additionalProperties: true,
+              }),
+          },
+          'application/x-www-form-urlencoded': {
+            schema: z.object({}).passthrough().openapi({ additionalProperties: true }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description:
+          'Verified and accepted: the payment was marked `paid` ' +
+          'or `failed`, or the callback was a `duplicate` of one ' +
+          'already judged.',
+        content: { 'application/json': { schema: PaymentWebhookAckSchema } },
+      },
+      401: errorResponse(
+        '`UNAUTHORIZED`: the callback signature did not verify. ' + 'Nothing was read or written.',
+      ),
+      404: errorResponse(
+        '`NOT_FOUND`: unknown provider name, or a verified ' +
+          'callback naming a payment that does not exist here — ' +
+          'the provider should keep retrying/alerting.',
+      ),
+      409: errorResponse(
+        '`PAYMENT_AMOUNT_MISMATCH` (the callback amount differs ' +
+          'from the payment; it stays pending) or ' +
+          '`PAYMENT_STATUS_CONFLICT` (the attempt already failed, ' +
+          'was superseded, or the transaction id was replayed ' +
+          'against another payment).',
+      ),
+      422: VALIDATION_ERROR_RESPONSE,
+      501: errorResponse(
+        '`NOT_IMPLEMENTED`: the provider adapter is not live yet ' +
+          '(T11.05); no signature was checked and nothing changed.',
+      ),
       ...COMMON_ERROR_RESPONSES,
     },
   });

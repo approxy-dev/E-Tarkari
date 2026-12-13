@@ -110,6 +110,16 @@ is configured, and the feature that needs one then fails loudly instead.
 | `S3_ACCESS_KEY_ID`                 | —                                             | required when `STORAGE_PROVIDER=s3`                                                                                                                                                                |
 | `S3_SECRET_ACCESS_KEY`             | —                                             | required when `STORAGE_PROVIDER=s3`                                                                                                                                                                |
 | `S3_PUBLIC_BASE_URL`               | —                                             | optional CDN/public base for public-purpose images; private purposes never use it                                                                                                                  |
+| `ESEWA_ENABLED`                    | `false`                                       | eSewa adapter is a fail-loud stub until T11.05 (initiation/webhook 501, rollback whole); enabling requires the full `ESEWA_*` set below                                                            |
+| `ESEWA_MERCHANT_ID`                | —                                             | merchant id from the eSewa account; required when `ESEWA_ENABLED=true`, never guessed                                                                                                              |
+| `ESEWA_SECRET_KEY`                 | —                                             | signing secret from the eSewa account; required when `ESEWA_ENABLED=true`                                                                                                                          |
+| `ESEWA_BASE_URL`                   | —                                             | provider base URL from eSewa's docs for the account; required + https when enabled                                                                                                                 |
+| `ESEWA_CALLBACK_URL`               | —                                             | callback URL registered with eSewa; required + https when enabled                                                                                                                                  |
+| `KHALTI_ENABLED`                   | `false`                                       | Khalti adapter is a fail-loud stub until T11.05; enabling requires the full `KHALTI_*` set below                                                                                                   |
+| `KHALTI_MERCHANT_ID`               | —                                             | merchant id from the Khalti account; required when `KHALTI_ENABLED=true`, never guessed                                                                                                            |
+| `KHALTI_SECRET_KEY`                | —                                             | signing secret from the Khalti account; required when `KHALTI_ENABLED=true`                                                                                                                        |
+| `KHALTI_BASE_URL`                  | —                                             | provider base URL from Khalti's docs for the account; required + https when enabled                                                                                                                |
+| `KHALTI_CALLBACK_URL`              | —                                             | callback URL registered with Khalti; required + https when enabled                                                                                                                                 |
 | `RUN_JOBS`                         | `true`                                        | `true` on exactly one instance (see Jobs)                                                                                                                                                          |
 | `TOTP_ISSUER`                      | `E-Tarkari`                                   | label in the authenticator app                                                                                                                                                                     |
 | `LOG_LEVEL`                        | `info`                                        | pino level: `trace`…`fatal`                                                                                                                                                                        |
@@ -120,7 +130,8 @@ Cross-field boot refusals, all in the schema: staging/production require
 `DATABASE_URL`, both JWT secrets, `ENCRYPTION_KEY` and `HMAC_KEY`, and refuse
 `DEV_FIXED_OTP`, `SMS_PROVIDER=log`, `STORAGE_PROVIDER=local` and CORS
 wildcards; `STORAGE_PROVIDER=s3` requires the full `S3_*` set in every
-environment; production
+environment, and `ESEWA_ENABLED`/`KHALTI_ENABLED` each require their full
+credential set (with https provider URLs) in every environment; production
 additionally requires `REDIS_URL`, `COOKIE_SECURE=true` and
 `SWAGGER_ENABLED=false`; `CONSOLE_ORIGINS` must be a subset of
 `CORS_ORIGINS` everywhere; the three long secrets must be pairwise distinct;

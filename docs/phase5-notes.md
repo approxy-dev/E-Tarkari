@@ -337,3 +337,153 @@ filling `provider_txn_id`/`provider_payload` in the same update
 from the webhook, deduped on `uq_payment_provider_txn`. A
 webhook for a superseded (`failed`) attempt must not resurrect
 it — the transition guard already refuses that walk.
+
+---
+
+## 3. T5.03 — Provider adapters + webhook
+
+The port grew to the roadmap's three operations —
+`initiate` / `verifyCallback` / `refund` — dispatched by provider
+name through a registry (`PaymentProviders`) to eSewa/Khalti stub
+adapters, replacing T5.02's `LocalPaymentProvider`. No migration,
+no new error codes (`PAYMENT_AMOUNT_MISMATCH` and
+`PAYMENT_STATUS_CONFLICT` already existed). OpenAPI regenerated
+(87 paths, 130 operations) with the shared client; the role
+matrix's public allowlist gained the webhook. Audit
+`payment.webhook` (null actor) joined the catalog. Rate limit
+`paymentWebhooks` 120/min per IP.
+
+### 3.1 The stubs, and config that refuses half a provider
+
+Every adapter operation throws `NOT_IMPLEMENTED` (501) with a
+requirements list — merchant id, secret, endpoint/base URL,
+initiation and callback contracts, signature scheme, callback
+URLs to register, status-check and refund contracts, error
+codes, sandbox credentials — the SMS/S3 pattern, including a
+test that no URL is invented anywhere in the refusal. There is
+no `PAYMENT_PROVIDER_MODE`: each provider enables separately
+(`ESEWA_ENABLED` / `KHALTI_ENABLED`, default `false`), because
+the two accounts will not arrive together and a global mode
+cannot express one live, one stub. Enabling either requires its
+full set (`*_MERCHANT_ID`, `*_SECRET_KEY`, `*_BASE_URL`,
+`*_CALLBACK_URL`) or boot refuses naming each missing variable,
+in every environment; provider URLs must be https when enabled
+(loopback excepted for a sandbox harness). Credentials set while
+disabled are allowed (pre-provisioning); enabled-with-credentials
+still throws 501 — the message says which state it is in —
+because the implementation is T11.05's, and a boot warning names
+both providers' states so nobody learns it at checkout.
+`.env.example` and the README table carry all ten variables.
+
+Default-disabled consequence, e2e-proven: `esewa`/`khalti`
+initiation answers 501 and rolls back whole — no payment row, no
+supersede, no method switch, no audit row, order unpaid. The
+roadmap's "store cannot accept" needs the honest reading: with
+nothing switched, a COD order is still a COD order and the store
+may accept it as cash; the accept guard arms when a real adapter
+switches the method (proven with the simulated adapter, §3.3).
+Refusing accept for an order whose online initiation never
+happened would strand COD orders behind a provider that does
+not exist yet. Reuse of a live pending attempt now re-asks the
+provider for the redirect (it is not stored), so a legacy
+pending row meets the same 501 instead of bypassing the stub,
+and its rollback leaves the attempt untouched. Replay still
+answers the payment the key created, redirect null.
+
+### 3.2 Where `initiate` sits, and the two-phase shape for T11.05
+
+The call stays inside the initiating transaction for the stub
+(no I/O, rollback is the acceptance shape). A real adapter's
+provider HTTP must not hold the customer+order locks, so the
+port records the two-phase replacement: transaction A validates,
+supersedes, writes `pending`, switches the method and commits
+(accept guard armed); the provider call runs outside any
+transaction; transaction B attaches the redirect predicated on
+still-`pending`, or marks the attempt `failed` on provider
+failure so `payment_status` recomputes and a fresh initiation is
+the retry. Amount-from-locked-total, supersede-before-capture
+and no-resurrecting-failed-attempts are the invariants that must
+survive the move.
+
+### 3.3 The webhook: signature first, then judgement
+
+`POST /webhooks/payments/:provider` is public — the provider has
+no session — with the adapter's `verifyCallback` as the
+authentication, run before any state is read. It receives the
+**raw request bytes**: Nest's supported mechanism is
+`rawBody: true` at app creation (its parser options reserve the
+`verify` hook for exactly this), and `http/body-parsers.ts` now
+owns the parsers for main and the e2e harness alike, dropping
+`req.rawBody` immediately after parsing on every path except the
+webhook so credential-bearing bodies do not keep a second copy
+alive. The stub rejects 501, not 401: no signature was checked,
+and claiming one failed would send an operator chasing a forgery
+that never happened. A real adapter's bad signature is its
+documented 401, an unparseable callback 422, an unknown provider
+name the plain 404. No CSRF guard — there is no cookie to forge.
+
+A verified callback is judged in one transaction under the
+payment row lock, so duplicate deliveries serialise and the
+second acks `duplicate` (200) as a no-op — dedupe by decided
+state, with `uq_payment_provider_txn` behind it. Decisions:
+amount mismatch is 409 `PAYMENT_AMOUNT_MISMATCH`, the payment
+stays `pending`, and the redacted payload + transaction id are
+stored on it as dispute evidence, so a corrected callback with
+the same transaction id can still pay; unknown payment is 404,
+never an ack, so the provider keeps retrying/alerting instead
+of burying captured money; a paid callback for a
+failed/superseded attempt, a second transaction against a paid
+payment, and a transaction id replayed against a different
+payment are all 409 `PAYMENT_STATUS_CONFLICT` (money captured
+against a dead attempt is an operations case, not an ack),
+while a failed callback for an already-failed attempt is the
+duplicate ack. `paid`/`failed` walks fill
+`provider_txn_id`/`provider_payload` in the same update (the
+T5.01 freeze rule) and the trigger recomputes the order.
+Payloads are stored with secret-shaped keys (`signature`,
+`secret`, `token`, `password`, `authorization`, api/private key)
+redacted recursively. Every verified outcome audits
+`payment.webhook` — refusals included, thrown only after the
+audit transaction commits; unverified input audits nothing, so
+anyone cannot fill the log. The ack is
+`{received, outcome: paid|failed|duplicate, paymentId}` at 200;
+a provider-specific ack format is on the adapters' requirements
+lists. A `wallet_topup` payment marks paid like an order
+payment; crediting the wallet in this transaction is T5.04's
+half of this handler, and no real top-up can exist before then.
+
+### 3.4 Tests and verification
+
+New: `payment-provider.adapters.test.ts` (both stubs × three
+operations refuse with the full requirements and no invented
+URL, enabled-state wording, registry dispatch, payload
+redaction), config cases (defaults disabled, enabling without
+credentials names each missing variable without echoing values,
+https rule with loopback exception, pre-provisioning allowed),
+a reuse-throws service case, audit catalog entry, role-matrix
+public allowlist entry, shared dispatch count 129 → 130.
+`payment-initiation.e2e` now proves the stub shape (501 rollback
+for both providers, webhook stub 501, unknown provider 404;
+pending attempts seeded directly where wallet rollback needs
+one) and `payment-webhook.e2e` injects a simulated adapter at
+the port for the live shape: initiation pending + redirect +
+switch + accept blocked + audit, replay/conflict/reuse/
+supersede, verified paid marking with redacted payload and
+order recompute, duplicate no-op, mismatch refusal + corrected
+callback, unknown-payment 404 with audit, bad-signature 401
+with no state read, failed walk + no resurrection + wallet
+retry, transaction replay across payments.
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2340 passed / 19 skipped (155
+files; the Redis contract), API e2e 901 passed (34 files),
+shared 85 passed, `shared:check-i18n` 68 codes en+ne,
+`openapi:check` and `check:api-types` clean (87 paths, 130
+operations). No migration, so no `db:verify` in this task.
+
+T5.04 inherits: top-up initiation through the same port
+(`purpose: wallet_topup`, `orderId: null` already in the input
+shape — the stub refuses it 501 until T11.05), and the webhook
+handler as the place mark-paid-then-linked-credit lands in one
+transaction. T5.05 inherits `refund` on the port, stub-refusing
+so a provider refund stays `pending` and fails loud.

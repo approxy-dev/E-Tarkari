@@ -1,0 +1,279 @@
+import { Inject, Injectable } from '@nestjs/common';
+// Value imports: injected classes, decorator metadata (ADR 0002).
+import { AuditService } from '../../common/audit/audit.service.js';
+import { AppError, Errors } from '../../common/errors/app-error.js';
+import { DbService } from '../../db/db.service.js';
+import { isOrderIdShape } from '../orders/orders.rules.js';
+import { moneyToPaisa } from '../products/variant-rules.js';
+import {
+  isPaymentProviderName,
+  PAYMENT_PROVIDER,
+  type PaymentProviderName,
+  type PaymentProviderPort,
+  type ProviderCallbackInput,
+  type VerifiedCallback,
+} from './payment-provider.port.js';
+import { PaymentsRepository, type WebhookPaymentRow } from './payments.repository.js';
+
+/**
+ * The provider webhook (T5.03): `POST /webhooks/payments/:provider`,
+ * public but signature-gated.
+ *
+ * The route has no session — the provider is the caller — so the
+ * adapter's `verifyCallback` is the authentication: it checks the
+ * signature over the raw bytes and only then does this service
+ * read any state. The stub adapter refuses `NOT_IMPLEMENTED`
+ * (501) before anything is read: 501, not 401, because no
+ * signature was checked and claiming one failed would be a lie an
+ * operator would chase. A real adapter's bad signature is its
+ * documented 401. An unknown provider name is the plain 404 —
+ * there is no such webhook here.
+ *
+ * Decisions where the roadmap was silent, recorded in
+ * `docs/phase5-notes.md` §3:
+ *
+ *   1. **Verified callbacks are judged in one transaction under
+ *      the payment row lock**, so duplicate deliveries serialise:
+ *      the second re-reads the decided state and acks as a
+ *      duplicate no-op (200) instead of marking twice. Dedupe is
+ *      the payment's own state plus `uq_payment_provider_txn`
+ *      behind it — a transaction id already carried by a
+ *      *different* payment is a replay, refused 409, never acked.
+ *   2. **Amount mismatch refuses and keeps the evidence.** A
+ *      `paid` callback whose amount differs from the payment's is
+ *      409 `PAYMENT_AMOUNT_MISMATCH`; the payment stays `pending`
+ *      (payable, correctable), the redacted payload and
+ *      transaction id are stored on it for the dispute, and a
+ *      corrected callback with the same transaction id can still
+ *      mark it paid. Money is never marked paid at the wrong
+ *      amount, and never silently dropped either.
+ *   3. **Unknown payment is 404, not an ack.** The signature
+ *      verified, so this is a real provider event naming a
+ *      payment we do not have — acking 200 would tell the
+ *      provider to stop retrying and bury captured money.
+ *      404 keeps the provider retrying/alerting and the audit row
+ *      names the transaction for reconciliation.
+ *   4. **A paid callback for a terminal attempt refuses 409**
+ *      (`PAYMENT_STATUS_CONFLICT`): superseded/failed attempts
+ *      never resurrect (the DB guard agrees), and money captured
+ *      against one is an operations/refund case that must stay
+ *      visible, not an ack. A second, different transaction
+ *      against an already-paid payment refuses the same way. A
+ *      `failed` callback for an already-failed attempt is the
+ *      duplicate ack — nothing moved, nothing to reconcile.
+ *   5. **Every verified outcome audits** `payment.webhook` with a
+ *      null actor, refusals included: the audit write commits
+ *      even when the answer is an error, so the refusal is thrown
+ *      only after the transaction commits. Unverified input
+ *      audits nothing.
+ *   6. **Payloads are stored redacted.** `provider_payload` is
+ *      dispute evidence, not a secret store: secret-shaped keys
+ *      (signature, secret, token, password, authorization, api
+ *      key) are replaced recursively before the row is written.
+ *
+ * A `wallet_topup` payment is marked paid exactly like an order
+ * payment; crediting the wallet in this same transaction is
+ * T5.04's half, which inherits this handler. Until then no real
+ * top-up can exist — the stub refuses initiation and callback
+ * alike.
+ */
+
+/** The acknowledgement a verified, accepted callback answers. */
+export interface WebhookAck {
+  received: true;
+  outcome: 'paid' | 'failed' | 'duplicate';
+  paymentId: string;
+}
+
+type Judgement = { ack: WebhookAck } | { error: AppError };
+
+const AMOUNT_SHAPE = /^\d+(\.\d{1,2})?$/;
+
+@Injectable()
+export class PaymentWebhookService {
+  constructor(
+    private readonly db: DbService,
+    private readonly repo: PaymentsRepository,
+    private readonly audit: AuditService,
+    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProviderPort,
+  ) {}
+
+  /** `POST /webhooks/payments/:provider`: verify, then judge. */
+  async handle(
+    providerName: string,
+    input: Omit<ProviderCallbackInput, 'provider'>,
+    options: { ip?: string | null } = {},
+  ): Promise<WebhookAck> {
+    if (!isPaymentProviderName(providerName)) throw Errors.notFound('payment provider');
+    const provider: PaymentProviderName = providerName;
+
+    // The signature gate. A throw here (the stub's 501, a real
+    // adapter's 401/422) happens before any state is read or
+    // written, and audits nothing.
+    const callback = await this.provider.verifyCallback({ ...input, provider });
+    assertVerifiedShape(callback);
+
+    const judgement = await this.db.withTx(
+      null,
+      async (client): Promise<Judgement> => {
+        const payment = isOrderIdShape(callback.paymentId)
+          ? await this.repo.lockPaymentById(client, callback.paymentId)
+          : null;
+
+        const audit = (outcome: string, row: WebhookPaymentRow | null) =>
+          this.audit.record(client, {
+            actorUserId: null,
+            action: 'payment.webhook',
+            entityType: 'payment',
+            entityId: row?.id ?? null,
+            data: {
+              provider,
+              providerTxnId: callback.providerTxnId,
+              outcome,
+              callbackOutcome: callback.outcome,
+              paymentId: callback.paymentId,
+              orderId: row?.order_id ?? null,
+              purpose: row?.purpose ?? null,
+              expectedAmount: row?.amount ?? null,
+              receivedAmount: callback.amount,
+            },
+            ip: options.ip ?? null,
+          });
+
+        if (payment === null || payment.provider !== provider) {
+          // Unknown here — including a payment of the other
+          // provider, which this provider has no business naming.
+          await audit('unknown_payment', null);
+          return { error: Errors.notFound('payment') };
+        }
+
+        const carrier = await this.repo.findByProviderTxn(client, provider, callback.providerTxnId);
+        if (carrier !== null && carrier.id !== payment.id) {
+          await audit('txn_replay', payment);
+          return {
+            error: new AppError('PAYMENT_STATUS_CONFLICT', {
+              reason: 'provider_txn_replayed',
+              provider,
+            }),
+          };
+        }
+
+        const payloadJson = JSON.stringify(redactPayload(callback.payload));
+
+        if (payment.status === 'pending') {
+          if (callback.outcome === 'paid') {
+            if (moneyToPaisa(callback.amount!) !== moneyToPaisa(payment.amount)) {
+              await this.repo.storeCallbackEvidence(
+                client,
+                payment.id,
+                callback.providerTxnId,
+                payloadJson,
+              );
+              await audit('amount_mismatch', payment);
+              return {
+                error: new AppError('PAYMENT_AMOUNT_MISMATCH', {
+                  expectedAmount: payment.amount,
+                  receivedAmount: callback.amount ?? '',
+                  provider,
+                }),
+              };
+            }
+            await this.repo.markPaidFromCallback(
+              client,
+              payment.id,
+              callback.providerTxnId,
+              payloadJson,
+            );
+            await audit('paid', payment);
+            return { ack: { received: true, outcome: 'paid', paymentId: payment.id } };
+          }
+          await this.repo.markFailedFromCallback(
+            client,
+            payment.id,
+            callback.providerTxnId,
+            payloadJson,
+          );
+          await audit('failed', payment);
+          return { ack: { received: true, outcome: 'failed', paymentId: payment.id } };
+        }
+
+        // Terminal (or refunded) states: the duplicate ack only
+        // when this exact callback is the one that decided it.
+        const decidedByThisTxn = payment.provider_txn_id === callback.providerTxnId;
+        if (
+          decidedByThisTxn &&
+          ((['paid', 'partially_refunded', 'refunded'].includes(payment.status) &&
+            callback.outcome === 'paid') ||
+            (payment.status === 'failed' && callback.outcome === 'failed'))
+        ) {
+          await audit('duplicate', payment);
+          return { ack: { received: true, outcome: 'duplicate', paymentId: payment.id } };
+        }
+        if (payment.status === 'failed' && callback.outcome === 'failed') {
+          // Failed is failed, whichever transaction reported it:
+          // nothing moved, so there is nothing to reconcile.
+          await audit('duplicate', payment);
+          return { ack: { received: true, outcome: 'duplicate', paymentId: payment.id } };
+        }
+
+        await audit('status_conflict', payment);
+        return {
+          error: new AppError('PAYMENT_STATUS_CONFLICT', {
+            reason:
+              payment.status === 'failed' ? 'attempt_already_failed' : 'payment_already_decided',
+            paymentStatus: payment.status,
+            provider,
+          }),
+        };
+      },
+      // A serialization/deadlock retry re-judges from the decided
+      // state, which is exactly the duplicate path.
+      { retries: 2 },
+    );
+
+    if ('error' in judgement) throw judgement.error;
+    return judgement.ack;
+  }
+}
+
+/**
+ * The adapter is trusted code, but its output is provider-shaped
+ * data: a malformed verified callback is a 422 here rather than
+ * a database error or a silently misjudged amount downstream.
+ */
+function assertVerifiedShape(callback: VerifiedCallback): void {
+  if (
+    typeof callback.paymentId !== 'string' ||
+    callback.paymentId.length === 0 ||
+    typeof callback.providerTxnId !== 'string' ||
+    callback.providerTxnId.length === 0 ||
+    callback.providerTxnId.length > 100 ||
+    (callback.outcome !== 'paid' && callback.outcome !== 'failed') ||
+    (callback.outcome === 'paid' &&
+      (callback.amount === null || !AMOUNT_SHAPE.test(callback.amount))) ||
+    (callback.amount !== null && !AMOUNT_SHAPE.test(callback.amount))
+  ) {
+    throw new AppError('VALIDATION_ERROR', { reason: 'malformed_verified_callback' });
+  }
+}
+
+const SECRET_KEY = /secret|signature|token|password|authorization|api[-_]?key|private[-_]?key/i;
+
+/**
+ * Replaces secret-shaped values recursively before a payload is
+ * stored. Keys are matched, values never inspected — a signature
+ * under an innocent key name is the adapter's documented payload
+ * shape to avoid, and the port contract says so.
+ */
+export function redactPayload(payload: unknown): unknown {
+  if (Array.isArray(payload)) return payload.map(redactPayload);
+  if (payload !== null && typeof payload === 'object') {
+    return Object.fromEntries(
+      Object.entries(payload as Record<string, unknown>).map(([key, value]) => [
+        key,
+        SECRET_KEY.test(key) ? '[redacted]' : redactPayload(value),
+      ]),
+    );
+  }
+  return payload;
+}

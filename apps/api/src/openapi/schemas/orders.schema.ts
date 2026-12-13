@@ -32,7 +32,7 @@ import { CheckoutQuoteItemSchema } from './checkout.schema.js';
  *     stored, so a replay answers `deliveryCode: null` — the code
  *     cannot be re-derived from the hash.
  *   - **`cod` and `wallet` place; `esewa` / `khalti` are 501**
- *     `NOT_IMPLEMENTED` until Phase 5's adapters exist — never a
+ *     `NOT_IMPLEMENTED` until the provider adapters go live (T11.05) — never a
  *     fake success. COD additionally honours the `cod_enabled`
  *     platform setting (422 `PAYMENT_METHOD_UNAVAILABLE`).
  */
@@ -92,7 +92,7 @@ export const PlaceOrderRequestSchema = registry.register(
           'platform setting) and `wallet` (debited from the wallet ' +
           'ledger in the placement transaction) place now; `esewa` ' +
           'and `khalti` answer 501 `NOT_IMPLEMENTED` until their ' +
-          'Phase 5 adapters exist.',
+          'provider adapters go live (T11.05).',
         example: 'cod',
       }),
       scheduledFor: z
