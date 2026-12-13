@@ -80,12 +80,18 @@ describe('randomDigits', () => {
     }
   });
 
-  it('never repeats a 6-digit code across a plausible batch', () => {
-    // 10 000 codes out of 1 000 000: a repeat would be rare but possible by
-    // chance (~50 expected collisions by birthday), so this checks the generator
-    // does not return a constant rather than proving uniqueness.
+  it('does not repeat codes beyond what chance allows', () => {
+    // 200 draws from 1 000 000. The expected number of distinct values is
+    // ~199.98, and the chance of even one collision is about 2% — so asserting
+    // 200 distinct values failed roughly one run in fifty. That is a flaky test,
+    // not a strict one: it was written to catch a generator that returns a
+    // constant or a tiny range, and 200 distinct values is a stricter claim than
+    // the generator can honestly make.
+    //
+    // Three collisions or fewer is the property worth holding: it keeps the test
+    // able to catch a broken generator while never failing on the real one.
     const codes = new Set(Array.from({ length: 200 }, () => randomDigits(6)));
-    expect(codes.size).toBe(200);
+    expect(codes.size).toBeGreaterThanOrEqual(197);
   });
 
   it('refuses fewer than one or more than 32 digits', () => {
