@@ -1,12 +1,55 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 /**
  * Environment schema. The API refuses to boot with bad config (Playbook 0.5):
- * missing or malformed variables stop the process with a readable message instead
- * of failing at the first customer request.
+ * missing or malformed variables stop the process with a readable message
+ * instead of failing at the first customer request.
+ *
+ * Two rules hold for everything in this file:
+ *
+ *   1. A message names the variable and the rule it broke, never its value.
+ *      Configuration carries secrets, and a boot log is the easiest place to
+ *      leak one. Tests assert this.
+ *   2. Cross-field rules live in `superRefine` at the bottom, not in the
+ *      services that read the variables, so a broken deployment fails at boot
+ *      rather than at the first request that happens to use the feature.
  */
 
+/** Coerces "true"/"false" and rejects anything else, rather than treating every string as true. */
+const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
+
 const port = z.coerce.number().int().min(1).max(65535);
+
+/** A base64 secret that must decode to exactly this many bytes. */
+const base64Key = (bytes: number) =>
+  z
+    .string()
+    .refine((v) => {
+      // Buffer.from(..., 'base64') never throws: it silently skips invalid
+      // characters, so length alone is the only reliable check.
+      try {
+        return Buffer.from(v, 'base64').length === bytes;
+      } catch {
+        return false;
+      }
+    }, `must be ${bytes} bytes, base64-encoded`)
+    .refine(
+      (v) =>
+        Buffer.from(v, 'base64').toString('base64').replace(/=+$/, '') === v.replace(/=+$/, ''),
+      'must be valid base64',
+    );
+
+/** Secrets that only need to be long enough to be worth brute-forcing. */
+const longSecret = z.string().min(32);
+
+/** Splits the comma-separated allowlist. Used by the schema and the service. */
+export function parseCorsOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
 
 export const envSchema = z
   .object({
@@ -23,43 +66,86 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1).optional(),
     MIGRATION_DATABASE_URL: z.string().min(1).optional(),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
-    DB_SSL: z
-      .enum(['true', 'false'])
-      .default('false')
-      .transform((v) => v === 'true'),
+    DB_SSL: bool.default(false),
+    /** Postgres statement_timeout, milliseconds. 0 disables it. */
+    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(0).default(10_000),
+    /** Kills a transaction left open by a buggy code path, milliseconds. */
+    DB_IDLE_TX_TIMEOUT_MS: z.coerce.number().int().min(0).default(15_000),
 
     REDIS_URL: z.string().min(1).optional(),
 
-    JWT_ACCESS_SECRET: z.string().min(32).optional(),
-    JWT_REFRESH_SECRET: z.string().min(32).optional(),
+    JWT_ACCESS_SECRET: longSecret.optional(),
+    JWT_REFRESH_SECRET: longSecret.optional(),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
     JWT_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    /** Validated on every token. Must differ per environment. */
+    JWT_ISSUER: z.string().min(1).default('etarkari-api'),
+    JWT_AUDIENCE: z.string().min(1).default('etarkari-clients'),
 
-    /** 32-byte key, base64. Used for AES-256-GCM (KYC numbers) and OTP hashing. */
-    ENCRYPTION_KEY: z.string().min(32).optional(),
-    HMAC_KEY: z.string().min(32).optional(),
+    /** 32 bytes, base64. AES-256-GCM for TOTP secrets and KYC numbers. */
+    ENCRYPTION_KEY: base64Key(32).optional(),
+    /** Bumped when ENCRYPTION_KEY is rotated; old ciphertext keeps its version. */
+    ENCRYPTION_KEY_VERSION: z.coerce.number().int().min(1).max(255).default(1),
+    /** HMAC-SHA256 key for OTP codes and recovery-code hashes. */
+    HMAC_KEY: longSecret.optional(),
 
     CORS_ORIGINS: z.string().default('http://localhost:3000,http://localhost:3001'),
 
     SMS_PROVIDER: z.enum(['log', 'sparrow', 'aakash']).default('log'),
     SMS_API_KEY: z.string().optional(),
     SMS_SENDER_ID: z.string().optional(),
+    /** Global daily send cap, all phones. Alerts at 80 %. */
+    SMS_DAILY_BUDGET: z.coerce.number().int().positive().default(500),
 
     /** Dev/staging only. Production validation rejects any value here. */
-    DEV_FIXED_OTP: z.string().length(6).optional(),
+    DEV_FIXED_OTP: z
+      .string()
+      .regex(/^[0-9]{6}$/, 'must be exactly 6 digits')
+      .optional(),
+
+    OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+    OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(60),
+    /** The database CHECK allows at most 10; stop before incrementing past it. */
+    OTP_MAX_VERIFY_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+    OTP_DAILY_CAP_PER_PHONE: z.coerce.number().int().positive().default(10),
+    OTP_DAILY_CAP_PER_IP: z.coerce.number().int().positive().default(30),
+
+    /** Console session cookies (admin/store). */
+    COOKIE_DOMAIN: z.string().optional(),
+    COOKIE_SECURE: bool.default(false),
+    /** Number of reverse proxies in front of the API; 0 means do not trust X-Forwarded-*. */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+
+    /** Application-side gate. Must remain a subset of the database CHECK on users.phone. */
+    PHONE_ALLOWED_REGEX: z
+      .string()
+      .default('^\\+9779[6-8][0-9]{8}$')
+      .refine((v) => {
+        try {
+          new RegExp(v);
+          return true;
+        } catch {
+          return false;
+        }
+      }, 'must be a valid regular expression'),
+
+    /** Exactly one instance may run scheduled jobs. */
+    RUN_JOBS: bool.default(true),
+
+    TOTP_ISSUER: z.string().min(1).default('E-Tarkari'),
 
     LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
     SENTRY_DSN: z.string().url().optional(),
 
-    SWAGGER_ENABLED: z
-      .enum(['true', 'false'])
-      .default('true')
-      .transform((v) => v === 'true'),
+    SWAGGER_ENABLED: bool.default(true),
   })
   .superRefine((value, ctx) => {
     const production = value.NODE_ENV === 'production';
+    // Staging is production-shaped: it holds real customer data, so the same
+    // unsafe-development settings must be refused there too.
+    const productionLike = production || value.NODE_ENV === 'staging';
 
-    if (production) {
+    if (productionLike) {
       const required: Array<keyof typeof value> = [
         'DATABASE_URL',
         'JWT_ACCESS_SECRET',
@@ -72,7 +158,7 @@ export const envSchema = z
           ctx.addIssue({
             code: 'custom',
             path: [key],
-            message: `${String(key)} is required when NODE_ENV=production`,
+            message: 'is required when NODE_ENV is production or staging',
           });
         }
       }
@@ -80,35 +166,120 @@ export const envSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['DEV_FIXED_OTP'],
-          message: 'DEV_FIXED_OTP must never be set in production',
-        });
-      }
-      if (value.SWAGGER_ENABLED) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['SWAGGER_ENABLED'],
-          message: 'Swagger must be disabled in production',
+          message: 'must never be set in production or staging',
         });
       }
       if (value.SMS_PROVIDER === 'log') {
         ctx.addIssue({
           code: 'custom',
           path: ['SMS_PROVIDER'],
-          message: 'SMS_PROVIDER=log is not allowed in production',
+          message: 'log is not allowed in production or staging: OTPs would never be delivered',
+        });
+      }
+      if (parseCorsOrigins(value.CORS_ORIGINS).includes('*')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGINS'],
+          message: 'must not contain a wildcard in production or staging',
         });
       }
     }
+
+    if (production) {
+      // Production only: these are acceptable on a single-instance staging box
+      // and unacceptable where real traffic runs.
+      if (!value.REDIS_URL) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['REDIS_URL'],
+          message:
+            'is required in production: the in-memory cache is per-process, so rate limits ' +
+            'and token deny-lists would not hold across instances',
+        });
+      }
+      if (!value.COOKIE_SECURE) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['COOKIE_SECURE'],
+          message: 'must be true in production: console cookies would travel over plaintext HTTP',
+        });
+      }
+    }
+
+    if (value.SWAGGER_ENABLED && production) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SWAGGER_ENABLED'],
+        message: 'must be false in production: the API surface would be published',
+      });
+    }
+
+    // Secrets that protect different things must not share a value. Sharing one
+    // means a leak of either weakens both, and it usually comes from someone
+    // copying a line in a deployment template.
+    const secrets: Array<[keyof typeof value, string | undefined]> = [
+      ['JWT_ACCESS_SECRET', value.JWT_ACCESS_SECRET],
+      ['JWT_REFRESH_SECRET', value.JWT_REFRESH_SECRET],
+      ['HMAC_KEY', value.HMAC_KEY],
+    ];
+    const seen = new Map<string, string>();
+    for (const [name, secret] of secrets) {
+      if (!secret) continue;
+      const fingerprint = createHash('sha256').update(secret).digest('hex');
+      const first = seen.get(fingerprint);
+      if (first) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `must differ from ${first}`,
+        });
+      } else {
+        seen.set(fingerprint, name);
+      }
+    }
+
+    // MIGRATION_DATABASE_URL is the owner role and must never be the runtime
+    // role: that would silently hand the API DDL rights.
+    if (
+      value.DATABASE_URL &&
+      value.MIGRATION_DATABASE_URL &&
+      value.DATABASE_URL === value.MIGRATION_DATABASE_URL
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MIGRATION_DATABASE_URL'],
+        message: 'must differ from DATABASE_URL: the API must not run with the migration role',
+      });
+    }
   });
 
-export type Env = z.infer<typeof envSchema>;
+/**
+ * The shape callers see. `CORS_ORIGINS` is a string on the way in and a parsed
+ * array on the way out, which is why the output type cannot be inferred
+ * directly from the input object.
+ */
+export type Env = z.infer<typeof envSchema> & { corsOrigins: string[] };
 
 /** Parses and validates the environment. Throws a readable, grouped error. */
 export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);
-  if (parsed.success) return parsed.data;
+  if (parsed.success) {
+    return {
+      ...parsed.data,
+      corsOrigins: parseCorsOrigins(parsed.data.CORS_ORIGINS),
+    };
+  }
 
+  // Only the variable name and the rule are printed. issue.message comes from
+  // our own schema definitions and never embeds the received value; issue.input
+  // does, so it is deliberately not used.
   const details = parsed.error.issues
-    .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+    .map((issue) => {
+      const name = issue.path.join('.') || '(root)';
+      return `  - ${name}: ${issue.message}`;
+    })
     .join('\n');
-  throw new Error(`Invalid environment configuration:\n${details}\n\nSee .env.example.`);
+  throw new Error(
+    `Invalid environment configuration (${parsed.error.issues.length} problem(s)):\n${details}\n\nSee .env.example.`,
+  );
 }

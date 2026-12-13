@@ -1,13 +1,27 @@
 import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
-import { ConfigModule } from './config/config.module.js';
+import { AppConfig, ConfigModule } from './config/config.module.js';
 import { HealthModule } from './modules/health/health.module.js';
-import { loggerConfig } from './common/logging/logger.config.js';
+import { buildLoggerConfig } from './common/logging/logger.config.js';
 
 @Module({
   imports: [
     ConfigModule,
-    LoggerModule.forRoot(loggerConfig),
+    // Built from the validated config, not process.env: the log level and the
+    // pretty-print decision then cannot disagree with what the schema accepted.
+    LoggerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [AppConfig],
+      // The type requires `providers` even though the factory needs none.
+      providers: [],
+      useFactory: (config: AppConfig) =>
+        buildLoggerConfig({
+          level: config.LOG_LEVEL,
+          // Pretty printing is for a human watching a terminal. It emits
+          // multi-line, coloured text, which a log collector cannot parse.
+          pretty: config.NODE_ENV === 'development',
+        }),
+    }),
     HealthModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...
   ],

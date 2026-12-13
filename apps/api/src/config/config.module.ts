@@ -3,7 +3,15 @@ import { validateEnv, type Env } from './env.schema.js';
 
 export const ENV = Symbol('ENV');
 
-/** Typed configuration access. Validation happens once, at boot. */
+/**
+ * Typed configuration access. Validation happens once, at boot, so every
+ * consumer reads an already-validated value and no module needs to defend
+ * against a missing variable.
+ *
+ * This is the ONLY place allowed to read `process.env`. Everything else injects
+ * this service, which keeps the validated set and the used set identical: a
+ * variable that no getter exposes cannot be read by accident.
+ */
 @Injectable()
 export class AppConfig implements Env {
   private readonly env: Env;
@@ -21,6 +29,7 @@ export class AppConfig implements Env {
   get APP_URL(): string {
     return this.env.APP_URL;
   }
+
   get DATABASE_URL(): string | undefined {
     return this.env.DATABASE_URL;
   }
@@ -33,9 +42,17 @@ export class AppConfig implements Env {
   get DB_SSL(): boolean {
     return this.env.DB_SSL;
   }
+  get DB_STATEMENT_TIMEOUT_MS(): number {
+    return this.env.DB_STATEMENT_TIMEOUT_MS;
+  }
+  get DB_IDLE_TX_TIMEOUT_MS(): number {
+    return this.env.DB_IDLE_TX_TIMEOUT_MS;
+  }
+
   get REDIS_URL(): string | undefined {
     return this.env.REDIS_URL;
   }
+
   get JWT_ACCESS_SECRET(): string | undefined {
     return this.env.JWT_ACCESS_SECRET;
   }
@@ -48,15 +65,30 @@ export class AppConfig implements Env {
   get JWT_REFRESH_TTL_DAYS(): number {
     return this.env.JWT_REFRESH_TTL_DAYS;
   }
+  get JWT_ISSUER(): string {
+    return this.env.JWT_ISSUER;
+  }
+  get JWT_AUDIENCE(): string {
+    return this.env.JWT_AUDIENCE;
+  }
+
   get ENCRYPTION_KEY(): string | undefined {
     return this.env.ENCRYPTION_KEY;
+  }
+  get ENCRYPTION_KEY_VERSION(): number {
+    return this.env.ENCRYPTION_KEY_VERSION;
   }
   get HMAC_KEY(): string | undefined {
     return this.env.HMAC_KEY;
   }
+
   get CORS_ORIGINS(): string {
     return this.env.CORS_ORIGINS;
   }
+  get corsOrigins(): string[] {
+    return this.env.corsOrigins;
+  }
+
   get SMS_PROVIDER(): Env['SMS_PROVIDER'] {
     return this.env.SMS_PROVIDER;
   }
@@ -66,9 +98,53 @@ export class AppConfig implements Env {
   get SMS_SENDER_ID(): string | undefined {
     return this.env.SMS_SENDER_ID;
   }
+  get SMS_DAILY_BUDGET(): number {
+    return this.env.SMS_DAILY_BUDGET;
+  }
+
   get DEV_FIXED_OTP(): string | undefined {
     return this.env.DEV_FIXED_OTP;
   }
+  get OTP_TTL_SECONDS(): number {
+    return this.env.OTP_TTL_SECONDS;
+  }
+  get OTP_RESEND_COOLDOWN_SECONDS(): number {
+    return this.env.OTP_RESEND_COOLDOWN_SECONDS;
+  }
+  get OTP_MAX_VERIFY_ATTEMPTS(): number {
+    return this.env.OTP_MAX_VERIFY_ATTEMPTS;
+  }
+  get OTP_DAILY_CAP_PER_PHONE(): number {
+    return this.env.OTP_DAILY_CAP_PER_PHONE;
+  }
+  get OTP_DAILY_CAP_PER_IP(): number {
+    return this.env.OTP_DAILY_CAP_PER_IP;
+  }
+
+  get COOKIE_DOMAIN(): string | undefined {
+    return this.env.COOKIE_DOMAIN;
+  }
+  get COOKIE_SECURE(): boolean {
+    return this.env.COOKIE_SECURE;
+  }
+  get TRUST_PROXY_HOPS(): number {
+    return this.env.TRUST_PROXY_HOPS;
+  }
+
+  get PHONE_ALLOWED_REGEX(): string {
+    return this.env.PHONE_ALLOWED_REGEX;
+  }
+  get phoneRegex(): RegExp {
+    return new RegExp(this.env.PHONE_ALLOWED_REGEX);
+  }
+
+  get RUN_JOBS(): boolean {
+    return this.env.RUN_JOBS;
+  }
+  get TOTP_ISSUER(): string {
+    return this.env.TOTP_ISSUER;
+  }
+
   get LOG_LEVEL(): Env['LOG_LEVEL'] {
     return this.env.LOG_LEVEL;
   }
@@ -79,15 +155,31 @@ export class AppConfig implements Env {
     return this.env.SWAGGER_ENABLED;
   }
 
-  /** Parsed CORS allowlist. */
-  get corsOrigins(): string[] {
-    return this.env.CORS_ORIGINS.split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean);
-  }
-
   get isProduction(): boolean {
     return this.env.NODE_ENV === 'production';
+  }
+
+  /** True where customer data is real, so development shortcuts must be refused. */
+  get isProductionLike(): boolean {
+    return this.env.NODE_ENV === 'production' || this.env.NODE_ENV === 'staging';
+  }
+
+  /**
+   * Ceiling reached only in development and test. A feature that needs a secret
+   * (JWT signing, OTP hashing) asserts it here and fails loudly if the operator
+   * has not supplied one, instead of silently signing with `undefined`.
+   */
+  requireSecret(
+    name: 'JWT_ACCESS_SECRET' | 'JWT_REFRESH_SECRET' | 'HMAC_KEY' | 'ENCRYPTION_KEY',
+  ): string {
+    const value = this.env[name];
+    if (!value) {
+      throw new Error(
+        `${name} is not set. It is optional only so that a developer can boot the API ` +
+          `before setting up auth; any feature that uses it requires a value. See .env.example.`,
+      );
+    }
+    return value;
   }
 }
 

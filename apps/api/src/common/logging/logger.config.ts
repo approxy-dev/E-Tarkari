@@ -3,48 +3,101 @@ import { randomUUID } from 'node:crypto';
 import type { Params } from 'nestjs-pino';
 
 /**
- * pino log configuration. Redaction is mandatory (Playbook 2.2 #2):
- * tokens, cookies, authorization headers and phone numbers never reach the logs.
+ * Fields whose values must never reach a log line.
+ *
+ * `*` matches one level, so the paths are listed explicitly rather than
+ * relying on a deep wildcard: pino's `redact` does not support `**`, and a
+ * pattern that silently matches nothing is worse than no pattern at all.
  */
-export const loggerConfig: Params = {
-  pinoHttp: {
-    level: process.env.LOG_LEVEL ?? 'info',
-    genReqId: (req: IncomingMessage, res: ServerResponse) => {
-      const existing = req.headers['x-request-id'];
-      const id =
-        typeof existing === 'string' && /^[\w-]{8,64}$/.test(existing) ? existing : randomUUID();
-      res.setHeader('x-request-id', id);
-      return id;
-    },
-    redact: {
-      paths: [
-        'req.headers.authorization',
-        'req.headers.cookie',
-        'req.headers["x-api-key"]',
-        'res.headers["set-cookie"]',
-        'req.body.password',
-        'req.body.code',
-        'req.body.otp',
-        'req.body.refreshToken',
-        'req.body.accessToken',
-        'req.body.phone',
-        '*.password',
-        '*.refreshToken',
-        '*.accessToken',
-        '*.nid',
-        '*.licenseNumber',
-      ],
-      censor: '[redacted]',
-    },
-    customProps: (req: IncomingMessage) => ({
-      requestId: (req as IncomingMessage & { id?: string }).id,
-    }),
-    transport:
-      process.env.NODE_ENV === 'development'
+const REDACT_PATHS = [
+  // Credentials travelling in headers.
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'req.headers["x-api-key"]',
+  'req.headers["x-csrf-token"]',
+  'res.headers["set-cookie"]',
+
+  // Request bodies. These arrive on the auth routes and are the highest-risk
+  // values in the system.
+  'req.body.phone',
+  // Login accepts an email or a phone; either one identifies a person.
+  'req.body.identifier',
+  'req.body.recipientPhone',
+  'req.body.password',
+  'req.body.currentPassword',
+  'req.body.newPassword',
+  'req.body.code',
+  'req.body.otp',
+  'req.body.totp',
+  'req.body.recoveryCode',
+  'req.body.refreshToken',
+  'req.body.accessToken',
+  'req.body.secretBase32',
+
+  // Nested shapes: pino serializes a value under the key it was logged with, so
+  // these cover `{ user: { password } }` and similar.
+  '*.password',
+  '*.currentPassword',
+  '*.newPassword',
+  '*.code',
+  '*.otp',
+  '*.totp',
+  '*.recoveryCode',
+  '*.refreshToken',
+  '*.accessToken',
+  '*.secret',
+  '*.secretBase32',
+  '*.token',
+
+  // PII that must not sit in logs: identity documents and the raw phone.
+  '*.nid',
+  '*.citizenshipNo',
+  '*.licenseNumber',
+  '*.phone',
+];
+
+/**
+ * pino log configuration. Redaction is mandatory (Playbook 2.2 #2): tokens,
+ * cookies, authorization headers and phone numbers never reach the logs.
+ *
+ * Built from validated config rather than `process.env`, so the log level and
+ * the pretty-printing decision come from the same place as every other setting
+ * and cannot drift from the schema.
+ */
+export function buildLoggerConfig(options: { level: string; pretty: boolean }): Params {
+  return {
+    pinoHttp: {
+      level: options.level,
+      genReqId: (req: IncomingMessage, res: ServerResponse) => {
+        // An inbound id is honoured only if it is safe to echo into a header
+        // and into every log line; anything else is replaced.
+        const existing = req.headers['x-request-id'];
+        const id =
+          typeof existing === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(existing)
+            ? existing
+            : randomUUID();
+        res.setHeader('x-request-id', id);
+        return id;
+      },
+      redact: {
+        paths: REDACT_PATHS,
+        censor: '[redacted]',
+        remove: false,
+      },
+      customProps: (req: IncomingMessage) => ({
+        requestId: (req as IncomingMessage & { id?: string }).id,
+      }),
+      // Pretty output is a developer convenience and must never be used where
+      // logs are collected: it is not one JSON object per line there.
+      transport: options.pretty
         ? { target: 'pino-pretty', options: { singleLine: true, colorize: true } }
         : undefined,
-    autoLogging: {
-      ignore: (req: IncomingMessage) => req.url === '/health' || req.url === '/ready',
+      autoLogging: {
+        ignore: (req: IncomingMessage) => req.url === '/health' || req.url === '/ready',
+      },
     },
-  },
-};
+  };
+}
+
+/** Exported for the redaction test, so the test and the runtime cannot drift. */
+export const redactPaths = REDACT_PATHS;

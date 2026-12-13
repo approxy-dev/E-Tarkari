@@ -47,14 +47,64 @@ Copy-Item apps/api/.env.example apps/api/.env
 Real `.env` files are gitignored. Only `*.example` files belong in the repo, and
 they must never hold a working credential.
 
-| Variable                              | Where                         | Purpose                                                     |
-| ------------------------------------- | ----------------------------- | ----------------------------------------------------------- |
-| `PGHOST` / `PGPORT` / `PGDATABASE`    | root `.env`                   | target database                                             |
-| `PGSUPERUSER` / `PGSUPERPASSWORD`     | root `.env`                   | creates the DB, roles and extensions. Never used by the API |
-| `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | root `.env`                   | runs migrations, owns the schema                            |
-| `DB_APP_USER` / `DB_APP_PASSWORD`     | root `.env` + `apps/api/.env` | the API's least-privilege runtime role                      |
-| `ENCRYPTION_KEY` / `HMAC_KEY`         | `apps/api/.env`               | 32-byte base64 keys for KYC encryption and OTP hashing      |
-| `CORS_ORIGINS`                        | `apps/api/.env`               | comma-separated allowed origins                             |
+### Root `.env` (database tooling)
+
+| Variable                              | Purpose                                                     |
+| ------------------------------------- | ----------------------------------------------------------- |
+| `PGHOST` / `PGPORT` / `PGDATABASE`    | target database                                             |
+| `PGSUPERUSER` / `PGSUPERPASSWORD`     | creates the DB, roles and extensions. Never used by the API |
+| `DB_OWNER_USER` / `DB_OWNER_PASSWORD` | runs migrations, owns the schema                            |
+| `DB_APP_USER` / `DB_APP_PASSWORD`     | the API's least-privilege runtime role                      |
+
+### `apps/api/.env`
+
+The API validates every variable below at boot (`src/config/env.schema.ts`) and
+refuses to start if any is missing or malformed. It prints the **names** of the
+bad variables, never their values.
+
+| Variable                        | Default                             | Notes                                                                                 |
+| ------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------- |
+| `NODE_ENV`                      | `development`                       | `development` / `test` / `staging` / `production`                                     |
+| `PORT`                          | `4000`                              |                                                                                       |
+| `APP_URL`                       | `http://localhost:4000`             | public base URL                                                                       |
+| `DATABASE_URL`                  | —                                   | must connect as `app_backend`                                                         |
+| `MIGRATION_DATABASE_URL`        | —                                   | owner role. Must differ from `DATABASE_URL`                                           |
+| `DB_POOL_MAX`                   | `10`                                |                                                                                       |
+| `DB_SSL`                        | `false`                             |                                                                                       |
+| `DB_STATEMENT_TIMEOUT_MS`       | `10000`                             | `0` disables                                                                          |
+| `DB_IDLE_TX_TIMEOUT_MS`         | `15000`                             | kills a transaction left open by a bug                                                |
+| `REDIS_URL`                     | —                                   | **required in production**; without it the cache is per-process                       |
+| `JWT_ACCESS_SECRET`             | —                                   | ≥32 chars, distinct from every other secret                                           |
+| `JWT_REFRESH_SECRET`            | —                                   | ≥32 chars                                                                             |
+| `JWT_ACCESS_TTL_SECONDS`        | `900`                               |                                                                                       |
+| `JWT_REFRESH_TTL_DAYS`          | `30`                                |                                                                                       |
+| `JWT_ISSUER` / `JWT_AUDIENCE`   | `etarkari-api` / `etarkari-clients` | checked on every token                                                                |
+| `ENCRYPTION_KEY`                | —                                   | exactly 32 bytes, base64. AES-256-GCM for TOTP secrets and KYC                        |
+| `ENCRYPTION_KEY_VERSION`        | `1`                                 | bump on rotation                                                                      |
+| `HMAC_KEY`                      | —                                   | ≥32 chars. OTP and recovery-code hashing                                              |
+| `CORS_ORIGINS`                  | `http://localhost:3000,3001`        | no wildcard in production or staging                                                  |
+| `SMS_PROVIDER`                  | `log`                               | `log` only; `sparrow`/`aakash` are not implemented yet. Refused in production/staging |
+| `SMS_API_KEY` / `SMS_SENDER_ID` | —                                   | provider credentials                                                                  |
+| `SMS_DAILY_BUDGET`              | `500`                               | global daily send cap                                                                 |
+| `DEV_FIXED_OTP`                 | —                                   | 6 digits. Refused outside development and test                                        |
+| `OTP_TTL_SECONDS`               | `300`                               |                                                                                       |
+| `OTP_RESEND_COOLDOWN_SECONDS`   | `60`                                |                                                                                       |
+| `OTP_MAX_VERIFY_ATTEMPTS`       | `5`                                 | must stay ≤10: the database has `CHECK (attempts <= 10)`                              |
+| `OTP_DAILY_CAP_PER_PHONE`       | `10`                                |                                                                                       |
+| `OTP_DAILY_CAP_PER_IP`          | `30`                                |                                                                                       |
+| `COOKIE_DOMAIN`                 | —                                   | console cookies                                                                       |
+| `COOKIE_SECURE`                 | `false`                             | **required `true` in production**                                                     |
+| `TRUST_PROXY_HOPS`              | `0`                                 | `0` means do not trust `X-Forwarded-*`                                                |
+| `PHONE_ALLOWED_REGEX`           | `^\+9779[6-8][0-9]{8}$`             | app-side phone gate; must stay a subset of the DB `CHECK`                             |
+| `RUN_JOBS`                      | `true`                              | `true` on exactly one instance                                                        |
+| `TOTP_ISSUER`                   | `E-Tarkari`                         | label in the authenticator app                                                        |
+| `LOG_LEVEL`                     | `info`                              |                                                                                       |
+| `SENTRY_DSN`                    | —                                   | optional                                                                              |
+| `SWAGGER_ENABLED`               | `true`                              | **must be `false` in production**                                                     |
+
+Production boot additionally refuses: a `DEV_FIXED_OTP`, `SMS_PROVIDER=log`, a
+CORS wildcard, `COOKIE_SECURE` false, no `REDIS_URL`, Swagger enabled, and any
+two secrets sharing a value.
 
 Details and the two-role model: `docs/runbooks/local-database.md`.
 

@@ -1,0 +1,170 @@
+import { Writable } from 'node:stream';
+import pino from 'pino';
+import { describe, expect, it } from 'vitest';
+import { buildLoggerConfig, redactPaths } from './logger.config.js';
+
+/**
+ * These tests run a real pino instance with the real redaction configuration and
+ * inspect what it emits. Asserting on the configuration object instead would
+ * pass even if a path were misspelled, because a pattern that matches nothing
+ * is indistinguishable from a pattern that works until something is logged.
+ */
+
+/** Collects everything the logger writes so a test can inspect it. */
+function captureStream(): { stream: Writable; text: () => string } {
+  let buffer = '';
+  const stream = new Writable({
+    write(chunk, _encoding, callback) {
+      buffer += chunk.toString();
+      callback();
+    },
+  });
+  return { stream, text: () => buffer };
+}
+
+function makeLogger() {
+  const captured = captureStream();
+  // Take the redaction rules from the production config, so the test and the
+  // application cannot drift apart.
+  const config = buildLoggerConfig({ level: 'info', pretty: false });
+  const logger = pino(
+    {
+      level: 'info',
+      redact: config.pinoHttp.redact,
+    },
+    captured.stream,
+  );
+  return { logger, text: captured.text };
+}
+
+describe('log redaction', () => {
+  it('removes an authorization header and a cookie', () => {
+    const { logger, text } = makeLogger();
+
+    logger.info(
+      {
+        req: {
+          method: 'POST',
+          url: '/api/v1/auth/login',
+          headers: {
+            authorization: 'Bearer SENTINEL-access-token-value',
+            cookie: 'et_rt=SENTINEL-refresh-cookie-value',
+            'x-api-key': 'SENTINEL-api-key-value',
+            'content-type': 'application/json',
+          },
+        },
+      },
+      'request',
+    );
+
+    const output = text();
+    expect(output).not.toContain('SENTINEL-access-token-value');
+    expect(output).not.toContain('SENTINEL-refresh-cookie-value');
+    expect(output).not.toContain('SENTINEL-api-key-value');
+    // The useful, non-secret parts must survive, or the log is worthless.
+    expect(output).toContain('/api/v1/auth/login');
+    expect(output).toContain('application/json');
+  });
+
+  it('removes passwords, OTP codes and tokens from a request body', () => {
+    const { logger, text } = makeLogger();
+
+    logger.info(
+      {
+        req: {
+          url: '/api/v1/auth/otp/verify',
+          body: {
+            phone: '+9779812345678',
+            password: 'SENTINEL-password-value',
+            code: 'SENTINEL-otp-code',
+            refreshToken: 'SENTINEL-refresh-token',
+            accessToken: 'SENTINEL-access-token',
+            totp: 'SENTINEL-totp',
+            recoveryCode: 'SENTINEL-recovery-code',
+            fullName: 'Sita Sharma',
+          },
+        },
+      },
+      'request',
+    );
+
+    const output = text();
+    for (const secret of [
+      'SENTINEL-password-value',
+      'SENTINEL-otp-code',
+      'SENTINEL-refresh-token',
+      'SENTINEL-access-token',
+      'SENTINEL-totp',
+      'SENTINEL-recovery-code',
+      '+9779812345678',
+    ]) {
+      expect(output, `${secret} leaked into the log`).not.toContain(secret);
+    }
+    expect(output).toContain('Sita Sharma');
+  });
+
+  it('removes secrets nested one level down, where services usually log them', () => {
+    const { logger, text } = makeLogger();
+
+    // A service logging its own inputs is the realistic leak: it is not the
+    // request body, so the `req.body.*` paths do not apply.
+    logger.info(
+      {
+        user: { id: 'u1', password: 'SENTINEL-nested-password' },
+        session: { refreshToken: 'SENTINEL-nested-refresh' },
+        result: { token: 'SENTINEL-nested-token' },
+      },
+      'service call',
+    );
+
+    const output = text();
+    expect(output).not.toContain('SENTINEL-nested-password');
+    expect(output).not.toContain('SENTINEL-nested-refresh');
+    expect(output).not.toContain('SENTINEL-nested-token');
+  });
+
+  it('redacts set-cookie on the response', () => {
+    const { logger, text } = makeLogger();
+
+    logger.info(
+      { res: { statusCode: 200, headers: { 'set-cookie': 'et_at=SENTINEL-session-cookie' } } },
+      'response',
+    );
+
+    expect(text()).not.toContain('SENTINEL-session-cookie');
+  });
+
+  it('covers the fields the auth endpoints actually receive', () => {
+    // Guards against someone adding a field to a DTO and forgetting the logger.
+    const required = [
+      'req.headers.authorization',
+      'req.headers.cookie',
+      'req.body.password',
+      'req.body.code',
+      'req.body.refreshToken',
+      'req.body.accessToken',
+      'req.body.newPassword',
+      'req.body.currentPassword',
+      'req.body.totp',
+      'req.body.recoveryCode',
+    ];
+    for (const path of required) {
+      expect(redactPaths, `${path} is not redacted`).toContain(path);
+    }
+  });
+});
+
+describe('buildLoggerConfig', () => {
+  it('pretty-prints only when asked, which is development only', () => {
+    expect(buildLoggerConfig({ level: 'info', pretty: true }).pinoHttp.transport).toBeDefined();
+    expect(buildLoggerConfig({ level: 'info', pretty: false }).pinoHttp.transport).toBeUndefined();
+  });
+
+  it('ignores health checks so they do not drown the log', () => {
+    const autoLogging = buildLoggerConfig({ level: 'info', pretty: false }).pinoHttp
+      .autoLogging as { ignore: (req: { url?: string }) => boolean };
+    expect(autoLogging.ignore({ url: '/health' })).toBe(true);
+    expect(autoLogging.ignore({ url: '/ready' })).toBe(true);
+    expect(autoLogging.ignore({ url: '/api/v1/orders' })).toBe(false);
+  });
+});
