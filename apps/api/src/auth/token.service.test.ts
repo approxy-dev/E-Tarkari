@@ -293,3 +293,94 @@ describe('TokenService.verify', () => {
     expect(String(error.cause)).toMatch(/expired/);
   });
 });
+
+describe('TokenService purpose tokens (T2.13 MFA / enrollment)', () => {
+  const service = new TokenService(configFor());
+
+  it('mints an mfa token that verifies for exactly that purpose', async () => {
+    const { token, expiresIn } = await service.signPurposeToken({
+      userId: CLAIMS.userId,
+      purpose: 'mfa',
+      ttlSeconds: 300,
+    });
+    expect(expiresIn).toBe(300);
+    const verified = await service.verifyPurposeToken(token, 'mfa');
+    expect(verified.userId).toBe(CLAIMS.userId);
+    expect(verified.purpose).toBe('mfa');
+  });
+
+  it('refuses an mfa token presented as an enroll token, and vice versa', async () => {
+    const mfa = await service.signPurposeToken({
+      userId: CLAIMS.userId,
+      purpose: 'mfa',
+      ttlSeconds: 300,
+    });
+    const enroll = await service.signPurposeToken({
+      userId: CLAIMS.userId,
+      purpose: 'mfa_enroll',
+      ttlSeconds: 600,
+    });
+    await expect(service.verifyPurposeToken(mfa.token, 'mfa_enroll')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+      statusCode: 401,
+    });
+    await expect(service.verifyPurposeToken(enroll.token, 'mfa')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+    });
+  });
+
+  it('refuses a purpose token presented as an access token', async () => {
+    // The escalation this prevents: a five-minute MFA token, issued after
+    // only a password, must never authenticate a request by itself.
+    const { token } = await service.signPurposeToken({
+      userId: CLAIMS.userId,
+      purpose: 'mfa',
+      ttlSeconds: 300,
+    });
+    await expect(service.verify(token)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  it('refuses an access token presented as a purpose token', async () => {
+    const { token } = await service.sign(CLAIMS);
+    await expect(service.verifyPurposeToken(token, 'mfa')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+    });
+    await expect(service.verifyPurposeToken(token, 'mfa_enroll')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+    });
+  });
+
+  it('refuses a forged purpose token that also carries role and sid', async () => {
+    // Correctly signed (the test knows the secret), with every access claim
+    // plus a purpose: the explicit purpose check in verify() is what refuses
+    // it, not the missing-claims check.
+    const forged = await craft({ payload: { purpose: 'mfa' } });
+    await expect(service.verify(forged)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  it('refuses an expired purpose token with the same MFA_INVALID', async () => {
+    const { token } = await service.signPurposeToken({
+      userId: CLAIMS.userId,
+      purpose: 'mfa',
+      ttlSeconds: -60,
+    });
+    await expect(service.verifyPurposeToken(token, 'mfa')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+    });
+  });
+
+  it('refuses garbage and wrong-secret purpose tokens identically', async () => {
+    const other = new TokenService(configFor({ JWT_ACCESS_SECRET: OTHER_SECRET }));
+    const { token } = await other.signPurposeToken({
+      userId: CLAIMS.userId,
+      purpose: 'mfa',
+      ttlSeconds: 300,
+    });
+    await expect(service.verifyPurposeToken(token, 'mfa')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+    });
+    await expect(service.verifyPurposeToken('garbage', 'mfa')).rejects.toMatchObject({
+      code: 'MFA_INVALID',
+    });
+  });
+});

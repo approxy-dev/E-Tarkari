@@ -108,4 +108,20 @@ export const Errors = {
    * anyone who knows the phone number.
    */
   accountSuspended: () => new AppError('ACCOUNT_SUSPENDED'),
+  /**
+   * The one answer to every failed console login: unknown identifier, wrong
+   * password, locked account, non-console account. Distinguishing any of
+   * them — including the lock — is an enumeration oracle, so the reason
+   * stays in the audit log and never reaches the client.
+   */
+  invalidCredentials: () => new AppError('INVALID_CREDENTIALS'),
+  /**
+   * A second-factor check failed: wrong or replayed TOTP code, wrong or
+   * already-used recovery code, or an MFA/enrollment token that is expired,
+   * tampered with, or minted for the other purpose. One code for all of
+   * them, for the same oracle reason as `otpInvalid`.
+   */
+  mfaInvalid: () => new AppError('MFA_INVALID'),
+  /** A cookie-authenticated unsafe request without a matching CSRF header. */
+  csrfInvalid: () => new AppError('CSRF_INVALID'),
 };

@@ -11,6 +11,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 import { CryptoModule } from './crypto/crypto.module.js';
 import { SmsModule } from './sms/sms.module.js';
 import { MobileAuthModule } from './auth/mobile-auth.module.js';
+import { ConsoleAuthModule } from './auth/console-auth.module.js';
 
 @Module({
   imports: [
@@ -38,6 +39,9 @@ import { MobileAuthModule } from './auth/mobile-auth.module.js';
     // `SessionModule` (T2.11), so their providers stay in the real graph —
     // which is what catches an `import type` DI failure at boot.
     MobileAuthModule,
+    // T2.13. Admin/store-owner/store-staff password + TOTP auth with cookie
+    // sessions. Imports the same Otp/Session modules; Nest deduplicates them.
+    ConsoleAuthModule,
     HealthModule,
     PublicConfigModule,
     // Phase 2+: AuthModule, UsersModule, AddressesModule, StoresModule, ...

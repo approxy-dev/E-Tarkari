@@ -257,6 +257,36 @@ export class SessionRepository {
     return rows.length;
   }
 
+  /**
+   * Revokes every live token of a user except one family's, and reports the
+   * families it ended.
+   *
+   * For a password change: the session making the change survives (the user
+   * just proved the current password from it), every other session ends.
+   * The family ids are returned because the deny-list is keyed by family —
+   * `deny:user:{id}` would kill the surviving session's access token too,
+   * which is exactly what this operation must not do.
+   */
+  async revokeAllExceptFamily(
+    client: TxClient,
+    userId: string,
+    keepFamilyId: string,
+  ): Promise<{ revokedTokens: number; familyIds: string[] }> {
+    const { rows } = await client.query<{ family_id: string }>(
+      `UPDATE refresh_tokens
+          SET revoked_at = COALESCE(revoked_at, now())
+        WHERE user_id = $1
+          AND family_id <> $2
+          AND revoked_at IS NULL
+        RETURNING family_id`,
+      [userId, keepFamilyId],
+    );
+    return {
+      revokedTokens: rows.length,
+      familyIds: [...new Set(rows.map((row) => row.family_id))],
+    };
+  }
+
   /** Hash a raw token for storage or lookup. The only correct way to compare one. */
   hash(token: string): string {
     return sha256Hex(token);

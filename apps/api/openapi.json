@@ -22,7 +22,7 @@
     },
     {
       "name": "auth",
-      "description": "Customer and rider OTP authentication."
+      "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
   ],
   "x-error-status": {
@@ -79,6 +79,12 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Access token from `POST /auth/otp/verify` or `POST /auth/refresh`."
+      },
+      "consoleCookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "et_at",
+        "description": "Console access-token cookie from register/login/refresh. A bearer access token is also accepted. Cookie-authenticated unsafe requests must send `X-CSRF-Token` equal to the `et_csrf` cookie."
       }
     },
     "schemas": {
@@ -113,6 +119,283 @@
           "maintenance"
         ],
         "description": "Configuration a client reads before authenticating.",
+        "additionalProperties": false
+      },
+      "ConsoleAuthUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Masked, e.g. `+977********678`. The full number is never returned."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account email, or null when none is set."
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "fullName",
+          "phone",
+          "email",
+          "preferredLanguage",
+          "status"
+        ],
+        "description": "The signed-in console user.",
+        "additionalProperties": false
+      },
+      "ConsoleEmptyBody": {
+        "type": "object",
+        "properties": {},
+        "default": {},
+        "additionalProperties": false,
+        "description": "No fields."
+      },
+      "ConsoleLoginBody": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "description": "Email address or Nepali mobile number, in any accepted spelling."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The account password. A wrong value is 401 `INVALID_CREDENTIALS`."
+          }
+        },
+        "required": [
+          "identifier",
+          "password"
+        ],
+        "additionalProperties": false,
+        "description": "Sign in to the console."
+      },
+      "ConsoleLoginResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ConsoleSessionResponse"
+          },
+          {
+            "$ref": "#/components/schemas/ConsoleMfaRequiredResponse"
+          },
+          {
+            "$ref": "#/components/schemas/ConsoleMfaEnrollmentRequiredResponse"
+          }
+        ]
+      },
+      "ConsoleLoginTotpBody": {
+        "type": "object",
+        "properties": {
+          "mfaToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The short-lived token from a login that answered `mfaRequired`. It is not a session and cannot be used as an access token."
+          },
+          "code": {
+            "type": "string",
+            "description": "The six-digit authenticator code. Exactly one of `code` / `recoveryCode`."
+          },
+          "recoveryCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A single-use recovery code from enrollment. Exactly one of `code` / `recoveryCode`."
+          }
+        },
+        "required": [
+          "mfaToken"
+        ],
+        "additionalProperties": false,
+        "description": "Complete a login that requires a second factor."
+      },
+      "ConsoleMfaEnrollmentRequiredResponse": {
+        "type": "object",
+        "properties": {
+          "mfaEnrollmentRequired": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "enrollToken": {
+            "type": "string",
+            "description": "Ten-minute token for the TOTP enrollment endpoints. No session exists yet."
+          }
+        },
+        "required": [
+          "mfaEnrollmentRequired",
+          "enrollToken"
+        ],
+        "description": "An admin with no confirmed second factor must enroll one before any session is issued. No cookies are set.",
+        "additionalProperties": false
+      },
+      "ConsoleMfaRequiredResponse": {
+        "type": "object",
+        "properties": {
+          "mfaRequired": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "mfaToken": {
+            "type": "string",
+            "description": "Five-minute token for `POST /auth/console/login/totp`. No session exists yet."
+          }
+        },
+        "required": [
+          "mfaRequired",
+          "mfaToken"
+        ],
+        "description": "The password was correct; a second factor is owed. No cookies are set.",
+        "additionalProperties": false
+      },
+      "ConsolePasswordChangeBody": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The account password. A wrong value is 401 `INVALID_CREDENTIALS`."
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem."
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "additionalProperties": false,
+        "description": "Change the signed-in console user’s password. Every other session is revoked; this one continues."
+      },
+      "ConsolePasswordResetBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "The console account’s phone, in any accepted spelling.",
+            "example": "+9779812345678"
+          },
+          "code": {
+            "type": "string",
+            "description": "The six-digit `reset_password` code from `POST /auth/otp/request`."
+          },
+          "newPassword": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem."
+          }
+        },
+        "required": [
+          "phone",
+          "code",
+          "newPassword"
+        ],
+        "additionalProperties": false,
+        "description": "Reset a console password with an SMS code. Revokes every session; sign in again with the new password afterwards."
+      },
+      "ConsoleRegisterBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "Nepali mobile number the signup code was sent to.",
+            "example": "+9779812345678"
+          },
+          "code": {
+            "type": "string",
+            "description": "The six-digit `signup` code from `POST /auth/otp/request`."
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "description": "The store owner’s name."
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "Optional login identifier. Stored unverified: nothing has proved ownership of the mailbox yet.",
+            "example": "owner@shop.example"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem."
+          }
+        },
+        "required": [
+          "phone",
+          "code",
+          "fullName",
+          "password"
+        ],
+        "additionalProperties": false,
+        "description": "Register a store owner with a verified phone and a password."
+      },
+      "ConsoleSessionResponse": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/ConsoleAuthUser"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Access-cookie lifetime in seconds. Refresh before it lapses."
+          }
+        },
+        "required": [
+          "user",
+          "expiresIn"
+        ],
+        "description": "A session was issued in cookies; this is who it belongs to.",
         "additionalProperties": false
       },
       "ErrorEnvelope": {
@@ -508,6 +791,85 @@
           "expiresIn"
         ],
         "description": "A fresh token pair. The previous refresh token is now revoked.",
+        "additionalProperties": false
+      },
+      "TotpEnrollConfirmBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The six-digit code from the authenticator app, proving the secret was stored."
+          },
+          "enrollToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The same enrollment token used to start. Omit it when confirming with an existing session."
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "description": "Confirm TOTP enrollment. The spec table lists only `code`; `enrollToken` is required in the no-session flow because otherwise the request names no account."
+      },
+      "TotpEnrollConfirmResponse": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/ConsoleAuthUser"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "recoveryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ten single-use recovery codes, shown once. Only HMAC hashes are stored."
+          }
+        },
+        "required": [
+          "user",
+          "expiresIn",
+          "recoveryCodes"
+        ],
+        "description": "Enrollment confirmed and a session issued in cookies. Store the recovery codes somewhere safe; they cannot be shown again.",
+        "additionalProperties": false
+      },
+      "TotpEnrollStartBody": {
+        "type": "object",
+        "properties": {
+          "enrollToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The token from a login that answered `mfaEnrollmentRequired`. Omit it when calling with an existing session (cookie or bearer)."
+          }
+        },
+        "default": {},
+        "additionalProperties": false,
+        "description": "Start (or restart) TOTP enrollment. Returns the secret exactly once."
+      },
+      "TotpEnrollStartResponse": {
+        "type": "object",
+        "properties": {
+          "otpauthUri": {
+            "type": "string",
+            "description": "`otpauth://` URI to render as a QR code for the authenticator app."
+          },
+          "secretBase32": {
+            "type": "string",
+            "description": "The same secret in base32, for manual entry. Shown once; the server stores it encrypted and never returns it again."
+          }
+        },
+        "required": [
+          "otpauthUri",
+          "secretBase32"
+        ],
+        "description": "A fresh, unconfirmed TOTP secret. Confirm with a code to enable it.",
         "additionalProperties": false
       },
       "ValidationFieldError": {
@@ -1052,6 +1414,959 @@
           },
           "401": {
             "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/register": {
+      "post": {
+        "operationId": "registerStoreOwner",
+        "summary": "Register a store owner",
+        "description": "Verifies a `signup` OTP for the phone (request one via `POST /auth/otp/request`), validates the password policy, and creates an active `store_owner`. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleRegisterBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registered and signed in. Session in cookies; phone masked in the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`OTP_INVALID`: the code is wrong, expired, exhausted or already used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`PHONE_TAKEN` or `EMAIL_TAKEN`: a live account already uses it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/login": {
+      "post": {
+        "operationId": "consoleLogin",
+        "summary": "Sign in to the console with a password",
+        "description": "Identifier is an email or Nepali mobile. Unknown identifier, wrong password and a locked account are the same 401 `INVALID_CREDENTIALS` (five failures lock the account for 15 minutes). Admins must have TOTP: without a confirmed factor the answer is `mfaEnrollmentRequired`, with one it is `mfaRequired` — in both cases no session or cookie is issued yet. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleLoginBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Either a session (cookies set), `mfaRequired`, or `mfaEnrollmentRequired` (no cookies in the MFA shapes).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleLoginResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`INVALID_CREDENTIALS`: see the operation description.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_SUSPENDED`: correct password, suspended account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/login/totp": {
+      "post": {
+        "operationId": "consoleLoginTotp",
+        "summary": "Complete a console login with a second factor",
+        "description": "Presents the `mfaToken` from login plus exactly one of a TOTP `code` or a single-use `recoveryCode`. A replayed TOTP code (same 30-second step spent twice) is refused. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleLoginTotpBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in. Session in cookies.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`MFA_INVALID`: wrong/replayed code, spent recovery code, or an expired/wrong-purpose `mfaToken`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_SUSPENDED`: the account was suspended after the password step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/totp/enroll/start": {
+      "post": {
+        "operationId": "startTotpEnrollment",
+        "summary": "Start TOTP enrollment",
+        "description": "Callable with an `enrollToken` (admin first login) or an existing console session. Creates or replaces the unconfirmed secret and returns it exactly once; any previous secret stops working immediately. Cookie-authenticated calls need `X-CSRF-Token`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "consoleCookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpEnrollStartBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The `otpauth://` URI and base32 secret, shown once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpEnrollStartResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED` (no session/token) or `MFA_INVALID` (bad/stale enroll token).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (non-console role) or `CSRF_INVALID` (missing CSRF header).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/totp/enroll/confirm": {
+      "post": {
+        "operationId": "confirmTotpEnrollment",
+        "summary": "Confirm TOTP enrollment and sign in",
+        "description": "Verifies a code against the pending secret, enables MFA, mints ten single-use recovery codes (shown once; only HMAC hashes are stored) and completes the login. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "consoleCookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpEnrollConfirmBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "MFA enabled, session in cookies, recovery codes in the body (once).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpEnrollConfirmResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED` or `MFA_INVALID`: wrong code or bad/stale enroll token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`, `ACCOUNT_SUSPENDED`, or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/refresh": {
+      "post": {
+        "operationId": "consoleRefresh",
+        "summary": "Rotate the console session",
+        "description": "Reads the `et_rt` cookie, rotates it (each refresh token is single-use; presenting a rotated one revokes the whole session family as suspected theft) and resets all three cookies. Exempt from CSRF: no access cookie is involved and `SameSite=Strict` withholds `et_rt` cross-site. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleEmptyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A fresh session in cookies. The presented refresh token is now revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsoleSessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`REFRESH_INVALID`, `REFRESH_REUSED` or `ACCOUNT_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/logout": {
+      "post": {
+        "operationId": "consoleLogout",
+        "summary": "End the console session",
+        "description": "Revokes the session family and clears all three cookies. Cookie-authenticated calls need `X-CSRF-Token`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "consoleCookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsoleEmptyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The session is ended and the cookies are cleared. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (non-console role) or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/password/reset": {
+      "post": {
+        "operationId": "consolePasswordReset",
+        "summary": "Reset a console password with an SMS code",
+        "description": "Verifies a `reset_password` OTP (request one via `POST /auth/otp/request`), sets the new password, clears any lockout and revokes every session. Console accounts only; a customer/rider phone is the same `OTP_INVALID` as a wrong code. No session is issued — sign in with the new password.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsolePasswordResetBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password reset; all sessions revoked and cookies cleared. No body."
+          },
+          "401": {
+            "description": "`OTP_INVALID`: the code or the account cannot reset this way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/console/password/change": {
+      "post": {
+        "operationId": "consolePasswordChange",
+        "summary": "Change the signed-in console password",
+        "description": "Verifies the current password, sets the new one, and revokes every other session; this session continues. Cookie-authenticated calls need `X-CSRF-Token`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "consoleCookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsolePasswordChangeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed; other sessions revoked. No body."
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`, or `INVALID_CREDENTIALS` for a wrong current password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
             "content": {
               "application/json": {
                 "schema": {

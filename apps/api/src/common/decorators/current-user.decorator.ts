@@ -14,6 +14,14 @@ export interface AuthenticatedUser {
   id: string;
   role: UserRole;
   sessionId: string;
+  /**
+   * How the access token arrived: an `Authorization` header the client set
+   * deliberately, or the `et_at` cookie the browser attaches automatically.
+   * Only the cookie form is CSRF-able, so `CsrfGuard` keys on this. Optional
+   * because guards written before T2.13 (and test doubles) do not set it;
+   * absence means bearer, the non-CSRF-able form.
+   */
+  authMethod?: 'bearer' | 'cookie';
 }
 
 /** A request that an auth guard has populated. */

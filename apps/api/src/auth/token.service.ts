@@ -49,6 +49,30 @@ export interface VerifiedAccessToken extends AccessTokenClaims {
   expiresAt: Date;
 }
 
+/**
+ * The two short-lived console-login tokens that are not sessions (T2.13).
+ *
+ * `mfa` proves the password step passed and a second factor is owed;
+ * `mfa_enroll` proves the password step passed for an admin who has no
+ * confirmed second factor yet and must enroll one before any session exists.
+ * Both are signed with the same key and issuer/audience as access tokens and
+ * are separated by the `purpose` claim alone — which is why `verify` refuses
+ * any token carrying a `purpose`, and `verifyPurposeToken` refuses any token
+ * whose purpose is not exactly the one expected. An access token presented
+ * as an MFA token (no purpose) and an MFA token presented as an access token
+ * (a purpose, and no `role`/`sid`) are both refused, and the tests forge
+ * both directions.
+ */
+export type TokenPurpose = 'mfa' | 'mfa_enroll';
+
+/** What a verified purpose token reveals: whose login it belongs to. */
+export interface VerifiedPurposeToken {
+  userId: string;
+  purpose: TokenPurpose;
+  jti: string;
+  expiresAt: Date;
+}
+
 @Injectable()
 export class TokenService {
   constructor(private readonly config: AppConfig) {}
@@ -123,6 +147,13 @@ export class TokenService {
       throw this.rejection(error);
     }
 
+    // A purpose token is not a session. It carries no `role`/`sid`, so
+    // `requiredClaims` already refuses it; this explicit check keeps that
+    // true if a future purpose token grows those claims for another reason.
+    if (payload.purpose !== undefined) {
+      throw this.rejection(new Error('purpose token presented as an access token'));
+    }
+
     // `requiredClaims` proved presence; this proves type. A token with
     // `role: 42` would otherwise reach the authorization guard as a truthy
     // number that matches no role, which is a confusing 403 rather than a
@@ -158,6 +189,90 @@ export class TokenService {
       issuedAt: new Date(issuedAt * 1000),
       expiresAt: new Date(expiresAt * 1000),
     };
+  }
+
+  /**
+   * Mints a purpose token (see `TokenPurpose`).
+   *
+   * Deliberately minimal claims — `sub` and `purpose`, no role and no
+   * session id: the token authorizes exactly one next step for exactly one
+   * user, and every extra claim is a thing a future verifier might start
+   * trusting. The caller sets the lifetime (5 minutes for `mfa`, 10 for
+   * `mfa_enroll`, per the spec); there is no default to get wrong.
+   */
+  async signPurposeToken(input: {
+    userId: string;
+    purpose: TokenPurpose;
+    ttlSeconds: number;
+  }): Promise<{ token: string; expiresIn: number }> {
+    const now = Math.floor(Date.now() / 1000);
+    const token = await new SignJWT({ purpose: input.purpose })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject(input.userId)
+      .setIssuer(this.config.JWT_ISSUER)
+      .setAudience(this.config.JWT_AUDIENCE)
+      .setIssuedAt(now)
+      .setExpirationTime(now + input.ttlSeconds)
+      .setJti(crypto.randomUUID())
+      .sign(this.secret());
+    return { token, expiresIn: input.ttlSeconds };
+  }
+
+  /**
+   * Verifies a purpose token for exactly one expected purpose.
+   *
+   * Every failure — expired, tampered, wrong purpose, an access token (which
+   * has no purpose claim at all) — is the same `MFA_INVALID`. The caller is
+   * mid-login and already proved the password; what it must not learn is
+   * which part of the second step it got wrong.
+   */
+  async verifyPurposeToken(
+    token: string,
+    expectedPurpose: TokenPurpose,
+  ): Promise<VerifiedPurposeToken> {
+    let payload: JWTPayload;
+    try {
+      const result = await jwtVerify(token, this.secret(), {
+        algorithms: ['HS256'],
+        issuer: this.config.JWT_ISSUER,
+        audience: this.config.JWT_AUDIENCE,
+        requiredClaims: ['sub', 'purpose', 'jti', 'exp', 'iat'],
+        clockTolerance: 5,
+      });
+      payload = result.payload;
+    } catch (error) {
+      throw this.purposeRejection(error);
+    }
+
+    const userId: unknown = payload.sub;
+    const purpose: unknown = payload.purpose;
+    const jti: unknown = payload.jti;
+    const expiresAt: unknown = payload.exp;
+    if (
+      typeof userId !== 'string' ||
+      purpose !== expectedPurpose ||
+      typeof jti !== 'string' ||
+      typeof expiresAt !== 'number'
+    ) {
+      throw this.purposeRejection(
+        new Error(`purpose token is not a ${expectedPurpose} token for a user`),
+      );
+    }
+
+    return { userId, purpose: expectedPurpose, jti, expiresAt: new Date(expiresAt * 1000) };
+  }
+
+  /** The one answer to a bad purpose token, with the reason kept for the log. */
+  private purposeRejection(error: unknown): AppError {
+    const reason =
+      error instanceof joseErrors.JWTExpired
+        ? 'expired'
+        : error instanceof Error
+          ? error.message
+          : 'unknown';
+    return new AppError('MFA_INVALID', undefined, {
+      cause: `purpose token rejected: ${reason}`,
+    });
   }
 
   /**

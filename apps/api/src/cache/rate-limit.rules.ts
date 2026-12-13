@@ -38,6 +38,16 @@ export const RATE_LIMITS = {
   otpVerify: { key: 'phone', limit: 10, windowSeconds: 15 * 60 },
   refresh: { key: 'ip', limit: 60, windowSeconds: 60 },
   passwordReset: { key: 'phone', limit: 5, windowSeconds: 60 * 60 },
+  /**
+   * Enrollment starts mint a fresh secret each time; bounded per user so a
+   * stolen enroll token cannot churn secrets (and invalidate the legitimate
+   * authenticator entry) in a loop. Enforced in the service, like the login
+   * and MFA limits, because the identity is known only after the token is
+   * verified — a route guard cannot key on it.
+   */
+  consoleEnrollStart: { key: 'user', limit: 10, windowSeconds: 15 * 60 },
+  /** Current-password guesses from a live session, per user. Service-enforced. */
+  consolePasswordChange: { key: 'user', limit: 10, windowSeconds: 15 * 60 },
   /** `GET /app/config` runs once per app launch; this bounds a misbehaving client. */
   appConfig: { key: 'ip', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;

@@ -3,40 +3,45 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 // erases type-only imports, which leaves Nest unable to resolve them at boot.
 import { SessionService } from '../../auth/session.service.js';
 import { TokenService } from '../../auth/token.service.js';
+import { ACCESS_COOKIE, cookieValue } from '../../auth/console-cookies.js';
 import type { AuthenticatedRequest } from '../decorators/current-user.decorator.js';
 import { Errors } from '../errors/app-error.js';
 
 /**
- * Authenticates a bearer access token. Nothing more.
+ * Authenticates an access token, from the `Authorization` header or the
+ * console's `et_at` cookie. Nothing more.
  *
- * ## Why this exists in T2.12 and not T2.14
+ * ## Why this exists before T2.14
  *
- * `POST /auth/logout` and `POST /auth/logout-all` are "any authenticated" in
- * the spec, but the full authorization layer — `JwtAuthGuard` with its
- * public-route handling, `RolesGuard`, ownership checks — is T2.14. Shipping
- * logout without authentication would let anyone revoke anyone's session by
- * presenting a refresh token, and shipping it behind a guard that pretends to
- * be the finished authorization layer would be worse. So this guard does the
- * one honest thing those two routes need today:
+ * The full authorization layer — `JwtAuthGuard` with its public-route
+ * handling, `RolesGuard`, ownership checks — is T2.14. Routes that need an
+ * authenticated caller today (mobile logout in T2.12, the console session
+ * routes in T2.13) use this guard, which does the one honest thing they
+ * need:
  *
- *   1. parse `Authorization: Bearer <token>` strictly;
- *   2. verify the token through `TokenService` (signature, algorithm, issuer,
- *      audience, expiry — every failure is the same `UNAUTHORIZED`);
+ *   1. extract the token (bearer header first, then the `et_at` cookie);
+ *   2. verify it through `TokenService` (signature, algorithm, issuer,
+ *      audience, expiry — every failure is the same `UNAUTHORIZED`, and a
+ *      purpose token such as an MFA token is refused there);
  *   3. refuse a token whose user or session is on the deny-list, so a logout
- *      or logout-all takes effect on the very next request rather than at
- *      access-token expiry;
- *   4. attach `{ id, role, sessionId }` for `@CurrentUser()`.
+ *      or password reset takes effect on the very next request rather than
+ *      at access-token expiry;
+ *   4. attach `{ id, role, sessionId, authMethod }` for `@CurrentUser()`.
  *
  * It makes **no role decision**. A route that needs one declares
- * `@ApiRoles(...)` for the document today and gets enforcement from T2.14's
- * `RolesGuard`, which can reuse this verification step. Until then, only
- * routes whose audience is genuinely "any authenticated user" may use it.
+ * `@ApiRoles(...)` for the document and checks the role in its service until
+ * T2.14's `RolesGuard` enforces it. It also does not load the user row: the
+ * token plus the deny-list is the session model, and logout in particular
+ * must keep working for an account suspended after issuance.
  *
- * It also does not load the user row. The token plus the deny-list is the
- * session model: an account suspended after issuance is cut off by revoking
- * its sessions (which writes the deny entry), not by a database read on
- * every request. Logout in particular must keep working for a suspended
- * account — ending a session is never the thing to refuse.
+ * ## Bearer wins over cookie, and a bad bearer is not rescued by a cookie
+ *
+ * When both are present the header decides. A client that explicitly sent a
+ * token must get the answer for *that* token; silently falling back to a
+ * cookie the browser attached would authenticate a request the client
+ * believed was anonymous-or-other, which is how confused-deputy bugs start.
+ * `authMethod` records which form won, because only the cookie form needs
+ * CSRF protection (`CsrfGuard`).
  */
 @Injectable()
 export class BearerAuthGuard implements CanActivate {
@@ -49,27 +54,73 @@ export class BearerAuthGuard implements CanActivate {
     if (context.getType() !== 'http') return false;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const token = bearerToken(request.headers.authorization);
-    if (token === null) throw Errors.unauthorized();
-
-    // Throws UNAUTHORIZED for expired, tampered, wrong-alg and malformed
-    // tokens alike; the reason stays in the log, never in the response.
-    const verified = await this.tokens.verify(token);
-
-    if (await this.sessions.isDenied(verified.userId, verified.sessionId)) {
-      // The session was revoked out from under this token (logout,
-      // logout-all, refresh reuse). Same answer as a bad token: the client
-      // only needs to know it must sign in again.
-      throw Errors.unauthorized();
-    }
-
-    request.user = {
-      id: verified.userId,
-      role: verified.role,
-      sessionId: verified.sessionId,
-    };
+    await authenticateRequest(request, this.tokens, this.sessions);
     return true;
   }
+}
+
+/**
+ * Authenticates when a credential is present, and allows the request through
+ * unauthenticated when none is.
+ *
+ * For the TOTP enrollment routes, whose caller is either a session or an
+ * `enrollToken` in the body: the guard cannot decide which without reading
+ * the (not yet validated) body, so it attaches the session identity when a
+ * token was presented and leaves the enroll-token path to the service. A
+ * presented-but-invalid token is still a 401 — "optional" means the
+ * credential may be absent, not that a bad one is ignored, or a stolen
+ * expired cookie would silently downgrade the request to the body-token
+ * path.
+ */
+@Injectable()
+export class OptionalBearerAuthGuard implements CanActivate {
+  constructor(
+    private readonly tokens: TokenService,
+    private readonly sessions: SessionService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() !== 'http') return false;
+
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const presented =
+      bearerToken(request.headers.authorization) !== null ||
+      cookieValue(request.headers.cookie, ACCESS_COOKIE) !== null;
+    if (!presented) return true;
+
+    await authenticateRequest(request, this.tokens, this.sessions);
+    return true;
+  }
+}
+
+/** Verifies the presented token and attaches the identity. Throws 401. */
+async function authenticateRequest(
+  request: AuthenticatedRequest,
+  tokens: TokenService,
+  sessions: SessionService,
+): Promise<void> {
+  const bearer = bearerToken(request.headers.authorization);
+  const cookie = bearer === null ? cookieValue(request.headers.cookie, ACCESS_COOKIE) : null;
+  const token = bearer ?? cookie;
+  if (token === null) throw Errors.unauthorized();
+
+  // Throws UNAUTHORIZED for expired, tampered, wrong-alg, malformed and
+  // purpose tokens alike; the reason stays in the log, never in the response.
+  const verified = await tokens.verify(token);
+
+  if (await sessions.isDenied(verified.userId, verified.sessionId)) {
+    // The session was revoked out from under this token (logout, password
+    // reset, refresh reuse). Same answer as a bad token: the client only
+    // needs to know it must sign in again.
+    throw Errors.unauthorized();
+  }
+
+  request.user = {
+    id: verified.userId,
+    role: verified.role,
+    sessionId: verified.sessionId,
+    authMethod: bearer !== null ? 'bearer' : 'cookie',
+  };
 }
 
 /**

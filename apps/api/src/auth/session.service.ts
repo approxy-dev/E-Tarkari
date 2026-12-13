@@ -83,6 +83,17 @@ export class SessionService {
   }
 
   /**
+   * The refresh lifetime in seconds, for the console cookie's max-age.
+   *
+   * The cookie must not outlive the token it carries (a browser presenting
+   * an expired refresh cookie earns a reuse-shaped failure) nor die before
+   * it (a silent logout). Reading it from here keeps one conversion.
+   */
+  get refreshTokenTtlSeconds(): number {
+    return this.refreshTtlSeconds;
+  }
+
+  /**
    * Starts a new session.
    *
    * ## The role is read here, never taken as an argument
@@ -368,6 +379,40 @@ export class SessionService {
 
     await this.denyUser(userId);
     return count;
+  }
+
+  /**
+   * Ends every session of a user except the named one.
+   *
+   * The password-change semantic: the caller proved the current password
+   * from `keepFamilyId`, so that session continues; every other family is
+   * revoked and deny-listed individually. A single `deny:user:{id}` entry
+   * cannot express this — it would deny the surviving session too — so the
+   * repository reports which families it ended and each gets its own
+   * `deny:sid:{family}` entry.
+   */
+  async revokeOthersForUser(
+    userId: string,
+    keepFamilyId: string,
+    context: SessionContext,
+  ): Promise<number> {
+    const { revokedTokens, familyIds } = await this.db.withTx(userId, async (client) => {
+      const result = await this.repo.revokeAllExceptFamily(client, userId, keepFamilyId);
+      await this.audit.record(client, {
+        actorUserId: userId,
+        action: 'auth.logout_all',
+        entityType: 'session',
+        entityId: userId,
+        data: { revokedTokens: result.revokedTokens, scope: 'other_sessions' },
+        ip: context.ip ?? null,
+      });
+      return result;
+    });
+
+    for (const familyId of familyIds) {
+      await this.denySession(familyId);
+    }
+    return revokedTokens;
   }
 
   /**

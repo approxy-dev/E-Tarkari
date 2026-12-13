@@ -965,3 +965,175 @@ customer and rider, `role: 'admin'` 422 with the code unburned, suspended 403, c
 sessions, push-token removal, and byte-identical `/otp/request` bodies for existing vs unknown
 phones across all three purposes. CI must still verify the same suite in its own database
 setup; nothing in T2.12 needs Redis.
+
+---
+
+#### T2.13 — Console auth (admin, store owner, store staff)
+
+### 18.1 The refresh cookie path in the spec would never be sent
+
+The spec scopes `et_rt` to path `/auth/console`. The routes are served under the global prefix at
+`/api/v1/auth/console/...`, and a browser only sends a cookie to paths under its `Path` — so the
+literal spec value makes refresh fail in every real browser while passing any test that sets the
+header by hand. The path is derived from `servedPath('auth', 'console')`, the same helper the
+OpenAPI document uses, so cookie scope and served routes cannot drift. The spec's intent (the
+refresh token is sent only to the console auth endpoints) is preserved; only the literal string
+changes. `et_at` and `et_csrf` stay at path `/`.
+
+Related cookie decisions: `Secure` comes from `COOKIE_SECURE` (config already refuses `false` in
+production; a Secure cookie over plain-http local development is silently dropped, which would
+make the console unusable on a developer machine), `Domain` from `COOKIE_DOMAIN` (unset =
+host-only, the safer default), max-ages from the token TTLs (CSRF follows the access token, and a
+fresh CSRF value is minted on every issue/rotation). Logout and password reset clear all three
+cookies at the same paths they were set.
+
+### 18.2 TOTP is implemented on `node:crypto`, not `otplib` (deviation from D8's library)
+
+D8 names `otplib`. The algorithm is RFC 6238 with the interoperable parameters (HMAC-SHA1 — the
+`otpauth://` standard, not a weakness to "upgrade" past authenticator apps — 30-second step, six
+digits, 160-bit secret, ±1 step window), and it is ~120 lines of pure functions. Implementing it
+directly avoids a new dependency whose API has changed across major versions, and the proof burden
+is met where it belongs: `totp.test.ts` asserts the RFC 6238 Appendix B vectors, window edges,
+and base32 round-trips. The secret is stored AES-256-GCM-encrypted (base32 plaintext, AAD purpose
+`user_mfa.secret_enc`) and returned exactly once, at enrollment start. Replay protection is the
+guarded `UPDATE ... WHERE last_used_step < $step`, so two concurrent submissions of the same code
+resolve to one success in the database, not in application timing. The confirming code's step
+becomes `last_used_step`, so it cannot be replayed as the first login code.
+
+### 18.3 Purpose tokens cannot become sessions, in either direction
+
+`mfaToken` (5 min, `purpose:'mfa'`) and `enrollToken` (10 min, `purpose:'mfa_enroll'`) are JWTs
+signed through `TokenService` with minimal claims (`sub` + `purpose`, no role, no `sid`).
+`verify()` (access tokens) refuses any token carrying a `purpose` claim — explicitly, not just via
+the missing `role`/`sid` — and `verifyPurposeToken` refuses any token whose purpose is not exactly
+the expected one, which includes access tokens (no purpose) and the sibling purpose token. Tests
+forge both directions, including a correctly signed token carrying every access claim plus a
+purpose. Every failure is the same `MFA_INVALID`.
+
+### 18.4 Login indistinguishability, including the lock and the null hash
+
+Unknown identifier, malformed identifier, a customer/rider account, wrong password, locked
+account and a NULL `password_hash` (the seeded console users) all answer `401
+INVALID_CREDENTIALS` and all spend an Argon2 verification (real or `verifyDummy()`), so neither
+body nor timing separates them. The spec's algorithm returns before the password check when
+locked; the dummy verify was added there deliberately, because an instant locked response against
+a ~55 ms wrong-password response is itself an oracle. Suspension is named only after a correct
+password; other non-active statuses answer `INVALID_CREDENTIALS` (audited `auth.login_blocked`
+with the status as reason). The failure counter is one atomic UPDATE (concurrent guesses cannot
+share an increment), locks at 5 for 15 minutes and resets the counter so the account starts clean
+after expiry. A correct password resets the counter even when a second factor is still owed
+(`last_login_at` waits for the completed login), and a hash minted under weaker Argon2 parameters
+is upgraded in place at that moment.
+
+Rate limits for login (IP 20/15 min **and** identifier 10/15 min), MFA (5/5 min per user),
+password reset (phone 5/hour), enrollment start (10/15 min per user) and password change
+(10/15 min per user) are enforced in `ConsoleAuthService`, not by `@RateLimit`: the route guard
+supports one key per route and keys on the submitted spelling, while these need two keys and/or
+the normalized identifier and/or an identity known only after token verification. The numbers
+still live in `cache/rate-limit.rules.ts`; identifier keys are SHA-256 hashed. Refresh keeps the
+route-level IP limit (60/min).
+
+### 18.5 Enrollment shape: confirm needs the token, rotation kills the old secret immediately
+
+The spec table gives `totp/enroll/confirm` the body `{ code }`, but in the no-session admin flow
+that names no account, so the body is `{ code, enrollToken? }` (omit the token when confirming
+with a session). Enrollment start upserts the pending secret — `app_backend` cannot DELETE
+`user_mfa` — resetting `enabled_at`/`last_used_step`, so there is never a window with two valid
+secrets; an abandoned re-enrollment leaves the next login offering enrollment again rather than
+locking the admin out. A stale enroll token (MFA has since been enabled) is refused rather than
+allowed to reset a working factor. Session-authenticated rotation revokes the previous session
+once the new one is issued. Confirm is a guarded update (`enabled_at IS NULL` and the exact
+ciphertext verified against) with the recovery-code inserts and audit in the same transaction, so
+concurrent confirms mint exactly one set of codes.
+
+**Known limitation, from the schema:** `app_backend` cannot UPDATE/DELETE `user_recovery_codes`
+(only `consume_recovery_code()` may mark one used), so recovery codes from a previous enrollment
+cannot be invalidated by the application and remain usable until spent. Rotating TOTP therefore
+accumulates valid recovery codes. Fixing this needs a migration (e.g. a SECURITY DEFINER
+`revoke_recovery_codes(user_id)`), not a wider grant; it is recorded here rather than silently
+worked around. Recovery codes are 16 characters from an unambiguous alphabet (~79 bits), shown
+once, stored as `HMAC(HMAC_KEY, "recovery|{userId}|{normalized}")`.
+
+### 18.6 Guards before T2.14: cookie-or-bearer, CSRF scoped to cookie callers
+
+`BearerAuthGuard` now also accepts the `et_at` cookie (bearer header wins when both are present;
+a bad bearer is not rescued by a good cookie) and records `authMethod` on the caller.
+`CsrfGuard` requires `X-CSRF-Token` == `et_csrf` only for unsafe methods authenticated by
+cookie — bearer requests are not CSRF-able, and login/register/refresh/reset have no session
+cookie to forge with (SameSite=Strict + rate limits). Enrollment uses `OptionalBearerAuthGuard`
+(credential may be absent; a presented-but-invalid one is still 401) because the caller is either
+a session or an enroll token in the body; if both are presented they must name the same user.
+Role enforcement for the console routes is a service check (`FORBIDDEN` for non-console roles)
+until T2.14's `RolesGuard`; `@ApiRoles` already declares the audience for the document and the
+future role-matrix test. Note the mobile logout routes now also accept the console cookie — same
+session model, same family revocation; harmless and arguably correct.
+
+### 18.7 Register, reset and change: the smaller decisions
+
+- **Register** returns `{ user, expiresIn }` + cookies (200, like mobile verify), the user object
+  mirroring T2.12 with masked phone plus `email`. Email is stored unverified
+  (`email_verified_at` stays NULL — nothing proved the mailbox). Duplicate phone/email answer
+  `PHONE_TAKEN`/`EMAIL_TAKEN` only after the OTP proof; each probing attempt costs a fresh OTP
+  under its cooldown/daily caps, which is what keeps the email answer from being a cheap oracle.
+  Password policy is checked in the schema with the phone in context, before the OTP is consumed.
+- **Password reset is console-only.** The `reset_password` OTP is consumed first, then a
+  customer/rider/unknown phone is the same `OTP_INVALID` as a wrong code; mobile OTP login is
+  unaffected. A suspended console account may reset (no session is granted) but still cannot sign
+  in. Reset clears lockout, revokes **all** sessions, clears cookies, answers 204 with no session
+  — the user signs in with the new password, including through MFA where enabled.
+- **Password change** keeps the current session and revokes every other family
+  (`SessionService.revokeOthersForUser`, deny-listing each ended family individually — a
+  `deny:user` entry would kill the surviving session too). Failed current-password attempts are
+  rate-limited per user but do not feed the login lockout: letting a stolen session lock the
+  account would hand the thief a denial-of-service. Answers 204; cookies are unchanged.
+- **Refresh** answers the same `{ user, expiresIn }` shape and resets all three cookies; a missing
+  `et_rt` cookie is `REFRESH_INVALID`. **Logout** revokes the access token's family and clears
+  cookies, 204.
+
+### 18.8 `create-admin` CLI
+
+`pnpm --filter @etarkari/api create-admin -- --phone ... --email ... --name ...` prompts for the
+password with echo disabled and a confirmation, or reads the first stdin line when piped (for
+provisioning automation). It refuses `--password` outright (argv is visible in process listings
+and shell history — the error says to treat a typed one as exposed), never reads the password from
+an environment variable (`/proc/<pid>/environ`), enforces the password policy with the phone in
+context, connects only via `MIGRATION_DATABASE_URL` (never falling back to `DATABASE_URL`),
+refuses `NODE_ENV=production` without `--confirm-production` before reading any password, inserts
+an active phone-verified admin with an `auth.admin_created` audit row (a new action name for
+T2.18's catalog to adopt), and prints the id with the phone masked — never the password.
+Measured while wiring it: under `vite-node` there is no argv marker distinguishing "run as script"
+from "imported" (`argv[1]` is the vite-node binary and the script path is consumed), so the logic
+lives in `scripts/create-admin-lib.ts` and `scripts/create-admin.ts` is a thin always-runs entry.
+
+### 18.9 Test counts at the end of T2.13
+
+PostgreSQL was reachable in this environment, so the DB suites ran for real; they still skip
+cleanly without `etarkari_test`.
+
+```
+@etarkari/api     63 files           801 passed, 19 skipped
+  of which   totp (RFC 6238 vectors)             20
+             console-cookies                     13
+             console-auth.service (unit, fakes)  34
+             console-auth.controller             15
+             console-auth.schema                  8
+             csrf.guard                          18
+             bearer-auth.guard (+cookie/optional) 27
+             token.service (+purpose tokens)     33
+             create-admin (unit refusals)         9
+             console-auth.e2e (real database)    11
+             create-admin.e2e (spawned CLI)       3
+pnpm lint, pnpm typecheck, openapi:check (17 paths): all green
+```
+
+The e2e suite covers the spec acceptance list: owner register → login (email and phone) →
+refresh rotation with reuse revoking the family → logout; admin enrollment-required with no
+cookies → enroll → confirm → TOTP login → replay refused → recovery code once; lockout at five
+with the correct password refused during the lock and accepted after owner-connection expiry;
+unknown vs wrong password identical in status/body/keys with both spending ≥25 ms of Argon2 work
+(measured ~55 ms here; the bound is deliberately loose); CSRF 403 without/with-wrong header and
+bearer exemption; reset and change revoking the right sessions; suspended naming; weak-password
+422 leaving the OTP alive; duplicate email 409; owner opt-in MFA rotation. Each test uses its own
+source IP (trust-proxy set as `main.ts` sets it) so the per-IP login limit is exercised per test
+instead of exhausted by the file. CI must still verify the same suites in its own database setup;
+nothing in T2.13 needs Redis.
