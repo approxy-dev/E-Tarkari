@@ -625,3 +625,135 @@ export const UpdateRiderCommissionBodySchema = registry.register(
     }),
 );
 export type UpdateRiderCommissionBody = z.infer<typeof UpdateRiderCommissionBodySchema>;
+
+/**
+ * Availability + location schemas (T6.03), recorded in
+ * `docs/phase6-notes.md` §3.
+ *
+ * Coordinates keep the module's `latitude`/`longitude` wire names
+ * (the addresses/stores/onboarding format — one format per fact),
+ * Nepal-bounds validated and stored longitude-first. A rider's
+ * own current pin is returned to the rider; it is never logged
+ * (logger redaction) or audited.
+ */
+
+const currentLatitudeSchema = z
+  .number()
+  .min(NEPAL_BOUNDS.minLat)
+  .max(NEPAL_BOUNDS.maxLat)
+  .openapi({
+    description: `Current latitude, within Nepal (${NEPAL_BOUNDS.minLat} to ${NEPAL_BOUNDS.maxLat}).`,
+    example: 28.687,
+  });
+
+const currentLongitudeSchema = z
+  .number()
+  .min(NEPAL_BOUNDS.minLng)
+  .max(NEPAL_BOUNDS.maxLng)
+  .openapi({
+    description: `Current longitude, within Nepal (${NEPAL_BOUNDS.minLng} to ${NEPAL_BOUNDS.maxLng}).`,
+    example: 80.589,
+  });
+
+export const RiderOnlineBodySchema = registry.register(
+  'RiderOnlineBody',
+  z
+    .object({
+      latitude: currentLatitudeSchema.optional(),
+      longitude: currentLongitudeSchema.optional(),
+    })
+    .strict()
+    .superRefine((body, ctx) => {
+      if ((body.latitude === undefined) !== (body.longitude === undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [body.latitude === undefined ? 'latitude' : 'longitude'],
+          params: { rule: 'coordinates_pair' },
+        });
+      }
+    })
+    .openapi({
+      description:
+        'Go online. The body may be empty when a location ping landed ' +
+        'within the last 5 minutes; otherwise send the current ' +
+        '`latitude`/`longitude` pair with the call (recorded like a ' +
+        'location ping) or ping first. Without a fresh location the ' +
+        'answer is 422 `LOCATION_REQUIRED`; without approved KYC it ' +
+        'is 403 `KYC_REQUIRED`; mid-delivery (`busy`) it is 409 ' +
+        '`RIDER_BUSY`. Already online is an idempotent success.',
+      additionalProperties: false,
+    }),
+);
+export type RiderOnlineBody = z.infer<typeof RiderOnlineBodySchema>;
+
+export const RiderLocationBodySchema = registry.register(
+  'RiderLocationBody',
+  z
+    .object({
+      latitude: currentLatitudeSchema,
+      longitude: currentLongitudeSchema,
+    })
+    .strict()
+    .openapi({
+      description:
+        'One location ping. Updates the rider’s current location on ' +
+        'every call and appends to the retained history at most ' +
+        'once per 30 seconds (judged in the database). Requires ' +
+        'approved KYC; allowed while `offline` (pre-online ' +
+        'positioning), `online` and `busy`.',
+      additionalProperties: false,
+    }),
+);
+export type RiderLocationBody = z.infer<typeof RiderLocationBodySchema>;
+
+export const RiderAvailabilitySchema = registry.register(
+  'RiderAvailability',
+  z
+    .object({
+      status: z.enum(RIDER_STATUSES).describe('Availability after the call.'),
+      kycStatus: z.enum(KYC_STATUSES),
+      latitude: z
+        .number()
+        .nullable()
+        .describe('The rider’s current latitude, or null before the first ping.'),
+      longitude: z.number().nullable().describe('The rider’s current longitude, or null.'),
+      locationUpdatedAt: z
+        .string()
+        .nullable()
+        .describe('ISO 8601 time of the last location ping, or null.'),
+    })
+    .openapi({
+      description: 'The rider’s availability and current pin after an online/offline call.',
+      additionalProperties: false,
+    }),
+);
+export type RiderAvailability = z.infer<typeof RiderAvailabilitySchema>;
+
+export const RiderLocationResponseSchema = registry.register(
+  'RiderLocationResponse',
+  z
+    .object({
+      status: z.enum(RIDER_STATUSES).describe('Availability (unchanged by a ping).'),
+      latitude: z.number().describe('The recorded current latitude.'),
+      longitude: z.number().describe('The recorded current longitude.'),
+      locationUpdatedAt: z.string().describe('ISO 8601 time this ping was recorded.'),
+      historyAppended: z
+        .boolean()
+        .describe(
+          'Whether this ping also appended a retained-history row ' +
+            '(at most one per 30 seconds); the current location ' +
+            'updates either way.',
+        ),
+      nextHistoryAt: z
+        .string()
+        .describe(
+          'ISO 8601 earliest time a ping will append history again. ' +
+            'Pings before it still update the current location.',
+        ),
+    })
+    .openapi({
+      description: 'A recorded location ping and the history-throttle state.',
+      additionalProperties: false,
+    }),
+);
+export type RiderLocationResponse = z.infer<typeof RiderLocationResponseSchema>;

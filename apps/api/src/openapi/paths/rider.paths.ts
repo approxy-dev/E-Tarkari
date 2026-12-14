@@ -5,6 +5,10 @@ import { ErrorEnvelopeSchema } from '../schemas/common.schema.js';
 import {
   AttachRiderDocumentBodySchema,
   CreateRiderBodySchema,
+  RiderAvailabilitySchema,
+  RiderLocationBodySchema,
+  RiderLocationResponseSchema,
+  RiderOnlineBodySchema,
   RiderProfileSchema,
   UpdateRiderBodySchema,
 } from '../schemas/rider.schema.js';
@@ -16,7 +20,8 @@ import {
 } from './health.paths.js';
 
 /**
- * Registers the rider-onboarding operations (T6.01). The `x-roles`
+ * Registers the rider-onboarding operations (T6.01) and the
+ * availability + location operations (T6.03). The `x-roles`
  * values duplicate the controller's `@Roles('rider')`;
  * `compareRoutes` checks the two agree at boot.
  */
@@ -160,6 +165,98 @@ export function registerRiderPaths(registry: OpenAPIRegistry): void {
       200: ok('The rider profile with the document attached.', RiderProfileSchema),
       401: UNAUTHORIZED_RESPONSE,
       403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: this rider account has not onboarded yet.'),
+      422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me', 'rider/online'),
+    operationId: 'goRiderOnline',
+    summary: 'Go online (available for dispatch)',
+    description:
+      'Rider role only; 404 before onboarding. Requires approved KYC ' +
+      '(403 `KYC_REQUIRED` otherwise, including a licence date that ' +
+      'has passed) and a current location: send the ' +
+      '`latitude`/`longitude` pair with the call, or ping ' +
+      '`POST /me/rider/location` within the last 5 minutes first — ' +
+      'without a fresh pin the answer is 422 `LOCATION_REQUIRED`. ' +
+      'Mid-delivery (`busy`) is 409 `RIDER_BUSY`; already online is ' +
+      'an idempotent success. Cookie-authenticated callers must ' +
+      'send the CSRF header.',
+    tags: ['riders'],
+    'x-roles': ['rider'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: RiderOnlineBodySchema } } },
+    },
+    responses: {
+      200: ok('Online, with the current pin.', RiderAvailabilitySchema),
+      401: UNAUTHORIZED_RESPONSE,
+      403: errorResponse('`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.'),
+      404: errorResponse('`NOT_FOUND`: this rider account has not onboarded yet.'),
+      409: errorResponse('`RIDER_BUSY`: a delivery is in progress.'),
+      422: errorResponse(
+        '`LOCATION_REQUIRED` without a fresh pin, or `VALIDATION_ERROR` ' +
+          'for coordinates outside Nepal / an unpaired coordinate.',
+      ),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me', 'rider/offline'),
+    operationId: 'goRiderOffline',
+    summary: 'Go offline (unavailable for dispatch)',
+    description:
+      'Rider role only; 404 before onboarding. Refused with 409 ' +
+      '`RIDER_BUSY` while a delivery is in hand (`busy`, or an ' +
+      'assigned/picked-up order) — finish or drop it first. Open ' +
+      'dispatch offers are cancelled with the flip. Already ' +
+      'offline is an idempotent success. No body. ' +
+      'Cookie-authenticated callers must send the CSRF header.',
+    tags: ['riders'],
+    'x-roles': ['rider'],
+    security: [{ bearerAuth: [] }],
+    responses: {
+      200: ok('Offline, with the last known pin.', RiderAvailabilitySchema),
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: this rider account has not onboarded yet.'),
+      409: errorResponse('`RIDER_BUSY`: a delivery is in progress.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me', 'rider/location'),
+    operationId: 'recordRiderLocation',
+    summary: 'Record a location ping',
+    description:
+      'Rider role only; 404 before onboarding. Requires approved ' +
+      'KYC (403 `KYC_REQUIRED`; an expired rider with a delivery ' +
+      'still in hand keeps pinging until it ends). Allowed while ' +
+      '`offline` (pre-online positioning), `online` and `busy`. ' +
+      'Every ping updates the current location; the retained ' +
+      'history appends at most once per 30 seconds, judged in the ' +
+      'database — the answer says whether it appended and when it ' +
+      'may again. Coordinates must be inside Nepal. Pings are ' +
+      'never audited or logged. Cookie-authenticated callers must ' +
+      'send the CSRF header.',
+    tags: ['riders'],
+    'x-roles': ['rider'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      body: { content: { 'application/json': { schema: RiderLocationBodySchema } } },
+    },
+    responses: {
+      200: ok('Recorded, with the history-throttle state.', RiderLocationResponseSchema),
+      401: UNAUTHORIZED_RESPONSE,
+      403: errorResponse('`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.'),
       404: errorResponse('`NOT_FOUND`: this rider account has not onboarded yet.'),
       422: VALIDATION_ERROR_RESPONSE,
       ...COMMON_ERROR_RESPONSES,

@@ -131,6 +131,13 @@ export const ERROR_CODES = [
   // document types so the console can point at them).
   'KYC_STATUS_CONFLICT',
   'KYC_DOCUMENTS_INCOMPLETE',
+  // Availability + location (T6.03): going offline (or back online)
+  // while a delivery is in hand is a conflict with current state
+  // (409, like the other status conflicts); going online without a
+  // fresh location is fixable by sending one (422, like
+  // KYC_DOCUMENTS_INCOMPLETE — params carry the freshness bound).
+  'RIDER_BUSY',
+  'LOCATION_REQUIRED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -299,6 +306,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // documents at approval 422 (fixable by attaching/replacing).
   KYC_STATUS_CONFLICT: 409,
   KYC_DOCUMENTS_INCOMPLETE: 422,
+  // T6.03: busy is a state conflict; a missing/stale location is
+  // fixable by the client sending a fresh ping.
+  RIDER_BUSY: 409,
+  LOCATION_REQUIRED: 422,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

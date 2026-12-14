@@ -543,6 +543,29 @@ export const RATE_LIMITS = {
    * guessing and replay loops from one address.
    */
   signedDownloadReads: { bucket: 'signedDownloadReads', key: 'ip', limit: 60, windowSeconds: 60 },
+  /**
+   * Rider availability toggles (T6.03): online/offline share one
+   * per-user bucket. A rider toggles a handful of times a shift;
+   * 60/15 min absorbs flaky-network retries and app restarts
+   * while bounding status flapping (each online also writes a
+   * location + audit row).
+   */
+  riderAvailabilityMutations: {
+    bucket: 'riderAvailabilityMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Rider location pings (T6.03): per user, generous but bounded.
+   * The mobile client pings roughly every 5–15 s while online or
+   * busy (4–12/min); 120/min is 2/s sustained — an order of
+   * magnitude of headroom for GPS burst retries, while still
+   * capping a stuck client loop. History appends are throttled
+   * to one per 30 s in the database regardless, so the bucket
+   * bounds current-location writes, not retained rows.
+   */
+  riderLocationPings: { bucket: 'riderLocationPings', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

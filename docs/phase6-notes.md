@@ -398,3 +398,169 @@ operations). The test database was recreated
 accumulated rows from earlier runs had pushed the categories
 suite past its 100-row page, an unrelated pre-existing
 fragility. No migration, so no `db:verify`.
+
+---
+
+## 3. T6.03 — Availability + location
+
+No migration: `riders.status` (`offline`/`online`/`busy`),
+`current_location`, `location_updated_at` and the partitioned
+`rider_location_history` already carry everything. Three
+operations in the riders module, rider-role only:
+`POST /me/rider/online`, `POST /me/rider/offline`,
+`POST /me/rider/location`. Two new error codes (79 codes):
+`RIDER_BUSY` (409) and `LOCATION_REQUIRED` (422), en+ne.
+OpenAPI regenerated (120 paths, 165 operations) with the shared
+client; role matrix gained the three answers (not-onboarded
+online/offline 404, empty ping 422). Rate limits
+`riderAvailabilityMutations` 60/15 min and `riderLocationPings`
+120/min per user (§3.4). CSRF on every mutation. Coordinates
+keep the module's `latitude`/`longitude` wire names (the
+addresses/stores/onboarding format — one format per fact),
+Nepal-bounds validated, stored longitude-first.
+
+### 3.1 Online: KYC + a fresh pin, body pin wins
+
+Online requires approved KYC and a _current_ location. The body
+may carry the pin (`{latitude, longitude}`, pair-validated) —
+the mobile flow is one tap, one GPS fix, one call — and it is
+recorded exactly like a ping before the status flips, so
+`chk_online_has_location`/`chk_online_requires_kyc` only see the
+final state. Without a body pin, the last ping must be within
+**5 minutes** (`ONLINE_LOCATION_MAX_AGE_MINUTES`), else 422
+`LOCATION_REQUIRED` with `maxLocationAgeMinutes` in params:
+dispatch (T6.04) ranks by `current_location`, and a pin from
+yesterday would offer work to a rider nowhere near it; five
+minutes absorbs ping-then-pocket-the-phone without going stale.
+Not onboarded is 404 (the profile does not exist — deliberately
+not the KYC helper's `not_onboarded` 403, so the client routes
+to onboarding, not to a KYC-pending screen); pending/rejected/
+expired KYC is 403 `KYC_REQUIRED` with `kycStatus` in params.
+An approved rider whose licence date has already passed is the
+same 403 (`kycStatus: 'expired'`) even before the nightly job
+flips the row (§3.3) — the daily cadence bounds how long the row
+says `approved`, not whether the rider can work. Already-online
+is an idempotent success (a body pin still records); `busy`
+refuses 409 `RIDER_BUSY`, because flipping busy back to online
+would invite dispatch mid-delivery.
+
+### 3.2 Offline: busy refuses, open offers cancel
+
+Offline refuses 409 `RIDER_BUSY` when the rider is `busy`
+**or** holds an order in `rider_assigned`/`picked_up` (directly
+or via an accepted assignment on such an order — the order
+status is the judge, since an accepted assignment row outlives
+its delivery). Either signal refuses, so an inconsistent row
+cannot be walked away from mid-delivery; finishing or dropping
+(T6.06) is the way out. Open (`offered`) assignments cancel in
+the same transaction: they were offered because the rider was
+online, and the accept trigger does not re-check availability —
+leaving them open would let an offline rider accept into an
+assigned order the `busy` flip then cannot mark. Already-offline
+is an idempotent success, and offline is never KYC-gated (a
+revoked rider is already forced offline by that path; trapping
+anyone else online helps nobody).
+
+### 3.3 Location pings: approved only, DB-throttled history
+
+A ping requires approved KYC in any availability — offline
+pinging is allowed (pre-online positioning, so the online call
+that follows needs no body), busy pinging is the delivery
+trail, and a pending/rejected rider's precise location is never
+collected at all. One exception: a rider the licence job
+expired mid-delivery (forced offline, order still in hand)
+keeps pinging until the delivery ends, so customer tracking
+(T6.07) does not go dark on an order already moving; they still
+cannot go online or take new work.
+
+Every ping updates `current_location`/`location_updated_at`;
+`rider_location_history` appends at most once per **30
+seconds**, judged in one SQL statement against the last retained
+row under the rider row lock (concurrent pings serialise, so the
+throttle cannot race) — never trusted to the client. The answer
+carries `historyAppended` and `nextHistoryAt` so the client can
+pace without guessing; early pings are never refused, they just
+do not append. The table is month-partitioned with a DEFAULT
+partition (verified live: current + two months + default exist,
+default empty), so a month the owner-role partition cron missed
+lands rows in `rider_location_history_default` instead of
+failing the ping — sticky, per `docs/ops-jobs.md`, but silent
+and slow-growing at one row per rider per 30 s. The API inserts
+as `app_backend` (INSERT grant verified; no DDL, no owner
+switch, no definer function). `app_backend` also holds
+UPDATE/DELETE grants on the table — the append-only trigger is
+what enforces retention, as the schema intended; revoking the
+grants to match the ledger pattern is a hardening migration for
+a later task, not a silent change here. Pings are **never
+audited and never logged** (volume and privacy; logger redaction
+gained `latitude`/`longitude` in bodies and nested shapes) —
+history is the record, and it is the rider's own pin that the
+responses return.
+
+### 3.4 Licence-expiry job, audit ownership, rate limits
+
+`rider-licence-expiry`, daily, in `maintenance-jobs.ts` (null
+actor, `docs/ops-jobs.md` updated): `approved` riders whose
+`license_expiry` is on/before today (Asia/Kathmandu — the same
+line onboarding and approval draw, where expiry today is
+already unusable) flip to `offline` + `kyc_status='expired'` in
+one statement, the licence document to `expired` beside it (the
+`expired` document status T6.02 reserved for this job). Only
+approved riders flip: pending stays in the review queue (where
+approval refuses a lapsed licence), rejected keeps its reason,
+already-expired matches nothing — which is also the
+idempotence. A busy rider is forced offline too (an expired
+licence cannot legally ride, and `busy` + `expired` would
+violate `chk_online_requires_kyc`); their order stays assigned
+and the §3.3 ping exception covers the trail. Renewal is a
+licence-date PATCH, which re-pends KYC (§1.2). Non-zero runs log
+at `warn`.
+
+Audit (§3 rule 8): `trg_audit_riders_u` does not watch
+`status`, so the API owns `rider.online` / `rider.offline`
+(entity `rider`, from/to status, cancelled-offer count on
+offline — never coordinates). The job's KYC flip is
+trigger-snapshotted as `riders.update`, so the API writes the
+cause beside it: `rider.license_expired` (actor null, expiry
+date, availability/KYC before/after, document flag) — the
+`rider.kyc_reject` pairing. Idempotent repeats write nothing.
+`chk_online_has_location` now maps to `LOCATION_REQUIRED` in
+`db-error-mapper.ts` (was generic `VALIDATION_ERROR`): the
+service pre-check answers that code first, and the DB backstop
+must answer the same.
+
+Rate limits: availability toggles share 60/15 min per user (a
+handful per shift; absorbs flaky-network retries, bounds
+flapping). Pings get 120/min per user — the client pings every
+5–15 s while online/busy (4–12/min), so 120 is 2/s sustained,
+an order of magnitude of headroom for GPS burst retries while
+capping a stuck loop; retained history is throttled in the DB
+regardless, so the bucket bounds current-pin writes, not rows.
+
+### 3.5 Tests and verification
+
+New: rules tests (freshness boundary incl. clock skew,
+licence-expiry line), service tests (3: online gates/audit/
+idempotence/lapsed licence, offline busy/active/offers/
+idempotence, ping gates incl. expired-with-delivery and
+never-audited), job tests (2: Kathmandu boundary, audit shape,
+no-op rerun; definitions now nine jobs), logger coordinate
+redaction, audit catalog entries, role-matrix entries, shared
+dispatch count 162 → 165, mapper constraint remapped, and
+`test/rider-availability.e2e.test.ts` (4 tests: non-rider 403 /
+not-onboarded 404 / pending 403 with nothing collected,
+fresh-pin gate + offline ping + two pings one history row with
+the pin still moving + online/offline audit without coordinates
+
+- online-with-body-pin, busy refusing both flips while pinging,
+  licence job forcing offline/expired with document and audit
+  then rerun no-op and gates answering expired).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2761 passed / 19 skipped (186
+files; the Redis contract), API e2e 1153 passed (46 files),
+shared 85 passed, `shared:check-i18n` 79 codes en+ne,
+`openapi:check` and `check:api-types` clean (120 paths, 165
+operations). The test database was recreated
+(`pnpm db:test-create`) before the API and e2e gates, as in
+T6.02. No migration, so no `db:verify`.

@@ -139,7 +139,9 @@
     "VEHICLE_NUMBER_TAKEN": "That vehicle number is already registered. Check the number and try again.",
     "RIDER_ALREADY_ONBOARDED": "You already have a rider profile. You can update it instead.",
     "KYC_STATUS_CONFLICT": "This rider's current KYC status does not allow that change.",
-    "KYC_DOCUMENTS_INCOMPLETE": "The required KYC documents are not all present and accepted yet."
+    "KYC_DOCUMENTS_INCOMPLETE": "The required KYC documents are not all present and accepted yet.",
+    "RIDER_BUSY": "You cannot change availability while a delivery is in progress. Finish or drop the delivery first.",
+    "LOCATION_REQUIRED": "A current location is required to go online. Turn on location and try again."
   },
   "units": {
     "kg": "kg",

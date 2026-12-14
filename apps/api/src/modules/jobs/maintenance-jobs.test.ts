@@ -11,6 +11,7 @@ import {
   ORDER_EXPIRY_JOB,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
+  RIDER_LICENCE_EXPIRY_JOB,
   UPLOAD_CLEANUP_JOB,
   type DriftAlertHook,
   type MoneyReconciliationAlertHook,
@@ -97,7 +98,7 @@ function build(
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the eight jobs with their cadences and staggered first runs', () => {
+  it('registers the nine jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -108,6 +109,7 @@ describe('MaintenanceJobs definitions', () => {
       [BATCH_EXPIRY_JOB, DAY_MS, 8 * 60 * 1000],
       [CART_CLEANUP_JOB, DAY_MS, 9 * 60 * 1000],
       [ORDER_EXPIRY_JOB, 60 * 1000, 30 * 1000],
+      [RIDER_LICENCE_EXPIRY_JOB, DAY_MS, 11 * 60 * 1000],
       [MONEY_RECONCILIATION_JOB, DAY_MS, 10 * 60 * 1000],
     ]);
   });
@@ -546,5 +548,81 @@ describe('money-reconciliation (T5.09)', () => {
     const second = build({ reconciliationRows: rows });
     await expect(second.jobs.reconcileMoney(NOW)).resolves.toEqual(result);
     expect(second.moneyAlerts).toEqual(first.moneyAlerts);
+  });
+});
+
+describe('rider-licence-expiry (T6.03)', () => {
+  function buildLicence(rows: Array<Record<string, string>>) {
+    const queries: Array<{ text: string; params: readonly unknown[] }> = [];
+    const txActors: Array<string | null> = [];
+    const audits: Array<Record<string, unknown>> = [];
+    let call = 0;
+    const client = {
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        call += 1;
+        // First statement flips riders; the rest expire documents.
+        return call === 1 ? { rows, rowCount: rows.length } : { rows: [], rowCount: 1 };
+      },
+    } as unknown as TxClient;
+    const db = {
+      withTx: async <T>(actor: string | null, fn: (c: TxClient) => Promise<T>): Promise<T> => {
+        txActors.push(actor);
+        return fn(client);
+      },
+    } as unknown as DbService;
+    const hook: DriftAlertHook = { onInventoryDrift: () => undefined };
+    const audit = {
+      record: async (_client: TxClient, event: Record<string, unknown>) => {
+        audits.push(event);
+        return true;
+      },
+    } as unknown as AuditService;
+    return { jobs: new MaintenanceJobs(db, hook, undefined, audit), queries, txActors, audits };
+  }
+
+  it('expires approved riders on/before the Kathmandu today, auditing each', async () => {
+    const fakes = buildLicence([
+      {
+        id: '99999999-9999-4999-8999-999999999999',
+        old_status: 'online',
+        license_expiry: '2026-12-14',
+      },
+    ]);
+    // 2026-12-13T19:00Z is already 2026-12-14 in Kathmandu.
+    const result = await fakes.jobs.expireRiderLicences(Date.parse('2026-12-13T19:00:00.000Z'));
+    expect(result).toEqual({ rowsAffected: 1, detail: 'expired=1' });
+    expect(fakes.txActors).toEqual([null]);
+    expect(fakes.queries[0]?.text).toContain("kyc_status = 'approved'");
+    expect(fakes.queries[0]?.text).toContain('license_expiry <= $1::date');
+    expect(fakes.queries[0]?.text).toContain("status = 'offline', kyc_status = 'expired'");
+    expect(fakes.queries[0]?.params).toEqual(['2026-12-14']);
+    expect(fakes.queries[1]?.text).toContain('rider_documents');
+    expect(fakes.queries[1]?.text).toContain("doc_type = 'license'");
+    expect(fakes.audits).toEqual([
+      expect.objectContaining({
+        actorUserId: null,
+        action: 'rider.license_expired',
+        entityType: 'rider',
+        entityId: '99999999-9999-4999-8999-999999999999',
+        oldData: { kycStatus: 'approved', status: 'online' },
+        data: expect.objectContaining({
+          kycStatus: 'expired',
+          status: 'offline',
+          licenseExpiry: '2026-12-14',
+          licenseDocumentExpired: true,
+        }),
+      }),
+    ]);
+  });
+
+  it('nothing lapsed is a clean no-op (twice-run safe)', async () => {
+    const fakes = buildLicence([]);
+    await expect(fakes.jobs.expireRiderLicences(NOW)).resolves.toEqual({
+      rowsAffected: 0,
+      detail: 'expired=0',
+    });
+    expect(fakes.queries).toHaveLength(1);
+    expect(fakes.audits).toEqual([]);
   });
 });

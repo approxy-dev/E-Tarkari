@@ -121,3 +121,53 @@ export function assertKycApproved(kycStatus: KycStatus | null | undefined): void
 export function isKycApproved(kycStatus: KycStatus | null | undefined): boolean {
   return kycStatus === 'approved';
 }
+
+/**
+ * Availability + location (T6.03), recorded in
+ * `docs/phase6-notes.md` §3.
+ *
+ * Going online needs a *current* location, not merely a stored
+ * one: dispatch (T6.04) ranks by `current_location`, and a pin
+ * from yesterday would offer work to a rider who is nowhere near
+ * it. Five minutes is the bound — long enough that a rider who
+ * pinged, pocketed the phone and tapped "online" is not refused,
+ * short enough that the pin still means "here". The online body
+ * may carry a fresh pin instead (the mobile flow: one tap, one
+ * GPS fix, one call), which is recorded exactly like a location
+ * ping before the status flips.
+ */
+export const ONLINE_LOCATION_MAX_AGE_MINUTES = 5;
+
+/**
+ * `rider_location_history` appends at most one row per rider per
+ * 30 seconds (roadmap T6.03). The throttle is judged in the
+ * database against the last history row, under the rider row
+ * lock — never trusted to the client — while `current_location`
+ * still updates on every ping, so tracking stays live and only
+ * the retained trail is sampled.
+ */
+export const LOCATION_HISTORY_THROTTLE_SECONDS = 30;
+
+/** Whether a stored location is fresh enough to go online on. */
+export function isLocationFresh(
+  locationUpdatedAt: Date | null,
+  now: Date,
+  maxAgeMinutes: number = ONLINE_LOCATION_MAX_AGE_MINUTES,
+): boolean {
+  if (locationUpdatedAt === null) return false;
+  const ageMs = now.getTime() - locationUpdatedAt.getTime();
+  // A small future skew (clock drift between app and DB) is fresh,
+  // not stale; the bound only refuses age.
+  return ageMs <= maxAgeMinutes * 60 * 1000;
+}
+
+/**
+ * Whether the licence is already unusable on `today` (Kathmandu):
+ * the onboarding/approval boundary — expiry on or before today
+ * refuses (`isAcceptableLicenseExpiry` requires strictly after
+ * today) — so the expiry job and the online gate use the same
+ * line the rest of the rider module already drew.
+ */
+export function isLicenseExpiredOn(licenseExpiry: string, today: string): boolean {
+  return licenseExpiry <= today;
+}

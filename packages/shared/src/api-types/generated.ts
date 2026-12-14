@@ -221,6 +221,15 @@ export interface paths {
   "/api/v1/me/rider/documents/{docType}": {
     put: operations["attachRiderDocument"];
   };
+  "/api/v1/me/rider/location": {
+    post: operations["recordRiderLocation"];
+  };
+  "/api/v1/me/rider/offline": {
+    post: operations["goRiderOffline"];
+  };
+  "/api/v1/me/rider/online": {
+    post: operations["goRiderOnline"];
+  };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
   };
@@ -2343,7 +2352,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED.
        */
       code: string;
       /**
@@ -4399,6 +4408,28 @@ export interface components {
       status: "pending" | "approved" | "rejected";
     };
     /**
+     * The rider’s availability and current pin after an online/offline call.
+     */
+    RiderAvailability: {
+      kycStatus: "pending" | "approved" | "rejected" | "expired";
+      /**
+       * The rider’s current latitude, or null before the first ping.
+       */
+      latitude: number | null;
+      /**
+       * ISO 8601 time of the last location ping, or null.
+       */
+      locationUpdatedAt: string | null;
+      /**
+       * The rider’s current longitude, or null.
+       */
+      longitude: number | null;
+      /**
+       * Availability after the call.
+       */
+      status: "offline" | "online" | "busy";
+    };
+    /**
      * One attached KYC document. Private: no file key, no public URL.
      */
     RiderDocument: {
@@ -4432,6 +4463,61 @@ export interface components {
        */
       riderStatus: "offline" | "online" | "busy";
       status: "pending" | "approved" | "rejected" | "expired";
+    };
+    /**
+     * One location ping. Updates the rider’s current location on every call and appends to the retained history at most once per 30 seconds (judged in the database). Requires approved KYC; allowed while `offline` (pre-online positioning), `online` and `busy`.
+     */
+    RiderLocationBody: {
+      /**
+       * Current latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude: number;
+      /**
+       * Current longitude, within Nepal (80 to 88.3).
+       */
+      longitude: number;
+    };
+    /**
+     * A recorded location ping and the history-throttle state.
+     */
+    RiderLocationResponse: {
+      /**
+       * Whether this ping also appended a retained-history row (at most one per 30 seconds); the current location updates either way.
+       */
+      historyAppended: boolean;
+      /**
+       * The recorded current latitude.
+       */
+      latitude: number;
+      /**
+       * ISO 8601 time this ping was recorded.
+       */
+      locationUpdatedAt: string;
+      /**
+       * The recorded current longitude.
+       */
+      longitude: number;
+      /**
+       * ISO 8601 earliest time a ping will append history again. Pings before it still update the current location.
+       */
+      nextHistoryAt: string;
+      /**
+       * Availability (unchanged by a ping).
+       */
+      status: "offline" | "online" | "busy";
+    };
+    /**
+     * Go online. The body may be empty when a location ping landed within the last 5 minutes; otherwise send the current `latitude`/`longitude` pair with the call (recorded like a location ping) or ping first. Without a fresh location the answer is 422 `LOCATION_REQUIRED`; without approved KYC it is 403 `KYC_REQUIRED`; mid-delivery (`busy`) it is 409 `RIDER_BUSY`. Already online is an idempotent success.
+     */
+    RiderOnlineBody: {
+      /**
+       * Current latitude, within Nepal (26.3 to 30.5).
+       */
+      latitude?: number;
+      /**
+       * Current longitude, within Nepal (80 to 88.3).
+       */
+      longitude?: number;
     };
     /**
      * The caller’s rider profile. Identity numbers are masked last-4 only.
@@ -12297,6 +12383,161 @@ export interface operations {
     };
   };
   /**
+   * Go offline (unavailable for dispatch)
+   *
+   * Rider role only; 404 before onboarding. Refused with 409 `RIDER_BUSY` while a delivery is in hand (`busy`, or an assigned/picked-up order) — finish or drop it first. Open dispatch offers are cancelled with the flip. Already offline is an idempotent success. No body. Cookie-authenticated callers must send the CSRF header.
+   */
+  goRiderOffline: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Offline, with the last known pin.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderAvailability"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: this rider account has not onboarded yet.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RIDER_BUSY`: a delivery is in progress.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Go online (available for dispatch)
+   *
+   * Rider role only; 404 before onboarding. Requires approved KYC (403 `KYC_REQUIRED` otherwise, including a licence date that has passed) and a current location: send the `latitude`/`longitude` pair with the call, or ping `POST /me/rider/location` within the last 5 minutes first — without a fresh pin the answer is 422 `LOCATION_REQUIRED`. Mid-delivery (`busy`) is 409 `RIDER_BUSY`; already online is an idempotent success. Cookie-authenticated callers must send the CSRF header.
+   */
+  goRiderOnline: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["RiderOnlineBody"];
+      };
+    };
+    responses: {
+      /**
+       * Online, with the current pin.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderAvailability"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: this rider account has not onboarded yet.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RIDER_BUSY`: a delivery is in progress.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `LOCATION_REQUIRED` without a fresh pin, or `VALIDATION_ERROR` for coordinates outside Nepal / an unpaired coordinate.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Initiate a payment for one of my orders
    *
    * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment, switch the order’s method — an unpaid online order cannot be accepted by the store — and answer the provider `redirect`. Until the provider adapters go live (T11.05) they answer 501 `NOT_IMPLEMENTED` and roll back whole: no pending payment, no method switch, order unpaid. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
@@ -15535,6 +15776,82 @@ export interface operations {
     };
   };
   /**
+   * Record a location ping
+   *
+   * Rider role only; 404 before onboarding. Requires approved KYC (403 `KYC_REQUIRED`; an expired rider with a delivery still in hand keeps pinging until it ends). Allowed while `offline` (pre-online positioning), `online` and `busy`. Every ping updates the current location; the retained history appends at most once per 30 seconds, judged in the database — the answer says whether it appended and when it may again. Coordinates must be inside Nepal. Pings are never audited or logged. Cookie-authenticated callers must send the CSRF header.
+   */
+  recordRiderLocation: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["RiderLocationBody"];
+      };
+    };
+    responses: {
+      /**
+       * Recorded, with the history-throttle state.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderLocationResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: this rider account has not onboarded yet.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Rotate a refresh token
    *
    * Each refresh token is single-use. Presenting an already-rotated token is treated as theft: the whole session family is revoked and the answer is 401 `REFRESH_REUSED`. Clients must serialize refresh calls.
@@ -18187,6 +18504,8 @@ export const OPERATION_ROUTES = {
   getStoreReturn: { method: "GET", path: "/api/v1/stores/{id}/returns/{returnId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   getWallet: { method: "GET", path: "/api/v1/me/wallet" },
+  goRiderOffline: { method: "POST", path: "/api/v1/me/rider/offline" },
+  goRiderOnline: { method: "POST", path: "/api/v1/me/rider/online" },
   initiateOrderPayment: { method: "POST", path: "/api/v1/me/orders/{id}/payments" },
   initiateWalletTopup: { method: "POST", path: "/api/v1/me/wallet/topup" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
@@ -18227,6 +18546,7 @@ export const OPERATION_ROUTES = {
   quoteCheckout: { method: "POST", path: "/api/v1/me/checkout/quote" },
   readyStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/ready" },
   receiveStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/receive" },
+  recordRiderLocation: { method: "POST", path: "/api/v1/me/rider/location" },
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },

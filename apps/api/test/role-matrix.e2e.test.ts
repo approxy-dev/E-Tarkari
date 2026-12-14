@@ -417,6 +417,13 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/admin/riders/{id}/kyc/reject': 422,
   'PATCH /api/v1/admin/riders/{id}/documents/{docType}': 422,
   'PATCH /api/v1/admin/riders/{id}/commission': 422,
+  // T6.03 availability + location (rider only). The matrix rider
+  // has not onboarded: online/offline accept an empty body and
+  // answer the not-onboarded 404; a location ping's empty body
+  // lacks the coordinates (422).
+  'POST /api/v1/me/rider/online': 404,
+  'POST /api/v1/me/rider/offline': 404,
+  'POST /api/v1/me/rider/location': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

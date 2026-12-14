@@ -24,17 +24,24 @@ import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.j
 import {
   AttachRiderDocumentBodySchema,
   CreateRiderBodySchema,
+  RiderLocationBodySchema,
+  RiderOnlineBodySchema,
   UpdateRiderBodySchema,
   type AttachRiderDocumentBody,
   type CreateRiderBody,
+  type RiderAvailability,
+  type RiderLocationBody,
+  type RiderLocationResponse,
+  type RiderOnlineBody,
   type RiderProfile,
   type UpdateRiderBody,
 } from '../../openapi/schemas/rider.schema.js';
 import { RidersService } from './riders.service.js';
 
 /**
- * `/me/rider` (T6.01): rider onboarding and the caller's own KYC
- * profile. Rider-only at the class level — the role is chosen at
+ * `/me/rider` (T6.01, availability + location T6.03): rider
+ * onboarding, the caller's own KYC profile, and going
+ * online/offline with location pings. Rider-only at the class level — the role is chosen at
  * OTP signup (T2.12) and onboarding does not grant it, so a
  * customer/store/admin caller is 403 here. Unsafe methods carry
  * `CsrfGuard` for cookie-authenticated callers; bearer callers are
@@ -85,5 +92,39 @@ export class RidersController {
     @Req() request: Request,
   ): Promise<RiderProfile> {
     return this.riders.attachDocument(caller, docType, body, { ip: clientIp(request) });
+  }
+
+  @Post('online')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAvailabilityMutations)
+  goOnline(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Body(new ZodValidationPipe(RiderOnlineBodySchema)) body: RiderOnlineBody,
+    @Req() request: Request,
+  ): Promise<RiderAvailability> {
+    return this.riders.goOnline(caller, body, { ip: clientIp(request) });
+  }
+
+  @Post('offline')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAvailabilityMutations)
+  goOffline(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Req() request: Request,
+  ): Promise<RiderAvailability> {
+    return this.riders.goOffline(caller, { ip: clientIp(request) });
+  }
+
+  @Post('location')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderLocationPings)
+  recordLocation(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Body(new ZodValidationPipe(RiderLocationBodySchema)) body: RiderLocationBody,
+  ): Promise<RiderLocationResponse> {
+    return this.riders.recordLocation(caller, body);
   }
 }

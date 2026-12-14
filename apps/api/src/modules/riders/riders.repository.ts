@@ -39,6 +39,10 @@ export interface RiderRow extends Row {
   kyc_status: KycStatus;
   kyc_rejection_reason: string | null;
   status: RiderStatus;
+  /** Current pin (T6.03); null until the first location ping. */
+  current_latitude: number | null;
+  current_longitude: number | null;
+  location_updated_at: Date | null;
   rider_commission_rate: string;
   per_delivery_bonus: string;
   rating_avg: string;
@@ -64,10 +68,25 @@ const RIDER_COLUMNS = `r.id, r.user_id, r.address_text,
   r.license_expiry::text AS license_expiry,
   r.vehicle_type, r.vehicle_number,
   r.kyc_status, r.kyc_rejection_reason, r.status,
+  ST_Y(r.current_location::geometry) AS current_latitude,
+  ST_X(r.current_location::geometry) AS current_longitude,
+  r.location_updated_at,
   r.rider_commission_rate::text AS rider_commission_rate,
   r.per_delivery_bonus::text AS per_delivery_bonus,
   r.rating_avg::text AS rating_avg, r.rating_count, r.total_deliveries,
   r.created_at, r.updated_at`;
+
+/**
+ * One recorded ping (T6.03): the current pin as stored, whether
+ * the retained history appended, and when it may append again.
+ */
+export interface RecordedLocation extends Row {
+  latitude: number;
+  longitude: number;
+  location_updated_at: Date;
+  history_appended: boolean;
+  next_history_at: Date;
+}
 
 /** The fields onboarding writes, already canonicalised/encrypted by the service. */
 export interface RiderInsert {
@@ -314,5 +333,129 @@ export class RidersRepository {
       [riderId, docType, fileKey],
     );
     return { replaced: rows[0]?.replaced ?? false };
+  }
+
+  /**
+   * Whether a delivery is in this rider's hands (T6.03): an order
+   * assigned to them in `rider_assigned`/`picked_up`, or an
+   * accepted assignment on such an order. The order status is the
+   * judge — an accepted assignment row outlives its delivery, so
+   * `accepted` alone would refuse offline forever after the first
+   * job. `busy` status is checked by the service beside this:
+   * either signal refuses, so an inconsistent row cannot be
+   * walked away from mid-delivery.
+   */
+  async hasActiveDelivery(client: TxClient, riderId: string): Promise<boolean> {
+    const { rows } = await client.query<{ active: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM orders
+          WHERE rider_id = $1 AND status IN ('rider_assigned', 'picked_up')
+       ) OR EXISTS (
+         SELECT 1 FROM rider_assignments a
+           JOIN orders o ON o.id = a.order_id
+          WHERE a.rider_id = $1 AND a.status = 'accepted'
+            AND o.status IN ('rider_assigned', 'picked_up')
+       ) AS active`,
+      [riderId],
+    );
+    return rows[0]?.active ?? false;
+  }
+
+  /**
+   * Cancels the rider's open (`offered`) assignments when they go
+   * offline (T6.03): an offer was made because the rider was
+   * online, and the accept trigger does not re-check availability
+   * — leaving offers open would let an offline rider accept into
+   * an assigned order the `busy` flip then cannot mark. Returns
+   * how many were cancelled, for the audit row.
+   */
+  async cancelOpenOffers(client: TxClient, riderId: string): Promise<number> {
+    const result = await client.query(
+      `UPDATE rider_assignments
+          SET status = 'cancelled', responded_at = now()
+        WHERE rider_id = $1 AND status = 'offered'`,
+      [riderId],
+    );
+    return result.rowCount ?? 0;
+  }
+
+  /** Flips availability and re-reads the profile. Caller judged the transition. */
+  async setStatus(
+    client: TxClient,
+    riderId: string,
+    userId: string,
+    status: RiderStatus,
+  ): Promise<RiderRow> {
+    await client.query(`UPDATE riders SET status = $2, updated_at = now() WHERE id = $1`, [
+      riderId,
+      status,
+    ]);
+    const updated = await this.findByUserId(client, userId);
+    if (updated === null) throw new Error('Updated rider could not be re-read');
+    return updated;
+  }
+
+  /**
+   * Records one location ping (T6.03) in a single statement:
+   * `current_location`/`location_updated_at` always update, and a
+   * `rider_location_history` row appends only when the last
+   * retained row is at least `throttleSeconds` old — judged here,
+   * in the database, never trusted to the client. The service
+   * holds the rider row lock, so concurrent pings serialise and
+   * the `NOT EXISTS` cannot race a second append inside the
+   * window. The pin is longitude-first, as everywhere.
+   *
+   * The history table is month-partitioned with a DEFAULT
+   * partition: a month the owner-role partition cron missed lands
+   * in `rider_location_history_default` instead of failing the
+   * ping (docs/ops-jobs.md), so this insert needs no partition
+   * handling and `app_backend` needs no DDL — only the INSERT
+   * grant it already holds. History is append-only (trigger);
+   * nothing here updates or deletes it.
+   */
+  async recordLocation(
+    client: TxClient,
+    riderId: string,
+    latitude: number,
+    longitude: number,
+    throttleSeconds: number,
+  ): Promise<RecordedLocation> {
+    const { rows } = await client.query<RecordedLocation>(
+      `WITH upd AS (
+         UPDATE riders
+            SET current_location =
+                  ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography,
+                location_updated_at = now(),
+                updated_at = now()
+          WHERE id = $1
+          RETURNING location_updated_at,
+                    ST_Y(current_location::geometry) AS latitude,
+                    ST_X(current_location::geometry) AS longitude
+       ),
+       hist AS (
+         INSERT INTO rider_location_history (rider_id, location)
+         SELECT $1, ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography
+          WHERE NOT EXISTS (
+            SELECT 1 FROM rider_location_history
+             WHERE rider_id = $1
+               AND recorded_at > now() - make_interval(secs => $4)
+          )
+         RETURNING recorded_at
+       ),
+       last AS (
+         SELECT max(recorded_at) AS recorded_at
+           FROM rider_location_history
+          WHERE rider_id = $1
+       )
+       SELECT upd.latitude, upd.longitude, upd.location_updated_at,
+              EXISTS (SELECT 1 FROM hist) AS history_appended,
+              COALESCE((SELECT recorded_at FROM hist), last.recorded_at)
+                + make_interval(secs => $4) AS next_history_at
+         FROM upd CROSS JOIN last`,
+      [riderId, latitude, longitude, throttleSeconds],
+    );
+    const recorded = rows[0];
+    if (!recorded) throw new Error('Location update returned no row');
+    return recorded;
   }
 }

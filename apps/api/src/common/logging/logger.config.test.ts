@@ -166,6 +166,19 @@ describe('log redaction', () => {
     expect(text()).not.toContain('SENTINEL-signature');
   });
 
+  it('removes precise coordinates from bodies and nested shapes (T6.03)', () => {
+    const { logger, text } = makeLogger();
+    logger.info(
+      {
+        req: { body: { latitude: 28.687123, longitude: 80.589456 } },
+        rider: { latitude: 28.687123, longitude: 80.589456 },
+      },
+      'location ping',
+    );
+    expect(text()).not.toContain('28.687123');
+    expect(text()).not.toContain('80.589456');
+  });
+
   it('covers the fields the auth endpoints actually receive', () => {
     // Guards against someone adding a field to a DTO and forgetting the logger.
     const required = [

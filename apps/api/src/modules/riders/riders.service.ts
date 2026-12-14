@@ -12,14 +12,22 @@ import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
   AttachRiderDocumentBody,
   CreateRiderBody,
+  RiderAvailability,
+  RiderLocationBody,
+  RiderLocationResponse,
+  RiderOnlineBody,
   RiderProfile,
   UpdateRiderBody,
 } from '../../openapi/schemas/rider.schema.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
+  LOCATION_HISTORY_THROTTLE_SECONDS,
+  ONLINE_LOCATION_MAX_AGE_MINUTES,
   assertKycApproved,
   isAcceptableLicenseExpiry,
   isCalendarDate,
+  isLicenseExpiredOn,
+  isLocationFresh,
   kathmanduDate,
   maskIdentityNumber,
   normalizeIdentityNumber,
@@ -79,6 +87,42 @@ import { RidersRepository, type RiderDocumentRow, type RiderRow } from './riders
  *   5. **Commission is seeded, not chosen**: copied from
  *      `default_rider_commission_pct` at onboarding (the store
  *      pattern); admin edits are T6.02.
+ *
+ * Availability + location (T6.03) decisions, §3 of the notes:
+ *
+ *   6. **Online needs KYC + a fresh pin.** The body may carry the
+ *      pin (one tap, one GPS fix, one call — recorded like a ping
+ *      before the flip); without one, the last ping must be
+ *      within 5 minutes, else 422 `LOCATION_REQUIRED`. Not
+ *      onboarded is 404 (the profile does not exist); pending /
+ *      rejected / expired KYC is 403 `KYC_REQUIRED`, and an
+ *      approved rider whose licence date has passed is the same
+ *      403 (`kycStatus: 'expired'`) even before the nightly job
+ *      flips the row. Already-online is an idempotent success;
+ *      `busy` refuses with 409 `RIDER_BUSY` — flipping busy back
+ *      to online would invite dispatch mid-delivery.
+ *   7. **Offline refuses mid-delivery, cancels open offers.**
+ *      `busy`, an assigned/picked-up order, or an accepted
+ *      assignment on one is 409 `RIDER_BUSY` (either signal, so
+ *      an inconsistent row cannot be walked away from). Open
+ *      (`offered`) assignments cancel in the same transaction:
+ *      they were offered because the rider was online, and the
+ *      accept trigger does not re-check availability.
+ *      Already-offline is an idempotent success.
+ *   8. **Pings need approved KYC, any availability.** Offline
+ *      pinging is allowed (pre-online positioning, so the online
+ *      call that follows needs no body), busy pinging is the
+ *      delivery trail; a pending/rejected rider's precise
+ *      location is never collected at all. An expired rider with
+ *      a delivery still in hand (the job forced them offline)
+ *      keeps pinging until it ends, so tracking does not go
+ *      dark mid-order. Every ping updates
+ *      the current pin; retained history appends at most once
+ *      per 30 s, judged in the database. Pings are never audited
+ *      and never logged (volume and privacy) — history is the
+ *      record. Online/offline transitions audit `rider.online` /
+ *      `rider.offline` (the DB trigger does not watch `status`),
+ *      carrying no coordinates.
  */
 
 const CITIZENSHIP_PURPOSE = 'riders.citizenship_no_enc';
@@ -312,6 +356,160 @@ export class RidersService {
       });
       return this.toProfile(updated, await this.repo.documents(client, updated.id, caller.id));
     });
+  }
+
+  /**
+   * `POST /me/rider/online`: go online (decision 6). The pin, when
+   * sent, is recorded before the flip so `chk_online_has_location`
+   * and `chk_online_requires_kyc` only ever see the final state.
+   */
+  async goOnline(
+    caller: AuthenticatedUser,
+    body: RiderOnlineBody,
+    context: { ip?: string | null } = {},
+  ): Promise<RiderAvailability> {
+    this.requireRider(caller);
+    return this.db.withTx(caller.id, async (client) => {
+      await this.repo.lockUser(client, caller.id);
+      const current = await this.repo.findByUserId(client, caller.id, true);
+      if (current === null) throw Errors.notFound('rider');
+      this.requireApprovedAndLicensed(current);
+      if (current.status === 'busy') throw new AppError('RIDER_BUSY');
+
+      let row = current;
+      if (body.latitude !== undefined && body.longitude !== undefined) {
+        await this.repo.recordLocation(
+          client,
+          current.id,
+          body.latitude,
+          body.longitude,
+          LOCATION_HISTORY_THROTTLE_SECONDS,
+        );
+        row = (await this.repo.findByUserId(client, caller.id)) ?? current;
+      } else if (
+        row.current_latitude === null ||
+        !isLocationFresh(row.location_updated_at, new Date())
+      ) {
+        throw new AppError('LOCATION_REQUIRED', {
+          maxLocationAgeMinutes: ONLINE_LOCATION_MAX_AGE_MINUTES,
+        });
+      }
+
+      if (row.status === 'online') return this.toAvailability(row);
+      const updated = await this.repo.setStatus(client, row.id, caller.id, 'online');
+      await this.audit.record(client, {
+        actorUserId: caller.id,
+        action: AUDIT_ACTIONS.riderOnline,
+        entityType: 'rider',
+        entityId: row.id,
+        oldData: { status: row.status },
+        data: { status: 'online' },
+        ip: context.ip ?? null,
+      });
+      return this.toAvailability(updated);
+    });
+  }
+
+  /**
+   * `POST /me/rider/offline`: go offline (decision 7). No KYC
+   * gate: a rider whose KYC was revoked mid-shift is already
+   * forced offline by that path, and refusing offline to anyone
+   * else would trap them online.
+   */
+  async goOffline(
+    caller: AuthenticatedUser,
+    context: { ip?: string | null } = {},
+  ): Promise<RiderAvailability> {
+    this.requireRider(caller);
+    return this.db.withTx(caller.id, async (client) => {
+      await this.repo.lockUser(client, caller.id);
+      const current = await this.repo.findByUserId(client, caller.id, true);
+      if (current === null) throw Errors.notFound('rider');
+      if (current.status === 'offline') return this.toAvailability(current);
+      if (current.status === 'busy' || (await this.repo.hasActiveDelivery(client, current.id))) {
+        throw new AppError('RIDER_BUSY');
+      }
+      const cancelledOffers = await this.repo.cancelOpenOffers(client, current.id);
+      const updated = await this.repo.setStatus(client, current.id, caller.id, 'offline');
+      await this.audit.record(client, {
+        actorUserId: caller.id,
+        action: AUDIT_ACTIONS.riderOffline,
+        entityType: 'rider',
+        entityId: current.id,
+        oldData: { status: current.status },
+        data: { status: 'offline', cancelledOffers },
+        ip: context.ip ?? null,
+      });
+      return this.toAvailability(updated);
+    });
+  }
+
+  /**
+   * `POST /me/rider/location`: one ping (decision 8). Answers the
+   * throttle state so the client can pace history-relevant pings
+   * without guessing; current-location updates are never refused
+   * for arriving early.
+   */
+  async recordLocation(
+    caller: AuthenticatedUser,
+    body: RiderLocationBody,
+  ): Promise<RiderLocationResponse> {
+    this.requireRider(caller);
+    return this.db.withTx(caller.id, async (client) => {
+      await this.repo.lockUser(client, caller.id);
+      const current = await this.repo.findByUserId(client, caller.id, true);
+      if (current === null) throw Errors.notFound('rider');
+      // Approved riders ping in any availability. The one
+      // exception: a rider the licence job expired mid-delivery
+      // (forced offline, order still in hand) keeps pinging until
+      // the delivery ends, so customer tracking does not go dark
+      // on an order already moving; they still cannot go online
+      // or take new work.
+      const mayPing =
+        current.kyc_status === 'approved' ||
+        (current.kyc_status === 'expired' &&
+          (await this.repo.hasActiveDelivery(client, current.id)));
+      if (!mayPing) assertKycApproved(current.kyc_status);
+      const recorded = await this.repo.recordLocation(
+        client,
+        current.id,
+        body.latitude,
+        body.longitude,
+        LOCATION_HISTORY_THROTTLE_SECONDS,
+      );
+      return {
+        status: current.status,
+        latitude: recorded.latitude,
+        longitude: recorded.longitude,
+        locationUpdatedAt: recorded.location_updated_at.toISOString(),
+        historyAppended: recorded.history_appended,
+        nextHistoryAt: recorded.next_history_at.toISOString(),
+      };
+    });
+  }
+
+  /**
+   * The online/ping gate: approved KYC and a licence date still
+   * in the future. An approved-but-lapsed rider answers the same
+   * 403 the job's flip would produce (`kycStatus: 'expired'`),
+   * so the client shows the renew path either way; the row
+   * itself is the job's to flip.
+   */
+  private requireApprovedAndLicensed(row: RiderRow): void {
+    assertKycApproved(row.kyc_status);
+    if (isLicenseExpiredOn(row.license_expiry, kathmanduDate(new Date()))) {
+      throw new AppError('KYC_REQUIRED', { kycStatus: 'expired' });
+    }
+  }
+
+  private toAvailability(row: RiderRow): RiderAvailability {
+    return {
+      status: row.status,
+      kycStatus: row.kyc_status,
+      latitude: row.current_latitude,
+      longitude: row.current_longitude,
+      locationUpdatedAt: row.location_updated_at?.toISOString() ?? null,
+    };
   }
 
   /**

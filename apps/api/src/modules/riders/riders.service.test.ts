@@ -63,6 +63,9 @@ function riderRow(overrides: Partial<RiderRow> = {}): RiderRow {
     kyc_status: 'pending',
     kyc_rejection_reason: null,
     status: 'offline',
+    current_latitude: null,
+    current_longitude: null,
+    location_updated_at: null,
     rider_commission_rate: '100.00',
     per_delivery_bonus: '0.00',
     rating_avg: '0.00',
@@ -80,6 +83,9 @@ interface Fakes {
   update: ReturnType<typeof vi.fn>;
   auditRecord: ReturnType<typeof vi.fn>;
   upsertDocument: ReturnType<typeof vi.fn>;
+  recordLocation: ReturnType<typeof vi.fn>;
+  setStatus: ReturnType<typeof vi.fn>;
+  cancelOpenOffers: ReturnType<typeof vi.fn>;
 }
 
 function build(
@@ -88,6 +94,8 @@ function build(
     duplicates?: { citizenship: boolean; license: boolean; vehicle: boolean };
     documentKey?: string | null;
     uploadError?: Error;
+    activeDelivery?: boolean;
+    historyAppended?: boolean;
   } = {},
 ): Fakes {
   const existing = options.existing === undefined ? null : options.existing;
@@ -101,6 +109,19 @@ function build(
   );
   const auditRecord = vi.fn(async () => true);
   const upsertDocument = vi.fn(async () => ({ replaced: options.documentKey != null }));
+  const recordLocation = vi.fn(
+    async (_c: unknown, _id: unknown, latitude: number, longitude: number) => ({
+      latitude,
+      longitude,
+      location_updated_at: new Date('2026-12-14T06:00:00.000Z'),
+      history_appended: options.historyAppended ?? true,
+      next_history_at: new Date('2026-12-14T06:00:30.000Z'),
+    }),
+  );
+  const setStatus = vi.fn(async (_c: unknown, _id: unknown, _u: unknown, status: string) =>
+    riderRow({ ...(existing ?? {}), status: status as RiderRow['status'] }),
+  );
+  const cancelOpenOffers = vi.fn(async () => 2);
   const repo = {
     lockUser: vi.fn(async () => undefined),
     findByUserId: vi.fn(async () => existing),
@@ -113,6 +134,10 @@ function build(
     documents: vi.fn(async () => []),
     documentFileKey: vi.fn(async () => options.documentKey ?? null),
     upsertDocument,
+    hasActiveDelivery: vi.fn(async () => options.activeDelivery ?? false),
+    cancelOpenOffers,
+    setStatus,
+    recordLocation,
   };
   const db = {
     withTx: vi.fn(async (_actor: string, fn: (client: TxClient) => Promise<unknown>) =>
@@ -140,7 +165,16 @@ function build(
     config as unknown as AppConfig,
     uploads as unknown as UploadsService,
   );
-  return { service, insert, update, auditRecord, upsertDocument };
+  return {
+    service,
+    insert,
+    update,
+    auditRecord,
+    upsertDocument,
+    recordLocation,
+    setStatus,
+    cancelOpenOffers,
+  };
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<string> {
@@ -324,5 +358,165 @@ describe('RidersService (T6.01)', () => {
     expect(await codeOf(build().service.requireKycApproved(client, RIDER_USER.id))).toBe(
       'KYC_REQUIRED',
     );
+  });
+  it('online: KYC gate, fresh-pin gate, busy refusal, audit without coordinates (T6.03)', async () => {
+    const pin = { latitude: 28.687, longitude: 80.589 };
+    // Not onboarded is 404; pending KYC is 403 even with a pin.
+    expect(await codeOf(build().service.goOnline(RIDER_USER, pin))).toBe('NOT_FOUND');
+    expect(await codeOf(build({ existing: riderRow() }).service.goOnline(RIDER_USER, pin))).toBe(
+      'KYC_REQUIRED',
+    );
+    expect(await codeOf(build({ existing: riderRow() }).service.goOnline(CUSTOMER, pin))).toBe(
+      'FORBIDDEN',
+    );
+    // Approved but no pin anywhere: LOCATION_REQUIRED with the bound.
+    const noPin = build({ existing: riderRow({ kyc_status: 'approved' }) });
+    await expect(noPin.service.goOnline(RIDER_USER, {})).rejects.toMatchObject({
+      code: 'LOCATION_REQUIRED',
+      statusCode: 422,
+      params: { maxLocationAgeMinutes: 5 },
+    });
+    // Approved with a stale pin: same refusal.
+    const stale = build({
+      existing: riderRow({
+        kyc_status: 'approved',
+        current_latitude: 28.687,
+        current_longitude: 80.589,
+        location_updated_at: new Date(Date.now() - 6 * 60 * 1000),
+      }),
+    });
+    expect(await codeOf(stale.service.goOnline(RIDER_USER, {}))).toBe('LOCATION_REQUIRED');
+    // Approved with a fresh pin: online, audited, no coordinates in the row.
+    const fresh = build({
+      existing: riderRow({
+        kyc_status: 'approved',
+        current_latitude: 28.687,
+        current_longitude: 80.589,
+        location_updated_at: new Date(),
+      }),
+    });
+    await expect(fresh.service.goOnline(RIDER_USER, {})).resolves.toMatchObject({
+      status: 'online',
+      latitude: 28.687,
+    });
+    expect(fresh.recordLocation).not.toHaveBeenCalled();
+    expect(fresh.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: 'rider.online', data: { status: 'online' } }),
+    );
+    expect(JSON.stringify(fresh.auditRecord.mock.calls)).not.toContain('28.687');
+    // Approved with the pin in the body: recorded first, then online.
+    const withPin = build({ existing: riderRow({ kyc_status: 'approved' }) });
+    await expect(withPin.service.goOnline(RIDER_USER, pin)).resolves.toMatchObject({
+      status: 'online',
+    });
+    expect(withPin.recordLocation).toHaveBeenCalledWith(
+      expect.anything(),
+      RIDER_ID,
+      28.687,
+      80.589,
+      30,
+    );
+    // Busy cannot flip back online; already-online is a no-op success.
+    const busy = build({
+      existing: riderRow({ kyc_status: 'approved', status: 'busy' }),
+    });
+    expect(await codeOf(busy.service.goOnline(RIDER_USER, pin))).toBe('RIDER_BUSY');
+    const online = build({
+      existing: riderRow({
+        kyc_status: 'approved',
+        status: 'online',
+        current_latitude: 28.687,
+        current_longitude: 80.589,
+        location_updated_at: new Date(),
+      }),
+    });
+    await expect(online.service.goOnline(RIDER_USER, {})).resolves.toMatchObject({
+      status: 'online',
+    });
+    expect(online.setStatus).not.toHaveBeenCalled();
+    expect(online.auditRecord).not.toHaveBeenCalled();
+    // Approved but licence date passed: KYC_REQUIRED as expired,
+    // even before the nightly job flips the row.
+    const lapsed = build({
+      existing: riderRow({ kyc_status: 'approved', license_expiry: '2020-01-15' }),
+    });
+    await expect(lapsed.service.goOnline(RIDER_USER, pin)).rejects.toMatchObject({
+      code: 'KYC_REQUIRED',
+      params: { kycStatus: 'expired' },
+    });
+  });
+
+  it('offline: busy/active delivery refuses, offers cancel, idempotent (T6.03)', async () => {
+    expect(await codeOf(build().service.goOffline(RIDER_USER))).toBe('NOT_FOUND');
+    const busy = build({ existing: riderRow({ kyc_status: 'approved', status: 'busy' }) });
+    await expect(busy.service.goOffline(RIDER_USER)).rejects.toMatchObject({
+      code: 'RIDER_BUSY',
+      statusCode: 409,
+    });
+    // Online but an order is in hand (inconsistent status): still refused.
+    const active = build({
+      existing: riderRow({ kyc_status: 'approved', status: 'online' }),
+      activeDelivery: true,
+    });
+    expect(await codeOf(active.service.goOffline(RIDER_USER))).toBe('RIDER_BUSY');
+    expect(active.cancelOpenOffers).not.toHaveBeenCalled();
+    // Plain online -> offline cancels open offers and audits the count.
+    const online = build({ existing: riderRow({ kyc_status: 'approved', status: 'online' }) });
+    await expect(online.service.goOffline(RIDER_USER)).resolves.toMatchObject({
+      status: 'offline',
+    });
+    expect(online.cancelOpenOffers).toHaveBeenCalled();
+    expect(online.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'rider.offline',
+        data: { status: 'offline', cancelledOffers: 2 },
+      }),
+    );
+    // Already offline: success, no writes, no audit. KYC is not gated.
+    const offline = build({ existing: riderRow() });
+    await expect(offline.service.goOffline(RIDER_USER)).resolves.toMatchObject({
+      status: 'offline',
+    });
+    expect(offline.setStatus).not.toHaveBeenCalled();
+    expect(offline.auditRecord).not.toHaveBeenCalled();
+  });
+
+  it('location ping: approved any availability, expired-with-delivery, never audited (T6.03)', async () => {
+    const pin = { latitude: 28.687, longitude: 80.589 };
+    expect(await codeOf(build().service.recordLocation(RIDER_USER, pin))).toBe('NOT_FOUND');
+    // Pending: precise location is never collected.
+    expect(
+      await codeOf(build({ existing: riderRow() }).service.recordLocation(RIDER_USER, pin)),
+    ).toBe('KYC_REQUIRED');
+    // Offline approved (pre-online positioning) and busy approved both ping.
+    for (const status of ['offline', 'online', 'busy'] as const) {
+      const fakes = build({
+        existing: riderRow({ kyc_status: 'approved', status }),
+        historyAppended: false,
+      });
+      await expect(fakes.service.recordLocation(RIDER_USER, pin)).resolves.toEqual({
+        status,
+        latitude: 28.687,
+        longitude: 80.589,
+        locationUpdatedAt: '2026-12-14T06:00:00.000Z',
+        historyAppended: false,
+        nextHistoryAt: '2026-12-14T06:00:30.000Z',
+      });
+      expect(fakes.auditRecord).not.toHaveBeenCalled();
+    }
+    // Expired mid-delivery keeps pinging; expired without one does not.
+    const expiredActive = build({
+      existing: riderRow({ kyc_status: 'expired', status: 'offline' }),
+      activeDelivery: true,
+    });
+    await expect(expiredActive.service.recordLocation(RIDER_USER, pin)).resolves.toMatchObject({
+      status: 'offline',
+    });
+    const expiredIdle = build({
+      existing: riderRow({ kyc_status: 'expired', status: 'offline' }),
+    });
+    expect(await codeOf(expiredIdle.service.recordLocation(RIDER_USER, pin))).toBe('KYC_REQUIRED');
   });
 });

@@ -493,6 +493,29 @@ export const AUDIT_ACTIONS = {
    * file key or a signed URL.
    */
   riderDocumentReview: 'rider.document_review',
+  /**
+   * A rider went online (T6.03). `trg_audit_riders_u` does not
+   * watch `status`, so this API row is the only record of the
+   * transition. Data: from/to availability — never the location
+   * that gated it (precise location is not audit material; the
+   * history table is the location record).
+   */
+  riderOnline: 'rider.online',
+  /**
+   * A rider went offline (T6.03); the `riderOnline` pairing.
+   * Data: from/to availability and how many open offers were
+   * cancelled with it — never a location.
+   */
+  riderOffline: 'rider.offline',
+  /**
+   * The licence-expiry job expired an approved rider (T6.03):
+   * forced `offline`, `kyc_status` to `expired`, licence document
+   * to `expired`. The DB trigger snapshots the KYC flip as
+   * `riders.update` beside it (the `rider.kyc_reject` pairing);
+   * this row names the cause. Actor null — a scheduled job.
+   * Data: licence expiry date, availability/KYC before and after.
+   */
+  riderLicenseExpired: 'rider.license_expired',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

@@ -44,6 +44,12 @@ const REDACT_PATHS = [
   'req.body.citizenshipNumber',
   'req.body.licenseNumber',
   'req.body.vehicleNumber',
+  // Precise coordinates (T6.03): a rider's live pin, home pin or
+  // delivery pin is location history, and logs are kept longer
+  // than the history table's retention. The history table is the
+  // record; a log line never carries a pin.
+  'req.body.latitude',
+  'req.body.longitude',
 
   // Nested shapes: pino serializes a value under the key it was logged with, so
   // these cover `{ user: { password } }` and similar.
@@ -67,6 +73,8 @@ const REDACT_PATHS = [
   '*.citizenshipNumber',
   '*.licenseNumber',
   '*.vehicleNumber',
+  '*.latitude',
+  '*.longitude',
   '*.phone',
   // Signed private-document URLs are bearer capabilities (T6.02):
   // a service logging a response shape must not mint a log line

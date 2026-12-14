@@ -333,8 +333,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // these uniques are the race backstops and must answer the same
   // codes. Constraint names are the live 0001 column uniques.
   // chk_online_requires_kyc is the DB form of the KYC gate
-  // (T6.02/T6.03 pre-check with the helper); chk_online_has_location
-  // and the commission/bonus/rating CHECKs are validation backstops.
+  // (T6.02/T6.03 pre-check with the helper) and
+  // chk_online_has_location the DB form of the fresh-pin gate
+  // (T6.03 pre-checks and answers LOCATION_REQUIRED first; the
+  // backstop answers the same code, not a generic 422). The
+  // commission/bonus/rating CHECKs are validation backstops.
   // The document unique is upserted over, so reaching it is a writer
   // outside the attach transaction — a retryable 422, not a 500.
   [/riders_citizenship_no_hash_key/i, 'CITIZENSHIP_TAKEN'],
@@ -342,7 +345,8 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/riders_vehicle_number_key/i, 'VEHICLE_NUMBER_TAKEN'],
   [/riders_user_id_key/i, 'RIDER_ALREADY_ONBOARDED'],
   [/chk_online_requires_kyc/i, 'KYC_REQUIRED'],
-  [/chk_online_has_location|riders_.*_check/i, 'VALIDATION_ERROR'],
+  [/chk_online_has_location/i, 'LOCATION_REQUIRED'],
+  [/riders_.*_check/i, 'VALIDATION_ERROR'],
   [/rider_documents_rider_id_doc_type_key/i, 'VALIDATION_ERROR'],
 ];
 

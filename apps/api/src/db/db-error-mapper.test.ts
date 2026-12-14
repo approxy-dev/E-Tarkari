@@ -423,7 +423,7 @@ describe('mapDbError', () => {
       ['23505', 'riders_vehicle_number_key', 'VEHICLE_NUMBER_TAKEN'],
       ['23505', 'riders_user_id_key', 'RIDER_ALREADY_ONBOARDED'],
       ['23514', 'chk_online_requires_kyc', 'KYC_REQUIRED'],
-      ['23514', 'chk_online_has_location', 'VALIDATION_ERROR'],
+      ['23514', 'chk_online_has_location', 'LOCATION_REQUIRED'],
       ['23514', 'riders_rider_commission_rate_check', 'VALIDATION_ERROR'],
       ['23505', 'rider_documents_rider_id_doc_type_key', 'VALIDATION_ERROR'],
     ];

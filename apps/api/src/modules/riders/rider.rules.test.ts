@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../common/errors/app-error.js';
 import {
+  LOCATION_HISTORY_THROTTLE_SECONDS,
+  ONLINE_LOCATION_MAX_AGE_MINUTES,
   assertKycApproved,
   isAcceptableLicenseExpiry,
   isCalendarDate,
   isKycApproved,
+  isLicenseExpiredOn,
+  isLocationFresh,
   maskIdentityNumber,
   normalizeIdentityNumber,
   normalizeVehicleNumber,
 } from './rider.rules.js';
 
-/** T6.01 pure rules: canonicalisation, masking, expiry, the KYC gate. */
+/**
+ * T6.01 pure rules: canonicalisation, masking, expiry, the KYC
+ * gate; T6.03: location freshness and the licence-expiry line.
+ */
 describe('rider rules (T6.01)', () => {
   it('canonicalises identity numbers across spellings', () => {
     expect(normalizeIdentityNumber('27-01-72-01234')).toBe('27017201234');
@@ -74,5 +81,23 @@ describe('rider rules (T6.01)', () => {
         expect((error as AppError).params).toEqual({ kycStatus: param });
       }
     }
+  });
+  it('judges location freshness for going online (T6.03)', () => {
+    const now = new Date('2026-12-14T06:00:00.000Z');
+    expect(ONLINE_LOCATION_MAX_AGE_MINUTES).toBe(5);
+    expect(LOCATION_HISTORY_THROTTLE_SECONDS).toBe(30);
+    expect(isLocationFresh(null, now)).toBe(false);
+    expect(isLocationFresh(new Date(now.getTime() - 4 * 60 * 1000), now)).toBe(true);
+    expect(isLocationFresh(new Date(now.getTime() - 5 * 60 * 1000), now)).toBe(true);
+    expect(isLocationFresh(new Date(now.getTime() - 5 * 60 * 1000 - 1), now)).toBe(false);
+    // Small future skew (app/DB clock drift) is fresh, not stale.
+    expect(isLocationFresh(new Date(now.getTime() + 30 * 1000), now)).toBe(true);
+  });
+
+  it('draws the licence-expiry line where onboarding does (T6.03)', () => {
+    const today = '2026-12-14';
+    expect(isLicenseExpiredOn('2026-12-13', today)).toBe(true);
+    expect(isLicenseExpiredOn('2026-12-14', today)).toBe(true);
+    expect(isLicenseExpiredOn('2026-12-15', today)).toBe(false);
   });
 });

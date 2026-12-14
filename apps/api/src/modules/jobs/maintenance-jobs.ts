@@ -64,6 +64,8 @@ export const CART_CLEANUP_JOB = 'cart-cleanup';
 export const ORDER_EXPIRY_JOB = 'order-expiry';
 /** Payments/refunds/wallet reconciliation, nightly (daily) (T5.09). */
 export const MONEY_RECONCILIATION_JOB = 'money-reconciliation';
+/** Approved riders past licence expiry go offline + `expired`, daily (T6.03). */
+export const RIDER_LICENCE_EXPIRY_JOB = 'rider-licence-expiry';
 
 /**
  * Where a non-zero drift count is reported.
@@ -242,6 +244,18 @@ export class MaintenanceJobs {
         intervalMs: 60 * 1000,
         initialDelayMs: 30 * 1000,
         run: () => this.expirePendingOrders(clock()),
+      },
+      {
+        name: RIDER_LICENCE_EXPIRY_JOB,
+        // Daily: licence expiry is a calendar-date boundary
+        // (Kathmandu), like batch expiry. First run staggered
+        // after money-reconciliation. The online gate also
+        // refuses a lapsed licence between runs, so the cadence
+        // bounds how long the row says `approved`, not whether
+        // the rider can take work.
+        intervalMs: DAY_MS,
+        initialDelayMs: 11 * 60 * 1000,
+        run: () => this.expireRiderLicences(clock()),
       },
       {
         name: MONEY_RECONCILIATION_JOB,
@@ -647,6 +661,99 @@ export class MaintenanceJobs {
         `walletMismatches=${findings.walletBalanceMismatches.count} ` +
         `staleRefunds=${findings.stalePendingRefunds.count}`,
     };
+  }
+
+  /**
+   * Expires approved riders whose licence date has passed
+   * (T6.03): `status = 'offline'` and `kyc_status = 'expired'`
+   * in one statement (the schema note's order — offline first,
+   * and in a single UPDATE `chk_online_requires_kyc` sees only
+   * the final row), the licence document to `expired` beside it.
+   * The boundary is the rider module's: expiry on or before
+   * today (Asia/Kathmandu) is already unusable at onboarding and
+   * approval, so the job flips on the same line. The date is
+   * computed from the injected clock and bound as a parameter
+   * (the batch-expiry pattern).
+   *
+   * Only `approved` riders flip: a `pending` rider is still in
+   * the review queue (approval itself refuses a lapsed licence),
+   * a `rejected` rider keeps their rejection reason, and an
+   * already-`expired` rider matches nothing — which is also what
+   * makes the job idempotent and twice-run safe. A `busy` rider
+   * is forced offline too: an expired licence cannot legally
+   * ride, and leaving them `busy` would also violate
+   * `chk_online_requires_kyc` once KYC flips. Their order stays
+   * assigned and they may keep pinging until it ends (the ping
+   * gate's expired-with-delivery exception); they cannot go
+   * online or take new work. Renewal is the rider PATCHing a new
+   * licence date, which re-pends KYC for re-approval (§1.2).
+   *
+   * Audit: the DB trigger snapshots the KYC flip as
+   * `riders.update`; each flip also audits
+   * `rider.license_expired` (actor null) naming the cause and the
+   * availability it forced — the `rider.kyc_reject` pairing. A
+   * non-zero run logs at `warn`: a rider just lost the ability
+   * to work, which operations may need to chase.
+   */
+  async expireRiderLicences(nowMs: number): Promise<JobResult> {
+    const today = kathmanduDate(new Date(nowMs));
+    const expired = await this.db.withTx(null, async (client) => {
+      const result = await client.query<{
+        id: string;
+        old_status: string;
+        license_expiry: string;
+      }>(
+        `WITH due AS (
+           SELECT id, status AS old_status, license_expiry
+             FROM riders
+            WHERE kyc_status = 'approved' AND license_expiry <= $1::date
+            FOR UPDATE
+         ),
+         flipped AS (
+           UPDATE riders r
+              SET status = 'offline', kyc_status = 'expired', updated_at = now()
+             FROM due
+            WHERE r.id = due.id
+           RETURNING r.id
+         )
+         SELECT due.id, due.old_status,
+                due.license_expiry::text AS license_expiry
+           FROM due JOIN flipped ON flipped.id = due.id
+          ORDER BY due.license_expiry, due.id`,
+        [today],
+      );
+      for (const row of result.rows) {
+        const doc = await client.query(
+          `UPDATE rider_documents
+              SET status = 'expired'
+            WHERE rider_id = $1 AND doc_type = 'license'
+              AND status <> 'expired'`,
+          [row.id],
+        );
+        await this.audit.record(client, {
+          actorUserId: null,
+          action: AUDIT_ACTIONS.riderLicenseExpired,
+          entityType: 'rider',
+          entityId: row.id,
+          oldData: { kycStatus: 'approved', status: row.old_status },
+          data: {
+            kycStatus: 'expired',
+            status: 'offline',
+            licenseExpiry: row.license_expiry,
+            licenseDocumentExpired: (doc.rowCount ?? 0) > 0,
+          },
+        });
+      }
+      return result.rows.length;
+    });
+    if (expired > 0) {
+      this.logger.warn(
+        `rider-licence-expiry expired ${expired} approved rider(s) whose ` +
+          `licence date passed (on or before ${today}, Asia/Kathmandu): ` +
+          'forced offline, KYC expired. Renewal re-pends for re-approval.',
+      );
+    }
+    return { rowsAffected: expired, detail: `expired=${expired}` };
   }
 
   /**
