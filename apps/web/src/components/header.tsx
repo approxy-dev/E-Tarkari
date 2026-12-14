@@ -20,6 +20,7 @@ export function Header({ locale }: { locale: Locale }) {
   const nav = [
     { href: localePath(locale, '/'), label: t('web.nav.home') },
     { href: localePath(locale, '/stores'), label: t('web.nav.stores') },
+    { href: localePath(locale, '/orders'), label: t('web.nav.orders') },
   ];
 
   return (

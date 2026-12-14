@@ -166,11 +166,37 @@ export type ApiOperations = {
   [Op in OperationId]: (...args: OperationArgs<Op>) => Promise<OperationResponse<Op>>;
 };
 
+/**
+ * A successful call with its transport metadata (T8.06): the status,
+ * the response headers (read via `headers.get('etag')`), and the
+ * typed body. `body` is null exactly when `notModified` — a 304
+ * answer to an `If-None-Match` poll (ADR 0022 order/tracking
+ * polling), which carries no body by design and is a success, not
+ * an error. Plain {@link ApiClient.request} keeps treating 304 as
+ * an error, so only callers that opted into revalidation see it.
+ */
+export interface ApiResponseMeta<Body> {
+  status: number;
+  headers: { get(name: string): string | null };
+  body: Body | null;
+  notModified: boolean;
+}
+
 export interface ApiClient {
   request<Op extends OperationId>(
     operation: Op,
     ...args: OperationArgs<Op>
   ): Promise<OperationResponse<Op>>;
+  /**
+   * The same call as {@link ApiClient.request}, answering the
+   * status/headers beside the body and resolving (not rejecting)
+   * on 304 — the ETag polling shape. Errors reject exactly as
+   * `request` does.
+   */
+  requestWithMeta<Op extends OperationId>(
+    operation: Op,
+    ...args: OperationArgs<Op>
+  ): Promise<ApiResponseMeta<OperationResponse<Op>>>;
   operations: ApiOperations;
 }
 
@@ -322,7 +348,10 @@ function defaultFetch(): ApiFetch {
 export function createApiClient(config: ApiClientConfig): ApiClient {
   const fetchImpl = config.fetch ?? defaultFetch();
 
-  async function request(operation: OperationId, options: UntypedOptions = {}): Promise<unknown> {
+  async function requestWithMeta(
+    operation: OperationId,
+    options: UntypedOptions = {},
+  ): Promise<ApiResponseMeta<unknown>> {
     const route = OPERATION_ROUTES[operation];
     const url = buildUrl(config.baseUrl, route.path, options);
 
@@ -385,10 +414,35 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       }
     }
 
+    if (response.status === 304) {
+      // Revalidation answer (ADR 0022): no body, the caller's copy
+      // stands. Only requestWithMeta resolves it; request() below
+      // re-raises it as the error it always was.
+      return { status: 304, headers: response.headers, body: null, notModified: true };
+    }
     if (response.status < 200 || response.status >= 300) {
       throw toApiClientError(response, body);
     }
-    return body;
+    return {
+      status: response.status,
+      headers: response.headers,
+      // Undefined for a bodyless 2xx (204); null only on 304 above.
+      body,
+      notModified: false,
+    };
+  }
+
+  async function request(operation: OperationId, options: UntypedOptions = {}): Promise<unknown> {
+    const meta = await requestWithMeta(operation, options);
+    if (meta.notModified) {
+      throw new ApiClientError({
+        status: 304,
+        code: 'INTERNAL_ERROR',
+        messageKey: 'errors.INTERNAL_ERROR',
+        requestId: meta.headers.get('x-request-id'),
+      });
+    }
+    return meta.body;
   }
 
   const operations = Object.fromEntries(
@@ -400,6 +454,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
 
   return {
     request: request as ApiClient['request'],
+    requestWithMeta: requestWithMeta as ApiClient['requestWithMeta'],
     operations,
   };
 }

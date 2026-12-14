@@ -332,6 +332,35 @@ describe('createApiClient', () => {
     expect(error.body).toBe('<html>Bad Gateway</html>');
   });
 
+  it('requestWithMeta exposes status and the ETag for polling (T8.06)', async () => {
+    const { fetch, calls } = recordingFetch(
+      fakeResponse(200, { id: 'order-1' }, { ETag: 'W/"abc"' }),
+    );
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    const meta = await api.requestWithMeta('getOrder', {
+      path: { id: 'order-1' },
+      headers: { 'If-None-Match': 'W/"prev"' },
+    });
+    expect(meta.status).toBe(200);
+    expect(meta.notModified).toBe(false);
+    expect(meta.headers.get('etag')).toBe('W/"abc"');
+    expect(meta.body).toEqual({ id: 'order-1' });
+    expect(calls[0]?.init.headers['If-None-Match']).toBe('W/"prev"');
+  });
+
+  it('requestWithMeta resolves 304 as notModified; request still rejects it', async () => {
+    const { fetch } = recordingFetch(fakeResponse(304, undefined, { ETag: 'W/"abc"' }));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    const meta = await api.requestWithMeta('getOrder', { path: { id: 'order-1' } });
+    expect(meta).toMatchObject({ status: 304, notModified: true, body: null });
+    expect(meta.headers.get('etag')).toBe('W/"abc"');
+    const error = (await api
+      .request('getOrder', { path: { id: 'order-1' } })
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error.status).toBe(304);
+  });
+
   it('forwards the abort signal to fetch', async () => {
     const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
     const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });

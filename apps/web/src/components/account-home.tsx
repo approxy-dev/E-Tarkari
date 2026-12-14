@@ -1,6 +1,7 @@
 'use client';
 
 import { localizeDigits } from '@etarkari/shared/i18n';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { localePath } from '../lib/i18n';
 import { useI18n } from './i18n-provider';
@@ -27,6 +28,14 @@ export function AccountHome() {
         {t('web.account.phoneLabel')}
         {': '}
         {localizeDigits(user.phone, locale === 'ne')}
+      </p>
+      <p className="mt-6">
+        <Link
+          href={localePath(locale, '/orders')}
+          className="font-medium text-brand-900 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          {t('web.orders.title')}
+        </Link>
       </p>
       <p className="mt-6 text-neutral-500">{t('web.account.comingSoon')}</p>
       <button

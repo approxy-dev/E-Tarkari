@@ -20,6 +20,8 @@ import { useI18n } from './i18n-provider';
  * The code is never persisted or put in the URL; on refresh or a
  * direct visit it is gone by design, and this page falls back to
  * the order read and says so plainly instead of pretending.
+ * T8.06: the primary action now links to the order detail
+ * (live status/tracking); the code itself never travels there.
  */
 interface ConfirmationView {
   orderNumber: string;
@@ -203,7 +205,10 @@ export function OrderConfirmation({ orderId }: { orderId: string }) {
         </div>
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href={localePath(locale, '/stores')} className={primaryButtonClass}>
+          <Link href={localePath(locale, `/orders/${orderId}`)} className={primaryButtonClass}>
+            {t('web.checkout.viewOrder')}
+          </Link>
+          <Link href={localePath(locale, '/stores')} className={secondaryButtonClass}>
             {t('web.cart.continueShopping')}
           </Link>
           <Link href={localePath(locale, '/account')} className={secondaryButtonClass}>

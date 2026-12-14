@@ -919,3 +919,201 @@ repo.
   environment, so the small-screen mark swap is class-verified, not
   click/viewport-tested. No commit, no push (per task); HEAD remains
   `c0e4347`.
+
+---
+
+## 6. T8.06 — Orders
+
+Orders list + detail with live status, cancel, reorder, review,
+return request with photo upload, returns list, and report-issue.
+Pure decisions live in `lib/orders.ts` (unit-tested); components
+are layout over them (`orders-list`, `order-detail`,
+`order-actions`). No API change, no migration, no new
+dependencies. One shared-client extension was needed (§6.2).
+
+### 6.1 Routes and list
+
+- `/[locale]/orders` and `/[locale]/orders/[id]`, both behind
+  `RequireAuth` (anonymous → login with `next` back; the API
+  enforces ownership, another customer's order is the same 404).
+  A malformed id segment is the page 404. Header nav gains
+  Orders; the account stub links to the list; the T8.05
+  confirmation page's primary action now links to the order
+  detail (live status/tracking), with continue-shopping and
+  account kept beside it.
+- List: status filter chips (All + every status, one status per
+  API query — the API has no multi-status/group filter, so no
+  invented "active" grouping), mirrored into `?status=` with
+  `history.replaceState`. The route prerenders as a static
+  shell, so the deep-link filter is read client-side on mount
+  (reading it in first render would mismatch hydration).
+  Keyset load-more appends with id dedupe; a failed load-more
+  keeps the loaded cards and names the error, only a first-page
+  failure replaces the list. Cards carry store (logo/initial,
+  bilingual name), status badge, order number, placed date
+  (Asia/Kathmandu, Devanagari digits in Nepali), item count,
+  payment method, scheduled time when set, and the server total.
+  API order (newest first) renders verbatim.
+
+### 6.2 Polling: ETag revalidation needed a client seam
+
+ADR 0022 polling is `GET /me/orders/{id}` +
+`GET /me/orders/{id}/tracking` with weak ETags — there is no
+separate status endpoint. The typed client discarded response
+headers and treated 304 as an error, so ETag polling was
+impossible through it. The shared client gained
+`requestWithMeta` (`{status, headers, body, notModified}`):
+304 resolves as `notModified` with a null body, errors reject
+exactly as `request` does, and plain `request` still rejects
+304 so existing callers see no change. Two shared tests pin it.
+API untouched.
+
+Detail polling: while the order is active, detail + tracking
+revalidate together (10s while `rider_assigned`/`picked_up`,
+20s earlier), sending `If-None-Match` per resource; a 304 keeps
+the rendered copy. Failures back off doubling to a 2-minute
+cap, honouring `Retry-After` as a floor; a hidden tab pauses
+(and says so), visibility return polls immediately; unmount
+aborts; a terminal status stops the loop. A tracking failure
+never blanks a loaded detail, and vice versa. Status changes
+are announced via an `aria-live` current-status line; the
+timeline's current step carries `aria-current="step"`.
+
+**Delivery code:** the roadmap's "shown only pre-delivery"
+cannot be honoured on detail — the code exists only in the
+placement 201 (only its HMAC is stored, T4.08) and no read
+returns it. It stays confirmation-page-only, in memory, never
+persisted and never in a URL; the detail page does not pretend
+otherwise.
+
+### 6.3 Detail sections
+
+- **Timeline from history**, oldest first, repeats kept (a
+  dropped rider walks the order back to ready and the history
+  saying so is the truth); last entry is current/terminal,
+  upcoming steps projected along the happy path. Cancellation
+  reason renders when present.
+- **Items**: snapshot names (bilingual), ordered vs packed
+  quantity when they differ, unit price, line discount, line
+  total — decimal strings throughout, server figures verbatim.
+- **Money**: subtotal, discount, delivery fee/discount,
+  packaging/tax when non-zero, total, offer code; then the
+  `paymentSummary` — method, status, paid, non-zero paid-by
+  split, refunded, pending refund, amount due — and the refund
+  rows (destination/status/reason).
+- **Delivery**: recipient, address snapshot, instructions, pin
+  coordinates as text (5dp, localised digits — no map library),
+  store-to-door distance.
+- **Tracking card** while active: ETA range (or honest
+  unknown), rider first name/vehicle/rating, rider pin with
+  live-vs-last-known wording and update time, store + delivery
+  pins. No external map link: the rider's pin is not handed to
+  a third party for a click.
+
+### 6.4 Actions
+
+- **Cancel** (pending/accepted/preparing only): inline confirm
+  (not `window.confirm`), canned reasons as radios whose
+  localised label is the text sent (the API stores the reason
+  verbatim; it is not an enum) plus free-text "other", 500-char
+  cap judged client-side. Success swaps in the returned detail.
+- **Reorder** (any status, per T5.07): a non-empty existing
+  cart at the store asks first (reorder replaces it). A clean
+  reorder syncs cart state, toasts, and opens the cart drawer;
+  skips stay on the page as a named report (item, quantity,
+  localised reason incl. available quantity) with a view-cart
+  action — never silently dropped, never clamped. Nothing
+  added says the existing cart was untouched.
+- **Review** (delivered only): the caller's reviews are walked
+  (100/page, five pages) to find this order's; unknown state
+  shows a retry instead of a form that would 409. Star radios
+  (store required, rider optional + clear), comment with
+  counter, blank-as-null. An existing review renders read-only;
+  a 409 reloads the review state. Reviews are public and
+  uneditable, said in the hint.
+- **Return request** (delivered only): per-item eligibility
+  mirrors the API — frozen window from `deliveredAt`, policy
+  flags, remaining quantity after prior claims (rejected/
+  cancelled claims free theirs, the API's own exclusion).
+  Ineligible items are listed with the reason (window closed /
+  policy / fully claimed) rather than hidden. The form is gated
+  on the returns load: eligibility depends on prior claims, so
+  offering it early could promise claimed quantities. Quantity
+  inputs accept Devanagari digits and are judged in milli-units
+  against the remaining amount; resolution radios disable when
+  the chosen items do not admit them (money needs refundable,
+  replacement needs returnable). Photos (≤5, JPEG/PNG/WebP,
+  ≤5 MiB) upload grant → PUT bytes → confirm before the claim;
+  the byte PUT is a direct fetch (the typed client is JSON-only)
+  carrying session + CSRF only when the grant target is the API
+  itself — a presigned S3 URL is signed as-is and gets neither.
+  Confirmed photo ids are kept by file signature so a retry
+  after a failed claim does not re-upload. The API re-judges
+  everything on submit.
+- **Returns list** on the detail: this order's claims (the
+  customer list has no order filter, so it is walked 100/page,
+  five pages, and matching details read — a customer with >500
+  returns could miss an older claim here; the API still judges
+  on submit). Status, amount, reason/resolution, items, photo
+  count, store note, replacement-order link.
+- **Report issue**: category select (`support.issueCategory.*`),
+  description with the do-not-include-codes warning, success
+  reference id, same-day duplicate wording from the
+  `deduplicated` flag, and the published support phone
+  (`GET /app/support`, hidden when unconfigured) as a tel link.
+- New `web.orders.*` + `web.nav.orders` + `web.checkout.viewOrder`
+  keys in both dictionaries (Nepali machine-written, unreviewed,
+  as before); brand theme classes throughout (deep-green
+  headings, brand/accent/danger tokens, `shadow-card`).
+
+### 6.5 Verification (exact)
+
+- Web unit + server-rendered component tests: **17 files, 191
+  passed** (orders 21: filter/query/merge, timeline
+  current/upcoming/terminal/repeats, poll cadence/backoff/
+  Retry-After/visibility, cancel/report/review judgements,
+  return eligibility incl. rejected-claim freeing and
+  Devanagari quantities, photo validation, upload-target
+  session split, date/coordinate formatting, payment rows;
+  components 9: card en+ne, timeline `aria-current`, tracking
+  ETA/rider/pins, money summary, review form stars, return
+  form, returns list en+ne empty, cancel gating, report).
+- Shared: **8 files, 87 passed** (+2 `requestWithMeta`);
+  `shared:check-i18n` ok (90 codes); shared lint + typecheck
+  green; shared rebuilt so the new keys/client reach `dist`.
+- Web lint (eslint + hardcoded-string gate, 59 tsx files),
+  typecheck: green. `next build` green — `/[locale]/orders`
+  179 B / 155 kB first load (en+ne prerendered),
+  `/[locale]/orders/[id]` 10.8 kB / 166 kB dynamic,
+  confirmation 1.95 kB / 147 kB. Root `format:check` green.
+- Live smoke (API on seeded dev DB + `next start`, curl +
+  cookie session via dev OTP `123456`, log SMS; the T8.05
+  smoke store/product temporarily reopened/reactivated and
+  closed/deactivated again after): signup → address → add
+  1 kg → place COD **201** (order 100074, total 130.00, code
+  present) → list + `status=pending` filter contain it →
+  detail ETag then `If-None-Match` **304**, tracking ETag
+  **304** (rider null pre-assignment), `paymentSummary`
+  amountDue 130.00 → second order placed and cancelled with
+  reason → reorder from the cancelled order added 1 line at
+  current price, no skips, cart cleared → first order walked
+  to delivered in SQL (transition trigger enforced each step:
+  weigh, rider assignment to a seeded approved rider, code
+  verification stamp — the store/rider surfaces are other
+  phases', so this leg is SQL, documented) → review **201**,
+  duplicate **409** → return photo grant → PUT → confirm →
+  return **201** (0.5 kg, amount 50.00, 1 photo, `requested`),
+  listed in `GET /me/returns` → report-issue filed, repeat
+  `deduplicated: true`. Web SSR: `/en/orders`, `/ne/orders`,
+  `/en/orders/<id>`, `/ne/orders/<id>` all 200 with localised
+  titles and the Orders nav link; malformed id 404;
+  confirmation route 200. Limits: no browser in this
+  environment, so polling cadence, drawer opening, star/photo
+  interaction and the confirmation→detail click are code- and
+  unit-tested, not click-tested; the API walk + SSR evidence
+  above is the end-to-end proof available here. Smoke orders
+  100064–100075 and their returns/reviews remain in the dev DB
+  (order history is append-only); the store was closed and the
+  product deactivated so discovery is unpolluted.
+- API untouched; no API tests run. No commit, no push (per
+  task); HEAD remains `505043e`.
