@@ -3299,6 +3299,71 @@
       "useOwnPhoto": "Upload / take photo",
       "takePhoto": "Take photo",
       "clear": "Remove image"
+    },
+    "notifications": {
+      "subtitle": "Order, store and account updates for your account, newest first.",
+      "loading": "Loading notifications…",
+      "empty": "No notifications yet. Updates about your orders and store will appear here.",
+      "emptyUnread": "Nothing unread. You are all caught up.",
+      "filterLabel": "Notification filter",
+      "filterAll": "All",
+      "filterUnread": "Unread",
+      "unread": "Unread",
+      "unreadCount": "{count} unread",
+      "allRead": "All caught up",
+      "markRead": "Mark read",
+      "markReadNamed": "Mark read: {title}",
+      "markAllRead": "Mark all read",
+      "markedAll": "Marked {count} notifications read.",
+      "open": "Open"
+    },
+    "profile": {
+      "subtitle": "Your account details, password and two-factor authentication.",
+      "loading": "Loading your profile…",
+      "detailsTitle": "Account details",
+      "email": "Email",
+      "emailHint": "Optional. Leave empty to remove it. Changing it clears email verification.",
+      "phoneVerified": "Phone verified",
+      "phoneUnverified": "Phone not verified",
+      "phoneHint": "Your phone number is your sign-in identity and cannot be changed here.",
+      "role": "Role",
+      "accountStatus": "Account status",
+      "status": {
+        "active": "Active",
+        "suspended": "Suspended",
+        "pending_verification": "Pending verification",
+        "deleted": "Deleted"
+      },
+      "language": "Preferred language",
+      "saving": "Saving…",
+      "saved": "Profile saved.",
+      "validation": {
+        "nameTooLong": "Use at most 100 characters for your name.",
+        "noChanges": "Nothing changed yet. Edit a field, then save."
+      },
+      "password": {
+        "title": "Change password",
+        "help": "Changing your password signs out every other session; this one stays signed in.",
+        "current": "Current password",
+        "submit": "Change password",
+        "submitting": "Changing…",
+        "saved": "Password changed. Other sessions have been signed out.",
+        "validation": {
+          "sameAsCurrent": "Choose a password different from your current one."
+        }
+      },
+      "mfa": {
+        "title": "Two-factor authentication",
+        "adminStatus": "Enabled — admin accounts must use an authenticator app, and yours is enrolled. Replacing it requires your password and a current code.",
+        "storeStatus": "An authenticator app adds a second step at sign-in. The console cannot read back whether yours is already set up: choose set up if you have never enrolled, or replace if you have — the server checks before anything changes.",
+        "firstTime": "Set up an authenticator app",
+        "firstTimeHelp": "Scan the QR code with your authenticator app, or enter the secret manually, then confirm with a 6-digit code. If you already have one set up, go back and choose replace instead.",
+        "rotate": "Replace my authenticator",
+        "rotateHelp": "Replacing an enabled authenticator requires your password plus a current code (or one recovery code). Your existing authenticator keeps working until you confirm the new one.",
+        "startRotate": "Verify and continue",
+        "done": "Two-factor authentication is set up. Your new recovery codes replace any previous ones.",
+        "continue": "Done"
+      }
     }
   },
   "mobile": {

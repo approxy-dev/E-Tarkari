@@ -168,8 +168,10 @@ export function Dashboard() {
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.secureAccountHelp')}
           </p>
+          {/* Profile, not /enroll: an already-enrolled account needs
+              the rotation proof form, which /enroll cannot collect. */}
           <Link
-            href="/enroll"
+            href="/profile"
             className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
           >
             {t('console.enroll.title')}

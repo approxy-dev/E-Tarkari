@@ -1,5 +1,6 @@
 'use client';
 
+import type { ApiSchema } from '@etarkari/shared/api-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getApiClient } from '../lib/api';
 import { normalizeCodeInput, recoveryCodesFile, type ConsoleUser } from '../lib/auth';
@@ -35,6 +36,21 @@ export interface MfaEnrollProps {
   required: boolean;
   onComplete: (user: ConsoleUser, expiresIn: number) => void;
   onSkip?: () => void;
+  /**
+   * Rotation proof for replacing an enabled factor (profile screen):
+   * the account password plus a current code or recovery code,
+   * collected before this mounts. Mounting starts enrollment, so
+   * the proof must be complete by then; first-time enrollment and
+   * the login/register flows pass nothing.
+   */
+  startBody?: ApiSchema<'TotpEnrollStartBody'>;
+  /** Heading override (rotation reads differently from first setup). */
+  title?: string;
+  help?: string;
+  /** Recovery-screen continue label override (profile stays put). */
+  continueLabel?: string;
+  /** Skip/back label override (profile returns to the proof form). */
+  skipLabel?: string;
 }
 
 type Phase = 'starting' | 'enroll' | 'recovery';
@@ -64,7 +80,17 @@ function QrCode({ text, label }: { text: string; label: string }) {
   );
 }
 
-export function MfaEnroll({ enrollToken, required, onComplete, onSkip }: MfaEnrollProps) {
+export function MfaEnroll({
+  enrollToken,
+  required,
+  onComplete,
+  onSkip,
+  startBody,
+  title,
+  help,
+  continueLabel,
+  skipLabel,
+}: MfaEnrollProps) {
   const { locale, t } = useI18n();
   const [phase, setPhase] = useState<Phase>('starting');
   const [secret, setSecret] = useState<string | null>(null);
@@ -83,7 +109,7 @@ export function MfaEnroll({ enrollToken, required, onComplete, onSkip }: MfaEnro
     setError(null);
     try {
       const result = await getApiClient().operations.startTotpEnrollment({
-        body: enrollToken ? { enrollToken } : {},
+        body: enrollToken ? { enrollToken } : (startBody ?? {}),
       });
       setSecret(result.secretBase32);
       setOtpauthUri(result.otpauthUri);
@@ -92,7 +118,7 @@ export function MfaEnroll({ enrollToken, required, onComplete, onSkip }: MfaEnro
       setError(renderApiError(caught, locale));
       setPhase('enroll');
     }
-  }, [enrollToken, locale]);
+  }, [enrollToken, locale, startBody]);
 
   useEffect(() => {
     if (startedRef.current) return;
@@ -191,7 +217,7 @@ export function MfaEnroll({ enrollToken, required, onComplete, onSkip }: MfaEnro
             if (session) onComplete(session.user, session.expiresIn);
           }}
         >
-          {t('console.enroll.continue')}
+          {continueLabel ?? t('console.enroll.continue')}
         </button>
       </div>
     );
@@ -201,10 +227,10 @@ export function MfaEnroll({ enrollToken, required, onComplete, onSkip }: MfaEnro
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-bold">
-          {t(required ? 'console.enroll.requiredTitle' : 'console.enroll.title')}
+          {title ?? t(required ? 'console.enroll.requiredTitle' : 'console.enroll.title')}
         </h2>
         <p className="mt-1 text-sm text-ink-muted">
-          {t(required ? 'console.enroll.requiredHelp' : 'console.enroll.optionalHelp')}
+          {help ?? t(required ? 'console.enroll.requiredHelp' : 'console.enroll.optionalHelp')}
         </p>
       </div>
       <ErrorBanner error={error} />
@@ -269,7 +295,7 @@ export function MfaEnroll({ enrollToken, required, onComplete, onSkip }: MfaEnro
           className="w-full text-center text-sm font-medium text-brand-800 underline"
           onClick={onSkip}
         >
-          {t('console.enroll.skip')}
+          {skipLabel ?? t('console.enroll.skip')}
         </button>
       ) : null}
     </div>
