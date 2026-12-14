@@ -17,6 +17,13 @@ export interface RateLimitResult {
 export interface RateLimitRule {
   limit: number;
   windowSeconds: number;
+  /**
+   * Credential-guessing limits fail closed: when the cache is
+   * unreachable the request is refused (429) rather than allowed,
+   * because unbounded TOTP/password guessing during a Redis outage
+   * is worse than a brief login outage. Coarse limits stay fail-open.
+   */
+  failClosed?: boolean;
 }
 
 /**
@@ -56,6 +63,14 @@ export class RateLimiterService {
     try {
       count = await this.cache.incrWithTtl(`rl:${key}`, rule.windowSeconds);
     } catch {
+      if (rule.failClosed) {
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: 60,
+          limit: rule.limit,
+        };
+      }
       return {
         allowed: true,
         remaining: rule.limit,

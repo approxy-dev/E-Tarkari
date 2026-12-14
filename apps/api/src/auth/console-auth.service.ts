@@ -873,7 +873,7 @@ export class ConsoleAuthService {
   /** One rate-limit hit; throws `RATE_LIMITED` with the retry delay. */
   private async hitLimit(
     key: string,
-    rule: { limit: number; windowSeconds: number },
+    rule: { limit: number; windowSeconds: number; failClosed?: boolean },
   ): Promise<void> {
     const decision = await this.limiter.hit(key, rule);
     if (!decision.allowed) throw Errors.rateLimited(decision.retryAfterSeconds);

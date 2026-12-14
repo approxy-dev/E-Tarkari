@@ -34,6 +34,8 @@ export interface RateLimitOptions {
   limit: number;
   /** Window length in seconds. */
   windowSeconds: number;
+  /** Refuse (429) when the cache is unreachable; credential limits only. */
+  failClosed?: boolean;
 }
 
 export const RATE_LIMIT_METADATA = 'etarkari:rate-limit';

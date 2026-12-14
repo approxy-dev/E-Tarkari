@@ -25,6 +25,10 @@ const prodBase: NodeJS.ProcessEnv = {
   REDIS_URL: 'redis://localhost:6379',
   COOKIE_SECURE: 'true',
   SWAGGER_ENABLED: 'false',
+  APP_URL: 'https://api.example.invalid',
+  CORS_ORIGINS: 'https://shop.example.invalid,https://console.example.invalid',
+  CONSOLE_ORIGINS: 'https://console.example.invalid',
+  WEB_ORIGINS: 'https://shop.example.invalid',
   SMS_PROVIDER: 'sparrow',
   // Sparrow boot-requires token + sender id (T11.05).
   SMS_API_KEY: 'example-sparrow-token',
@@ -491,6 +495,22 @@ describe('validateEnv object storage (T3.02)', () => {
     expect(() =>
       validateEnv({ ...prodBase, NODE_ENV: 'staging', STORAGE_PROVIDER: 'local' }),
     ).toThrow(/STORAGE_PROVIDER/);
+    expect(() =>
+      validateEnv({ ...prodBase, NODE_ENV: 'staging', SWAGGER_ENABLED: 'true' }),
+    ).toThrow(/SWAGGER_ENABLED/);
+    expect(() =>
+      validateEnv({ ...prodBase, NODE_ENV: 'staging', COOKIE_SECURE: 'false' }),
+    ).toThrow(/COOKIE_SECURE/);
+    expect(() =>
+      validateEnv({ ...prodBase, CORS_ORIGINS: 'http://localhost:3000' }),
+    ).toThrow(/CORS_ORIGINS/);
+    expect(() => validateEnv({ ...prodBase, APP_URL: 'http://localhost:4000' })).toThrow(
+      /APP_URL/,
+    );
+    expect(() => validateEnv({ ...devBase, JWT_ACCESS_TTL_SECONDS: '7200' })).toThrow(
+      /JWT_ACCESS_TTL_SECONDS/,
+    );
+    expect(() => validateEnv({ ...devBase, OTP_TTL_SECONDS: '3600' })).toThrow(/OTP_TTL_SECONDS/);
   });
 
   it('refuses s3 without the full S3_* set, naming each missing variable', () => {

@@ -124,8 +124,8 @@ export const envSchema = z
 
     JWT_ACCESS_SECRET: longSecret.optional(),
     JWT_REFRESH_SECRET: longSecret.optional(),
-    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
-    JWT_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    JWT_REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     /** Validated on every token. Must differ per environment. */
     JWT_ISSUER: z.string().min(1).default('etarkari-api'),
     JWT_AUDIENCE: z.string().min(1).default('etarkari-clients'),
@@ -234,7 +234,7 @@ export const envSchema = z
       .regex(/^[0-9]{6}$/, 'must be exactly 6 digits')
       .optional(),
 
-    OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+    OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(600).default(300),
     OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(0).default(60),
     /** The database CHECK allows at most 10; stop before incrementing past it. */
     OTP_MAX_VERIFY_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
@@ -725,6 +725,44 @@ export const envSchema = z
       }
     }
 
+    if (productionLike && !value.COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message:
+          'must be true in production and staging: session cookies would travel over plaintext HTTP',
+      });
+    }
+
+    if (productionLike) {
+      // Loopback defaults left in place mean the operator forgot to set
+      // the public origins: credentialled browser calls would fail (or,
+      // worse, a same-host attacker page would be trusted). Refuse.
+      const loopback = (raw: string): boolean => {
+        try {
+          return ['localhost', '127.0.0.1', '::1'].includes(new URL(raw).hostname);
+        } catch {
+          return false;
+        }
+      };
+      if (loopback(value.APP_URL)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['APP_URL'],
+          message: 'must not be a loopback URL in production or staging',
+        });
+      }
+      for (const field of ['CORS_ORIGINS', 'CONSOLE_ORIGINS', 'WEB_ORIGINS'] as const) {
+        if (parseCorsOrigins(value[field]).some(loopback)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: 'must not contain loopback origins in production or staging',
+          });
+        }
+      }
+    }
+
     if (production) {
       // Production only: these are acceptable on a single-instance staging box
       // and unacceptable where real traffic runs.
@@ -737,20 +775,13 @@ export const envSchema = z
             'and token deny-lists would not hold across instances',
         });
       }
-      if (!value.COOKIE_SECURE) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['COOKIE_SECURE'],
-          message: 'must be true in production: session cookies would travel over plaintext HTTP',
-        });
-      }
     }
 
-    if (value.SWAGGER_ENABLED && production) {
+    if (value.SWAGGER_ENABLED && productionLike) {
       ctx.addIssue({
         code: 'custom',
         path: ['SWAGGER_ENABLED'],
-        message: 'must be false in production: the API surface would be published',
+        message: 'must be false in production and staging: the API surface would be published',
       });
     }
 

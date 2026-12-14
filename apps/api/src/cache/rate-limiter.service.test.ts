@@ -138,6 +138,12 @@ describe('RateLimiterService', () => {
 
     const result = await limiter.hit('k', { limit: 1, windowSeconds: 60 });
     expect(result.allowed).toBe(true);
+
+    // Credential-guessing limits fail closed instead: unbounded TOTP
+    // guessing during a cache outage is worse than a brief refusal.
+    const closed = await limiter.hit('k', { limit: 5, windowSeconds: 300, failClosed: true });
+    expect(closed.allowed).toBe(false);
+    expect(closed.retryAfterSeconds).toBeGreaterThan(0);
     expect(result.remaining).toBe(1);
   });
 

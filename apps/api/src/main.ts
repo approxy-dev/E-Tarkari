@@ -103,7 +103,7 @@ async function bootstrap(): Promise<void> {
   installProcessErrorHandlers(reporter, logger);
   app.enableShutdownHooks();
 
-  if (config.SWAGGER_ENABLED && !config.isProduction) {
+  if (config.SWAGGER_ENABLED && !config.isProductionLike) {
     // The document is generated from the Zod schemas (ADR 0005) and verified
     // against the routes the application actually serves. `documentAndVerify`
     // throws if a route has no audience, is undocumented, or is documented with
