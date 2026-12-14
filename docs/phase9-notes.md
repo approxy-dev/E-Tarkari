@@ -294,3 +294,127 @@ dashboard and settings) and `store-settings.tsx` (the two screens).
   geolocation, file picker and form behaviour are covered by the
   pure-logic tests plus the HTTP smoke of the exact endpoints; a
   human pass over `/new-store` in a browser is still worth doing.
+
+---
+
+## 3. T9.03 — Catalog + inventory UI
+
+Product/variant CRUD with image upload, stock list with low-stock
+highlighting, restock/spoilage/return/adjustment movement forms, batch
+receiving and the near-expiry list, on the T3.06–T3.09 APIs as they
+stand. No API change, no new dependencies. Pure logic lives in
+`apps/admin/src/lib/catalog.ts` (decimal-string normalisation and
+BigInt comparison, product/variant/movement/batch validation mirroring
+the API rules, category flattening, low-stock/expiry state, server-rule
+→ i18n mapping); screens are `components/catalog.tsx`,
+`components/inventory.tsx` and a shared store-section gate
+(`components/store-section.tsx`: forbidden panel / no-store panel,
+extracted from the T9.02 pattern).
+
+### 3.1 Decisions where the roadmap was silent
+
+- **Routes**: `/catalog` and `/inventory` replace their T9.01
+  placeholders (static routes over the dynamic segment). Admin typing
+  either URL gets the forbidden panel — the sections are store
+  sections in the nav registry and the admin reaches a store through
+  Stores (T9.07), even though the API would also answer an admin.
+- **Visibility mirrors the API exactly**: every catalog/inventory
+  write (product/variant CRUD, movements, threshold, batches) is
+  owner/manager in the API, plain staff 403 — so staff see the same
+  lists read-only with a notice, and write controls are not rendered.
+  Reads (products incl. inactive, variants incl. inactive, inventory,
+  movements, batches, near-expiry) are any store member.
+- **Movement form cannot offer a refused sign**: the form takes an
+  unsigned amount plus the reason (and an add/remove direction for
+  `adjustment` only); the signed wire quantity is derived in
+  `lib/catalog.ts`. The reason select is `STORE_INVENTORY_REASONS`
+  itself, not a copy; history filtering may use every
+  `INVENTORY_REASONS` value, including the database-written ones.
+- **Batch receiving offers a same-step restock** (checkbox, default
+  on): recording a batch alone does not move stock (T3.09), which
+  would surprise anyone "receiving" a delivery, so the form can post
+  the batch and then a `restock` movement for the same quantity
+  (supplier name as the movement note). If the movement fails, the
+  batch exists and the error banner says why — the two writes are not
+  atomic and the UI does not pretend otherwise. Unticking records the
+  batch only.
+- **Variant unit select only offers compatible units** (the API's
+  compatibility table copied into `lib/catalog.ts`), and picking a
+  cross-family unit (g of kg stock, dozen of piece stock) pre-fills
+  the exact-conversion `baseQty` with a hint; validation still
+  enforces it. `piece` of dozen stock is not offered (the API refuses
+  it outright).
+- **Product `attributes` are not edited in the console yet** and are
+  preserved by omission on PATCH (the API replaces wholesale only
+  when sent). Everything else on the product is editable; `baseUnit`
+  is shown locked on edit, with the delete-and-recreate explanation.
+- **Images**: main + up to 8 extras through the T3.02 grant flow
+  (`product_image` purpose), same type/size gate, preview and remove
+  as the T9.02 logo upload. Uploads happen on pick, so a
+  confirmed-but-unattached image can exist if the form is abandoned.
+- **Category picker** is the public category tree flattened with
+  depth indentation; a product filed under a since-deactivated
+  category (absent from the tree) keeps its value as an explicit
+  "not in the public tree" option instead of being silently
+  uncategorized on save. The list filter uses the same tree.
+- **Stock highlighting is never colour alone**: low-stock rows get an
+  accent wash plus a "Low stock" badge, out-of-stock a danger badge,
+  near-expiry batches overdue/today/soon badges with the day count.
+  Orange is the accent-700 text shade on accent-50/100 washes (prices
+  and warnings), lime/fresh never carry text, per §1 brand rules.
+- **Product selects** (movement/batch forms) are fed by walking the
+  whole inventory list (cursor loop, like T9.02 tiers), so they are
+  not limited to the visible stock page.
+- i18n: `console.catalog.*` and `console.inventory.*` (forms,
+  reasons, batch statuses, validation) en+ne; Nepali machine-written
+  and unreviewed, as before.
+
+### 3.2 Verification (exact counts)
+
+- Admin unit tests: **79 passed** (7 files; 22 new in
+  `catalog.test.ts` — permissions, decimal normalisation/column-width
+  caps/BigInt scaling, category flattening, product validation +
+  create/update bodies incl. `baseUnit`/`attributes` omission,
+  variant compatibility/exact-conversion/whole-only/step/mrp rules,
+  movement reason limiting + signed-quantity derivation, low-stock
+  definition + threshold input, batch validation/status coherence/
+  expiry states/Kathmandu day, catalog+inventory i18n coverage).
+- Repo-wide `pnpm lint` (6/6 tasks; admin hardcoded-string gate ok,
+  32 tsx files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne). Admin build
+  green: `/catalog` 185 kB and `/inventory` 186 kB first load;
+  console restarted on the new build, both routes 200, unknown
+  section still 404. Prettier clean on changed files.
+- Environment: the cell restart had killed PostgreSQL and the API;
+  restored with the proven recipe (cached debs → `/tmp/pgroot`,
+  fresh `initdb` — `/tmp/pgdata` had not survived — `db:up`,
+  `db:verify` green incl. concurrency 13, `db:test-create`). API
+  restarted on :4000 with dev-placeholder secrets from
+  `apps/api/.env.example` plus DB URLs derived from the gitignored
+  root `.env`; console on :3001.
+- Live API smoke (scripted HTTP with the console `Origin` header,
+  exact calls the UI makes, **50 passed, 0 failed**): owner OTP →
+  register → create store (pending) → `create-admin` CLI admin →
+  enrollment-required login → TOTP enroll → approve → owner opens →
+  category tree → product-image grant/PUT/confirm → create product
+  (image + category) → duplicate name 409 `PRODUCT_NAME_TAKEN` →
+  pack + kg variants → list shows min price → **customer catalog
+  before restock: `inStock` false, both variants `availableUnits`
+  "0"** → inventory zero/no alert → threshold 5.000 → `lowStock`
+  true + `?lowStock=true` lists it → **restock 10.500 → customer
+  catalog `inStock` true, pack `availableUnits` "21", kg "10.5"**
+  (the T9.03 acceptance) → spoilage −0.500 → adjustment −1.000 →
+  return +0.500 → `sale` reason 422 → spoilage beyond stock 409
+  `OUT_OF_STOCK` → history newest-first → batch receive (expiry
+  +2 days) + same-step restock → near-expiry lists it → per-product
+  batch list → remaining PATCH → discard → variant price PATCH →
+  deactivate (DELETE) → inactive in management list → reactivate →
+  product PATCH → staff provisioned → reset-password first login →
+  staff reads inventory/near-expiry, movement and product writes
+  403 → product soft-delete leaves the management list. Smoke
+  owners/admins/stores remain in the dev DB as fixtures.
+- Not verified: real-browser interaction (no browser here) — file
+  picker, form behaviour and highlighting are covered by the
+  pure-logic tests plus the HTTP smoke of the exact endpoints; a
+  human pass over `/catalog` and `/inventory` in a browser is still
+  worth doing.

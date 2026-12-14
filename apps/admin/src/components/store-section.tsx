@@ -1,0 +1,112 @@
+'use client';
+
+import Link from 'next/link';
+import { isConsoleRole } from '../lib/auth';
+import { canAccessSection, sectionById } from '../lib/nav';
+import { canCreateStore } from '../lib/store';
+import { useI18n } from './i18n-provider';
+import { useSession, type ConsoleStore } from './session-provider';
+
+/**
+ * Shared gate for store sections (T9.03, pattern from T9.01/T9.02):
+ * a section hidden from this role answers the forbidden panel when
+ * typed by URL, and a store person with no selected store gets the
+ * no-store panel (with the create call to action for owners) instead
+ * of an empty screen. Returns the selected store when the section may
+ * render, or the panel to render instead.
+ */
+export function useStoreSection(sectionId: string): {
+  store: ConsoleStore | null;
+  panel: React.ReactNode;
+} {
+  const { t } = useI18n();
+  const { user, selectedStore, membership } = useSession();
+
+  if (user === null || !isConsoleRole(user.role)) return { store: null, panel: null };
+
+  const section = sectionById(sectionId);
+  if (section === null || !canAccessSection(section, user.role, membership)) {
+    return {
+      store: null,
+      panel: (
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <h1 className="text-2xl font-bold">{t('console.shell.forbiddenTitle')}</h1>
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
+            {t('console.shell.forbiddenHelp')}
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          >
+            {t('console.shell.backToDashboard')}
+          </Link>
+        </section>
+      ),
+    };
+  }
+
+  if (selectedStore === null) {
+    const isOwner = canCreateStore(user.role);
+    return {
+      store: null,
+      panel: (
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <h1 className="text-2xl font-bold">{t('console.store.noStoreTitle')}</h1>
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
+            {t(isOwner ? 'console.store.noStoreHelp' : 'console.store.noStoreStaffHelp')}
+          </p>
+          {isOwner ? (
+            <Link
+              href="/new-store"
+              className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            >
+              {t('console.dashboard.createStore')}
+            </Link>
+          ) : null}
+        </section>
+      ),
+    };
+  }
+
+  return { store: selectedStore, panel: null };
+}
+
+/** The one saved-note shape, shared by catalog/inventory editors. */
+export function SavedNote({ show, message }: { show: boolean; message: string }) {
+  if (!show) return null;
+  return (
+    <p
+      role="status"
+      className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
+    >
+      {message}
+    </p>
+  );
+}
+
+const BADGE_TONES = {
+  ok: 'bg-brand-100 text-brand-900',
+  warn: 'bg-accent-100 text-accent-700',
+  danger: 'bg-danger-50 text-danger-700',
+  muted: 'bg-surface-muted text-ink-muted',
+} as const;
+
+/**
+ * Status badge: colour is never the only signal — the label text
+ * always names the state (low stock, overdue, inactive…).
+ */
+export function StatusBadge({
+  tone,
+  children,
+}: {
+  tone: keyof typeof BADGE_TONES;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${BADGE_TONES[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
