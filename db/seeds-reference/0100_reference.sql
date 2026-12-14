@@ -52,15 +52,15 @@ END $$;
 
 -- Platform categories (0001 §13). Slug is the conflict target:
 -- names/sort order an admin changed stay changed.
-INSERT INTO categories (name_en, name_ne, slug, sort_order) VALUES
-  ('Leafy Greens',    'पाते सागसब्जी',   'leafy-greens',    1),
-  ('Root Vegetables', 'जरा तरकारी',      'root-vegetables', 2),
-  ('Gourds & Squash', 'लौका र फर्सी',    'gourds-squash',   3),
-  ('Beans & Peas',    'सिमी र केराउ',    'beans-peas',      4),
-  ('Tomato & Chili',  'गोलभेडा र खुर्सानी','tomato-chili',   5),
-  ('Fruits',          'फलफूल',           'fruits',          6),
-  ('Herbs & Spices',  'जडीबुटी र मसला',  'herbs-spices',    7),
-  ('Eggs & Dairy',    'अण्डा र दुध',     'eggs-dairy',      8)
+INSERT INTO categories (name_en, name_ne, slug, sort_order, image_url) VALUES
+  ('Leafy Greens',    'पाते सागसब्जी',   'leafy-greens',    1, '/api/v1/default-images/categories/leafy-greens.webp'),
+  ('Root Vegetables', 'जरा तरकारी',      'root-vegetables', 2, '/api/v1/default-images/categories/root-vegetables.webp'),
+  ('Gourds & Squash', 'लौका र फर्सी',    'gourds-squash',   3, '/api/v1/default-images/categories/gourds-squash.webp'),
+  ('Beans & Peas',    'सिमी र केराउ',    'beans-peas',      4, '/api/v1/default-images/categories/beans-peas.webp'),
+  ('Tomato & Chili',  'गोलभेडा र खुर्सानी','tomato-chili',   5, '/api/v1/default-images/categories/tomato-chili.webp'),
+  ('Fruits',          'फलफूल',           'fruits',          6, '/api/v1/default-images/categories/fruits.webp'),
+  ('Herbs & Spices',  'जडीबुटी र मसला',  'herbs-spices',    7, '/api/v1/default-images/categories/herbs-spices.webp'),
+  ('Eggs & Dairy',    'अण्डा र दुध',     'eggs-dairy',      8, '/api/v1/default-images/categories/eggs-dairy.webp')
 ON CONFLICT (slug) DO NOTHING;
 
 -- Platform settings (0001 §13 + 0007 + 0012 + 0016). Defaults are
