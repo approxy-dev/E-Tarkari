@@ -2,20 +2,51 @@
 
 import { pickLocalized } from '@etarkari/shared/i18n';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { getApiClient } from '../lib/api';
 import { isConsoleRole } from '../lib/auth';
+import { canToggleOpen, type Store, type StoreHours } from '../lib/store';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
+import { StoreStatusBanner } from './store-status';
 
 /**
- * Console dashboard (T9.01 foundation state). Each audience lands on
- * an honest empty state: admin queues arrive with T9.07, the owner's
- * first store with T9.02 onboarding, store highlights with T9.03/T9.04.
- * The acceptance state — a freshly registered owner with no store —
- * is the `ownerEmpty` panel, not an error.
+ * Console dashboard. Admin queues arrive with T9.07 and store
+ * highlights with T9.03/T9.04; since T9.02 the store side is real:
+ * an owner with no store gets the onboarding call to action, and a
+ * selected store shows its lifecycle state (pending approval →
+ * approved open/closed with the reason) plus the open/close switch,
+ * identical to store settings. Hours are fetched so "closed" can say
+ * whether it is the switch or the clock.
  */
 export function Dashboard() {
   const { locale, t } = useI18n();
-  const { user, stores, selectedStore, membership } = useSession();
+  const { user, stores, selectedStore, membership, reloadStores } = useSession();
+  const [hours, setHours] = useState<StoreHours | null>(null);
+  const [storeOverride, setStoreOverride] = useState<Store | null>(null);
+
+  const store =
+    storeOverride !== null && selectedStore !== null && storeOverride.id === selectedStore.id
+      ? storeOverride
+      : selectedStore;
+
+  const selectedStoreId = selectedStore?.id ?? null;
+  useEffect(() => {
+    setStoreOverride(null);
+    setHours(null);
+    if (selectedStoreId === null) return;
+    let cancelled = false;
+    void getApiClient()
+      .operations.getStoreHours({ path: { id: selectedStoreId } })
+      .then((result) => {
+        if (!cancelled) setHours(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedStoreId]);
+
   if (user === null || !isConsoleRole(user.role)) return null;
 
   const isAdmin = user.role === 'admin';
@@ -34,35 +65,62 @@ export function Dashboard() {
               : t(`console.roles.${user.role}`),
           })}
         </p>
-        {selectedStore ? (
+        {store ? (
           <p className="mt-1 text-sm text-ink-muted">
             {t('console.dashboard.activeStore', {
-              name: pickLocalized(locale, selectedStore.nameEn, selectedStore.nameNe),
+              name: pickLocalized(locale, store.nameEn, store.nameNe),
             })}
           </p>
         ) : null}
       </header>
 
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-        {ownerWithoutStore ? (
-          <>
-            <h2 className="text-lg font-bold">{t('console.dashboard.ownerEmptyTitle')}</h2>
-            <p className="mt-2 max-w-prose text-sm text-ink-muted">
-              {t('console.dashboard.ownerEmptyHelp')}
-            </p>
-          </>
-        ) : (
-          <p className="max-w-prose text-sm text-ink-muted">
-            {t(
-              isAdmin
-                ? 'console.dashboard.adminHelp'
-                : membership === 'staff'
+      {ownerWithoutStore ? (
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <h2 className="text-lg font-bold">{t('console.dashboard.ownerEmptyTitle')}</h2>
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
+            {t('console.dashboard.ownerEmptyHelp')}
+          </p>
+          <Link
+            href="/new-store"
+            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          >
+            {t('console.dashboard.createStore')}
+          </Link>
+        </section>
+      ) : store !== null ? (
+        <>
+          <StoreStatusBanner
+            store={store}
+            hours={hours}
+            canToggle={canToggleOpen(membership)}
+            onStoreChange={(updated) => {
+              setStoreOverride(updated);
+              void reloadStores();
+            }}
+          />
+          <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+            <p className="max-w-prose text-sm text-ink-muted">
+              {t(
+                membership === 'staff'
                   ? 'console.dashboard.staffHelp'
                   : 'console.dashboard.storeHelp',
-            )}
+              )}
+            </p>
+            <Link
+              href="/store-settings"
+              className="mt-4 inline-block rounded-lg border border-line px-4 py-2.5 font-semibold transition hover:bg-brand-50"
+            >
+              {t('console.dashboard.storeSettings')}
+            </Link>
+          </section>
+        </>
+      ) : (
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <p className="max-w-prose text-sm text-ink-muted">
+            {t(isAdmin ? 'console.dashboard.adminHelp' : 'console.dashboard.staffHelp')}
           </p>
-        )}
-      </section>
+        </section>
+      )}
 
       {!isAdmin ? (
         <section className="rounded-2xl border border-brand-600/30 bg-brand-50 p-6">

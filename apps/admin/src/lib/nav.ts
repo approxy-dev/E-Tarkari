@@ -63,6 +63,10 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   { id: 'inventory', audience: 'store', minStanding: 'staff' },
   { id: 'sales', audience: 'store', minStanding: 'manager' },
   { id: 'staff', audience: 'store', minStanding: 'manager' },
+  // Store settings (T9.02): every store member may view; writes are
+  // owner (profile) / owner+manager (hours, tiers, zones) per the API,
+  // so plain staff get the read-only rendering, not a hidden section.
+  { id: 'store-settings', audience: 'store', minStanding: 'staff' },
   // Shared.
   { id: 'notifications', audience: 'shared' },
   { id: 'profile', audience: 'shared' },
@@ -139,6 +143,7 @@ const NAV_ORDER: Record<'admin' | 'store', readonly string[]> = {
     'settlements',
     'sales',
     'staff',
+    'store-settings',
     'notifications',
     'profile',
   ],

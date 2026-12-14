@@ -163,3 +163,134 @@ dependencies. The Phase 0 placeholder shell is replaced.
   environment) — form behaviour is covered by the pure-logic tests
   and the HTTP smoke of the exact endpoints the forms call; a human
   pass over login/enroll in a browser is still worth doing.
+
+---
+
+## 2. T9.02 — Store onboarding + settings
+
+Create-store form, approval-state banners, profile/hours/tiers/zones
+editors and the open/close switch, on the T3.03/T3.04/T3.10 APIs as
+they stand. No API change, no new dependencies. Pure logic lives in
+`apps/admin/src/lib/store.ts` (validation mirroring the API schemas,
+slug derivation, hours/tiers/zones rules, closed-reason precedence,
+permission predicates) so it is unit-tested without a DOM; components
+are `store-form.tsx` (create + profile), `store-config.tsx`
+(hours/tiers/zones), `store-status.tsx` (banner + switch, shared by
+dashboard and settings) and `store-settings.tsx` (the two screens).
+
+### 2.1 Decisions where the roadmap was silent
+
+- **Routes**: `/new-store` (owner-only create; a staff account typing
+  it gets the explanation, not a form that 403s) and
+  `/store-settings`, a new nav section visible to every store member.
+  After creation the new store is selected in the picker and the owner
+  lands on settings — pending banner plus already-usable editors —
+  rather than the dashboard. Switching stores in the header remounts
+  the editors (`key` on store id) so no draft leaks across stores.
+  "Create another store" is linked from settings; multi-store owners
+  are otherwise the T9.01 picker, as scoped.
+- **Visibility mirrors the API exactly**: profile writes are
+  owner-only (manager/staff read-only), hours/tiers/zones writes are
+  owner/manager (plain staff read-only — they answer "why is delivery
+  priced like this?", so the setup is shown disabled, not hidden),
+  open/close is any staff. Read-only renderings carry a notice saying
+  who can change what. Hiding/disabling is UX; endpoints re-check.
+- **No map library** (no-new-deps rule): the pin is twelve city
+  presets (city centres, hint says adjust), manual latitude/longitude
+  (Devanagari digits accepted), and browser geolocation, validated
+  against `NEPAL_BOUNDS` exactly like the API. The form defaults to
+  Kathmandu so the pin is never empty.
+- **Slug preview is the real derivation**, copied from
+  `apps/api/src/modules/stores/slug.ts` including the `store`
+  fallback and reserved-word suffix, and unit-tested against those
+  cases. An explicit slug is validated client-side (format +
+  reserved); a taken explicit slug's 409 `SLUG_TAKEN` lands on the
+  slug field. A taken _derived_ slug is suffixed server-side, which
+  the preview cannot know — the hint says a number may be added.
+  Slug editing is enabled only while `pending`, matching the API.
+- **Commission is read-only, with one honest gap**: the value is
+  shown from `StoreResponse.commissionRate` in settings and never
+  sent. Before creation there is no owner-readable endpoint for the
+  platform default (`default_store_commission_pct` lives in admin
+  settings; `GET /app/config` does not publish it), so the create
+  form explains that the default is copied at creation and shown
+  afterwards instead of inventing a number. Publishing it on
+  app-config is a possible later API change; not justified here.
+- **Status reasons have the same shape of gap**: `StoreResponse`
+  carries no suspend/reject reason (it exists only in the admin audit
+  log), so the banners name the state precisely — pending, rejected
+  (inferred: `closed` with `approvedAt` null), suspended,
+  admin-closed, switched off, outside hours, open — and direct the
+  owner to support for the reason rather than fabricating one.
+  Precedence is lifecycle → switch → hours, unit-tested; the switch
+  only renders for an approved store, so the UI never invites the 409. If T9.07 wants owners to see reasons, the API needs a field.
+- **Tiers are distance tiers, because that is the API** (T3.04):
+  rows are `upToDistanceM` + `fee`, saved as one sync (deletes, then
+  updates, then creates, so a freed threshold can be reused in the
+  same save). The min-subtotal / free-above knobs are store fields
+  and live in the profile form's delivery section. All money is
+  decimal strings end to end; normalisation is string arithmetic
+  (`500.5` → `"500.50"`, Devanagari digits folded, three decimals
+  refused rather than rounded).
+- **Zones are the coordinate-list polygon editor** the roadmap
+  allowed when the map library is deferred — the API shape is a
+  GeoJSON polygon, not radius zones. One `lat, lng` per line,
+  point-count preview, ≥3 distinct points, inside Nepal, and
+  self-intersection checked client-side (segment crossing) before
+  the ring is closed as `[lng, lat]`. The editor edits the exterior
+  ring only; holes on an existing zone are carried through an edit
+  untouched rather than silently dropped.
+- **Hours**: seven days, closed toggle, split intervals (add/remove,
+  max 8), close-after-open with no midnight crossing, no overlaps,
+  and the all-closed week refused with the reason (an empty grid
+  reads as "open 24/7" server-side; closing entirely is the switch).
+  An unconfigured store starts from a 06:00–21:00 default week with a
+  notice, so saving is deliberate. Dashboard and settings fetch the
+  grid so "closed" can distinguish switch from clock.
+- **Logo/banner** use the T3.02 grant flow (grant → PUT bytes with
+  session+CSRF only when the target is the API itself → confirm →
+  `fileKey` on the form), JPEG/PNG/WebP ≤5 MiB checked before the
+  grant, local preview, remove = `null` on save. Uploads happen on
+  pick, so a confirmed-but-unattached image can exist if the owner
+  abandons the form — same standing as web return photos.
+- **Dashboard** now carries the store lifecycle: owner-with-no-store
+  gets the create call to action (the T9.01 "arrives next task" copy
+  is gone), a selected store gets the same status banner + switch as
+  settings, and the secure-account panel stays.
+- i18n: `console.store.*` (fields/status/hours/tiers/zones/
+  validation/cities) plus `console.nav.store-settings` and dashboard
+  CTAs, en+ne; Nepali machine-written and unreviewed, as before.
+
+### 2.2 Verification (exact counts)
+
+- Admin unit tests: **57 passed** (6 files; 21 new in
+  `store.test.ts` — permissions, slug preview/validity, money
+  normalisation, pin bounds + city i18n, draft validation and
+  create/update bodies incl. slug lock and no commission field,
+  closed-reason precedence, hours rules incl. midnight/overlap/
+  all-closed, tier validation + sync plan, zone parse/polygon/
+  self-intersection/holes, upload gate + PUT target, store i18n
+  coverage — plus nav expectations updated for the new section).
+- Lint (eslint + hardcoded-string gate, 27 tsx files), typecheck,
+  build: green. New routes `/new-store` and `/store-settings`
+  (175 kB first load); unknown section still 404. The running
+  console on :3001 was restarted on the new build; both routes 200.
+- Shared: rebuilt; `pnpm shared:check-i18n` green (90 error codes,
+  en+ne).
+- Live API smoke (API on the seeded dev DB, scripted HTTP with the
+  console `Origin` header, **28 passed, 0 failed**): owner OTP →
+  register → empty `stores/mine` → logo grant/PUT/confirm → create
+  store (201 `pending`, commission copied, logo attached) →
+  duplicate slug 409 `SLUG_TAKEN` → open-while-pending 409 →
+  profile PATCH with slug rename while pending → hours save →
+  two tiers → polygon zone → `create-admin` CLI admin (migration
+  URL derived from the dev `.env` owner role) → enrollment-required
+  login → TOTP enroll → admin approve → picker shows approved/owner
+  → owner opens → hours moved outside now (`openNow` false while
+  switched on) → toggle close → hours restored → tier/zone PATCH
+  after approval → slug change refused after approval. The smoke
+  owner/admin/store remain in the dev DB as fixtures.
+- Not verified: real-browser interaction (no browser here) —
+  geolocation, file picker and form behaviour are covered by the
+  pure-logic tests plus the HTTP smoke of the exact endpoints; a
+  human pass over `/new-store` in a browser is still worth doing.

@@ -39,6 +39,7 @@ describe('visibleNav (T9.01 staff restriction)', () => {
       'settlements',
       'sales',
       'staff',
+      'store-settings',
       'notifications',
       'profile',
     ];
@@ -52,13 +53,14 @@ describe('visibleNav (T9.01 staff restriction)', () => {
     expect(ids('store_staff', 'manager')).toContain('staff');
   });
 
-  it('plain staff sees operations only — no money, no staff management', () => {
+  it('plain staff sees operations plus read-only store settings — no money, no staff management', () => {
     expect(ids('store_staff', 'staff')).toEqual([
       'dashboard',
       'orders',
       'catalog',
       'inventory',
       'offers',
+      'store-settings',
       'notifications',
       'profile',
     ]);
@@ -92,6 +94,10 @@ describe('canAccessSection (URL forcing)', () => {
     expect(canAccessSection(section('stores'), 'store_owner', 'owner')).toBe(false);
     expect(canAccessSection(section('offers'), 'admin', null)).toBe(true);
     expect(canAccessSection(section('settlements'), 'store_staff', 'manager')).toBe(true);
+    // Store settings are visible to every store member (read-only for
+    // plain staff, T9.02) but never to the platform admin.
+    expect(canAccessSection(section('store-settings'), 'store_staff', 'staff')).toBe(true);
+    expect(canAccessSection(section('store-settings'), 'admin', null)).toBe(false);
   });
 
   it('standingFor falls back by account role', () => {
