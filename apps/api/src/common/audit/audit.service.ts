@@ -504,7 +504,11 @@ export const AUDIT_ACTIONS = {
   /**
    * A rider went offline (T6.03); the `riderOnline` pairing.
    * Data: from/to availability and how many open offers were
-   * cancelled with it — never a location.
+   * cancelled with it — never a location. The T6.10
+   * location-staleness job writes the same action with a null
+   * actor and `reason: 'location_stale'` (plus the silence age
+   * and threshold): one transition, told apart by actor and
+   * reason, rather than a second spelling for forced offline.
    */
   riderOffline: 'rider.offline',
   /**

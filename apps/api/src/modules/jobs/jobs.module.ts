@@ -8,8 +8,10 @@ import {
   DRIFT_ALERT_HOOK,
   LoggingDriftAlertHook,
   LoggingMoneyReconciliationAlertHook,
+  LoggingStaleReadyOrderAlertHook,
   MONEY_RECONCILIATION_ALERT_HOOK,
   MaintenanceJobs,
+  STALE_READY_ORDER_ALERT_HOOK,
 } from './maintenance-jobs.js';
 
 /**
@@ -17,9 +19,9 @@ import {
  * HTTP surface, so the OpenAPI document does not change. `DbModule` and
  * `ConfigModule` are global.
  *
- * The drift and money-reconciliation hooks are bound through tokens
- * so the Sentry/metrics implementation can replace the logging
- * hooks without touching the job definitions.
+ * The drift, money-reconciliation and stale-ready-order hooks are
+ * bound through tokens so the Sentry/metrics implementation can
+ * replace the logging hooks without touching the job definitions.
  */
 @Module({
   // StorageModule supplies the adapter the upload-cleanup job deletes
@@ -30,6 +32,10 @@ import {
     {
       provide: MONEY_RECONCILIATION_ALERT_HOOK,
       useClass: LoggingMoneyReconciliationAlertHook,
+    },
+    {
+      provide: STALE_READY_ORDER_ALERT_HOOK,
+      useClass: LoggingStaleReadyOrderAlertHook,
     },
     // Stateless; provided here directly rather than importing
     // SessionModule (which would drag the auth graph into jobs).

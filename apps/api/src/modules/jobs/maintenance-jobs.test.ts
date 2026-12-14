@@ -13,10 +13,15 @@ import {
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
   RIDER_LICENCE_EXPIRY_JOB,
+  RIDER_LOCATION_STALENESS_JOB,
+  STALE_READY_ORDER_ALERT_JOB,
   UPLOAD_CLEANUP_JOB,
   type DriftAlertHook,
   type MoneyReconciliationAlertHook,
+  type StaleReadyOrderAlertHook,
+  type StaleReadyOrdersAlert,
 } from './maintenance-jobs.js';
+import type { DispatchService } from '../riders/dispatch.service.js';
 import type { MoneyReconciliation } from '../payments/reconciliation.js';
 
 /**
@@ -99,7 +104,7 @@ function build(
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the ten jobs with their cadences and staggered first runs', () => {
+  it('registers the twelve jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -111,6 +116,8 @@ describe('MaintenanceJobs definitions', () => {
       [CART_CLEANUP_JOB, DAY_MS, 9 * 60 * 1000],
       [ORDER_EXPIRY_JOB, 60 * 1000, 30 * 1000],
       [ASSIGNMENT_EXPIRY_JOB, 15 * 1000, 15 * 1000],
+      [RIDER_LOCATION_STALENESS_JOB, 60 * 1000, 45 * 1000],
+      [STALE_READY_ORDER_ALERT_JOB, 5 * 60 * 1000, 2 * 60 * 1000],
       [RIDER_LICENCE_EXPIRY_JOB, DAY_MS, 11 * 60 * 1000],
       [MONEY_RECONCILIATION_JOB, DAY_MS, 10 * 60 * 1000],
     ]);
@@ -625,6 +632,298 @@ describe('rider-licence-expiry (T6.03)', () => {
       detail: 'expired=0',
     });
     expect(fakes.queries).toHaveLength(1);
+    expect(fakes.audits).toEqual([]);
+  });
+});
+
+describe('stale-ready-order-alert (T6.10)', () => {
+  const ORDER_ID = '11111111-1111-4111-8111-111111111111';
+  const STORE_ID = '22222222-2222-4222-8222-222222222222';
+
+  function buildStale(options: {
+    setting?: unknown;
+    candidates?: string[];
+    locked?: Record<string, unknown>;
+    reoffered?: number;
+    failDispatch?: boolean;
+  }) {
+    const queries: Array<{ text: string; params: readonly unknown[] }> = [];
+    const txActors: Array<string | null> = [];
+    const alerts: StaleReadyOrdersAlert[] = [];
+    const dispatchCalls: Array<{ orderId: string; via: string; actorUserId: string | null }> = [];
+    const client = {
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return {
+          rows: [
+            {
+              id: ORDER_ID,
+              order_number: '100001',
+              store_id: STORE_ID,
+              status: 'ready_for_pickup',
+              rider_id: null,
+              ready_at: new Date(NOW - 20 * 60 * 1000),
+              open_offers: 0,
+              total_offers: 15,
+              has_accepted: false,
+              ...options.locked,
+            },
+          ],
+          rowCount: 1,
+        };
+      },
+    } as unknown as TxClient;
+    const db = {
+      queryOne: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return options.setting === undefined ? null : { value: options.setting };
+      },
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return (options.candidates ?? [ORDER_ID]).map((id) => ({ id }));
+      },
+      withTx: async <T>(actor: string | null, fn: (c: TxClient) => Promise<T>): Promise<T> => {
+        txActors.push(actor);
+        return fn(client);
+      },
+    } as unknown as DbService;
+    const hook: DriftAlertHook = { onInventoryDrift: () => undefined };
+    const dispatch = {
+      offerReadyOrder: async (
+        _client: TxClient,
+        orderId: string,
+        context: { actorUserId: string | null; via: string },
+      ) => {
+        dispatchCalls.push({ orderId, via: context.via, actorUserId: context.actorUserId });
+        if (options.failDispatch) throw new Error('dispatch exploded');
+        return options.reoffered ?? 0;
+      },
+    } as unknown as DispatchService;
+    const staleHook: StaleReadyOrderAlertHook = {
+      onStaleReadyOrders: (alert) => alerts.push(alert),
+    };
+    return {
+      jobs: new MaintenanceJobs(db, hook, undefined, undefined, undefined, dispatch, staleHook),
+      queries,
+      txActors,
+      alerts,
+      dispatchCalls,
+    };
+  }
+
+  it('alerts through the hook with ids and age, re-dispatching within the caps', async () => {
+    const fakes = buildStale({ setting: 15, reoffered: 2 });
+    const result = await fakes.jobs.alertStaleReadyOrders(NOW);
+    expect(result).toEqual({
+      rowsAffected: 1,
+      detail: 'stale=1 reoffered=2 failed=0 thresholdMinutes=15',
+    });
+    expect(fakes.txActors).toEqual([null]);
+    // Candidate scan: ready, unassigned, no accepted assignment,
+    // past the cutoff, bounded.
+    const scan = fakes.queries.find((q) => q.text.includes("o.status = 'ready_for_pickup'"));
+    expect(scan?.text).toContain("a.status = 'accepted'");
+    expect(scan?.params).toEqual([new Date(NOW - 15 * 60 * 1000), 100]);
+    expect(fakes.dispatchCalls).toEqual([
+      { orderId: ORDER_ID, via: 'stale_ready_redispatch', actorUserId: null },
+    ]);
+    expect(fakes.alerts).toEqual([
+      {
+        thresholdMinutes: 15,
+        orders: [
+          {
+            orderId: ORDER_ID,
+            orderNumber: '100001',
+            storeId: STORE_ID,
+            readyAt: new Date(NOW - 20 * 60 * 1000).toISOString(),
+            ageSeconds: 20 * 60,
+            openOffers: 0,
+            totalOffers: 15,
+            reoffered: 2,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('a malformed setting falls back to the seeded 15', async () => {
+    const fakes = buildStale({ setting: 0, candidates: [] });
+    const result = await fakes.jobs.alertStaleReadyOrders(NOW);
+    expect(result).toEqual({
+      rowsAffected: 0,
+      detail: 'stale=0 reoffered=0 failed=0 thresholdMinutes=15',
+    });
+    expect(fakes.alerts).toEqual([]);
+    expect(fakes.txActors).toEqual([]);
+  });
+
+  it('an order decided between scan and lock is neither alerted nor offered', async () => {
+    for (const locked of [
+      { status: 'rider_assigned', rider_id: '33333333-3333-4333-8333-333333333333' },
+      { has_accepted: true },
+      { ready_at: new Date(NOW - 5 * 60 * 1000) },
+    ]) {
+      const fakes = buildStale({ setting: 15, locked });
+      const result = await fakes.jobs.alertStaleReadyOrders(NOW);
+      expect(result.rowsAffected).toBe(0);
+      expect(fakes.dispatchCalls).toEqual([]);
+      expect(fakes.alerts).toEqual([]);
+    }
+  });
+
+  it('one failing order counts as failed and does not stop the batch', async () => {
+    const fakes = buildStale({ setting: 15, failDispatch: true });
+    const result = await fakes.jobs.alertStaleReadyOrders(NOW);
+    expect(result).toEqual({
+      rowsAffected: 0,
+      detail: 'stale=0 reoffered=0 failed=1 thresholdMinutes=15',
+    });
+    expect(fakes.alerts).toEqual([]);
+  });
+});
+
+describe('rider-location-staleness (T6.10)', () => {
+  const RIDER_ID = '99999999-9999-4999-8999-999999999999';
+
+  function buildStaleness(options: {
+    candidates?: string[];
+    locked?: Record<string, unknown>;
+    cancelledOffers?: number;
+    failCancel?: boolean;
+  }) {
+    const queries: Array<{ text: string; params: readonly unknown[] }> = [];
+    const txActors: Array<string | null> = [];
+    const audits: Array<Record<string, unknown>> = [];
+    const client = {
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        if (text.includes('FOR UPDATE')) {
+          return {
+            rows: [
+              {
+                id: RIDER_ID,
+                status: 'online',
+                location_updated_at: new Date(NOW - 25 * 60 * 1000),
+                has_active_delivery: false,
+                ...options.locked,
+              },
+            ],
+            rowCount: 1,
+          };
+        }
+        if (text.includes('UPDATE rider_assignments')) {
+          if (options.failCancel) throw new Error('guard exploded');
+          return { rows: [], rowCount: options.cancelledOffers ?? 2 };
+        }
+        if (text.includes('UPDATE riders')) return { rows: [], rowCount: 1 };
+        return { rows: [], rowCount: 0 };
+      },
+    } as unknown as TxClient;
+    const db = {
+      query: async (text: string, params: readonly unknown[] = []) => {
+        queries.push({ text, params });
+        return (options.candidates ?? [RIDER_ID]).map((id) => ({ id }));
+      },
+      withTx: async <T>(actor: string | null, fn: (c: TxClient) => Promise<T>): Promise<T> => {
+        txActors.push(actor);
+        return fn(client);
+      },
+    } as unknown as DbService;
+    const hook: DriftAlertHook = { onInventoryDrift: () => undefined };
+    const audit = {
+      record: async (_client: TxClient, event: Record<string, unknown>) => {
+        audits.push(event);
+        return true;
+      },
+    } as unknown as AuditService;
+    return {
+      jobs: new MaintenanceJobs(db, hook, undefined, audit),
+      queries,
+      txActors,
+      audits,
+    };
+  }
+
+  it('forces a silent online rider offline, cancelling offers and auditing rider.offline', async () => {
+    const fakes = buildStaleness({});
+    const result = await fakes.jobs.expireStaleRiderLocations(NOW);
+    expect(result).toEqual({
+      rowsAffected: 1,
+      detail: 'forcedOffline=1 cancelledOffers=2 failed=0',
+    });
+    expect(fakes.txActors).toEqual([null]);
+    // Candidate scan: online only, silent past ten minutes, bounded.
+    const scan = fakes.queries.find((q) => q.text.includes("status = 'online'"));
+    expect(scan?.text).toContain('location_updated_at < $1');
+    expect(scan?.params).toEqual([new Date(NOW - 10 * 60 * 1000), 100]);
+    const cancel = fakes.queries.find((q) => q.text.includes('UPDATE rider_assignments'));
+    expect(cancel?.text).toContain("status = 'cancelled'");
+    expect(cancel?.text).toContain("status = 'offered'");
+    const flip = fakes.queries.find((q) => q.text.includes('UPDATE riders'));
+    expect(flip?.text).toContain("status = 'offline'");
+    expect(flip?.text).toContain("status = 'online'");
+    expect(fakes.audits).toEqual([
+      expect.objectContaining({
+        actorUserId: null,
+        action: 'rider.offline',
+        entityType: 'rider',
+        entityId: RIDER_ID,
+        oldData: { status: 'online' },
+        data: {
+          status: 'offline',
+          cancelledOffers: 2,
+          reason: 'location_stale',
+          staleThresholdMinutes: 10,
+          locationAgeSeconds: 25 * 60,
+        },
+      }),
+    ]);
+  });
+
+  it('never forces busy, active-delivery or freshly-pinged riders', async () => {
+    for (const locked of [
+      { status: 'busy' },
+      { has_active_delivery: true },
+      { location_updated_at: new Date(NOW - 5 * 60 * 1000) },
+      { status: 'offline' },
+    ]) {
+      const fakes = buildStaleness({ locked });
+      const result = await fakes.jobs.expireStaleRiderLocations(NOW);
+      expect(result).toEqual({
+        rowsAffected: 0,
+        detail: 'forcedOffline=0 cancelledOffers=0 failed=0',
+      });
+      expect(fakes.queries.some((q) => q.text.includes('UPDATE riders'))).toBe(false);
+      expect(fakes.audits).toEqual([]);
+    }
+  });
+
+  it('a null location timestamp counts as stale, with a null age in the audit', async () => {
+    const fakes = buildStaleness({ locked: { location_updated_at: null } });
+    const result = await fakes.jobs.expireStaleRiderLocations(NOW);
+    expect(result.rowsAffected).toBe(1);
+    expect(fakes.audits[0]?.data).toEqual(
+      expect.objectContaining({ reason: 'location_stale', locationAgeSeconds: null }),
+    );
+  });
+
+  it('nothing stale is a clean no-op (twice-run safe: only online riders match)', async () => {
+    const fakes = buildStaleness({ candidates: [] });
+    await expect(fakes.jobs.expireStaleRiderLocations(NOW)).resolves.toEqual({
+      rowsAffected: 0,
+      detail: 'forcedOffline=0 cancelledOffers=0 failed=0',
+    });
+    expect(fakes.txActors).toEqual([]);
+    expect(fakes.audits).toEqual([]);
+  });
+
+  it('one failing rider counts as failed and does not stop the batch', async () => {
+    const fakes = buildStaleness({ failCancel: true });
+    const result = await fakes.jobs.expireStaleRiderLocations(NOW);
+    expect(result).toEqual({
+      rowsAffected: 0,
+      detail: 'forcedOffline=0 cancelledOffers=0 failed=1',
+    });
     expect(fakes.audits).toEqual([]);
   });
 });

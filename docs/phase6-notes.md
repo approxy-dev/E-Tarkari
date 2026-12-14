@@ -1784,3 +1784,153 @@ pnpm off the box, so both remain to be re-run by the parent
 before commit. The test database was recreated
 (`pnpm db:test-create`) before the API gate, as in
 T6.02–T6.08.
+
+---
+
+## 10. T6.10 — Dispatch/ops jobs bundle
+
+Migration `0016_dispatch_ops_jobs.sql` (§10.1): the jobs need
+no new table or guard, but the stale-ready threshold is a
+setting and both new scans want partial indexes. Two new jobs
+in `maintenance-jobs.ts` — `stale-ready-order-alert` (every
+5 minutes) and `rider-location-staleness` (every minute) —
+taking the definitions to twelve. No new endpoints, no new
+error codes (still 88), no new audit action (§10.3), OpenAPI
+unchanged (150 paths, 197 operations). `docs/ops-jobs.md`
+rewritten as the complete table: all twelve jobs with cadence,
+first run, owner (the one `RUN_JOBS=true` API instance,
+`app_backend`, null actor), idempotency and log detail, plus
+the monthly owner-role partition cron that stays outside.
+
+Confirmed, not rebuilt: assignment expiry + re-offer (T6.04,
+every 15 s, per-order lock, 100/run), batch expiry (T3.09,
+daily, Kathmandu date, `batch.expire` audit, no spoilage
+movement) and cart abandonment (T4.04, daily, 7-day
+`updated_at`, no audit) already matched their ops-docs rows;
+the bundle's work was verifying them against the definitions
+and filling the two gaps T6.03/T6.04 left named. Order expiry
+(T4.10), licence expiry (T6.03) and money reconciliation
+(T5.09) are likewise confirmed in the table as they stand.
+
+### 10.1 Migration 0016: one setting, two scan indexes
+
+`stale_ready_order_alert_minutes` seeded at **15** with the
+0007/0012 `ON CONFLICT DO NOTHING` pattern, judged on every
+run (integer 5–240, malformed falls back to 15 — the
+order-expiry rule, never a clamp). Fifteen minutes is three
+full dispatch rounds plus slack: an order nobody accepted in
+that time is a coverage problem, not a slow rider. Below five
+the alert would fire while normal rounds still work; above
+four hours it would silence itself past rescuing. Partial
+indexes `idx_orders_ready_pickup_ready_at` (ready orders,
+oldest ready first) and `idx_riders_online_location_updated`
+(online riders, longest-silent first) serve the two scans;
+the geographic `idx_riders_online_location` cannot answer
+"who has not pinged". No grant changes — `app_backend`
+already holds every read/write both jobs use. The rider
+threshold is deliberately **not** a setting: the roadmap
+fixes ten minutes, like the 30-second offer TTL is a dispatch
+constant (`RIDER_LOCATION_STALE_MINUTES` in the new
+`dispatch-ops.rules.ts`, beside the stale-ready parser).
+
+### 10.2 Stale ready orders: alert, re-dispatch, repeat
+
+Stale is `ready_for_pickup`, unassigned, no `accepted`
+assignment, `ready_at` at least the threshold old. `ready_at`
+is the first ready stamp — the transition trigger coalesces,
+so a rider drop does not restamp it — and the age is
+therefore the customer's total wait; a dropped order already
+past the threshold alerts at once, which is the same wait
+continuing. Candidates scan unlocked (oldest ready first, at
+most 100), then each order locks `FOR UPDATE` in its own
+null-actor transaction and is re-judged, so an accept, claim,
+admin assign or cancel that locks first is neither alerted
+nor offered. One poisoned order counts `failed` and retries
+next run.
+
+Each stale order also gets a **re-dispatch attempt** through
+`offerReadyOrder` with the new `via: 'stale_ready_redispatch'`
+on the `assignment.offer` audit rows. It inherits every push
+guard — five open, fifteen total, nearest eligible, never
+re-asking a rider previously assigned the order — so it
+rescues exactly the rider who came online (or into radius, or
+pinged fresh) after the original rounds, and is a no-op for a
+spent order, which stays ready for the admin assign and the
+pull listing. A rerun cannot nag: the open round is full or
+the candidates have already been asked.
+
+The alert goes through a `StaleReadyOrderAlertHook` seam (the
+drift/money-reconciliation pattern; default `error` log with
+order/store ids, order number, ready age and offer counts —
+never customer name, phone, address or location). **It
+repeats every five-minute run while an order waits and
+writes no audit row.** The money-reconciliation precedent:
+the finding stands until a human fixes it, so the alert
+stands too, bounded by cadence rather than dedupe state. An
+audit row per alert would bury the trail in repeats of a
+non-event, and deduping through `audit_logs` would make the
+alert's memory a query over a trail meant for writes; the
+re-offers audit themselves. No admin ops read was added —
+the alert log plus the still-ready, hand-assignable order are
+the operator surface, and a read endpoint would need its own
+role-matrix/OpenAPI justification for a list the log already
+carries.
+
+### 10.3 Rider location staleness: forced offline, busy never
+
+`online` riders with no location update for **over** ten
+minutes (strictly past; a null `location_updated_at` counts
+as silent — going online requires a pin, so that row was
+written around the API) are forced `offline` with open offers
+cancelled in the same transaction: the rider's own offline
+transition (T6.03), taken by the system. Dispatch already
+stopped offering work at five silent minutes; this takes the
+row itself offline so the online pool and admin view stop
+counting a rider nobody is behind. Per rider, locked and
+re-judged (100/run, longest-silent first, poisoned rows
+isolated): a ping or accept that locks first wins.
+
+**`busy` is never forced** — mid-delivery silence is a tunnel
+or a dead battery — and neither is an `online` rider who
+nevertheless holds an active delivery (the go-offline belt:
+order status is the judge). Audit reuses **`rider.offline`**
+with a null actor and `reason: 'location_stale'` plus the
+silence age and cancelled-offer count, never the location:
+one transition told apart by actor and reason, the
+`assignment.accept` `via` precedent, rather than a second
+spelling splitting the trail. A rerun matches nothing the
+first run took and audits nothing. The rider returns by
+going online with a fresh pin; nothing else on the profile
+changes.
+
+### 10.4 Tests and verification
+
+New: `dispatch-ops.rules.test.ts` (4: threshold bounds/
+fallback, staleness boundary incl. null and clock skew),
+maintenance-job tests (9: definitions now twelve with
+cadences/first runs; stale alert hook capture with ids/age/
+reoffered, malformed-setting fallback, decided-between-scan-
+and-lock neither alerted nor offered, poisoned order
+isolated; forced offline with offer cancellation and audit
+shape, busy/active/fresh/offline spared, null timestamp,
+rerun no-op, poisoned rider isolated),
+`db/tests/0016_dispatch_ops_jobs.test.sql` (4: seed bounds,
+re-seed keeps a tuned value, both partial indexes), and
+`test/dispatch-ops-jobs.e2e.test.ts` (2, Birgunj fixtures:
+stale order alerts and re-dispatches to a late-online rider
+with the `stale_ready_redispatch` audit, fresh and assigned
+orders do not alert, rerun re-alerts with no duplicate offer/
+audit; silent online rider forced offline with offer
+cancelled and null-actor `rider.offline` audit, busy/fresh/
+active-delivery riders untouched, rerun no duplicate audit).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 3131 passed / 19 skipped (205
+files), API e2e 1373 passed (53 files), shared 85 passed,
+`shared:check-i18n` 88 codes en+ne, `openapi:check` and
+`check:api-types` clean (150 paths, 197 operations, unchanged),
+`db:verify` clean (16 migrations, SQL suites 331 passed / 0
+failed across 15 suites, hardening 44, concurrency 13). The
+test database was recreated (`pnpm db:test-create`) before the
+API and e2e gates, as in T6.02–T6.09. This closes the Phase 6
+task list; the exit smoke is the coordinator's.

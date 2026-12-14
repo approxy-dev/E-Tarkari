@@ -109,7 +109,14 @@ import {
  */
 
 /** How an offer round arose; carried on every `assignment.offer` audit row. */
-export type DispatchVia = 'ready' | 'reject_redispatch' | 'expiry_redispatch' | 'drop_redispatch';
+export type DispatchVia =
+  | 'ready'
+  | 'reject_redispatch'
+  | 'expiry_redispatch'
+  | 'drop_redispatch'
+  // The T6.10 stale-ready job re-dispatching an order that has
+  // waited past the alert threshold; same caps and exclusions.
+  | 'stale_ready_redispatch';
 
 /** Orders one expiry run re-judges; the 15-second cadence drains any backlog. */
 export const ASSIGNMENT_EXPIRY_BATCH_LIMIT = 100;

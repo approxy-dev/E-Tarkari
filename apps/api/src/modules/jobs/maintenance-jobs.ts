@@ -8,6 +8,13 @@ import { kathmanduDate } from '../batches/batch-rules.js';
 import { runMoneyReconciliation, type MoneyReconciliation } from '../payments/reconciliation.js';
 import { DispatchRepository } from '../riders/dispatch.repository.js';
 import { DispatchService } from '../riders/dispatch.service.js';
+import {
+  RIDER_LOCATION_STALE_MINUTES,
+  RIDER_LOCATION_STALENESS_BATCH_LIMIT,
+  STALE_READY_ORDER_BATCH_LIMIT,
+  isRiderLocationStale,
+  parseStaleReadyOrderAlertMinutes,
+} from './dispatch-ops.rules.js';
 import type { JobDefinition, JobResult } from './job-runner.js';
 import {
   ORDER_EXPIRY_BATCH_LIMIT,
@@ -19,8 +26,9 @@ import {
  * The maintenance jobs themselves (T2.17, upload expiry added T3.02,
  * batch expiry T3.09, stale-cart abandonment T4.04, order expiry
  * T4.10, money reconciliation T5.09, licence expiry T6.03,
- * assignment expiry T6.04): three cleanups, two reconciliation
- * checks and four lifecycle flips, as plain functions over the
+ * assignment expiry T6.04, stale-ready alert and rider location
+ * staleness T6.10): three cleanups, three reconciliation/alert
+ * checks and six lifecycle flips, as plain functions over the
  * database (plus the storage port for upload bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
@@ -70,6 +78,10 @@ export const MONEY_RECONCILIATION_JOB = 'money-reconciliation';
 export const RIDER_LICENCE_EXPIRY_JOB = 'rider-licence-expiry';
 /** Stale dispatch offers flip to `expired` and re-offer, every 15 s (T6.04). */
 export const ASSIGNMENT_EXPIRY_JOB = 'assignment-expiry';
+/** Ready orders waiting past the alert threshold alert + re-dispatch, every 5 min (T6.10). */
+export const STALE_READY_ORDER_ALERT_JOB = 'stale-ready-order-alert';
+/** Online riders silent over 10 minutes are forced offline, every minute (T6.10). */
+export const RIDER_LOCATION_STALENESS_JOB = 'rider-location-staleness';
 
 /**
  * Where a non-zero drift count is reported.
@@ -149,6 +161,70 @@ export class LoggingMoneyReconciliationAlertHook implements MoneyReconciliationA
   }
 }
 
+/**
+ * One stale ready order in a {@link StaleReadyOrdersAlert}:
+ * ids, the ready age and the offer counts an operator needs to
+ * act (admin assign, call the store) — never a customer name,
+ * phone or address, and never a location.
+ */
+export interface StaleReadyOrder {
+  orderId: string;
+  orderNumber: string;
+  storeId: string;
+  /** When the order first became ready (ISO); a drop does not restamp it. */
+  readyAt: string;
+  ageSeconds: number;
+  /** Open (`offered`) assignments at judgement time. */
+  openOffers: number;
+  /** Assignments the order has ever made, against the 15-offer cap. */
+  totalOffers: number;
+  /** Fresh offers this run's re-dispatch made (0 when spent or nobody new). */
+  reoffered: number;
+}
+
+/** What the stale-ready job found in one run (T6.10). */
+export interface StaleReadyOrdersAlert {
+  thresholdMinutes: number;
+  /** Oldest-ready first, capped at the job's batch limit. */
+  orders: StaleReadyOrder[];
+}
+
+/**
+ * Where stale ready orders are reported (T6.10) — the drift and
+ * money-reconciliation hooks' sibling seam. The default logs at
+ * `error` with order ids/numbers and ages; when Sentry/metrics
+ * land they implement this interface and the job does not
+ * change. There is no admin read for this today: the alert log
+ * plus the order itself (still `ready_for_pickup`, assignable
+ * by hand) are the operator surface.
+ */
+export interface StaleReadyOrderAlertHook {
+  onStaleReadyOrders(alert: StaleReadyOrdersAlert): void;
+}
+
+/** Token that injects the active {@link StaleReadyOrderAlertHook}. */
+export const STALE_READY_ORDER_ALERT_HOOK = Symbol('STALE_READY_ORDER_ALERT_HOOK');
+
+/** Default hook: an `error` log line. See {@link StaleReadyOrderAlertHook}. */
+@Injectable()
+export class LoggingStaleReadyOrderAlertHook implements StaleReadyOrderAlertHook {
+  private readonly logger = new Logger('Jobs');
+
+  onStaleReadyOrders(alert: StaleReadyOrdersAlert): void {
+    // Ids, numbers and ages only — enough to open the order and
+    // assign a rider by hand, nothing a log aggregator should
+    // not hold. The list is capped by the job's batch limit.
+    this.logger.error(
+      `stale ready order(s): ${alert.orders.length} order(s) ready_for_pickup ` +
+        `for over ${alert.thresholdMinutes} minute(s) with no accepted rider ` +
+        `[${alert.orders.map((o) => `order ${o.orderId} (#${o.orderNumber}) store ${o.storeId} readyAgeSeconds=${o.ageSeconds} openOffers=${o.openOffers} totalOffers=${o.totalOffers} reoffered=${o.reoffered}`).join('; ')}]. ` +
+        'Re-dispatch was attempted within the offer caps; assign a rider ' +
+        'by hand (POST /admin/orders/:id/assign) or check rider coverage ' +
+        'near the store. The alert repeats every run while an order waits.',
+    );
+  }
+}
+
 @Injectable()
 export class MaintenanceJobs {
   private readonly logger = new Logger('Jobs');
@@ -174,15 +250,22 @@ export class MaintenanceJobs {
     // dispatch service over this database, so assignment expiry
     // works even in a bare harness. JobsModule provides it.
     @Optional() dispatch?: DispatchService,
+    // Optional for the same reason; the fallback is the real
+    // logging hook, so stale orders alert even in a bare harness.
+    @Optional()
+    @Inject(STALE_READY_ORDER_ALERT_HOOK)
+    staleReadyAlert?: StaleReadyOrderAlertHook,
   ) {
     this.audit = audit ?? new AuditService();
     this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
     this.dispatch = dispatch ?? new DispatchService(db, new DispatchRepository(), this.audit);
+    this.staleReadyAlert = staleReadyAlert ?? new LoggingStaleReadyOrderAlertHook();
   }
 
   private readonly audit: AuditService;
   private readonly moneyAlert: MoneyReconciliationAlertHook;
   private readonly dispatch: DispatchService;
+  private readonly staleReadyAlert: StaleReadyOrderAlertHook;
 
   /**
    * The job definitions, in schedule order.
@@ -270,6 +353,37 @@ export class MaintenanceJobs {
         intervalMs: 15 * 1000,
         initialDelayMs: 15 * 1000,
         run: () => this.expireAssignments(clock()),
+      },
+      {
+        name: RIDER_LOCATION_STALENESS_JOB,
+        // Every minute: the threshold is ten silent minutes, so
+        // a rider is forced offline within about eleven minutes
+        // of their last ping — soon enough that the online pool
+        // dispatch and admins see is real, without scanning
+        // riders at assignment-expiry cadence. The scan is the
+        // partial online index (0016) and a run re-judges at
+        // most 100 riders. First run 45 s after boot, after
+        // order-expiry, so riders who went silent while the API
+        // was down are taken offline early.
+        intervalMs: 60 * 1000,
+        initialDelayMs: 45 * 1000,
+        run: () => this.expireStaleRiderLocations(clock()),
+      },
+      {
+        name: STALE_READY_ORDER_ALERT_JOB,
+        // Every five minutes: the alert threshold is fifteen
+        // minutes (seeded, tunable 5–240), so an order alerts
+        // within five minutes of crossing it and re-alerts at
+        // most every five minutes while it waits — the cadence
+        // is the alert's rate limit, which is why no dedupe
+        // state is kept. The scan is the partial ready index
+        // (0016) and a run re-judges at most 100 orders. First
+        // run two minutes after boot, after drift-check, so a
+        // restart surfaces orders that went stale while the API
+        // was down without racing the boot cleanups.
+        intervalMs: 5 * 60 * 1000,
+        initialDelayMs: 2 * 60 * 1000,
+        run: () => this.alertStaleReadyOrders(clock()),
       },
       {
         name: RIDER_LICENCE_EXPIRY_JOB,
@@ -797,6 +911,333 @@ export class MaintenanceJobs {
     return {
       rowsAffected: expired,
       detail: `expired=${expired} reoffered=${reoffered} failed=${failed}`,
+    };
+  }
+
+  /**
+   * Alerts operations about orders sitting `ready_for_pickup`
+   * past `stale_ready_order_alert_minutes` (seeded 15 by
+   * migration 0016) with no accepted assignment, and attempts a
+   * re-dispatch for each (T6.10).
+   *
+   * Stale means: still `ready_for_pickup`, no rider assigned,
+   * no `accepted` assignment, and `ready_at` at or before
+   * `now - threshold`. `ready_at` is stamped when the order
+   * first becomes ready and is not restamped by a rider drop
+   * (the transition trigger coalesces), so the age is how long
+   * the customer and the food have been waiting in total — a
+   * dropped order that has already waited past the threshold
+   * alerts at once, which is correct: it is the same wait.
+   *
+   * The re-dispatch is `DispatchService.offerReadyOrder` with
+   * `via: 'stale_ready_redispatch'`, so it inherits every push
+   * guard: five open offers, fifteen total, nearest eligible
+   * riders only, and a rider previously assigned this order in
+   * any status is never re-asked. That makes the attempt a
+   * rescue for exactly one case — a rider who came online (or
+   * into radius, or pinged fresh) after the original rounds —
+   * and a no-op for a spent order, which stays ready for the
+   * admin assign and the pull listing. It cannot nag: a rerun
+   * minutes later finds the open round full or the candidates
+   * already asked, and offers nothing new.
+   *
+   * **The alert repeats every run while an order waits, and
+   * writes no audit row.** That is the money-reconciliation
+   * precedent: the finding stands until a human fixes it, so
+   * the alert stands too, bounded by the five-minute cadence
+   * rather than by dedupe state. An audit row per alert would
+   * bury the trail in repeats of a non-event (nothing changed;
+   * the re-offers, when any, audit themselves as
+   * `assignment.offer`), and deduping through the audit table
+   * would make the alert's memory a query over a trail meant
+   * for writes. Clean data is silent: no hook call.
+   *
+   * Race safety is per order (the order-expiry pattern):
+   * candidates are scanned unlocked, oldest ready first, at
+   * most {@link STALE_READY_ORDER_BATCH_LIMIT}; each order is
+   * then locked `FOR UPDATE` in its own null-actor transaction
+   * and re-judged before the re-dispatch, so an accept, claim,
+   * admin assign or cancel that locks first wins and this run
+   * neither alerts on nor offers a decided order. One poisoned
+   * order counts as `failed`, logs at `error` with its id, and
+   * is retried next run instead of blocking the batch. The
+   * threshold setting is read once per run and validated by
+   * `parseStaleReadyOrderAlertMinutes` — malformed falls back
+   * to the seeded 15.
+   */
+  async alertStaleReadyOrders(nowMs: number): Promise<JobResult> {
+    const now = new Date(nowMs);
+    const setting = await this.db.queryOne<{ value: unknown }>(
+      `SELECT value FROM platform_settings WHERE key = 'stale_ready_order_alert_minutes'`,
+    );
+    const thresholdMinutes = parseStaleReadyOrderAlertMinutes(setting?.value);
+    const cutoff = new Date(nowMs - thresholdMinutes * 60_000);
+    const candidates = await this.db.query<{ id: string }>(
+      `SELECT o.id
+         FROM orders o
+        WHERE o.status = 'ready_for_pickup'
+          AND o.rider_id IS NULL
+          AND o.ready_at IS NOT NULL
+          AND o.ready_at <= $1
+          AND NOT EXISTS (
+            SELECT 1 FROM rider_assignments a
+             WHERE a.order_id = o.id AND a.status = 'accepted'
+          )
+        ORDER BY o.ready_at, o.id
+        LIMIT $2`,
+      [cutoff, STALE_READY_ORDER_BATCH_LIMIT],
+    );
+
+    const stale: StaleReadyOrder[] = [];
+    let reoffered = 0;
+    let failed = 0;
+    for (const candidate of candidates) {
+      try {
+        const judged = await this.db.withTx(
+          null,
+          async (client) => {
+            const locked = await client.query<{
+              id: string;
+              order_number: string;
+              store_id: string;
+              status: string;
+              rider_id: string | null;
+              ready_at: Date | null;
+              open_offers: number;
+              total_offers: number;
+              has_accepted: boolean;
+            }>(
+              `SELECT o.id, o.order_number::text AS order_number, o.store_id,
+                      o.status, o.rider_id, o.ready_at,
+                      (SELECT count(*)::int FROM rider_assignments a
+                        WHERE a.order_id = o.id AND a.status = 'offered')
+                        AS open_offers,
+                      (SELECT count(*)::int FROM rider_assignments a
+                        WHERE a.order_id = o.id) AS total_offers,
+                      EXISTS (SELECT 1 FROM rider_assignments a
+                               WHERE a.order_id = o.id AND a.status = 'accepted')
+                        AS has_accepted
+                 FROM orders o
+                WHERE o.id = $1
+                FOR UPDATE`,
+              [candidate.id],
+            );
+            const order = locked.rows[0];
+            // Decided between scan and lock (accepted, claimed,
+            // admin-assigned, cancelled), or no longer stale:
+            // not an error, and neither alerted nor offered.
+            if (
+              order === undefined ||
+              order.status !== 'ready_for_pickup' ||
+              order.rider_id !== null ||
+              order.has_accepted ||
+              order.ready_at === null ||
+              order.ready_at > cutoff
+            ) {
+              return null;
+            }
+            const made = await this.dispatch.offerReadyOrder(client, order.id, {
+              actorUserId: null,
+              via: 'stale_ready_redispatch',
+            });
+            return {
+              orderId: order.id,
+              orderNumber: order.order_number,
+              storeId: order.store_id,
+              readyAt: order.ready_at.toISOString(),
+              ageSeconds: Math.max(
+                0,
+                Math.floor((now.getTime() - order.ready_at.getTime()) / 1000),
+              ),
+              openOffers: order.open_offers,
+              totalOffers: order.total_offers,
+              reoffered: made,
+            } satisfies StaleReadyOrder;
+          },
+          { retries: 2 },
+        );
+        if (judged !== null) {
+          stale.push(judged);
+          reoffered += judged.reoffered;
+        }
+      } catch (error) {
+        failed += 1;
+        this.logger.error(
+          `stale-ready-order-alert could not judge order ${candidate.id}: ` +
+            `${(error as Error).message}. It stays ready; the next run retries it.`,
+        );
+      }
+    }
+    if (stale.length > 0) {
+      this.staleReadyAlert.onStaleReadyOrders({ thresholdMinutes, orders: stale });
+    }
+    return {
+      rowsAffected: stale.length,
+      detail:
+        `stale=${stale.length} reoffered=${reoffered} failed=${failed} ` +
+        `thresholdMinutes=${thresholdMinutes}`,
+    };
+  }
+
+  /**
+   * Forces `online` riders with no location update for over
+   * {@link RIDER_LOCATION_STALE_MINUTES} minutes offline
+   * (T6.10), cancelling their open offers in the same
+   * transaction — the rider's own offline transition (T6.03),
+   * taken by the system because the rider's app has gone
+   * silent. Dispatch already stopped offering them work at
+   * five silent minutes; this takes the row itself offline so
+   * the online pool, the pull listing and the admin view stop
+   * counting a rider nobody is behind. The rider goes back
+   * online with a fresh pin whenever they return; nothing else
+   * about their profile changes.
+   *
+   * **`busy` is never forced offline** — mid-delivery silence
+   * is a tunnel or a dead battery, and the delivery, the
+   * customer tracking trail and the rider's earnings must not
+   * be disturbed by it. The belt beside the status check: an
+   * `online` rider who nevertheless holds an active delivery
+   * (an inconsistent row) is also left alone, the go-offline
+   * judgement. A null `location_updated_at` counts as stale
+   * (no update was ever recorded; going online requires a
+   * pin, so the row was written around the API).
+   *
+   * Race safety is per rider (the order-expiry pattern):
+   * candidates are scanned unlocked, longest-silent first, at
+   * most {@link RIDER_LOCATION_STALENESS_BATCH_LIMIT}; each
+   * rider is then locked `FOR UPDATE` in their own null-actor
+   * transaction and re-judged — still `online`, still stale,
+   * no active delivery — before the flip. A ping or an accept
+   * that locks first wins: the ping refreshes the timestamp
+   * the re-judgement reads, the accept busies the rider, and
+   * either way this run leaves them alone. That is also the
+   * idempotence: a second run matches nothing the first took
+   * (they are `offline` now) and audits nothing. One poisoned
+   * rider counts as `failed` and is retried next run.
+   *
+   * Audit: `rider.offline` reused with a null actor and
+   * `reason: 'location_stale'` — the same transition the rider
+   * takes themselves, told apart by actor and reason, the
+   * `assignment.accept` `via` precedent; a separate
+   * `rider.forced_offline` action would split one transition
+   * across two spellings. Data carries the cancelled-offer
+   * count and the silence age, never the location itself. A
+   * non-zero run logs at `warn`.
+   */
+  async expireStaleRiderLocations(nowMs: number): Promise<JobResult> {
+    const now = new Date(nowMs);
+    const cutoff = new Date(nowMs - RIDER_LOCATION_STALE_MINUTES * 60_000);
+    const candidates = await this.db.query<{ id: string }>(
+      `SELECT id
+         FROM riders
+        WHERE status = 'online'
+          AND (location_updated_at IS NULL OR location_updated_at < $1)
+        ORDER BY location_updated_at NULLS FIRST, id
+        LIMIT $2`,
+      [cutoff, RIDER_LOCATION_STALENESS_BATCH_LIMIT],
+    );
+
+    let forcedOffline = 0;
+    let cancelledOffers = 0;
+    let failed = 0;
+    for (const candidate of candidates) {
+      try {
+        const judged = await this.db.withTx(
+          null,
+          async (client) => {
+            const locked = await client.query<{
+              id: string;
+              status: string;
+              location_updated_at: Date | null;
+              has_active_delivery: boolean;
+            }>(
+              `SELECT r.id, r.status, r.location_updated_at,
+                      (EXISTS (SELECT 1 FROM orders o
+                                WHERE o.rider_id = r.id
+                                  AND o.status IN ('rider_assigned', 'picked_up'))
+                       OR EXISTS (SELECT 1 FROM rider_assignments a
+                                    JOIN orders o ON o.id = a.order_id
+                                   WHERE a.rider_id = r.id AND a.status = 'accepted'
+                                     AND o.status IN ('rider_assigned', 'picked_up')))
+                        AS has_active_delivery
+                 FROM riders r
+                WHERE r.id = $1
+                FOR UPDATE`,
+              [candidate.id],
+            );
+            const rider = locked.rows[0];
+            // Pinged, accepted, went offline or picked up work
+            // between scan and lock: not an error, nothing is
+            // flipped or audited. Busy (and the active-delivery
+            // belt) is never forced.
+            if (
+              rider === undefined ||
+              rider.status !== 'online' ||
+              rider.has_active_delivery ||
+              !isRiderLocationStale(rider.location_updated_at, now)
+            ) {
+              return null;
+            }
+            const cancelled = await client.query(
+              `UPDATE rider_assignments
+                  SET status = 'cancelled', responded_at = now()
+                WHERE rider_id = $1 AND status = 'offered'`,
+              [rider.id],
+            );
+            const cancelledCount = cancelled.rowCount ?? 0;
+            const updated = await client.query(
+              `UPDATE riders SET status = 'offline', updated_at = now()
+                WHERE id = $1 AND status = 'online'`,
+              [rider.id],
+            );
+            if ((updated.rowCount ?? 0) !== 1) return null;
+            await this.audit.record(client, {
+              actorUserId: null,
+              action: AUDIT_ACTIONS.riderOffline,
+              entityType: 'rider',
+              entityId: rider.id,
+              oldData: { status: 'online' },
+              data: {
+                status: 'offline',
+                cancelledOffers: cancelledCount,
+                reason: 'location_stale',
+                staleThresholdMinutes: RIDER_LOCATION_STALE_MINUTES,
+                locationAgeSeconds:
+                  rider.location_updated_at === null
+                    ? null
+                    : Math.max(
+                        0,
+                        Math.floor((now.getTime() - rider.location_updated_at.getTime()) / 1000),
+                      ),
+              },
+            });
+            return cancelledCount;
+          },
+          { retries: 2 },
+        );
+        if (judged !== null) {
+          forcedOffline += 1;
+          cancelledOffers += judged;
+        }
+      } catch (error) {
+        failed += 1;
+        this.logger.error(
+          `rider-location-staleness could not take rider ${candidate.id} offline: ` +
+            `${(error as Error).message}. They stay online; the next run retries it.`,
+        );
+      }
+    }
+    if (forcedOffline > 0) {
+      this.logger.warn(
+        `rider-location-staleness forced ${forcedOffline} online rider(s) offline ` +
+          `after over ${RIDER_LOCATION_STALE_MINUTES} minute(s) without a location ` +
+          `update, cancelling ${cancelledOffers} open offer(s). Busy riders are ` +
+          'never forced; a rider returns by going online with a fresh pin.',
+      );
+    }
+    return {
+      rowsAffected: forcedOffline,
+      detail: `forcedOffline=${forcedOffline} cancelledOffers=${cancelledOffers} failed=${failed}`,
     };
   }
 
