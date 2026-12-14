@@ -1,0 +1,57 @@
+# E-Tarkari admin/store console image (T11.03). Build context is the
+# REPO ROOT:
+#   docker build -f apps/admin/Dockerfile -t etarkari-admin:<tag> \
+#     --build-arg NEXT_PUBLIC_API_URL=https://<api-domain> .
+#
+# NEXT_PUBLIC_API_URL is baked into the client bundle at build time;
+# changing the API domain means rebuilding. docker-compose.prod.yml
+# makes the build arg required so the image can never silently fall
+# back to the localhost default in src/lib/api.ts. It is a public
+# origin, not a secret.
+ARG NODE_IMAGE=node:26-slim
+
+FROM ${NODE_IMAGE} AS builder
+WORKDIR /app
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install -g pnpm@9.12.0
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY apps/admin/package.json apps/admin/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
+COPY packages/shared/package.json packages/shared/package.json
+RUN pnpm install --frozen-lockfile --config.node-linker=isolated --filter @etarkari/admin...
+
+COPY tsconfig.base.json ./
+COPY packages/shared packages/shared
+COPY apps/admin apps/admin
+
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+  NEXT_TELEMETRY_DISABLED=1
+RUN pnpm --filter @etarkari/shared build \
+  && pnpm --filter @etarkari/admin build
+
+# ---------------------------------------------------------------------------
+# Runtime: Next standalone output (next.config.ts output:'standalone',
+# tracing root = repo root, so the bundle keeps apps/admin/server.js).
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runtime
+WORKDIR /app
+ENV NODE_ENV=production \
+  PORT=3001 \
+  HOSTNAME=0.0.0.0 \
+  NEXT_TELEMETRY_DISABLED=1
+COPY --from=builder /app/apps/admin/.next/standalone ./
+COPY --from=builder /app/apps/admin/.next/static ./apps/admin/.next/static
+COPY --from=builder /app/apps/admin/public ./apps/admin/public
+RUN chown -R node:node /app
+
+USER node
+EXPOSE 3001
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "apps/admin/server.js"]

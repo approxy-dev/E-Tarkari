@@ -1,0 +1,285 @@
+# E-Tarkari production stack (T11.03) — single-host shape.
+#
+#   cp deploy/.env.prod.example deploy/.env.prod   # compose interpolation
+#   cp deploy/.env.api.example  deploy/.env.api    # API/worker secrets
+#   docker compose --env-file deploy/.env.prod -f docker-compose.prod.yml build
+#   docker compose --env-file deploy/.env.prod -f docker-compose.prod.yml up -d
+#
+# Runbook: docs/runbooks/deploy.md. Hosting rationale: ADR 0024.
+#
+# Shape: Caddy is the only service publishing ports (80/443, automatic
+# TLS). web/admin/api sit on the frontend network; PostgreSQL and
+# Redis sit on an internal backend network with no route out and no
+# published ports. `bootstrap` (roles/extensions/grants, superuser)
+# and `migrate` (owner role) are one-shot services that must complete
+# before api/worker start, so every deploy migrates first and a failed
+# migration never serves traffic. Exactly one process runs scheduled
+# jobs: `worker` (RUN_JOBS=true); `api` is RUN_JOBS=false and is the
+# only API the proxy routes to — scale `api`, never `worker`
+# (docs/runbooks/redis-jobs.md §1).
+#
+# Managed PostgreSQL/Redis instead of the db/redis services here: see
+# the override recipe in docs/runbooks/deploy.md §7. The application
+# services only read DATABASE_URL / REDIS_URL, so nothing else changes.
+#
+# Secrets are split by blast radius: deploy/.env.prod feeds compose
+# interpolation only (domains, DB/Redis passwords — it is never
+# mounted into a container), deploy/.env.api is the api/worker
+# env_file (JWT/encryption/HMAC/provider secrets). Both gitignored,
+# chmod 600 on the host; a secret manager may inject the same
+# variables instead. The API never receives the owner or superuser
+# password: MIGRATION_DATABASE_URL is deliberately absent from its
+# environment (migrations run in the one-shot service).
+# Passwords embedded in URLs below must be URL-safe (base64url) —
+# the template says how to generate them.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "4000"
+  APP_URL: https://${API_DOMAIN:?set API_DOMAIN in deploy/.env.prod}
+  DATABASE_URL: postgres://app_backend:${DB_APP_PASSWORD:?set DB_APP_PASSWORD}@db:5432/etarkari
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+  CORS_ORIGINS: https://${WEB_DOMAIN:?set WEB_DOMAIN},https://${ADMIN_DOMAIN:?set ADMIN_DOMAIN}
+  CONSOLE_ORIGINS: https://${ADMIN_DOMAIN}
+  WEB_ORIGINS: https://${WEB_DOMAIN}
+  COOKIE_SECURE: "true"
+  SWAGGER_ENABLED: "false"
+  # Exactly one proxy (Caddy) in front: trust its X-Forwarded-For so
+  # per-IP rate limits see the client, not the proxy.
+  TRUST_PROXY_HOPS: "1"
+  TZ: Asia/Kathmandu
+  DB_SSL: "false"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env.prod}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?set ADMIN_DOMAIN in deploy/.env.prod}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env.prod}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env.prod}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [frontend]
+    depends_on:
+      web:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+  web:
+    image: etarkari-web:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN}
+        NEXT_PUBLIC_SITE_URL: https://${WEB_DOMAIN}
+        NEXT_PUBLIC_IMAGE_BASE_URL: ${NEXT_PUBLIC_IMAGE_BASE_URL:-}
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      # SSR reaches the API over the frontend network; browsers use
+      # the baked-in public origin above.
+      API_INTERNAL_URL: http://api:4000
+    networks: [frontend]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  admin:
+    image: etarkari-admin:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_DOMAIN}
+    restart: unless-stopped
+    logging: *default-logging
+    networks: [frontend]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  api:
+    image: etarkari-api:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    env_file: deploy/.env.api
+    environment:
+      <<: *api-env
+      RUN_JOBS: "false"
+    networks: [frontend, backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # Same image, jobs on. Serves HTTP on the backend network only (the
+  # proxy never routes here); its /health is the container probe.
+  # Exactly one replica, always — see redis-jobs runbook §1.
+  worker:
+    image: etarkari-api:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
+    restart: unless-stopped
+    logging: *default-logging
+    env_file: deploy/.env.api
+    environment:
+      <<: *api-env
+      RUN_JOBS: "true"
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # One-shot: create owner/app roles, database ownership, extensions
+  # (postgis/citext/pg_trgm) and grants, as the superuser. Idempotent;
+  # re-running also rotates role passwords to the env values. NOT
+  # db/init/01-extensions.sql — that dev script hardcodes a published
+  # development password and must never run in production.
+  bootstrap:
+    image: etarkari-api:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
+    restart: "no"
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: etarkari
+      PGSUPERUSER: postgres
+      PGSUPERPASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD}
+      DB_OWNER_USER: etarkari_owner
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD}
+      DB_APP_USER: app_backend
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD}
+    command: ["node", "scripts/db.mjs", "up"]
+    networks: [backend]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # One-shot: forward-only migrations as the owner role (never the
+  # app role — the API refuses to boot if the two URLs match).
+  migrate:
+    image: etarkari-api:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
+    restart: "no"
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: etarkari
+      DB_OWNER_USER: etarkari_owner
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD}
+      DB_APP_USER: app_backend
+    command: ["node", "scripts/db.mjs", "migrate"]
+    networks: [backend]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: etarkari
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d etarkari"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+    # noeviction + AOF everysec are requirements, not tuning
+    # (docs/runbooks/redis-jobs.md §2): eviction would silently
+    # delete BullMQ schedulers and deny-list entries.
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - redis-data:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+networks:
+  frontend:
+  backend:
+    internal: true
+
+volumes:
+  pgdata:
+  redis-data:
+  caddy-data:
+  caddy-config:

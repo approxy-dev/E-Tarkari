@@ -34,6 +34,10 @@
 | [0018](decisions/0018-vendored-api-types-generator.md) | Vendored OpenAPI-to-TypeScript generator for the typed client    |
 | [0019](decisions/0019-job-runner.md)                   | Maintenance jobs: BullMQ with Redis, timers without              |
 | [0020](decisions/0020-otp-hmac-storage.md)             | OTP codes stored as purpose-bound HMACs (D7)                     |
+| [0021](decisions/0021-inventory-threshold-definer.md)  | Low-stock threshold via a membership-checking definer function   |
+| [0022](decisions/0022-order-status-polling.md)         | Order status by polling with ETag, not SSE/WebSocket             |
+| [0023](decisions/0023-admin-anonymisation.md)          | Owner/rider deletion is admin-mediated anonymisation             |
+| [0024](decisions/0024-hosting.md)                      | Hosting: Singapore VPS compute + managed PostgreSQL (pending)    |
 
 The Phase 2 spec's decisions D1–D12 map to ADRs as follows: D1→0007,
 D2→0008 (+0005), D3→0009, D4→0010, D5→0011, D6→0006 (Argon2id), D7→0020
@@ -45,6 +49,8 @@ D2→0008 (+0005), D3→0009, D4→0010, D5→0011, D6→0006 (Argon2id), D7→0
 | -------------------------------------------- | ------------------------------------------------------------------------------------ |
 | [local-database](runbooks/local-database.md) | Setting up or recovering the local PostgreSQL + PostGIS instance, and the role model |
 | [ops-jobs](ops-jobs.md)                      | Maintenance-job cadences, `RUN_JOBS`, and the monthly partition cron                 |
+| [redis-jobs](runbooks/redis-jobs.md)         | Redis configuration, `RUN_JOBS` single-instance rule, incidents                      |
+| [deploy](runbooks/deploy.md)                 | Deployment from a tag, secret inventory, migrations, rollback                        |
 
 ## Adding a decision
 

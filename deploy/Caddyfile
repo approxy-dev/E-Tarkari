@@ -1,0 +1,62 @@
+# E-Tarkari reverse proxy (T11.03). Domains and the ACME account
+# email come from the environment (deploy/.env.prod via compose) —
+# no domain is baked into the repo, because none exists yet. Caddy
+# obtains and renews Let's Encrypt certificates automatically once
+# DNS for all three names points at this host and ports 80/443 are
+# reachable; HTTP redirects to HTTPS by default. TLS is therefore
+# "everywhere" without certificate files to manage. Staging uses the
+# same file with staging domains (separate host or separate stack).
+#
+# No websockets anywhere in the stack (order status is polling), so
+# no upgrade handling is configured.
+
+{
+	email {$ACME_EMAIL}
+	# Admin API stays on the container loopback; never publish 2019.
+	admin localhost:2019
+}
+
+# Security headers applied on the way out. header_down replaces any
+# upstream value, so the Next apps' own X-Frame-Options etc. are not
+# duplicated. HSTS is safe here: these sites only exist over HTTPS
+# (Caddy redirects HTTP), and includeSubDomains is deliberately NOT
+# set until every subdomain of the chosen domain is known HTTPS.
+(proxy) {
+	reverse_proxy {args[0]} {
+		header_down Strict-Transport-Security "max-age=31536000"
+		header_down X-Content-Type-Options "nosniff"
+		header_down X-Frame-Options "DENY"
+		header_down Referrer-Policy "strict-origin-when-cross-origin"
+		header_down Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+		# Caddy sets X-Forwarded-For/Proto/Host itself; the API trusts
+		# exactly one hop (TRUST_PROXY_HOPS=1 in compose).
+	}
+}
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+	import proxy web:3000
+}
+
+{$ADMIN_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+	import proxy admin:3001
+}
+
+{$API_DOMAIN} {
+	# No encode: API responses are small JSON; compression is the
+	# app's choice, and uploads must stream unmodified.
+	request_body {
+		# MAX_UPLOAD_SIZE_BYTES is 10 MiB (apps/api/src/storage/
+		# upload-policy.ts); 15MB leaves room for multipart overhead
+		# while still bounding abuse before it reaches the API.
+		max_size 15MB
+	}
+	import proxy api:4000
+}

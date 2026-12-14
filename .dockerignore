@@ -1,0 +1,29 @@
+# Build context for apps/*/Dockerfile (context is the repo root, T11.03).
+# Everything the images must never contain: secrets, local state, and
+# build output that the builder stage regenerates from source.
+.git
+.github
+.husky
+.turbo
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/.expo
+**/coverage
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+.local-storage
+**/.local-storage
+*.log
+*.dump
+*.sql.gz
+Initials
+docs/reference

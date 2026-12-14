@@ -39,7 +39,8 @@
     "docs:error-codes": "node scripts/error-codes-table.mjs",
     "docs:error-codes:check": "node scripts/error-codes-table.mjs --check",
     "smoke:api": "node scripts/smoke-api.mjs",
-    "smoke:web": "node scripts/smoke-web.mjs"
+    "smoke:web": "node scripts/smoke-web.mjs",
+    "smoke:prod-boot": "node scripts/prod-boot-check.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

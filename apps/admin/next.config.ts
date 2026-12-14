@@ -2,6 +2,14 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // T11.03: self-contained server bundle for the container image
+  // (apps/admin/Dockerfile). The tracing root is the monorepo root so
+  // the standalone output keeps the apps/admin + packages/shared
+  // layout; process.cwd() is the app directory for every supported
+  // invocation (`pnpm --filter @etarkari/admin build`, turbo, the
+  // Dockerfile).
+  output: 'standalone',
+  outputFileTracingRoot: `${process.cwd()}/../..`,
   transpilePackages: ['@etarkari/shared'],
   poweredByHeader: false,
   async headers() {

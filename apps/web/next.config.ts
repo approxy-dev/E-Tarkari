@@ -33,6 +33,13 @@ function imageRemotePatterns(): NonNullable<NextConfig['images']>['remotePattern
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // T11.03: self-contained server bundle for the container image
+  // (apps/web/Dockerfile). The tracing root is the monorepo root so the
+  // standalone output keeps the apps/web + packages/shared layout;
+  // process.cwd() is the app directory for every supported invocation
+  // (`pnpm --filter @etarkari/web build`, turbo, the Dockerfile).
+  output: 'standalone',
+  outputFileTracingRoot: `${process.cwd()}/../..`,
   transpilePackages: ['@etarkari/shared'],
   poweredByHeader: false,
   images: { remotePatterns: imageRemotePatterns() },

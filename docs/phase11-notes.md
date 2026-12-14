@@ -282,3 +282,149 @@ symptoms, incident steps, and the 9-step staging checklist.
 - Owner actions: none for this task. Staging repetition of the
   checklist (§6 of the runbook) happens when T11.03 provides
   hosting; the first hosted CI run (T11.01) now asserts 37.
+
+---
+
+## 3. T11.03 — Deployment
+
+Roadmap acceptance: _staging deploy from tag; rollback rehearsed._
+No hosting account, domain, or Docker daemon exists in this
+environment, so everything credential-free was built and the
+acceptance was proxied locally (§3.3); the first real staging deploy
+is an owner action (§3.4). Design: ADR 0024; procedure:
+[`runbooks/deploy.md`](./runbooks/deploy.md).
+
+### 3.1 What landed
+
+- **Images** (`apps/{api,web,admin}/Dockerfile`, context = repo
+  root, `.dockerignore` excludes secrets/build output): multi-stage,
+  pnpm 9.12.0 pinned, `--frozen-lockfile`, non-root `node`,
+  healthchecks (`/health` for api, `/` for the Next apps). Web/admin
+  use Next `output: 'standalone'` (new in both `next.config.ts`,
+  tracing root = repo root); `NEXT_PUBLIC_*` origins are required
+  build args via compose so an image cannot silently bake in the
+  localhost fallbacks. The api image carries `dist`, migrations,
+  `db/init`, `scripts/db.mjs`, and `postgresql-client`, so one
+  artifact serves as api, worker, bootstrap, and migrate.
+- **The hoisted-linker trap:** the repo `.npmrc` sets
+  `node-linker=hoisted` for Expo/Metro. Measured in a scratch copy,
+  a filtered production install under hoisting materialised the
+  whole workspace (724 packages, including Next and Expo); with
+  `--config.node-linker=isolated` the same install is 171 packages
+  and no Next/Expo. All three Dockerfiles override the linker.
+- **`docker-compose.prod.yml`:** caddy (only published ports
+  80/443), web, admin, api (`RUN_JOBS=false`), worker (same image,
+  `RUN_JOBS=true`, backend network only), one-shot `bootstrap`
+  (superuser: roles/extensions/grants) → `migrate` (owner) gating
+  api/worker via `service_completed_successfully`, PostGIS 16,
+  Redis 7 (`noeviction`, AOF everysec, requirepass). Backend network
+  `internal: true`; restart policies, log rotation, memory limits.
+  Secrets split by blast radius: `deploy/.env.prod` (compose
+  interpolation only, never mounted) vs `deploy/.env.api`
+  (api/worker env_file); the API never receives owner/superuser
+  passwords and `MIGRATION_DATABASE_URL` is absent from its
+  environment. The dev init script (hardcoded published dev
+  password) is never mounted in production.
+- **`deploy/Caddyfile`:** domains + ACME email from env (no invented
+  domain), automatic TLS, security headers via `header_down`,
+  request-body caps (15 MB api — above the 10 MiB upload limit;
+  5 MB web/admin), no websocket handling (polling by design, ADR
+  0022). API trusts exactly one proxy hop.
+- **ADR 0024 (recommendation, pending owner):** Hetzner Singapore
+  VPS (compute/Caddy/Redis) + Neon Singapore PostgreSQL
+  (PostGIS + PITR history), criteria matrix vs all-in-one VPS,
+  Supabase Mumbai, AWS Mumbai, and PaaS Singapore; prices/latency
+  labelled estimates to verify at signup; co-location rule
+  (all-Singapore or all-Mumbai) and revisit triggers recorded.
+- **`docs/runbooks/deploy.md`:** deploy-from-tag, full env/secret
+  inventory (all 64 schema variables + compose/build vars, where
+  set, rotation), migration-on-deploy owner procedure with
+  expand-first rule, PITR ≥7-day requirement, rollback by image
+  tag (migrations forward-only; restore is the incompatible case),
+  managed-PostgreSQL compose override, smoke checklist, scaling
+  (`api` replicas, one `worker`, pool math, Redis config).
+- **`scripts/prod-boot-check.mjs`** (`pnpm smoke:prod-boot`) and a
+  `scripts/db.mjs` production guard: `up`/`migrate` under
+  `NODE_ENV=production|staging` refuse unset or dev-default role
+  passwords.
+
+### 3.2 Traps found by checking
+
+- **SIGTERM exit code is signal termination, not 0.** The API
+  closes the DB pool and exits in ~30–250 ms on SIGTERM, but the
+  process ends by signal (code `null`). The first prod-boot-check
+  run reported a false failure by treating `code === null` as
+  "still running"; the check now tracks exit + signal. Docker's
+  stop grace is ample either way.
+- **Production boot requires naming stub providers.** With
+  `SMS_PROVIDER=log`/`PUSH_PROVIDER=log`/`STORAGE_PROVIDER=local`
+  refused, a production-shaped boot must select the fail-loud stubs
+  (`sparrow`/`expo`/`s3` + dummy-shaped credentials). COD works;
+  OTP delivery, uploads, and push answer `NOT_IMPLEMENTED` until
+  T11.04/T11.05. A customer pilot therefore still needs the real
+  SMS contract — recorded in the runbook §1, not papered over.
+- **Local owner password is the published dev default**, so the new
+  db.mjs guard correctly refused a production-mode migrate locally
+  until the role password was temporarily rotated (then restored).
+
+### 3.3 Verification (exact, local proxy)
+
+No Docker/podman/hadolint in this environment; images were proven
+by simulating their stages:
+
+- Builds: shared, api, web, admin green; web/admin standalone
+  layout `apps/<app>/server.js` as the Dockerfiles expect; baked
+  `api.example.invalid` origin found in client chunks.
+- Standalone runtime simulation (standalone + static + public,
+  exactly the runtime COPY set): web `/` 307, `/en` 200; admin `/` 307. Repeated for web built under the isolated linker.
+- API builder simulation in scratch (manifests-only copy, isolated
+  filtered install, shared+api build) and runtime assembly
+  (prod-deps `node_modules` + `apps/api/node_modules` symlinks +
+  dists + migrations + db.mjs, 152 MB): production-mode boot
+  `/health` up, SIGTERM exit ~37 ms; `node scripts/db.mjs migrate`
+  from the assembled layout: 0 applied, 20 total.
+- `pnpm smoke:prod-boot` against local PostgreSQL :5432 + Redis
+  :16379, ephemeral generated secrets, `.invalid` provider hosts:
+  **22/22 PASS** — unsafe prod env exits 1 naming REDIS_URL,
+  SMS_PROVIDER, PUSH_PROVIDER, STORAGE_PROVIDER, SWAGGER_ENABLED,
+  COOKIE_SECURE, DEV_FIXED_OTP, CORS_ORIGINS, with no secret value
+  in output; complete prod-shaped env boots, `/ready` database+redis
+  up, `/api/v1/app/config` 200 (`codEnabled=true`), `/docs` 404,
+  SIGTERM shutdown. Deploy + rollback rehearsal = two consecutive
+  runs (same artifact locally; tag swap is the host procedure).
+  Worker mode (`RUN_JOBS=true`, isolated prefix): boot green, 13
+  named BullMQ scheduler keys, keys cleaned after.
+- Migration guard: production migrate with dev-default owner
+  password refused (exit 1); with rotated password, 0 applied /
+  20 total; password restored to dev default after.
+- Seeded smoke on the dev API: `smoke:api` public + authenticated
+  OTP leg **16 passed, 0 failed, 1 skipped** (cart read skipped:
+  seed store id is not an RFC 4122 UUID — pre-existing).
+- Static validation: compose + workflow YAML parse; 33 compose/
+  Dockerfile/inventory invariants checked programmatically (only
+  caddy publishes ports, backend internal, RUN_JOBS split, migrate
+  gating, required interpolation vars all in the template, every
+  Dockerfile multi-stage/non-root/healthchecked/frozen, all 64
+  schema vars in the runbook inventory). `deploy/.env.prod` and
+  `deploy/.env.api` are gitignored; templates are not.
+- Gates: lint 6/6, typecheck 6/6, prettier clean on changed files,
+  secrets scan 0 findings.
+
+Not proven (needs Docker/host): actual image builds, compose
+orchestration, Caddy TLS issuance, `COPY --from` symlink
+preservation in BuildKit (layout simulated with `cp -rd`), and
+registry/tag flow. First staging deploy must run the runbook §8
+checklist plus `redis-jobs.md` §6 and record results here.
+
+### 3.4 Owner actions
+
+1. Create hosting accounts (ADR 0024 recommendation: Hetzner +
+   Neon), register a domain, point DNS at the host.
+2. Fill `deploy/.env.prod` + `deploy/.env.api` from the templates
+   (generation recipes inside), `chmod 600`.
+3. Verify at signup: Neon PostGIS extensions + `app_backend` role
+   DDL + PITR retention ≥7 days + always-on compute; Hetzner
+   Singapore pricing/traffic; measured Nepal→Singapore RTT.
+4. First staging deploy from a tag + rollback rehearsal on the
+   host; then production. Real SMS/storage/push contracts remain
+   T11.04/T11.05 — pilot launch needs SMS at minimum.

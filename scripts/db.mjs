@@ -246,6 +246,7 @@ const usingDocker = process.env.ETARKARI_DB_NO_DOCKER !== '1' && hasDocker() && 
 // Commands
 // ---------------------------------------------------------------------------
 async function up() {
+  assertProductionPasswords({ app: true, superuser: true });
   if (usingDocker) {
     step('Starting PostGIS container (docker compose)');
     const code = await dockerCompose(['up', '-d', 'db']);
@@ -356,7 +357,38 @@ function status() {
   console.log(`  public tables: ${tables ?? '0'}`);
 }
 
+/**
+ * Production guard (T11.03): the cfg defaults above are published
+ * development passwords. Locally they are convenient; against a real
+ * database they would create owner/app roles anyone can log in as.
+ * Bootstrap and migrate therefore refuse to run in production/staging
+ * unless the passwords were explicitly supplied via the environment.
+ */
+function assertProductionPasswords({ app = false, superuser = false } = {}) {
+  if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'staging') return;
+  const missing = [];
+  // Unset, or set to the published development default (e.g. via a
+  // stray repo .env the loader picked up): both are refused.
+  if (!process.env.DB_OWNER_PASSWORD || process.env.DB_OWNER_PASSWORD === 'etarkari_owner_dev_pw') {
+    missing.push('DB_OWNER_PASSWORD');
+  }
+  if (
+    app &&
+    (!process.env.DB_APP_PASSWORD || process.env.DB_APP_PASSWORD === 'app_backend_dev_pw')
+  ) {
+    missing.push('DB_APP_PASSWORD');
+  }
+  if (superuser && !process.env.PGSUPERPASSWORD) missing.push('PGSUPERPASSWORD');
+  if (missing.length > 0) {
+    fail(
+      `Refusing to run with NODE_ENV=${process.env.NODE_ENV} and unset ${missing.join(', ')}: ` +
+        'the built-in defaults are published development passwords.',
+    );
+  }
+}
+
 function migrate({ database = cfg.database } = {}) {
+  assertProductionPasswords();
   const files = migrations();
   if (files.length === 0) {
     note('db/migrations is empty — Phase 1 adds 0001_baseline.sql.');
