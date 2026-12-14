@@ -162,6 +162,10 @@ const PUBLIC_ALLOWLIST = [
   'POST /api/v1/auth/otp/request',
   'POST /api/v1/auth/otp/verify',
   'POST /api/v1/auth/refresh',
+  // T8.02: customer web OTP verify + cookie refresh, public like their
+  // mobile/console counterparts; the session is the credential.
+  'POST /api/v1/auth/web/otp/verify',
+  'POST /api/v1/auth/web/refresh',
   // T5.03: the provider webhook has no session; the adapter's
   // signature verification is the authentication (stub refuses
   // 501 until T11.05).
@@ -260,6 +264,7 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/auth/console/totp/enroll/confirm': 422, // code required
   'POST /api/v1/auth/console/totp/enroll/start': 200, // disposable console user
   'POST /api/v1/auth/logout': 204, // disposable session of the fixture user
+  'POST /api/v1/auth/web/logout': 204, // disposable customer session (T8.02)
   'POST /api/v1/auth/logout-all': 204, // disposable user
   'POST /api/v1/me/addresses': 422,
   'PUT /api/v1/me/devices': 422,
@@ -543,6 +548,7 @@ const DISPOSABLE_ALLOWED = new Set([
   'POST /api/v1/auth/console/totp/enroll/start',
   'POST /api/v1/auth/logout',
   'POST /api/v1/auth/logout-all',
+  'POST /api/v1/auth/web/logout',
 ]);
 
 function allowedRoles(op: Operation): UserRole[] {

@@ -31,6 +31,7 @@ describe('findHardcodedStrings (T8.01 gate)', () => {
 
   it('passes dictionary-driven JSX, symbols and code comparisons', () => {
     const source = [
+      `interface Actions { refresh: () => Promise<boolean>; logout: () => Promise<void> }`,
       `export function Page({ t, count }: Props) {`,
       `  const many = count > 3 && count < 10;`,
       `  return (`,

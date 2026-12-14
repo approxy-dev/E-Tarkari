@@ -4,19 +4,21 @@ import {
   CSRF_COOKIE,
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
+  WEB_REFRESH_COOKIE_PATH,
   clearedCookieHeaders,
   cookieValue,
   csrfMatches,
   parseCookies,
   sessionCookieHeaders,
-} from './console-cookies.js';
+} from './session-cookies.js';
 
 /**
- * The console cookie contract.
+ * The browser session cookie contract (console T2.13, customer web T8.02).
  *
  * The attributes are the security properties: httpOnly keeps tokens away
  * from page script, SameSite=Strict keeps them off cross-site requests, the
- * refresh cookie's path keeps it off every route except console auth, and
+ * refresh cookie's path keeps it off every route except its own surface's
+ * auth routes, and
  * the CSRF cookie is the one readable value. A regression in any of them is
  * silent in normal use, so they are asserted literally.
  */
@@ -42,6 +44,20 @@ describe('sessionCookieHeaders', () => {
     const headers = sessionCookieHeaders(SESSION, { secure: true });
     expect(headerFor(headers, REFRESH_COOKIE)).toContain('Path=/api/v1/auth/console');
     expect(headerFor(headers, ACCESS_COOKIE)).toContain('Path=/;');
+  });
+
+  it('scopes the customer-web refresh cookie to the served web auth path (T8.02)', () => {
+    expect(WEB_REFRESH_COOKIE_PATH).toBe('/api/v1/auth/web');
+    const headers = sessionCookieHeaders(SESSION, {
+      secure: true,
+      refreshPath: WEB_REFRESH_COOKIE_PATH,
+    });
+    expect(headerFor(headers, REFRESH_COOKIE)).toContain('Path=/api/v1/auth/web');
+    expect(headerFor(headers, REFRESH_COOKIE)).toContain('HttpOnly');
+    // Access/CSRF names and paths are shared with the console surface: one
+    // signed-in identity per browser, one guard implementation.
+    expect(headerFor(headers, ACCESS_COOKIE)).toContain('Path=/;');
+    expect(headerFor(headers, CSRF_COOKIE)).not.toContain('HttpOnly');
   });
 
   it('makes both token cookies httpOnly and the CSRF cookie readable', () => {
@@ -94,6 +110,12 @@ describe('clearedCookieHeaders', () => {
     for (const header of headers) expect(header).toContain('Max-Age=0');
     expect(headerFor(headers, REFRESH_COOKIE)).toContain('Path=/api/v1/auth/console');
     expect(headerFor(headers, ACCESS_COOKIE)).toContain('Path=/;');
+  });
+
+  it('clears the customer-web refresh cookie at the web path it was set with', () => {
+    const headers = clearedCookieHeaders({ secure: true, refreshPath: WEB_REFRESH_COOKIE_PATH });
+    expect(headerFor(headers, REFRESH_COOKIE)).toContain('Path=/api/v1/auth/web');
+    expect(headerFor(headers, REFRESH_COOKIE)).toContain('Max-Age=0');
   });
 });
 

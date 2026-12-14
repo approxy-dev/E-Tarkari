@@ -1,4 +1,5 @@
 import { createApiClient, type ApiClient, type ApiClientConfig } from '@etarkari/shared/api-types';
+import { readCsrfToken } from './auth';
 
 /**
  * Typed-client wiring for the customer web store (T8.01).
@@ -11,12 +12,13 @@ import { createApiClient, type ApiClient, type ApiClientConfig } from '@etarkari
  * strips a trailing `/api/v1` so either spelling in a deployed env keeps
  * working, and the example now shows the canonical origin form.
  *
- * Auth seam: T8.02 adds the cookie session (`refresh_tokens.client='web'`,
- * httpOnly refresh + readable CSRF cookie). The client is therefore created
- * with `credentials: 'include'` from day one — public catalog calls are
- * unaffected, and T8.02 only has to supply `getCsrfToken` (reading the
- * `et_csrf` cookie) instead of re-plumbing every call site. No access token
- * is held in JS for the web store; that stays the mobile pattern.
+ * Auth: the cookie session (T8.02, `refresh_tokens.client='web'`, httpOnly
+ * access/refresh + readable CSRF cookie). The client is created with
+ * `credentials: 'include'` and a `getCsrfToken` that reads the `et_csrf`
+ * cookie at call time, so unsafe cookie-authenticated requests carry the
+ * `X-CSRF-Token` double-submit header without call sites thinking about
+ * it. No access token is held in JS for the web store; that stays the
+ * mobile pattern.
  */
 export const DEFAULT_API_BASE_URL = 'http://localhost:4000';
 
@@ -33,7 +35,7 @@ export function apiBaseUrl(): string {
 export interface WebApiClientOptions {
   /** Overrides the env-derived base URL (tests, SSR to an internal host). */
   baseUrl?: string;
-  /** CSRF cookie reader, supplied by T8.02's session bootstrap. */
+  /** CSRF cookie reader override (tests); defaults to reading `et_csrf`. */
   getCsrfToken?: ApiClientConfig['getCsrfToken'];
   /** Fetch seam for tests; defaults to the platform fetch. */
   fetch?: ApiClientConfig['fetch'];
@@ -43,7 +45,7 @@ export function createWebApiClient(options: WebApiClientOptions = {}): ApiClient
   return createApiClient({
     baseUrl: normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()),
     credentials: 'include',
-    getCsrfToken: options.getCsrfToken,
+    getCsrfToken: options.getCsrfToken ?? readCsrfToken,
     fetch: options.fetch,
   });
 }
@@ -53,8 +55,7 @@ let sharedClient: ApiClient | null = null;
 /**
  * The app-wide client. Lazy singleton: creating it touches no network, but
  * deferring construction keeps module import side-effect-free for SSR and
- * tests. Call sites that need a CSRF-aware client after T8.02 should take
- * the client from the session provider instead of this default.
+ * tests.
  */
 export function getApiClient(): ApiClient {
   sharedClient ??= createWebApiClient();

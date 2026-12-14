@@ -16,6 +16,7 @@ import { SmsModule } from './sms/sms.module.js';
 import { SessionModule } from './auth/session.module.js';
 import { MobileAuthModule } from './auth/mobile-auth.module.js';
 import { ConsoleAuthModule } from './auth/console-auth.module.js';
+import { WebAuthModule } from './auth/web-auth.module.js';
 import { OwnershipModule } from './modules/ownership/ownership.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { AddressesModule } from './modules/addresses/addresses.module.js';
@@ -81,6 +82,9 @@ import { SupportModule } from './modules/support/support.module.js';
     // T2.13. Admin/store-owner/store-staff password + TOTP auth with cookie
     // sessions. Imports the same Otp/Session modules; Nest deduplicates them.
     ConsoleAuthModule,
+    // T8.02. Customer web OTP auth with cookie sessions (G15). Imports the
+    // mobile auth module for the shared OTP service; Nest deduplicates it.
+    WebAuthModule,
     // T2.14. Object-level authorization for the feature modules to come;
     // imported here so its provider is in the real graph from the start.
     OwnershipModule,

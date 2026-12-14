@@ -5,7 +5,7 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { SessionService } from '../../auth/session.service.js';
 import { TokenService } from '../../auth/token.service.js';
-import { ACCESS_COOKIE, cookieValue } from '../../auth/console-cookies.js';
+import { ACCESS_COOKIE, cookieValue } from '../../auth/session-cookies.js';
 import { apiRolesFor, optionalAuthFor } from '../decorators/api-roles.decorator.js';
 import type { AuthenticatedRequest } from '../decorators/current-user.decorator.js';
 import { Errors } from '../errors/app-error.js';

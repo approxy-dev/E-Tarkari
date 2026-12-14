@@ -133,6 +133,17 @@ export class SessionService {
   /**
    * Rotates a refresh token.
    *
+   * `audience` binds the token to the surface presenting it (T8.02): the
+   * stored `client` must match `context.client`, and when `audience.roles`
+   * is given the account's role must be one of them. A mismatch answers
+   * `REFRESH_INVALID` and revokes nothing — the token may be perfectly
+   * legitimate on its own surface (a mobile refresh token presented to the
+   * web endpoint, a console session presented to the customer-web one),
+   * and killing the family would turn a wrong-door presentation into a
+   * logout. The check runs inside the rotation transaction, after reuse
+   * detection (a revoked token is theft evidence on any surface) and
+   * before minting, so a refused rotation never retires the token.
+   *
    * The spec's transaction, in order:
    *
    *   1. lock the row by token hash;
@@ -149,7 +160,11 @@ export class SessionService {
    * the legitimate rotation chain intact and undetected; presenting a revoked
    * token is evidence of theft regardless of the expiry date on it.
    */
-  async rotate(refreshToken: string, context: SessionContext): Promise<TokenPair> {
+  async rotate(
+    refreshToken: string,
+    context: SessionContext,
+    audience?: { roles: readonly UserRole[] },
+  ): Promise<TokenPair> {
     const tokenHash = this.repo.hash(refreshToken);
 
     const outcome = await this.db.withTx(null, async (client) => {
@@ -190,6 +205,19 @@ export class SessionService {
           familyId: row.family_id,
           userId: row.user_id,
         } satisfies RotateOutcome;
+      }
+
+      // Wrong surface or wrong audience: refuse without revoking (see the
+      // method doc). Role is read from the account row, never the token.
+      if (row.client !== context.client) {
+        return { kind: 'invalid' } satisfies RotateOutcome;
+      }
+      if (
+        audience !== undefined &&
+        account !== null &&
+        !audience.roles.includes(account.role as UserRole)
+      ) {
+        return { kind: 'invalid' } satisfies RotateOutcome;
       }
 
       if (row.expires_at.getTime() <= Date.now()) {

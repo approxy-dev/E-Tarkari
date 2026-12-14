@@ -87,10 +87,11 @@ describe('validateEnv defaults', () => {
   it('splits CORS_ORIGINS into a trimmed array', () => {
     const env = validateEnv({
       CORS_ORIGINS: ' http://a.test , http://b.test ,',
-      // Required once CORS_ORIGINS is customised: the default console origin is
-      // not in the new list, and the schema refuses that rather than silently
-      // configuring credentials for an unreachable origin.
+      // Required once CORS_ORIGINS is customised: the default console/web
+      // origins are not in the new list, and the schema refuses that rather
+      // than silently configuring credentials for an unreachable origin.
       CONSOLE_ORIGINS: 'http://a.test',
+      WEB_ORIGINS: 'http://b.test',
     });
     expect(env.corsOrigins).toEqual(['http://a.test', 'http://b.test']);
   });
@@ -99,10 +100,14 @@ describe('validateEnv defaults', () => {
     const env = validateEnv({
       CORS_ORIGINS: 'http://admin.test,http://shop.test',
       CONSOLE_ORIGINS: 'http://admin.test',
+      WEB_ORIGINS: 'http://shop.test',
     });
     expect(env.consoleOrigins).toEqual(['http://admin.test']);
-    // The console is reachable and credentialled; the shop is not credentialled.
+    // Both cookie surfaces are reachable and credentialled (T8.02: the
+    // shop joined the console as a cookie-authenticated origin).
+    expect(env.webOrigins).toEqual(['http://shop.test']);
     expect(env.corsOrigins).toContain(env.consoleOrigins[0]);
+    expect(env.corsOrigins).toContain(env.webOrigins[0]);
   });
 
   it('defaults REDIS_KEY_PREFIX and allows disabling it with an empty string', () => {
@@ -121,13 +126,14 @@ describe('validateEnv CORS consistency', () => {
       validateEnv({
         CORS_ORIGINS: 'http://shop.test',
         CONSOLE_ORIGINS: 'http://admin.test',
+        WEB_ORIGINS: 'http://shop.test',
       }),
     ).toThrow(/admin\.test.*not in CORS_ORIGINS/s);
   });
 
   it('accepts the defaults, which are self-consistent', () => {
     const env = validateEnv({});
-    for (const origin of env.consoleOrigins) {
+    for (const origin of [...env.consoleOrigins, ...env.webOrigins]) {
       expect(env.corsOrigins).toContain(origin);
     }
   });
@@ -138,8 +144,30 @@ describe('validateEnv CORS consistency', () => {
         ...prodBase,
         CORS_ORIGINS: 'https://admin.example.com',
         CONSOLE_ORIGINS: '*',
+        WEB_ORIGINS: 'https://admin.example.com',
       }),
     ).toThrow(/CONSOLE_ORIGINS/);
+  });
+
+  it('refuses a web origin that is not in the allowlist (T8.02)', () => {
+    expect(() =>
+      validateEnv({
+        CORS_ORIGINS: 'http://admin.test',
+        CONSOLE_ORIGINS: 'http://admin.test',
+        WEB_ORIGINS: 'http://shop.test',
+      }),
+    ).toThrow(/shop\.test.*not in CORS_ORIGINS/s);
+  });
+
+  it('refuses a wildcard web origin in production (T8.02)', () => {
+    expect(() =>
+      validateEnv({
+        ...prodBase,
+        CORS_ORIGINS: 'https://shop.example.com',
+        CONSOLE_ORIGINS: 'https://shop.example.com',
+        WEB_ORIGINS: '*',
+      }),
+    ).toThrow(/WEB_ORIGINS/);
   });
 });
 

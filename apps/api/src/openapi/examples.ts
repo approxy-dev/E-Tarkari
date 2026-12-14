@@ -7,7 +7,7 @@ import type { OpenApiDocument } from './build.js';
  * The schemas already carry property-level `example` values where a human
  * picked one; what no operation had was a whole-body example a client
  * developer can paste into a request or compare a response against.
- * Hand-writing 221 of them would rot on the next schema change, so they
+ * Hand-writing 224 of them would rot on the next schema change, so they
  * are generated from the same document the schemas produced:
  *
  * - a schema's own `example` always wins (human-picked beats generated);

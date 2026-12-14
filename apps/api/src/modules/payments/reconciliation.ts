@@ -221,7 +221,10 @@ export async function runMoneyReconciliation(
             o.order_number::text AS order_number,
             r.amount::text AS amount,
             to_char(r.created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
-            FLOOR(EXTRACT(EPOCH FROM ($1::timestamptz - r.created_at)))::int
+            -- Capped like the refund queue's age_seconds: the
+            -- uncapped int4 cast overflows on historical rows.
+            LEAST(2147483647,
+              FLOOR(EXTRACT(EPOCH FROM ($1::timestamptz - r.created_at))))::int
               AS age_seconds,
             count(*) OVER ()::int AS total_count
        FROM refunds r

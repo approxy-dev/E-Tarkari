@@ -12,7 +12,15 @@ import { OtpService, type OtpRequestResult } from './otp.service.js';
 import { SessionService, type TokenPair } from './session.service.js';
 
 /**
- * Customer and rider authentication over OTP (T2.12).
+ * OTP authentication for the phone-first surfaces: mobile (T2.12, customer
+ * and rider, bearer tokens) and the customer web store (T8.02, customer
+ * only, cookie session via `WebAuthService`).
+ *
+ * The two surfaces share this service through {@link OtpAuthSurface} — which
+ * client the session is issued to and which roles may use the surface — so
+ * the ordering rule below, the anti-enumeration answers and the audit trail
+ * cannot drift between them. Everything surface-specific (how the session
+ * reaches the client) stays in the controllers.
  *
  * ## The ordering rule this file exists to get right
  *
@@ -87,6 +95,32 @@ export interface MobileAuthResult extends TokenPair {
 /** Roles that may sign in through the mobile OTP flow. */
 const MOBILE_ROLES: ReadonlySet<string> = new Set(['customer', 'rider']);
 
+/**
+ * Which OTP surface a verify is for: the session client to issue to, the
+ * roles allowed through it, and the audit reason for a proved-OTP refusal
+ * on role. Mobile is the default everywhere; the web surface narrows the
+ * roles to customer only (riders work from the mobile app; a rider account
+ * presenting a valid code on the web gets the same `OTP_INVALID` as a
+ * console account does on mobile, audited as `role_not_web`).
+ */
+export interface OtpAuthSurface {
+  client: 'mobile' | 'web';
+  roles: ReadonlySet<string>;
+  blockedRoleReason: string;
+}
+
+export const MOBILE_OTP_SURFACE: OtpAuthSurface = {
+  client: 'mobile',
+  roles: MOBILE_ROLES,
+  blockedRoleReason: 'role_not_mobile',
+};
+
+export const WEB_OTP_SURFACE: OtpAuthSurface = {
+  client: 'web',
+  roles: new Set(['customer']),
+  blockedRoleReason: 'role_not_web',
+};
+
 @Injectable()
 export class MobileAuthService {
   private readonly logger = new Logger('MobileAuth');
@@ -127,8 +161,9 @@ export class MobileAuthService {
   async verifyOtp(
     input: MobileOtpVerifyInput,
     context: MobileAuthContext,
+    surface: OtpAuthSurface = MOBILE_OTP_SURFACE,
   ): Promise<MobileAuthResult> {
-    this.assertVerifyShape(input);
+    this.assertVerifyShape(input, surface);
 
     // Consumes the code on success, spends an attempt on failure. The phone
     // arrives normalized from the schema; `OtpService` normalizes again, so
@@ -138,11 +173,11 @@ export class MobileAuthService {
     const phone = this.normalizedPhone(input.phone);
     const user =
       input.purpose === 'signup'
-        ? await this.signupOrLogin(input, phone, context)
-        : await this.login(phone, context);
+        ? await this.signupOrLogin(input, phone, context, surface)
+        : await this.login(phone, context, surface);
 
     const pair = await this.sessions.issue(user.id, {
-      client: 'mobile',
+      client: surface.client,
       deviceInfo: cleanDeviceInfo(input.deviceInfo),
       ip: context.ip,
     });
@@ -157,7 +192,11 @@ export class MobileAuthService {
    * chain and a mobile one are distinguishable in the row.
    */
   refresh(refreshToken: string, context: MobileAuthContext): Promise<TokenPair> {
-    return this.sessions.rotate(refreshToken, { client: 'mobile', ip: context.ip });
+    return this.sessions.rotate(
+      refreshToken,
+      { client: 'mobile', ip: context.ip },
+      { roles: ['customer', 'rider'] },
+    );
   }
 
   /**
@@ -226,7 +265,7 @@ export class MobileAuthService {
    * service safe for a caller that bypasses the pipe, at the cost of two
    * small lists that the tests hold in agreement.
    */
-  private assertVerifyShape(input: MobileOtpVerifyInput): void {
+  private assertVerifyShape(input: MobileOtpVerifyInput, surface: OtpAuthSurface): void {
     const purpose: string = input.purpose;
     if (purpose !== 'signup' && purpose !== 'login') {
       throw Errors.validation([{ field: 'purpose', rule: 'not_allowed' }]);
@@ -243,8 +282,9 @@ export class MobileAuthService {
       }
       if (input.role === undefined) {
         fields.push({ field: 'role', rule: 'required' });
-      } else if (!MOBILE_ROLES.has(input.role)) {
+      } else if (!surface.roles.has(input.role)) {
         // `admin`, `store_owner`, `store_staff`: never self-registered here.
+        // On the web surface `rider` is refused the same way (T8.02).
         fields.push({ field: 'role', rule: 'not_allowed' });
       }
       if (fields.length > 0) throw Errors.validation(fields);
@@ -283,6 +323,7 @@ export class MobileAuthService {
     input: MobileOtpVerifyInput,
     phone: string,
     context: MobileAuthContext,
+    surface: OtpAuthSurface,
   ): Promise<MobileUserRow> {
     const id = randomUUID();
     // Shape was asserted before the OTP was spent, so these are present.
@@ -304,7 +345,7 @@ export class MobileAuthService {
           action: AUDIT_ACTIONS.login,
           entityType: 'user',
           entityId: user.id,
-          data: { method: 'otp', purpose: 'signup', role: user.role, client: 'mobile' },
+          data: { method: 'otp', purpose: 'signup', role: user.role, client: surface.client },
           ip: context.ip,
         });
         return user;
@@ -315,15 +356,16 @@ export class MobileAuthService {
       // caller proved possession of the phone, so this is a login — with the
       // existing account's role, not the requested one.
       this.logger.log(`Signup for ${maskPhone(phone)} raced an existing account; logging in`);
-      return this.login(phone, context);
+      return this.login(phone, context, surface);
     }
   }
 
   /**
    * Logs an existing account in, after the OTP has been consumed.
    *
-   * Every refusal except suspension is `OTP_INVALID`: not found, a console
-   * role (admin/store_owner/store_staff sign in through the console, and
+   * Every refusal except suspension is `OTP_INVALID`: not found, a role
+   * outside the surface (console roles sign in through the console, riders
+   * through mobile only, and
    * confirming that a phone belongs to one would be a targeting hint), and
    * any non-active status other than suspended. Suspension alone is named,
    * because the spec requires it and the caller has just proved the phone
@@ -332,23 +374,27 @@ export class MobileAuthService {
    * Rider KYC is deliberately not consulted: a rider must be able to sign
    * in to submit KYC in the first place.
    */
-  private async login(phone: string, context: MobileAuthContext): Promise<MobileUserRow> {
+  private async login(
+    phone: string,
+    context: MobileAuthContext,
+    surface: OtpAuthSurface,
+  ): Promise<MobileUserRow> {
     const user = await this.repo.findByPhone(phone);
     if (user === null) throw Errors.otpInvalid();
     // The OTP was proved, so a refusal on account state is attributable and
     // audited `auth.login_blocked` (T2.18) — the mobile mirror of the
     // console login's blocked rows. The answer to the caller does not
     // change: only the trail learns the reason.
-    if (!MOBILE_ROLES.has(user.role)) {
-      await this.auditBlocked(user, 'role_not_mobile', context);
+    if (!surface.roles.has(user.role)) {
+      await this.auditBlocked(user, surface.blockedRoleReason, context, surface);
       throw Errors.otpInvalid();
     }
     if (user.status === 'suspended') {
-      await this.auditBlocked(user, 'suspended', context);
+      await this.auditBlocked(user, 'suspended', context, surface);
       throw Errors.accountSuspended();
     }
     if (user.status !== 'active') {
-      await this.auditBlocked(user, `status_${user.status}`, context);
+      await this.auditBlocked(user, `status_${user.status}`, context, surface);
       throw Errors.otpInvalid();
     }
 
@@ -364,7 +410,7 @@ export class MobileAuthService {
         action: AUDIT_ACTIONS.login,
         entityType: 'user',
         entityId: user.id,
-        data: { method: 'otp', purpose: 'login', role: user.role, client: 'mobile' },
+        data: { method: 'otp', purpose: 'login', role: user.role, client: surface.client },
         ip: context.ip,
       });
     });
@@ -377,6 +423,7 @@ export class MobileAuthService {
     user: MobileUserRow,
     reason: string,
     context: MobileAuthContext,
+    surface: OtpAuthSurface,
   ): Promise<void> {
     await this.db.withTx(user.id, (client) =>
       this.audit.record(client, {
@@ -384,7 +431,7 @@ export class MobileAuthService {
         action: AUDIT_ACTIONS.loginBlocked,
         entityType: 'user',
         entityId: user.id,
-        data: { method: 'otp', reason, role: user.role, client: 'mobile' },
+        data: { method: 'otp', reason, role: user.role, client: surface.client },
         ip: context.ip,
       }),
     );

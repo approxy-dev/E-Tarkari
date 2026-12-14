@@ -6,7 +6,8 @@ import { OtpModule } from './otp.module.js';
 import { SessionModule } from './session.module.js';
 
 /**
- * Customer and rider OTP auth (T2.12).
+ * Customer and rider OTP auth (T2.12); also supplies the shared OTP
+ * service/repository to the customer web surface (T8.02).
  *
  * `OtpModule` supplies `OtpService`; `SessionModule` supplies
  * `SessionService`, `TokenService` and `AuditService`. `DbModule`,
@@ -18,6 +19,6 @@ import { SessionModule } from './session.module.js';
   imports: [OtpModule, SessionModule],
   controllers: [MobileAuthController],
   providers: [MobileAuthRepository, MobileAuthService],
-  exports: [MobileAuthService],
+  exports: [MobileAuthService, MobileAuthRepository],
 })
 export class MobileAuthModule {}

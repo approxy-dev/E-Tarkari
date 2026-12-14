@@ -1,19 +1,20 @@
 import Link from 'next/link';
 import { localePath, translatorFor, type Locale } from '../lib/i18n';
+import { AccountNav } from './account-nav';
 import { LanguageSwitcher } from './language-switcher';
 import { LocationIndicator } from './location-indicator';
 
 /**
- * Site header (T8.01): brand, location indicator, primary nav placeholders
- * (home / stores / account — pages land in T8.03/T8.07), language switcher.
- * Server component; only the switcher and location label are client islands.
+ * Site header (T8.01, account state T8.02): brand, location indicator,
+ * primary nav (home / stores), account state, language switcher.
+ * Server component; the switcher, location label and account state are
+ * client islands.
  */
 export function Header({ locale }: { locale: Locale }) {
   const t = translatorFor(locale);
   const nav = [
     { href: localePath(locale, '/'), label: t('web.nav.home') },
     { href: localePath(locale, '/stores'), label: t('web.nav.stores') },
-    { href: localePath(locale, '/account'), label: t('web.nav.account') },
   ];
 
   return (
@@ -43,7 +44,8 @@ export function Header({ locale }: { locale: Locale }) {
             ))}
           </ul>
         </nav>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          <AccountNav />
           <LanguageSwitcher />
         </div>
       </div>

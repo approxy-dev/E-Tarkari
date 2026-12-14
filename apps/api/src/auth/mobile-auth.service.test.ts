@@ -3,7 +3,7 @@ import type { AuditService } from '../common/audit/audit.service.js';
 import { AppError } from '../common/errors/app-error.js';
 import type { DbService, TxClient } from '../db/db.service.js';
 import type { MobileAuthRepository, MobileUserRow } from './mobile-auth.repository.js';
-import { MobileAuthService } from './mobile-auth.service.js';
+import { MobileAuthService, WEB_OTP_SURFACE } from './mobile-auth.service.js';
 import type { OtpService } from './otp.service.js';
 import type { SessionService } from './session.service.js';
 
@@ -385,10 +385,11 @@ describe('MobileAuthService request and refresh', () => {
   it('rotates through the session service as a mobile client', async () => {
     const fakes = build();
     await fakes.service.refresh('some-refresh-token', CTX);
-    expect(fakes.rotate).toHaveBeenCalledWith('some-refresh-token', {
-      client: 'mobile',
-      ip: CTX.ip,
-    });
+    expect(fakes.rotate).toHaveBeenCalledWith(
+      'some-refresh-token',
+      { client: 'mobile', ip: CTX.ip },
+      { roles: ['customer', 'rider'] },
+    );
   });
 });
 
@@ -448,5 +449,55 @@ describe('MobileAuthService logout', () => {
       caller.id,
       expect.objectContaining({ client: 'mobile' }),
     );
+  });
+});
+
+describe('MobileAuthService on the web surface (T8.02)', () => {
+  it('issues a web-client session and audits client=web for a customer login', async () => {
+    const fakes = build({ existing: userRow() });
+    const result = await fakes.service.verifyOtp(
+      { phone: PHONE, purpose: 'login', code: '123456' },
+      CTX,
+      WEB_OTP_SURFACE,
+    );
+    expect(result.user.role).toBe('customer');
+    expect(fakes.issue).toHaveBeenCalledWith(
+      result.user.id,
+      expect.objectContaining({ client: 'web' }),
+    );
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'auth.login',
+        data: expect.objectContaining({ client: 'web' }),
+      }),
+    );
+  });
+
+  it('refuses a rider with OTP_INVALID after the code is proved, audited role_not_web', async () => {
+    const fakes = build({ existing: userRow({ role: 'rider' }) });
+    await expect(
+      fakes.service.verifyOtp(
+        { phone: PHONE, purpose: 'login', code: '123456' },
+        CTX,
+        WEB_OTP_SURFACE,
+      ),
+    ).rejects.toMatchObject({ code: 'OTP_INVALID' });
+    expect(fakes.issue).not.toHaveBeenCalled();
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'auth.login_blocked',
+        data: expect.objectContaining({ reason: 'role_not_web', client: 'web' }),
+      }),
+    );
+  });
+
+  it('refuses a rider signup shape before the OTP is spent', async () => {
+    const fakes = build();
+    await expect(fakes.service.verifyOtp(signup, CTX, WEB_OTP_SURFACE)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(fakes.otpVerify).not.toHaveBeenCalled();
   });
 });

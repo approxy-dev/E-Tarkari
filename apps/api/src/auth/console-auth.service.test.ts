@@ -763,7 +763,11 @@ describe('ConsoleAuthService refresh and logout', () => {
   it('rotates as a web session and returns the user', async () => {
     const fakes = build();
     const result = await fakes.service.refresh('refresh-token', CTX);
-    expect(fakes.rotate).toHaveBeenCalledWith('refresh-token', { client: 'web', ip: CTX.ip });
+    expect(fakes.rotate).toHaveBeenCalledWith(
+      'refresh-token',
+      { client: 'web', ip: CTX.ip },
+      { roles: ['admin', 'store_owner', 'store_staff'] },
+    );
     expect(result.user.id).toBe(USER_ID);
   });
 

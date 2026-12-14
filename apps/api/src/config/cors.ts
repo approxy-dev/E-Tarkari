@@ -24,8 +24,8 @@ import type { NextFunction, Request, Response } from 'express';
 export interface CorsPolicy {
   /** Origins allowed to make cross-origin requests at all. */
   origins: string[];
-  /** The subset that may also send and read cookies. */
-  consoleOrigins: string[];
+  /** The subset that may also send and read cookies (console + web store). */
+  credentialledOrigins: string[];
 }
 
 /** Headers a browser may send. Anything else fails the preflight. */
@@ -62,7 +62,7 @@ const PREFLIGHT_MAX_AGE = 600;
  */
 export function corsMiddleware(policy: CorsPolicy) {
   const allowed = new Set(policy.origins);
-  const credentialled = new Set(policy.consoleOrigins);
+  const credentialled = new Set(policy.credentialledOrigins);
 
   return function handleCors(request: Request, response: Response, next: NextFunction): void {
     const origin = request.headers.origin;

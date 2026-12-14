@@ -62,6 +62,9 @@ export function findHardcodedStrings(source, filename) {
   };
 
   for (const match of stripped.matchAll(/>([^<>{}]+)</g)) {
+    // `=> Promise<boolean>` is a type annotation, not JSX text: the `>`
+    // belongs to the arrow. (Found by T8.02's session provider interface.)
+    if (stripped[match.index - 1] === '=') continue;
     if (!CODE_LIKE.test(match[1])) report(match.index, 'jsx-text', match[1]);
   }
   for (const match of stripped.matchAll(

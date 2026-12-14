@@ -31,6 +31,17 @@ const USER_COLUMNS = 'id, phone, full_name, role, status, preferred_language';
 export class MobileAuthRepository {
   constructor(private readonly db: DbService) {}
 
+  /** The live account for an id, or null. Used by the web refresh read-back. */
+  async findById(id: string): Promise<MobileUserRow | null> {
+    return this.db.queryOne<MobileUserRow>(
+      `SELECT ${USER_COLUMNS}
+         FROM users
+        WHERE id = $1
+          AND deleted_at IS NULL`,
+      [id],
+    );
+  }
+
   /** The live account for a normalized phone, or null. */
   async findByPhone(phone: string): Promise<MobileUserRow | null> {
     return this.db.queryOne<MobileUserRow>(

@@ -151,3 +151,176 @@ clean tree exits 0 (16 tsx files).
   `/ne/does-not-exist` → 404 (client-rendered body, see §1.1).
 - API untouched; no API tests run. No commit/push in this task (push
   approval pending with Boss/main chat).
+
+---
+
+## 2. T8.02 — Customer web auth
+
+Cookie OTP session for the storefront (closes G15), login page, session
+bootstrap, route guards, logout. No new dependencies, no migration:
+`refresh_tokens.client='web'` already existed (the console surface uses
+it), which turned out to be the central design fact of the task.
+
+### 2.1 Routes and the shared OTP service
+
+- `POST /auth/web/otp/verify`, `POST /auth/web/refresh`,
+  `POST /auth/web/logout` — mirroring the console naming
+  (`/auth/console/…`) and shape (`{user, expiresIn}` + cookies, never a
+  token in the body; logout 204 + cleared cookies). Operation ids
+  `verifyWebOtp` / `webRefresh` / `webLogout`; OpenAPI 173 paths,
+  224 operations.
+- **OTP request is not duplicated.** The login page requests codes from
+  the existing `POST /auth/otp/request`, so cooldown, daily caps, SMS
+  budget and the anti-enumeration identical-body behaviour are one
+  budget across surfaces — a web variant would be a second budget to
+  split attempts across. Verify/refresh reuse the same rate-limit
+  buckets as mobile/console (`otpVerify` per phone, `refresh` per IP).
+- **Customer only, decided.** Riders work from the mobile app; there is
+  no rider web surface in the roadmap. Signup always creates a
+  `customer` (the verify schema has no `role` field at all — sending one
+  is a strict 422 before the code is spent). A rider or console account
+  presenting a valid code gets the same `401 OTP_INVALID` as a wrong
+  code (audited `auth.login_blocked` reason `role_not_web`), exactly as
+  a console account does on mobile. Suspension is named only after a
+  proved code, as on mobile; note the request endpoint suppresses sends
+  to suspended accounts, so in the common sequence the answer stays
+  `OTP_INVALID`.
+- The OTP exchange is not copied: `MobileAuthService.verifyOtp` gained
+  an `OtpAuthSurface` parameter (session client + allowed roles + audit
+  reason), mobile defaulting, web narrowing to customer/`client='web'`.
+  `WebAuthService` is the thin surface layer (force signup role, refresh
+  read-back, logout role check); `WebAuthController` owns only how the
+  session reaches the browser.
+
+### 2.2 Cookies: shared names, per-surface refresh path
+
+`console-cookies.ts` became `session-cookies.ts`. The two browser
+surfaces deliberately share cookie **names** — `et_at`/`et_csrf` at path
+`/` — so the JWT/CSRF guards need no per-surface variant and a browser
+holds exactly one signed-in identity at a time (signing into the console
+replaces a customer session in the same browser, and vice versa; that is
+the safer reading of one cookie jar). They differ only in the refresh
+cookie's path: console `et_rt` at `/api/v1/auth/console`, web `et_rt` at
+`/api/v1/auth/web`, so each refresh token is presented only to its own
+routes and a browser can hold both. Attributes otherwise mirror console:
+httpOnly tokens, readable CSRF (rotated every issue), `SameSite=Strict`,
+`Secure` from `COOKIE_SECURE` (production refuses false), `Domain` from
+`COOKIE_DOMAIN`, max-ages from the token TTLs.
+
+Deployment consequence, same as console: the page's JS must be able to
+read `et_csrf`, so in production the store, console and API need a
+shared registrable domain with `COOKIE_DOMAIN` set to the parent (or a
+same-origin proxy). On localhost the port difference does not matter —
+cookies ignore ports.
+
+### 2.3 Refresh is bound to the presenting surface
+
+Trap found by reading `SessionService.rotate`: it checked neither the
+stored `client` nor the account role, so any refresh token rotated at
+any door — a mobile token at the web endpoint, a console session
+(`client='web'`, like the storefront) at the customer endpoint, minting
+a session whose body-shaping would then have to refuse after the token
+was already retired. `rotate` now takes an audience: stored `client`
+must match the presenting surface and the account role must be in the
+surface's list (mobile customer+rider, console admin/owner/staff, web
+customer), checked inside the rotation transaction after reuse
+detection (a revoked token is theft evidence on any surface) and before
+minting. A mismatch is `REFRESH_INVALID` and revokes nothing — the token
+may be legitimate at its own door, and wrong-door presentation must not
+be a logout. E2E proves all four cross-door directions leave the family
+alive, and reuse still kills it.
+
+### 2.4 CORS: the web origin was not credentialled
+
+Second trap: `Access-Control-Allow-Credentials` went only to
+`CONSOLE_ORIGINS`, and the web store origin (`:3000`) was explicitly the
+"token-authenticated" example in the security suite. A credentialled
+fetch from the storefront would have been blocked from reading every
+response and storing the session cookies. New `WEB_ORIGINS` env
+(default `http://localhost:3000`), validated like `CONSOLE_ORIGINS`
+(subset of `CORS_ORIGINS`, no wildcard in staging/production, boot
+refusal otherwise) and kept separate so either surface can be
+credentialled without the other. `corsMiddleware`'s policy field is now
+`credentialledOrigins`; ADR 0014 amended.
+
+### 2.5 Web: login, bootstrap, guards
+
+- `/[locale]/login`: explicit login/signup mode toggle (the OTP
+  purposes are distinct and the request endpoint must not reveal
+  account existence, so the page asks rather than guesses — a
+  wrong-mode code simply never arrives/verifies), phone step (name on
+  signup, preferred language from the locale), OTP step with resend
+  countdown from `resendAfterSeconds`, change-number, errors via
+  `renderApiError` with validation fields attached to inputs.
+  Devanagari digits are accepted in phone/code and used for the
+  countdown/phone display in Nepali. `next` is sanitised server-side to
+  a same-site path in the active locale (`sanitizeNext`: protocol-
+  relative, backslash, absolute-URL, whitespace/control and login-loop
+  targets fall back to the locale home; the other locale is rewritten).
+- Session bootstrap (`SessionProvider`): `GET /me`; on 401, one refresh
+  - retry **only if** a localStorage hint says this browser signed in
+    before, so anonymous loads never burn the per-IP refresh limit. The
+    hint value is the last login/rotation timestamp and doubles as
+    cross-tab coordination: refreshes serialise on a Web Lock, and a tab
+    that finds a rotation <60s old re-checks `/me` instead of presenting
+    the just-rotated token (which the API would treat as reuse and revoke
+    the family for every tab). A timer refreshes ahead of access expiry
+    (`expiresIn` − 60s; conservative 7 min after a plain bootstrap).
+    Logout retries once through a rotation when the access cookie already
+    expired, and always ends the local session.
+- Guards: `RequireAuth` (loading state, anonymous → login with
+  sanitised `next` back to the route incl. query) wraps the account
+  stub (welcome, phone, logout; content T8.07) and a checkout stub
+  (flow T8.05) so both roadmap routes exist behind the guard now. The
+  guard is a UX gate — the cookie is httpOnly on the API origin, so SSR
+  cannot read it; every API route enforces its own roles. Header shows
+  log-in when anonymous, first name + log-out when signed in, neutral
+  account link while loading.
+- Typed client now supplies `getCsrfToken` reading `et_csrf` at call
+  time; no call-site plumbing. New `web.auth/account/checkout` +
+  `web.nav.login` keys in both dictionaries (Nepali machine-written,
+  unreviewed, as before). The hardcoded-string gate false-positived on
+  `=> Promise<boolean>` type annotations; the scanner now skips the
+  arrow's `>` and a planted-interface test pins it.
+
+### 2.6 Verification (exact)
+
+- API unit (`vitest run src`): **160 files, 1790 passed, 19 skipped**
+  (1809 total).
+- API e2e serial (`test:e2e`, fresh `etarkari_test`): **65 files,
+  1579 passed**. Includes `web-auth.e2e` (7): cookie attributes +
+  `client='web'` row, rotation + reuse rejection killing the family,
+  logout CSRF 403 then 204 clearing cookies and killing the session,
+  customer cookie 403 on console/admin routes, cookie mutation without
+  CSRF 403 / with 200, rider/store-owner valid code refused
+  `OTP_INVALID` with no cookies, and cross-door refresh refusal in
+  every direction leaving each family alive. Role matrix and security
+  suites updated for the new routes and the credentialled web origin.
+- Gate-blocking pre-existing flake found and fixed on the way: the
+  refund queue's and reconciliation's `age_seconds` cast epoch seconds
+  to int4, which overflows (422) on a `created_at` more than ~68 years
+  out — `reports.e2e` seeds a pending refund on a random 1940–1967 day,
+  so a full serial run failed `admin-queues` + `payments-report`
+  whenever the sequencer ran reports first and the random day landed
+  before ~1958 (this run: 1955). Both casts are now capped at int4 max
+  with a comment; the three affected suites pass against the polluted
+  database that failed, and the full serial e2e above is green. (The
+  plain parallel `pnpm test` run also showed 5s-timeout failures under
+  file parallelism plus the same overflow; the serial unit+e2e split
+  above is the gate, per the e2e config's own rationale.)
+- Web: **6 test files, 49 passed** (auth 18: `next` sanitisation,
+  guard redirect, CSRF cookie parsing, Devanagari normalisation, login
+  reducer, bootstrap refresh/hint rules); lint + hardcoded-string gate
+  ok (24 tsx files); typecheck ok; build ok — `/[locale]/login`
+  2.57 kB / 125 kB first load, `/[locale]/account` 883 B / 123 kB,
+  `/[locale]/checkout` 512 B / 123 kB, en+ne prerendered.
+- Shared: **8 files, 85 passed** (operation-count pin 221 → 224);
+  `shared:check-i18n` ok (90 error codes, en+ne); OpenAPI regenerated
+  **173 paths / 224 operations**, `openapi:check` ok;
+  `check:api-types` ok.
+- API lint + typecheck ok; root `format:check` ok (all files).
+- Curl smoke (`next start`): `/en/login` 200 "Log in or create an
+  account", `/ne/login` 200 Nepali title, `/en/account` 200,
+  `/ne/checkout` 200, hostile `next=//evil.example.com` 200 (falls
+  back, no off-site redirect).
+- No commit, no push (per task); HEAD remains `1ffdf7f`.

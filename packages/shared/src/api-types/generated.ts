@@ -213,6 +213,15 @@ export interface paths {
   "/api/v1/auth/refresh": {
     post: operations["refreshSession"];
   };
+  "/api/v1/auth/web/logout": {
+    post: operations["webLogout"];
+  };
+  "/api/v1/auth/web/otp/verify": {
+    post: operations["verifyWebOtp"];
+  };
+  "/api/v1/auth/web/refresh": {
+    post: operations["webRefresh"];
+  };
   "/api/v1/banners": {
     get: operations["listPublicBanners"];
   };
@@ -8176,6 +8185,62 @@ export interface components {
        * The provider to pay through. Until the provider adapters go live (T11.05) initiation answers 501 `NOT_IMPLEMENTED` and nothing is recorded.
        */
       method: "esewa" | "khalti";
+    };
+    /**
+     * The signed-in customer.
+     */
+    WebAuthUser: {
+      fullName: string;
+      id: string;
+      /**
+       * Masked, e.g. `+977********678`. The full number is never returned here.
+       */
+      phone: string;
+      preferredLanguage: "en" | "ne";
+      /**
+       * Always `customer`: this surface serves no other role.
+       */
+      role: "customer";
+      status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * No fields.
+     */
+    WebEmptyBody: Record<string, never>;
+    /**
+     * Exchange a one-time code for a customer web session (cookies).
+     */
+    WebOtpVerifyBody: {
+      /**
+       * The six-digit code from the SMS.
+       */
+      code: string;
+      /**
+       * Required for `signup`; rejected for `login`.
+       */
+      fullName?: string;
+      /**
+       * The phone the code was sent to, in any accepted spelling.
+       */
+      phone: string;
+      /**
+       * Signup only. Defaults to Nepali (`ne`), the database default.
+       */
+      preferredLanguage?: "en" | "ne";
+      /**
+       * `signup` creates a customer account; `login` signs an existing customer in. The code must have been requested for the same purpose via `POST /auth/otp/request`.
+       */
+      purpose: "signup" | "login";
+    };
+    /**
+     * A session was issued in cookies; this is who it belongs to.
+     */
+    WebSessionResponse: {
+      /**
+       * Access-cookie lifetime in seconds. Refresh before it lapses.
+       */
+      expiresIn: number;
+      user: components["schemas"]["WebAuthUser"];
     };
     /**
      * Weigh one line of a preparing order.
@@ -25001,6 +25066,200 @@ export interface operations {
     };
   };
   /**
+   * Sign in to the web store with a one-time code
+   *
+   * Verifies a `signup` or `login` code requested via `POST /auth/otp/request`. Signup creates a customer account; login signs an existing customer in. Customer only: a rider or console account presenting a valid code gets the same `OTP_INVALID` as a wrong code. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the web auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  verifyWebOtp: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["WebOtpVerifyBody"];
+      };
+    };
+    responses: {
+      /**
+       * Signed in. Session in cookies; phone masked in the body.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["WebSessionResponse"];
+        };
+      };
+      /**
+       * `OTP_INVALID`: the code is wrong, expired, exhausted or already used.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_SUSPENDED`: correct code, suspended account.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * End the customer web session
+   *
+   * Revokes the session family and clears all three cookies. Cookie-authenticated calls need `X-CSRF-Token`.
+   */
+  webLogout: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WebEmptyBody"];
+      };
+    };
+    responses: {
+      /**
+       * The session is ended and the cookies are cleared. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (non-customer role) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Rotate the customer web session
+   *
+   * Reads the `et_rt` cookie, rotates it (each refresh token is single-use; presenting a rotated one revokes the whole session family as suspected theft) and resets all three cookies. Only a customer web session rotates here: a mobile or console refresh token is `REFRESH_INVALID` and its family is left untouched. Exempt from CSRF: no access cookie is involved and `SameSite=Strict` withholds `et_rt` cross-site. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the web auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   */
+  webRefresh: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WebEmptyBody"];
+      };
+    };
+    responses: {
+      /**
+       * A fresh session in cookies. The presented refresh token is now revoked.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["WebSessionResponse"];
+        };
+      };
+      /**
+       * `REFRESH_INVALID`, `REFRESH_REUSED` or `ACCOUNT_UNAVAILABLE`.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Weigh one line of a preparing order
    *
    * Sets a line’s actually weighed/packed quantity, during `preparing` only (otherwise 409 `INVALID_ORDER_STATE`). Any staff of the store. Over the ordered quantity: COD allows the `weight_tolerance_pct` platform setting (seeded 5%) and the total follows the weighed quantity; prepaid allows no excess (`WEIGHT_TOLERANCE_EXCEEDED`) because the customer already paid for the ordered quantity. Under-weighing — `"0"` included — is always allowed and the total drops; a prepaid difference is queued as a refund at `ready`. Re-weighing to correct a line is allowed while preparing. Answers the order detail with the re-derived totals. Cookie-authenticated callers must send the CSRF header.
@@ -25321,6 +25580,9 @@ export const OPERATION_ROUTES = {
   uploadContent: { method: "PUT", path: "/api/v1/me/uploads/{id}/content" },
   verifyOtp: { method: "POST", path: "/api/v1/auth/otp/verify" },
   verifyRiderDeliveryCode: { method: "POST", path: "/api/v1/me/rider/orders/{id}/verify-code" },
+  verifyWebOtp: { method: "POST", path: "/api/v1/auth/web/otp/verify" },
+  webLogout: { method: "POST", path: "/api/v1/auth/web/logout" },
+  webRefresh: { method: "POST", path: "/api/v1/auth/web/refresh" },
   weighStoreOrderItem: { method: "PATCH", path: "/api/v1/stores/{id}/orders/{orderId}/items/{itemId}" },
 } as const;
 

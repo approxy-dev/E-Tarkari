@@ -437,7 +437,11 @@ export class ConsoleAuthService {
     context: ConsoleAuthContext,
   ): Promise<ConsoleSessionResult> {
     if (!refreshToken) throw Errors.refreshInvalid();
-    const pair = await this.sessions.rotate(refreshToken, { client: 'web', ip: context.ip });
+    const pair = await this.sessions.rotate(
+      refreshToken,
+      { client: 'web', ip: context.ip },
+      { roles: ['admin', 'store_owner', 'store_staff'] },
+    );
     const verified = await this.tokens.verify(pair.accessToken);
     const user = await this.repo.findById(verified.userId);
     if (user === null) throw Errors.accountUnavailable();

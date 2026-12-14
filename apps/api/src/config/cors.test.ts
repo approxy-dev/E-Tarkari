@@ -7,7 +7,8 @@ import { corsMiddleware } from './cors.js';
  * that matter:
  *
  *   1. Only allowlisted origins get any CORS headers.
- *   2. Only console origins get `Allow-Credentials`, because that header lets
+ *   2. Only credentialled (console + web store) origins get
+ *      `Allow-Credentials`, because that header lets
  *      page script read a cookie-authenticated response.
  *   3. A preflight never reaches a route handler, and a rejected origin is not an
  *      error.
@@ -61,7 +62,7 @@ function makeRequest(overrides: {
 
 const POLICY = {
   origins: ['https://admin.example.com', 'https://shop.example.com'],
-  consoleOrigins: ['https://admin.example.com'],
+  credentialledOrigins: ['https://admin.example.com'],
 };
 
 function run(

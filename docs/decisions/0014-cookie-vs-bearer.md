@@ -36,6 +36,17 @@ deny-list (ADR 0010, ADR 0011); only delivery differs.
 - CORS credentials are granted only to `CONSOLE_ORIGINS`, a validated subset
   of `CORS_ORIGINS`, so a credentialled response can only be read by the
   console origins.
+- **Amendment (T8.02, customer web auth):** the customer web store joined
+  the cookie family — OTP verify/refresh/logout under `/auth/web` issuing
+  the same three cookies, with `et_rt` scoped to `/api/v1/auth/web` (same
+  name, different path, so each surface's refresh token is presented only
+  to its own routes; `et_at`/`et_csrf` are shared, one identity per
+  browser). CORS credentials are now granted to `CONSOLE_ORIGINS` plus
+  `WEB_ORIGINS`, each a validated subset of `CORS_ORIGINS`, kept as
+  separate variables so either surface can be credentialled without the
+  other. Refresh rotation is bound to the presenting surface (stored
+  `client` plus a role audience), so a console session cannot rotate
+  through the customer endpoint or vice versa.
 
 ## Consequences
 

@@ -160,6 +160,16 @@ export const envSchema = z
      * cookies to it, and allowing that combination would be a quiet hole.
      */
     CONSOLE_ORIGINS: z.string().default('http://localhost:3001'),
+    /**
+     * The customer web store origins that authenticate with cookies
+     * (T8.02). Same rules as `CONSOLE_ORIGINS`: a subset of `CORS_ORIGINS`
+     * receiving `Access-Control-Allow-Credentials`. Kept a separate
+     * variable rather than folding the storefront into `CONSOLE_ORIGINS`:
+     * the two surfaces have different audiences, and an operator must be
+     * able to credential one without the other. Defaults to the web dev
+     * server.
+     */
+    WEB_ORIGINS: z.string().default('http://localhost:3000'),
 
     SMS_PROVIDER: z.enum(['log', 'sparrow', 'aakash']).default('log'),
     SMS_API_KEY: z.string().optional(),
@@ -366,12 +376,14 @@ export const envSchema = z
           message: 'must not contain a wildcard in production or staging',
         });
       }
-      if (parseCorsOrigins(value.CONSOLE_ORIGINS).includes('*')) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['CONSOLE_ORIGINS'],
-          message: 'must not contain a wildcard: credentials cannot be sent to a wildcard origin',
-        });
+      for (const field of ['CONSOLE_ORIGINS', 'WEB_ORIGINS'] as const) {
+        if (parseCorsOrigins(value[field]).includes('*')) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [field],
+            message: 'must not contain a wildcard: credentials cannot be sent to a wildcard origin',
+          });
+        }
       }
     }
 
@@ -441,18 +453,20 @@ export const envSchema = z
       }
     }
 
-    // Structural, so it applies everywhere: a console origin that is not in the
-    // allowlist is never reachable, and silently having no effect is worse than
-    // refusing to boot.
+    // Structural, so it applies everywhere: a credentialled origin that is
+    // not in the allowlist is never reachable, and silently having no
+    // effect is worse than refusing to boot.
     {
       const allowedOrigins = new Set(parseCorsOrigins(value.CORS_ORIGINS));
-      for (const consoleOrigin of parseCorsOrigins(value.CONSOLE_ORIGINS)) {
-        if (!allowedOrigins.has(consoleOrigin)) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['CONSOLE_ORIGINS'],
-            message: `contains "${consoleOrigin}", which is not in CORS_ORIGINS`,
-          });
+      for (const field of ['CONSOLE_ORIGINS', 'WEB_ORIGINS'] as const) {
+        for (const origin of parseCorsOrigins(value[field])) {
+          if (!allowedOrigins.has(origin)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [field],
+              message: `contains "${origin}", which is not in CORS_ORIGINS`,
+            });
+          }
         }
       }
     }
@@ -473,7 +487,7 @@ export const envSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['COOKIE_SECURE'],
-          message: 'must be true in production: console cookies would travel over plaintext HTTP',
+          message: 'must be true in production: session cookies would travel over plaintext HTTP',
         });
       }
     }
@@ -600,6 +614,7 @@ export const envSchema = z
 export type Env = z.infer<typeof envSchema> & {
   corsOrigins: string[];
   consoleOrigins: string[];
+  webOrigins: string[];
 };
 
 /** Parses and validates the environment. Throws a readable, grouped error. */
@@ -610,6 +625,7 @@ export function validateEnv(source: NodeJS.ProcessEnv = process.env): Env {
       ...parsed.data,
       corsOrigins: parseCorsOrigins(parsed.data.CORS_ORIGINS),
       consoleOrigins: parseCorsOrigins(parsed.data.CONSOLE_ORIGINS),
+      webOrigins: parseCorsOrigins(parsed.data.WEB_ORIGINS),
     };
   }
 

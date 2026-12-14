@@ -41,7 +41,7 @@ import {
   cookieValue,
   sessionCookieHeaders,
   type CookieConfig,
-} from './console-cookies.js';
+} from './session-cookies.js';
 import { ConsoleAuthService, type ConsoleSessionResult } from './console-auth.service.js';
 import { SessionService } from './session.service.js';
 

@@ -64,8 +64,11 @@ const REFUND_COLUMNS = `r.id, r.order_id, o.order_number::text AS order_number,
   r.provider_ref, r.processed_by,
   to_char(r.created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
   to_char(r.processed_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS processed_at,
-  GREATEST(0, FLOOR(EXTRACT(EPOCH FROM
-    (COALESCE(r.processed_at, now()) - r.created_at))))::int AS age_seconds,
+  -- Capped at int4 max: an uncapped cast overflows (422) on a
+  -- created_at more than ~68 years out, which seeded historical
+  -- rows reach even though a real queue never does.
+  LEAST(2147483647, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM
+    (COALESCE(r.processed_at, now()) - r.created_at)))))::int AS age_seconds,
   to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
     AS created_at_cursor`;
 

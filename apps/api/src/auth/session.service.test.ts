@@ -243,6 +243,7 @@ describe('SessionService rotation refusals', () => {
           id: 'row-1',
           user_id: 'u1',
           family_id: 'family-1',
+          client: 'mobile',
           expires_at: new Date(Date.now() + 60_000),
           revoked_at: null,
         }),
@@ -272,6 +273,7 @@ describe('SessionService rotation refusals', () => {
           id: 'row-1',
           user_id: 'u1',
           family_id: 'family-1',
+          client: 'mobile',
           expires_at: new Date(Date.now() - 86_400_000),
           revoked_at: new Date(Date.now() - 1000),
         }),
@@ -291,6 +293,7 @@ describe('SessionService rotation refusals', () => {
           id: 'row-1',
           user_id: 'u1',
           family_id: 'family-1',
+          client: 'mobile',
           expires_at: new Date(Date.now() - 1000),
           revoked_at: null,
         }),
@@ -314,6 +317,7 @@ describe('SessionService rotation refusals', () => {
           id: 'row-1',
           user_id: 'u1',
           family_id: 'family-1',
+          client: 'mobile',
           expires_at: new Date(Date.now() + 60_000),
           revoked_at: null,
         }),
@@ -327,6 +331,83 @@ describe('SessionService rotation refusals', () => {
     });
 
     await expect(service.rotate('token', MOBILE)).rejects.toMatchObject({ code: 'INTERNAL_ERROR' });
+  });
+
+  it('refuses a token issued to another client without revoking its family (T8.02)', async () => {
+    // A mobile refresh token presented to a web surface (or the reverse) is
+    // a wrong-door presentation, not theft: REFRESH_INVALID, and the
+    // legitimate chain survives to be used where it belongs.
+    const revokeFamily = vi.fn(async () => 1);
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          client: 'mobile',
+          expires_at: new Date(Date.now() + 60_000),
+          revoked_at: null,
+        }),
+        revokeFamily,
+      }),
+    });
+
+    await expect(
+      service.rotate('token', { client: 'web', ip: MOBILE.ip }, { roles: ['customer'] }),
+    ).rejects.toMatchObject({ code: 'REFRESH_INVALID' });
+    expect(revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('refuses a role outside the surface audience without revoking (T8.02)', async () => {
+    // Console and customer-web sessions are both client='web'; the role
+    // audience is what keeps a store owner's refresh cookie from rotating
+    // through the customer endpoint (and vice versa).
+    const revokeFamily = vi.fn(async () => 1);
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          client: 'web',
+          expires_at: new Date(Date.now() + 60_000),
+          revoked_at: null,
+        }),
+        findAccount: async () => ({
+          id: 'u1',
+          role: 'store_owner',
+          status: 'active',
+          deleted_at: null,
+        }),
+        revokeFamily,
+      }),
+    });
+
+    await expect(
+      service.rotate('token', { client: 'web', ip: MOBILE.ip }, { roles: ['customer'] }),
+    ).rejects.toMatchObject({ code: 'REFRESH_INVALID' });
+    expect(revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('still treats a revoked token as reuse on the wrong surface (T8.02)', async () => {
+    // Reuse detection runs before the audience check: a stolen, already
+    // rotated token is theft evidence wherever it is presented.
+    const service = build({
+      repo: repoWith({
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          client: 'mobile',
+          expires_at: new Date(Date.now() + 60_000),
+          revoked_at: new Date(Date.now() - 1000),
+        }),
+      }),
+    });
+
+    await expect(
+      service.rotate('stolen', { client: 'web', ip: MOBILE.ip }, { roles: ['customer'] }),
+    ).rejects.toMatchObject({ code: 'REFRESH_REUSED' });
   });
 });
 

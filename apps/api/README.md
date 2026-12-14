@@ -95,6 +95,7 @@ is configured, and the feature that needs one then fails loudly instead.
 | `HMAC_KEY`                         | —                                             | ≥32 chars, distinct. HMAC-SHA256 for OTP and recovery-code hashes. Required in staging/production                                                                                                     |
 | `CORS_ORIGINS`                     | `http://localhost:3000,http://localhost:3001` | comma-separated allowlist; no `*` in staging/production                                                                                                                                               |
 | `CONSOLE_ORIGINS`                  | `http://localhost:3001`                       | subset of `CORS_ORIGINS` that may send cookies; only these get `Access-Control-Allow-Credentials`                                                                                                     |
+| `WEB_ORIGINS`                      | `http://localhost:3000`                       | customer web store subset of `CORS_ORIGINS` that may send cookies (T8.02)                                                                                                                             |
 | `SMS_PROVIDER`                     | `log`                                         | `log` records in memory and never delivers (refused in staging/production). `sparrow`/`aakash` are stubs that throw `NOT_IMPLEMENTED` until a vendor is chosen                                        |
 | `SMS_API_KEY`                      | —                                             | provider credential (unused while `log`)                                                                                                                                                              |
 | `SMS_SENDER_ID`                    | —                                             | provider sender id (unused while `log`)                                                                                                                                                               |
@@ -106,7 +107,7 @@ is configured, and the feature that needs one then fails loudly instead.
 | `OTP_MAX_VERIFY_ATTEMPTS`          | `5`                                           | 1–10; the database has `CHECK (attempts <= 10)`                                                                                                                                                       |
 | `OTP_DAILY_CAP_PER_PHONE`          | `10`                                          | issued codes per phone per local day                                                                                                                                                                  |
 | `OTP_DAILY_CAP_PER_IP`             | `30`                                          | issued codes per IP per local day                                                                                                                                                                     |
-| `COOKIE_DOMAIN`                    | —                                             | console cookie domain; unset = host-only (safer default)                                                                                                                                              |
+| `COOKIE_DOMAIN`                    | —                                             | session cookie domain; unset = host-only (safer default)                                                                                                                                              |
 | `COOKIE_SECURE`                    | `false`                                       | **must be `true` in production**                                                                                                                                                                      |
 | `TRUST_PROXY_HOPS`                 | `0`                                           | reverse proxies in front of the API; `0` = do not trust `X-Forwarded-*`                                                                                                                               |
 | `PHONE_ALLOWED_REGEX`              | `^\+9779[6-8][0-9]{8}$`                       | app-side phone gate; must stay a subset of the DB `CHECK`                                                                                                                                             |
@@ -143,7 +144,7 @@ wildcards; `STORAGE_PROVIDER=s3` requires the full `S3_*` set in every
 environment, and `ESEWA_ENABLED`/`KHALTI_ENABLED` each require their full
 credential set (with https provider URLs) in every environment; production
 additionally requires `REDIS_URL`, `COOKIE_SECURE=true` and
-`SWAGGER_ENABLED=false`; `CONSOLE_ORIGINS` must be a subset of
+`SWAGGER_ENABLED=false`; `CONSOLE_ORIGINS`/`WEB_ORIGINS` must be subsets of
 `CORS_ORIGINS` everywhere; the three long secrets must be pairwise distinct;
 `MIGRATION_DATABASE_URL` must differ from `DATABASE_URL`; the encryption
 keyring must be internally consistent.
@@ -172,10 +173,11 @@ is no offset pagination on append-heavy tables.
 
 ## Auth flows
 
-Five roles, two surfaces (ADR 0014, ADR 0015). Customers and riders sign in
-with a phone OTP and hold tokens in the JSON body. Store owners, store staff
-and admins sign in with a password on the console surface and hold
-httpOnly cookies. Admins must additionally enroll TOTP; store owners/staff
+Five roles, three surfaces (ADR 0014, ADR 0015). Customers and riders sign
+in with a phone OTP on mobile and hold tokens in the JSON body; customers
+sign in with the same OTP on the web store and hold httpOnly cookies.
+Store owners, store staff and admins sign in with a password on the
+console surface and hold httpOnly cookies. Admins must additionally enroll TOTP; store owners/staff
 may. Public signup can only ever create `customer`, `rider` (OTP) or
 `store_owner` (console register); `admin` exists only via the
 [create-admin CLI](#create-an-admin), `store_staff` is created by a store
@@ -273,9 +275,23 @@ with a `signup` OTP first, then sets the password; password reset consumes a
 `reset_password` OTP, revokes every session and issues none; password change
 keeps the current session and revokes the others.
 
+### Customer web OTP (T8.02)
+
+The web store requests codes from the shared `POST /auth/otp/request`
+(one cooldown/cap budget across surfaces) and verifies at
+`POST /auth/web/otp/verify` — customer only; a rider or console account
+presenting a valid code gets the same `401 OTP_INVALID` as a wrong code.
+The session is the console cookie shape with `et_rt` scoped to
+`/api/v1/auth/web`; `POST /auth/web/refresh` rotates it and
+`POST /auth/web/logout` (CSRF-guarded) ends it. Refresh rotation is bound
+to the presenting surface (stored `client` plus role audience), so a
+mobile or console refresh token presented here — or a web token presented
+there — is `401 REFRESH_INVALID` and its family is left alive. The web
+origin must be in `WEB_ORIGINS` to receive credentialled CORS responses.
+
 ### Refresh rotation
 
-Both surfaces rotate on every use (ADR 0011). The refresh token is 32 random
+All surfaces rotate on every use (ADR 0011). The refresh token is 32 random
 bytes, base64url; only its SHA-256 hex is stored, in a family row chain.
 
 ```mermaid
@@ -283,18 +299,18 @@ sequenceDiagram
     participant Client
     participant API
     participant DB as PostgreSQL
-    Client->>API: POST /auth/refresh {refreshToken}  (console: et_rt cookie)
+    Client->>API: POST /auth/refresh {refreshToken}  (console/web: et_rt cookie)
     API->>DB: lock family row, check hash, expiry, account still active
     alt token already rotated (reuse)
         API->>DB: revoke the whole family, audit auth.refresh_reuse
         API-->>Client: 401 REFRESH_REUSED (every session in the family is dead)
     else valid
         API->>DB: mark presented token used, insert successor in same family
-        API-->>Client: 200 new access + refresh pair (console: fresh cookies + CSRF)
+        API-->>Client: 200 new access + refresh pair (console/web: fresh cookies + CSRF)
     end
-    Client->>API: POST /auth/logout  (or /auth/console/logout)
+    Client->>API: POST /auth/logout  (or /auth/console/logout, /auth/web/logout)
     API->>DB: revoke family, deny-list sid until access expiry
-    API-->>Client: 204 (console also clears all three cookies)
+    API-->>Client: 204 (console/web also clear all three cookies)
 ```
 
 `POST /auth/logout-all` ends every family of the caller and deny-lists the

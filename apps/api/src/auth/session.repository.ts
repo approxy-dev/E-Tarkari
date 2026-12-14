@@ -40,6 +40,8 @@ export interface RefreshTokenRow extends Row {
   id: string;
   user_id: string;
   family_id: string;
+  /** The surface the session was issued to (`mobile` or `web`). */
+  client: string;
   expires_at: Date;
   revoked_at: Date | null;
 }
@@ -125,7 +127,7 @@ export class SessionRepository {
    */
   async lockByHash(client: TxClient, tokenHash: string): Promise<RefreshTokenRow | null> {
     const { rows } = await client.query<RefreshTokenRow>(
-      `SELECT id, user_id, family_id, expires_at, revoked_at
+      `SELECT id, user_id, family_id, client, expires_at, revoked_at
          FROM refresh_tokens
         WHERE token_hash = $1
           FOR UPDATE`,

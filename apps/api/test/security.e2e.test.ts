@@ -86,6 +86,7 @@ class ProbeModule {}
 
 const ALLOWED = 'https://admin.example.com';
 const ALLOWED_STORE = 'https://shop.example.com';
+const ALLOWED_PLAIN = 'https://partner.example.com';
 const BLOCKED = 'https://evil.example.com';
 
 /** The key supertest's requests produce: the server binds 127.0.0.1. */
@@ -111,7 +112,14 @@ describe('T2.06 security middleware over HTTP', () => {
       }),
     );
     app.disable('x-powered-by');
-    app.use(corsMiddleware({ origins: [ALLOWED, ALLOWED_STORE], consoleOrigins: [ALLOWED] }));
+    // As main.ts wires it since T8.02: console + customer web origins are
+    // credentialled; other allowlisted origins are not.
+    app.use(
+      corsMiddleware({
+        origins: [ALLOWED, ALLOWED_STORE, ALLOWED_PLAIN],
+        credentialledOrigins: [ALLOWED, ALLOWED_STORE],
+      }),
+    );
     app.use(
       globalRateLimitMiddleware(moduleRef.get(RateLimiterService), GLOBAL_RATE_LIMIT.limit, {
         exemptPaths: ['/health', '/ready'],
@@ -171,12 +179,21 @@ describe('T2.06 security middleware over HTTP', () => {
       expect(response.headers['access-control-allow-credentials']).toBe('true');
     });
 
-    it('sends no credentials header to the token-authenticated web origin', async () => {
+    it('sends the credentials header to the cookie-authenticated web store origin (T8.02)', async () => {
       const response = await request(app.getHttpServer())
         .get('/probe/open')
         .set('Origin', ALLOWED_STORE);
 
       expect(response.headers['access-control-allow-origin']).toBe(ALLOWED_STORE);
+      expect(response.headers['access-control-allow-credentials']).toBe('true');
+    });
+
+    it('sends no credentials header to a plain allowlisted origin', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/probe/open')
+        .set('Origin', ALLOWED_PLAIN);
+
+      expect(response.headers['access-control-allow-origin']).toBe(ALLOWED_PLAIN);
       expect(response.headers['access-control-allow-credentials']).toBeUndefined();
     });
   });

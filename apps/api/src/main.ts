@@ -79,7 +79,12 @@ async function bootstrap(): Promise<void> {
 
   // Credentials are scoped to the console origins, so this cannot be the plain
   // `enableCors` call: that applies one policy to every origin.
-  app.use(corsMiddleware({ origins: config.corsOrigins, consoleOrigins: config.consoleOrigins }));
+  app.use(
+    corsMiddleware({
+      origins: config.corsOrigins,
+      credentialledOrigins: [...config.consoleOrigins, ...config.webOrigins],
+    }),
+  );
 
   // Mounted before the router, so a request to a path that does not exist is
   // still counted. A guard would never run for it, which left the coarse limit

@@ -103,6 +103,12 @@ export class AppConfig implements Env {
   get consoleOrigins(): string[] {
     return this.env.consoleOrigins;
   }
+  get WEB_ORIGINS(): string {
+    return this.env.WEB_ORIGINS;
+  }
+  get webOrigins(): string[] {
+    return this.env.webOrigins;
+  }
 
   get SMS_PROVIDER(): Env['SMS_PROVIDER'] {
     return this.env.SMS_PROVIDER;

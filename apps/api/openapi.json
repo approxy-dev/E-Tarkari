@@ -218,6 +218,12 @@
         "in": "cookie",
         "name": "et_at",
         "description": "Console access-token cookie from register/login/refresh. A bearer access token is also accepted. Cookie-authenticated unsafe requests must send `X-CSRF-Token` equal to the `et_csrf` cookie."
+      },
+      "webCookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "et_at",
+        "description": "Customer web access-token cookie from OTP verify/refresh. A bearer access token is also accepted. Cookie-authenticated unsafe requests must send `X-CSRF-Token` equal to the `et_csrf` cookie."
       }
     },
     "schemas": {
@@ -17308,6 +17314,124 @@
         "additionalProperties": false,
         "description": "A wallet top-up request. Send with a required `Idempotency-Key` header."
       },
+      "WebAuthUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "customer"
+            ],
+            "description": "Always `customer`: this surface serves no other role."
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Masked, e.g. `+977********678`. The full number is never returned here."
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended",
+              "deleted"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "fullName",
+          "phone",
+          "preferredLanguage",
+          "status"
+        ],
+        "description": "The signed-in customer.",
+        "additionalProperties": false
+      },
+      "WebEmptyBody": {
+        "type": "object",
+        "properties": {},
+        "default": {},
+        "additionalProperties": false,
+        "description": "No fields."
+      },
+      "WebOtpVerifyBody": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "description": "The phone the code was sent to, in any accepted spelling.",
+            "example": "+9779812345678"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "signup",
+              "login"
+            ],
+            "description": "`signup` creates a customer account; `login` signs an existing customer in. The code must have been requested for the same purpose via `POST /auth/otp/request`."
+          },
+          "code": {
+            "type": "string",
+            "description": "The six-digit code from the SMS."
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100,
+            "description": "Required for `signup`; rejected for `login`."
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ],
+            "description": "Signup only. Defaults to Nepali (`ne`), the database default."
+          }
+        },
+        "required": [
+          "phone",
+          "purpose",
+          "code"
+        ],
+        "additionalProperties": false,
+        "description": "Exchange a one-time code for a customer web session (cookies)."
+      },
+      "WebSessionResponse": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/WebAuthUser"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Access-cookie lifetime in seconds. Refresh before it lapses."
+          }
+        },
+        "required": [
+          "user",
+          "expiresIn"
+        ],
+        "description": "A session was issued in cookies; this is who it belongs to.",
+        "additionalProperties": false
+      },
       "WeighOrderItemRequest": {
         "type": "object",
         "properties": {
@@ -19878,6 +20002,547 @@
           },
           "403": {
             "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/web/otp/verify": {
+      "post": {
+        "operationId": "verifyWebOtp",
+        "summary": "Sign in to the web store with a one-time code",
+        "description": "Verifies a `signup` or `login` code requested via `POST /auth/otp/request`. Signup creates a customer account; login signs an existing customer in. Customer only: a rider or console account presenting a valid code gets the same `OTP_INVALID` as a wrong code. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the web auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebOtpVerifyBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {
+                    "phone": "+9779812345678",
+                    "purpose": "signup",
+                    "code": "EXAMPLE"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in. Session in cookies; phone masked in the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSessionResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "user": {
+                        "id": "00000000-0000-4000-8000-000000000000",
+                        "role": "customer",
+                        "fullName": "Example",
+                        "phone": "+9779800000000",
+                        "preferredLanguage": "en",
+                        "status": "pending_verification"
+                      },
+                      "expiresIn": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`OTP_INVALID`: the code is wrong, expired, exhausted or already used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "OTP_INVALID",
+                      "messageKey": "errors.OTP_INVALID",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ACCOUNT_SUSPENDED`: correct code, suspended account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "ACCOUNT_SUSPENDED",
+                      "messageKey": "errors.ACCOUNT_SUSPENDED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/web/refresh": {
+      "post": {
+        "operationId": "webRefresh",
+        "summary": "Rotate the customer web session",
+        "description": "Reads the `et_rt` cookie, rotates it (each refresh token is single-use; presenting a rotated one revokes the whole session family as suspected theft) and resets all three cookies. Only a customer web session rotates here: a mobile or console refresh token is `REFRESH_INVALID` and its family is left untouched. Exempt from CSRF: no access cookie is involved and `SameSite=Strict` withholds `et_rt` cross-site. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the web auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebEmptyBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A fresh session in cookies. The presented refresh token is now revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSessionResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "user": {
+                        "id": "00000000-0000-4000-8000-000000000000",
+                        "role": "customer",
+                        "fullName": "Example",
+                        "phone": "+9779800000000",
+                        "preferredLanguage": "en",
+                        "status": "pending_verification"
+                      },
+                      "expiresIn": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`REFRESH_INVALID`, `REFRESH_REUSED` or `ACCOUNT_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "REFRESH_INVALID",
+                      "messageKey": "errors.REFRESH_INVALID",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/web/logout": {
+      "post": {
+        "operationId": "webLogout",
+        "summary": "End the customer web session",
+        "description": "Revokes the session family and clears all three cookies. Cookie-authenticated calls need `X-CSRF-Token`.",
+        "tags": [
+          "auth"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "webCookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebEmptyBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The session is ended and the cookies are cleared. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (non-customer role) or `CSRF_INVALID`.",
             "content": {
               "application/json": {
                 "schema": {

@@ -1,5 +1,5 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
-import { CSRF_COOKIE, CSRF_HEADER, cookieValue, csrfMatches } from '../../auth/console-cookies.js';
+import { CSRF_COOKIE, CSRF_HEADER, cookieValue, csrfMatches } from '../../auth/session-cookies.js';
 import type { AuthenticatedRequest } from '../decorators/current-user.decorator.js';
 import { Errors } from '../errors/app-error.js';
 
