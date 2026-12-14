@@ -2,6 +2,11 @@ import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { z } from '../registry.js';
 import { servedPath } from '../../http/routing.js';
 import {
+  AdminAnonymiseUserBodySchema,
+  AdminAnonymiseUserResponseSchema,
+  AdminUserDetailSchema,
+  AdminUserListQuerySchema,
+  AdminUserListResponseSchema,
   AdminUserStatusBodySchema,
   AdminUserStatusResponseSchema,
   ProfileResponseSchema,
@@ -16,9 +21,9 @@ import {
 } from './health.paths.js';
 
 /**
- * Registers the profile, account-deletion and admin-status operations
- * (T2.15). The `x-roles` values duplicate the controllers' declarations;
- * `compareRoutes` checks the two agree at boot.
+ * Registers the profile, account-deletion and admin user operations
+ * (T2.15, T7.01). The `x-roles` values duplicate the controllers'
+ * declarations; `compareRoutes` checks the two agree at boot.
  */
 
 function errorResponse(description: string) {
@@ -138,6 +143,112 @@ export function registerUsersPaths(registry: OpenAPIRegistry): void {
       403: errorResponse('`FORBIDDEN` (self-target or suspending an admin) or `CSRF_INVALID`.'),
       404: errorResponse('`NOT_FOUND`: no live account with that id.'),
       409: errorResponse('`ACCOUNT_STATUS_CONFLICT`: the account is pending verification.'),
+      422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('admin/users', ''),
+    operationId: 'adminListUsers',
+    summary: 'List/search accounts (admin)',
+    description:
+      'Keyset page, newest first. Filter by `role`/`status`; `query` ' +
+      'searches name/email substring, or — digits only, at least 4 — ' +
+      'the end of the stored phone number. Phone numbers are masked ' +
+      'to the last four digits in every answer; deleted accounts are ' +
+      'never listed.',
+    tags: ['admin'],
+    'x-roles': ['admin'],
+    security: [{ bearerAuth: [] }],
+    request: { query: AdminUserListQuerySchema },
+    responses: {
+      200: {
+        description: 'One page of accounts.',
+        content: { 'application/json': { schema: AdminUserListResponseSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('admin/users', '{id}'),
+    operationId: 'adminGetUser',
+    summary: 'Get one account with linkage summaries (admin)',
+    description:
+      'Profile (phone masked last-4, email in full), wallet balance, ' +
+      'order counts as customer/store/rider, owned and staffed stores, ' +
+      'and the linked rider summary. Never password/MFA/TOTP/OTP ' +
+      'material. A missing or deleted account is 404.',
+    tags: ['admin'],
+    'x-roles': ['admin'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The target user id.' }),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'The account detail.',
+        content: { 'application/json': { schema: AdminUserDetailSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: no live account with that id.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('admin/users', '{id}/anonymise'),
+    operationId: 'adminAnonymiseUser',
+    summary: 'Anonymise an account (admin)',
+    description:
+      'Admin-mediated erasure for any non-admin role (ADR 0023): name, ' +
+      'phone and email scrubbed, password/MFA/recovery material ' +
+      'removed, sessions revoked, owned stores closed, rider KYC ' +
+      'expired with identity numbers overwritten. Order and financial ' +
+      'rows are retained anonymised. Blocked with 409 ' +
+      '`ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — ' +
+      '`params.blockers` names every blocker comma-joined ' +
+      '(`open_customer_orders`, `open_store_orders`, ' +
+      '`active_delivery`, `unpaid_earnings`, `open_payout`, ' +
+      '`cod_outstanding`, `unsettled_settlement`, `wallet_balance`, ' +
+      '`pending_refund`, `open_return`, `pending_payment`). The ' +
+      'reason is required and recorded in the audit log. An admin ' +
+      'cannot target themselves or another admin (403); a missing or ' +
+      'deleted target is 404. Cookie-authenticated callers must send ' +
+      'the CSRF header.',
+    tags: ['admin'],
+    'x-roles': ['admin'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The target user id.' }),
+      }),
+      body: {
+        required: true,
+        content: { 'application/json': { schema: AdminAnonymiseUserBodySchema } },
+      },
+    },
+    responses: {
+      200: {
+        description: 'The account after anonymisation.',
+        content: { 'application/json': { schema: AdminAnonymiseUserResponseSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: errorResponse('`FORBIDDEN` (self-target or another admin) or `CSRF_INVALID`.'),
+      404: errorResponse('`NOT_FOUND`: no live account with that id.'),
+      409: errorResponse(
+        '`ACCOUNT_ANONYMISATION_BLOCKED`: open work/money; `params.blockers` names each blocker.',
+      ),
       422: VALIDATION_ERROR_RESPONSE,
       ...COMMON_ERROR_RESPONSES,
     },

@@ -175,6 +175,16 @@ export const ERROR_CODES = [
   // usual status conflict, like PAYOUT_STATUS_CONFLICT.
   'SETTLEMENT_CONFLICT',
   'SETTLEMENT_STATUS_CONFLICT',
+
+  // ---- Phase 7: admin management (T7.01) -------------------------------
+  // Admin-mediated anonymisation refused while money or work is still
+  // open (open orders, unpaid earnings, unsettled settlement, wallet
+  // balance, pending refund/return/payment). One code for every
+  // blocker flavour, params.blockers names them comma-joined (the
+  // KYC_DOCUMENTS_INCOMPLETE precedent); 409 like
+  // ACCOUNT_HAS_ACTIVE_ORDERS, which stays the customer self-delete
+  // answer.
+  'ACCOUNT_ANONYMISATION_BLOCKED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -364,6 +374,8 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // exactly once; a decided settlement cannot be re-decided).
   SETTLEMENT_CONFLICT: 409,
   SETTLEMENT_STATUS_CONFLICT: 409,
+  // T7.01: anonymisation conflicts with open work/money state.
+  ACCOUNT_ANONYMISATION_BLOCKED: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

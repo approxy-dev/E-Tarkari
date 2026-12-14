@@ -201,6 +201,12 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/me/addresses': 200,
   'GET /api/v1/me/addresses/{id}': 404,
   'PATCH /api/v1/admin/users/{id}/status': 422, // status+reason required
+  // T7.01 admin user management. The list is a valid first page
+  // (200); the dummy user is nobody's (404 on detail); anonymise
+  // requires a reason, so validation refuses first (422).
+  'GET /api/v1/admin/users': 200,
+  'GET /api/v1/admin/users/{id}': 404,
+  'POST /api/v1/admin/users/{id}/anonymise': 422,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

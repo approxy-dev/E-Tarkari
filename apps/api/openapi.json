@@ -173,7 +173,8 @@
     "PAYOUT_STATUS_CONFLICT": 409,
     "COD_REMITTANCE_EXCEEDS_OUTSTANDING": 422,
     "SETTLEMENT_CONFLICT": 409,
-    "SETTLEMENT_STATUS_CONFLICT": 409
+    "SETTLEMENT_STATUS_CONFLICT": 409,
+    "ACCOUNT_ANONYMISATION_BLOCKED": 409
   },
   "components": {
     "securitySchemes": {
@@ -323,6 +324,54 @@
           "updatedAt"
         ],
         "description": "One saved delivery address.",
+        "additionalProperties": false
+      },
+      "AdminAnonymiseUserBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the account is being anonymised (e.g. the erasure request reference). Required, recorded verbatim in the audit log, so it must not contain the personal data being erased."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Admin-mediated anonymisation, with the reason for the audit log."
+      },
+      "AdminAnonymiseUserResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "deleted"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "status"
+        ],
+        "description": "The account after anonymisation. Deliberately minimal, like the status response: the scrubbed profile is gone, not echoed back.",
         "additionalProperties": false
       },
       "AdminAssignOrderBody": {
@@ -1271,6 +1320,344 @@
         "description": "One store as an admin sees it: the full store profile plus the owner and catalog/staff counts. `myRole` is `admin`.",
         "additionalProperties": false
       },
+      "AdminUserDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string",
+            "description": "Masked to the last four digits, like the list. Never the full number."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account email, or null. Shown in full on the detail (support searched by it); the phone stays masked because it is the OTP login identifier."
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended"
+            ]
+          },
+          "phoneVerified": {
+            "type": "boolean"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "walletBalance": {
+            "type": "string",
+            "description": "Wallet balance as a decimal string; \"0.00\" when no wallet exists yet."
+          },
+          "orderCounts": {
+            "type": "object",
+            "properties": {
+              "asCustomer": {
+                "$ref": "#/components/schemas/AdminUserOrderCounts"
+              },
+              "asStore": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminUserOrderCounts"
+                  },
+                  {
+                    "description": "Across every live store this account owns."
+                  }
+                ]
+              },
+              "asRider": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminUserOrderCounts"
+                  },
+                  {
+                    "description": "Orders assigned to the linked rider profile."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "asCustomer",
+              "asStore",
+              "asRider"
+            ],
+            "additionalProperties": false
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserStoreLink"
+            }
+          },
+          "staffOf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserStaffLink"
+            }
+          },
+          "rider": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminUserRiderLink"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "fullName",
+          "phoneMasked",
+          "email",
+          "preferredLanguage",
+          "status",
+          "phoneVerified",
+          "emailVerified",
+          "createdAt",
+          "lastLoginAt",
+          "walletBalance",
+          "orderCounts",
+          "stores",
+          "staffOf",
+          "rider"
+        ],
+        "description": "One account as admin support sees it: profile, linkage summaries and order counts. Never password/MFA/TOTP/OTP material, and no credential-existence flags either.",
+        "additionalProperties": false
+      },
+      "AdminUserListQuery": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ],
+            "description": "Only accounts with this role."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended"
+            ],
+            "description": "Only accounts in this status. Deleted (anonymised) accounts are never listed, so `deleted` is not an accepted filter."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 100,
+            "description": "Free-text search, at least 3 characters. A digits-only query (optional leading `+`, spaces/dashes ignored) of at least 4 digits matches the END of the stored phone number; anything else matches a case-insensitive substring of the name or email. Answers stay masked either way.",
+            "example": "4567"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin user list query. Pages are newest first (`createdAt`, then `id`) — support looks for the account that just registered or just called, not a queue worked front to back."
+      },
+      "AdminUserListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUserSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of accounts, newest first.",
+        "additionalProperties": false
+      },
+      "AdminUserOrderCounts": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Non-terminal orders (not delivered/cancelled/rejected)."
+          },
+          "delivered": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "total",
+          "open",
+          "delivered"
+        ],
+        "description": "Order counts in one capacity (as customer, store, or rider).",
+        "additionalProperties": false
+      },
+      "AdminUserRiderLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kycStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "online",
+              "busy"
+            ]
+          },
+          "vehicleType": {
+            "type": "string",
+            "enum": [
+              "bicycle",
+              "motorcycle",
+              "scooter",
+              "electric_bike"
+            ]
+          },
+          "totalDeliveries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ratingAvg": {
+            "type": "string",
+            "description": "Decimal string, e.g. \"4.50\"."
+          }
+        },
+        "required": [
+          "id",
+          "kycStatus",
+          "status",
+          "vehicleType",
+          "totalDeliveries",
+          "ratingAvg"
+        ],
+        "description": "The rider profile linked to this account. No identity numbers, plate, address or pin — KYC review owns those, on its own detail.",
+        "additionalProperties": false
+      },
+      "AdminUserStaffLink": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeNameEn": {
+            "type": "string"
+          },
+          "storeNameNe": {
+            "type": "string"
+          },
+          "storeStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "suspended",
+              "closed"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "manager",
+              "staff"
+            ]
+          }
+        },
+        "required": [
+          "storeId",
+          "storeNameEn",
+          "storeNameNe",
+          "storeStatus",
+          "role"
+        ],
+        "description": "A live store this account staffs.",
+        "additionalProperties": false
+      },
       "AdminUserStatusBody": {
         "type": "object",
         "properties": {
@@ -1327,6 +1714,110 @@
           "status"
         ],
         "description": "The account after the change. Deliberately not the full profile: an admin changing a status does not need the user’s phone or email.",
+        "additionalProperties": false
+      },
+      "AdminUserStoreLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "suspended",
+              "closed"
+            ]
+          },
+          "isOpen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "nameEn",
+          "nameNe",
+          "slug",
+          "status",
+          "isOpen"
+        ],
+        "description": "A live store this account owns.",
+        "additionalProperties": false
+      },
+      "AdminUserSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string",
+            "description": "Masked to the last four digits, e.g. `+977******4567`. Never the full number."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending_verification",
+              "active",
+              "suspended"
+            ]
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "fullName",
+          "phoneMasked",
+          "status",
+          "preferredLanguage",
+          "createdAt",
+          "lastLoginAt"
+        ],
+        "description": "One account in the admin list. No email: the list is for finding the account, the detail is for reading it.",
         "additionalProperties": false
       },
       "AppConfig": {
@@ -4835,7 +5326,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED."
           },
           "messageKey": {
             "type": "string",
@@ -16778,6 +17269,417 @@
           },
           "409": {
             "description": "`ACCOUNT_STATUS_CONFLICT`: the account is pending verification.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "adminListUsers",
+        "summary": "List/search accounts (admin)",
+        "description": "Keyset page, newest first. Filter by `role`/`status`; `query` searches name/email substring, or — digits only, at least 4 — the end of the stored phone number. Phone numbers are masked to the last four digits in every answer; deleted accounts are never listed.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "store_owner",
+                "store_staff",
+                "customer",
+                "rider"
+              ],
+              "description": "Only accounts with this role."
+            },
+            "required": false,
+            "description": "Only accounts with this role.",
+            "name": "role",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending_verification",
+                "active",
+                "suspended"
+              ],
+              "description": "Only accounts in this status. Deleted (anonymised) accounts are never listed, so `deleted` is not an accepted filter."
+            },
+            "required": false,
+            "description": "Only accounts in this status. Deleted (anonymised) accounts are never listed, so `deleted` is not an accepted filter.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 100,
+              "description": "Free-text search, at least 3 characters. A digits-only query (optional leading `+`, spaces/dashes ignored) of at least 4 digits matches the END of the stored phone number; anything else matches a case-insensitive substring of the name or email. Answers stay masked either way.",
+              "example": "4567"
+            },
+            "required": false,
+            "description": "Free-text search, at least 3 characters. A digits-only query (optional leading `+`, spaces/dashes ignored) of at least 4 digits matches the END of the stored phone number; anything else matches a case-insensitive substring of the name or email. Answers stay masked either way.",
+            "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "operationId": "adminGetUser",
+        "summary": "Get one account with linkage summaries (admin)",
+        "description": "Profile (phone masked last-4, email in full), wallet balance, order counts as customer/store/rider, owned and staffed stores, and the linked rider summary. Never password/MFA/TOTP/OTP material. A missing or deleted account is 404.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The target user id."
+            },
+            "required": true,
+            "description": "The target user id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live account with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/anonymise": {
+      "post": {
+        "operationId": "adminAnonymiseUser",
+        "summary": "Anonymise an account (admin)",
+        "description": "Admin-mediated erasure for any non-admin role (ADR 0023): name, phone and email scrubbed, password/MFA/recovery material removed, sessions revoked, owned stores closed, rider KYC expired with identity numbers overwritten. Order and financial rows are retained anonymised. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — `params.blockers` names every blocker comma-joined (`open_customer_orders`, `open_store_orders`, `active_delivery`, `unpaid_earnings`, `open_payout`, `cod_outstanding`, `unsettled_settlement`, `wallet_balance`, `pending_refund`, `open_return`, `pending_payment`). The reason is required and recorded in the audit log. An admin cannot target themselves or another admin (403); a missing or deleted target is 404. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The target user id."
+            },
+            "required": true,
+            "description": "The target user id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAnonymiseUserBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account after anonymisation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAnonymiseUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (self-target or another admin) or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live account with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_ANONYMISATION_BLOCKED`: open work/money; `params.blockers` names each blocker.",
             "content": {
               "application/json": {
                 "schema": {

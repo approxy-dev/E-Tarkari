@@ -773,6 +773,30 @@ export const RATE_LIMITS = {
     limit: 60,
     windowSeconds: 60,
   },
+  /**
+   * Admin user reads (T7.01): list/search and detail share one
+   * per-user bucket at the admin payout-read bound — tighter than
+   * the 120/min queue reads because the list is a phone-suffix
+   * search over every account (masked answers, but still an
+   * enumeration surface a stolen admin session should not sweep).
+   */
+  adminUserReads: { bucket: 'adminUserReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin user mutations (T7.01): status suspend/reactivate and
+   * anonymise share one per-user bucket at the admin store-decision
+   * bound. Anonymisation is irreversible and suspend revokes every
+   * session; 30 per 15 minutes is a support desk working by hand,
+   * not a loop a stolen admin session should erase accounts
+   * through. (The status PATCH predates the bucket — T2.15 left it
+   * on the global limit; T7.01 brings it under the same policy as
+   * every other admin decision.)
+   */
+  adminUserMutations: {
+    bucket: 'adminUserMutations',
+    key: 'user',
+    limit: 30,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -234,5 +234,29 @@ SELECT public.hc_denied('H43 rider rating cannot be set directly',
       WHERE id = '00000000-0000-0000-0000-000000000121'$q$);
 SELECT public.hc_denied('H44 rating trigger functions are not directly callable',
   $q$SELECT maintain_review_ratings()$q$);
+-- Phase 7 T7.01 (0017): credential removal for anonymisation. The
+-- actor is put back to ...0011 (a customer): somebody else's
+-- credentials are refused, their own go, and the function joins
+-- the API set (H19's list predates it; PUBLIC stays locked out,
+-- H20's shape).
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000011', false);
+INSERT INTO user_mfa(user_id, secret_enc, enabled_at) VALUES
+  ('00000000-0000-0000-0000-000000000011', decode(repeat('ab', 40), 'hex'), now()),
+  ('00000000-0000-0000-0000-000000000012', decode(repeat('cd', 40), 'hex'), now());
+SELECT public.hc_denied('H45 app_backend cannot revoke another user''s credentials',
+  $q$SELECT revoke_user_credentials('00000000-0000-0000-0000-000000000012')$q$);
+-- The revoke runs as its own statement first: inside one CASE the
+-- planner is free to judge the EXISTS halves before calling the
+-- function, and would see the MFA row still present.
+SELECT (revoke_user_credentials('00000000-0000-0000-0000-000000000011') ->> 'mfaRemoved') AS hc_mfa_removed \gset
+SELECT CASE WHEN :'hc_mfa_removed'::boolean
+             AND NOT EXISTS (SELECT 1 FROM user_mfa
+                              WHERE user_id = '00000000-0000-0000-0000-000000000011')
+             AND EXISTS (SELECT 1 FROM user_mfa
+                          WHERE user_id = '00000000-0000-0000-0000-000000000012')
+            THEN 'PASS' ELSE 'FAIL' END || ' H46 app_backend can revoke the acting user''s credentials (MFA row removed)';
+SELECT CASE WHEN has_function_privilege('app_backend', 'revoke_user_credentials(uuid)', 'EXECUTE')
+             AND NOT has_function_privilege('public', 'revoke_user_credentials(uuid)', 'EXECUTE')
+            THEN 'PASS' ELSE 'FAIL' END || ' H47 revoke_user_credentials is in the API set, PUBLIC locked out';
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

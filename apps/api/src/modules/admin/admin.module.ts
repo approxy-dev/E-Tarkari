@@ -20,10 +20,11 @@ import { AdminStoresController } from './admin-stores.controller.js';
 import { AdminStoresRepository } from './admin-stores.repository.js';
 import { AdminStoresService } from './admin-stores.service.js';
 import { AdminUsersController } from './admin-users.controller.js';
+import { AdminUsersRepository } from './admin-users.repository.js';
 import { AdminUsersService } from './admin-users.service.js';
 
 /**
- * Admin surfaces: user management (T2.15), store approval
+ * Admin surfaces: user management (T2.15, T7.01), store approval
  * (T3.10), rider KYC review (T6.02), manual dispatch assign
  * (T6.04; the stateless `DispatchService` is provided here
  * directly, the jobs module's AuditService pattern) and rider
@@ -49,6 +50,7 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminSettlementsController,
   ],
   providers: [
+    AdminUsersRepository,
     AdminUsersService,
     AdminStoresRepository,
     AdminStoresService,

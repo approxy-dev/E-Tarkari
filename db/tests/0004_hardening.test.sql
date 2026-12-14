@@ -140,7 +140,10 @@ SELECT pg_temp.chk('F5 app_backend can execute no schema-owned function outside 
                             'revoke_recovery_codes',
                             'delete_expired_file_uploads',
                             -- 0006 (T3.08): the threshold setter joins the API set.
-                            'set_low_stock_threshold')) = 0);
+                            'set_low_stock_threshold',
+                            -- 0017 (T7.01): credential removal for
+                            -- admin anonymisation joins the API set.
+                            'revoke_user_credentials')) = 0);
 
 -- The trigger functions that call the owner-only helpers run as the owner,
 -- so order-item/payment writes by app_backend keep working (proved live by

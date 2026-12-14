@@ -150,7 +150,8 @@
     "PAYOUT_STATUS_CONFLICT": "This payout cannot be changed in its current state.",
     "COD_REMITTANCE_EXCEEDS_OUTSTANDING": "This amount is more than the cash this rider still has to hand in.",
     "SETTLEMENT_CONFLICT": "Some of these orders are already settled and cannot be settled again.",
-    "SETTLEMENT_STATUS_CONFLICT": "This settlement cannot be changed in its current state."
+    "SETTLEMENT_STATUS_CONFLICT": "This settlement cannot be changed in its current state.",
+    "ACCOUNT_ANONYMISATION_BLOCKED": "This account still has open orders or unsettled money and cannot be anonymised yet."
   },
   "units": {
     "kg": "kg",

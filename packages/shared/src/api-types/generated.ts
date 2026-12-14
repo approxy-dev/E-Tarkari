@@ -125,6 +125,15 @@ export interface paths {
   "/api/v1/admin/stores/{id}/suspend": {
     post: operations["adminSuspendStore"];
   };
+  "/api/v1/admin/users": {
+    get: operations["adminListUsers"];
+  };
+  "/api/v1/admin/users/{id}": {
+    get: operations["adminGetUser"];
+  };
+  "/api/v1/admin/users/{id}/anonymise": {
+    post: operations["adminAnonymiseUser"];
+  };
   "/api/v1/admin/users/{id}/status": {
     patch: operations["adminUpdateUserStatus"];
   };
@@ -574,6 +583,23 @@ export interface components {
       wardNo: number | null;
     };
     /**
+     * Admin-mediated anonymisation, with the reason for the audit log.
+     */
+    AdminAnonymiseUserBody: {
+      /**
+       * Why the account is being anonymised (e.g. the erasure request reference). Required, recorded verbatim in the audit log, so it must not contain the personal data being erased.
+       */
+      reason: string;
+    };
+    /**
+     * The account after anonymisation. Deliberately minimal, like the status response: the scrubbed profile is gone, not echoed back.
+     */
+    AdminAnonymiseUserResponse: {
+      id: string;
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      status: "deleted";
+    };
+    /**
      * Admin manual dispatch fallback for a ready order.
      */
     AdminAssignOrderBody: {
@@ -1009,6 +1035,110 @@ export interface components {
       staffCount: number;
     });
     /**
+     * One account as admin support sees it: profile, linkage summaries and order counts. Never password/MFA/TOTP/OTP material, and no credential-existence flags either.
+     */
+    AdminUserDetail: {
+      createdAt: string;
+      /**
+       * The account email, or null. Shown in full on the detail (support searched by it); the phone stays masked because it is the OTP login identifier.
+       */
+      email: string | null;
+      emailVerified: boolean;
+      fullName: string;
+      id: string;
+      lastLoginAt: string | null;
+      orderCounts: {
+        asCustomer: components["schemas"]["AdminUserOrderCounts"];
+        asRider: components["schemas"]["AdminUserOrderCounts"];
+        asStore: components["schemas"]["AdminUserOrderCounts"];
+      };
+      /**
+       * Masked to the last four digits, like the list. Never the full number.
+       */
+      phoneMasked: string;
+      phoneVerified: boolean;
+      preferredLanguage: "en" | "ne";
+      rider: components["schemas"]["AdminUserRiderLink"] & Record<string, unknown> | null;
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      staffOf: Array<components["schemas"]["AdminUserStaffLink"]>;
+      status: "pending_verification" | "active" | "suspended";
+      stores: Array<components["schemas"]["AdminUserStoreLink"]>;
+      /**
+       * Wallet balance as a decimal string; "0.00" when no wallet exists yet.
+       */
+      walletBalance: string;
+    };
+    /**
+     * Admin user list query. Pages are newest first (`createdAt`, then `id`) — support looks for the account that just registered or just called, not a queue worked front to back.
+     */
+    AdminUserListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Free-text search, at least 3 characters. A digits-only query (optional leading `+`, spaces/dashes ignored) of at least 4 digits matches the END of the stored phone number; anything else matches a case-insensitive substring of the name or email. Answers stay masked either way.
+       */
+      query?: string;
+      /**
+       * Only accounts with this role.
+       */
+      role?: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      /**
+       * Only accounts in this status. Deleted (anonymised) accounts are never listed, so `deleted` is not an accepted filter.
+       */
+      status?: "pending_verification" | "active" | "suspended";
+    };
+    /**
+     * One keyset page of accounts, newest first.
+     */
+    AdminUserListResponse: {
+      items: Array<components["schemas"]["AdminUserSummary"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * Order counts in one capacity (as customer, store, or rider).
+     */
+    AdminUserOrderCounts: {
+      delivered: number;
+      /**
+       * Non-terminal orders (not delivered/cancelled/rejected).
+       */
+      open: number;
+      total: number;
+    };
+    /**
+     * The rider profile linked to this account. No identity numbers, plate, address or pin — KYC review owns those, on its own detail.
+     */
+    AdminUserRiderLink: {
+      id: string;
+      kycStatus: "pending" | "approved" | "rejected" | "expired";
+      /**
+       * Decimal string, e.g. "4.50".
+       */
+      ratingAvg: string;
+      status: "offline" | "online" | "busy";
+      totalDeliveries: number;
+      vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    /**
+     * A live store this account staffs.
+     */
+    AdminUserStaffLink: {
+      role: "manager" | "staff";
+      storeId: string;
+      storeNameEn: string;
+      storeNameNe: string;
+      storeStatus: "pending" | "approved" | "suspended" | "closed";
+    };
+    /**
      * Suspend or reactivate an account, with the reason for the audit log.
      */
     AdminUserStatusBody: {
@@ -1028,6 +1158,33 @@ export interface components {
       id: string;
       role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
       status: "active" | "suspended";
+    };
+    /**
+     * A live store this account owns.
+     */
+    AdminUserStoreLink: {
+      id: string;
+      isOpen: boolean;
+      nameEn: string;
+      nameNe: string;
+      slug: string;
+      status: "pending" | "approved" | "suspended" | "closed";
+    };
+    /**
+     * One account in the admin list. No email: the list is for finding the account, the detail is for reading it.
+     */
+    AdminUserSummary: {
+      createdAt: string;
+      fullName: string;
+      id: string;
+      lastLoginAt: string | null;
+      /**
+       * Masked to the last four digits, e.g. `+977******4567`. Never the full number.
+       */
+      phoneMasked: string;
+      preferredLanguage: "en" | "ne";
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+      status: "pending_verification" | "active" | "suspended";
     };
     /**
      * Configuration a client reads before authenticating.
@@ -2629,7 +2786,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED.
        */
       code: string;
       /**
@@ -7534,6 +7691,95 @@ export interface operations {
     };
   };
   /**
+   * Anonymise an account (admin)
+   *
+   * Admin-mediated erasure for any non-admin role (ADR 0023): name, phone and email scrubbed, password/MFA/recovery material removed, sessions revoked, owned stores closed, rider KYC expired with identity numbers overwritten. Order and financial rows are retained anonymised. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — `params.blockers` names every blocker comma-joined (`open_customer_orders`, `open_store_orders`, `active_delivery`, `unpaid_earnings`, `open_payout`, `cod_outstanding`, `unsettled_settlement`, `wallet_balance`, `pending_refund`, `open_return`, `pending_payment`). The reason is required and recorded in the audit log. An admin cannot target themselves or another admin (403); a missing or deleted target is 404. Cookie-authenticated callers must send the CSRF header.
+   */
+  adminAnonymiseUser: {
+    parameters: {
+      path: {
+        /**
+         * The target user id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminAnonymiseUserBody"];
+      };
+    };
+    responses: {
+      /**
+       * The account after anonymisation.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminAnonymiseUserResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (self-target or another admin) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live account with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_ANONYMISATION_BLOCKED`: open work/money; `params.blockers` names each blocker.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Approve a rider’s KYC
    *
    * Admin only. `pending`/`rejected`/`expired` → `approved`; approving an approved rider is 409. Requires the `nid_front` and `license` documents attached and not rejected and a licence expiry still in the future, otherwise 422. Stamps the reviewer, clears any rejection reason, and never puts the rider online. An optional `reason` is recorded in the audit log (`rider.kyc_approve`). Cookie-authenticated callers must send the CSRF header.
@@ -8040,6 +8286,158 @@ export interface operations {
        * `SETTLEMENT_STATUS_CONFLICT`: the settlement is already decided (params carry `fromStatus`); paid is immutable and failed is final, never re-stamped.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one account with linkage summaries (admin)
+   *
+   * Profile (phone masked last-4, email in full), wallet balance, order counts as customer/store/rider, owned and staffed stores, and the linked rider summary. Never password/MFA/TOTP/OTP material. A missing or deleted account is 404.
+   */
+  adminGetUser: {
+    parameters: {
+      path: {
+        /**
+         * The target user id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The account detail.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminUserDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live account with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List/search accounts (admin)
+   *
+   * Keyset page, newest first. Filter by `role`/`status`; `query` searches name/email substring, or — digits only, at least 4 — the end of the stored phone number. Phone numbers are masked to the last four digits in every answer; deleted accounts are never listed.
+   */
+  adminListUsers: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Free-text search, at least 3 characters. A digits-only query (optional leading `+`, spaces/dashes ignored) of at least 4 digits matches the END of the stored phone number; anything else matches a case-insensitive substring of the name or email. Answers stay masked either way.
+         */
+        query?: string;
+        /**
+         * Only accounts with this role.
+         */
+        role?: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+        /**
+         * Only accounts in this status. Deleted (anonymised) accounts are never listed, so `deleted` is not an accepted filter.
+         */
+        status?: "pending_verification" | "active" | "suspended";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of accounts.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminUserListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -22325,12 +22723,15 @@ export const OPERATION_ROUTES = {
   addCartItem: { method: "POST", path: "/api/v1/me/cart/items" },
   addFavorite: { method: "PUT", path: "/api/v1/me/favorites/{productId}" },
   addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
+  adminAnonymiseUser: { method: "POST", path: "/api/v1/admin/users/{id}/anonymise" },
   adminApproveRiderKyc: { method: "POST", path: "/api/v1/admin/riders/{id}/kyc/approve" },
   adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
   adminAssignOrder: { method: "POST", path: "/api/v1/admin/orders/{id}/assign" },
   adminCloseStore: { method: "POST", path: "/api/v1/admin/stores/{id}/close" },
   adminCreateSettlement: { method: "POST", path: "/api/v1/admin/settlements" },
   adminFailSettlement: { method: "POST", path: "/api/v1/admin/settlements/{id}/fail" },
+  adminGetUser: { method: "GET", path: "/api/v1/admin/users/{id}" },
+  adminListUsers: { method: "GET", path: "/api/v1/admin/users" },
   adminProcessRiderPayout: { method: "POST", path: "/api/v1/admin/rider-payouts/{id}/process" },
   adminProcessSettlement: { method: "POST", path: "/api/v1/admin/settlements/{id}/process" },
   adminRecordCodRemittance: { method: "POST", path: "/api/v1/admin/riders/{id}/cod-remittance" },

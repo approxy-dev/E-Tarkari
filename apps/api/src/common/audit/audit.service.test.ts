@@ -43,7 +43,9 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * decision actions (`rider.kyc_approve`/`rider.kyc_reject` carry
  * the reason beside the trigger's `riders.update` snapshot;
  * `rider.document_review` is the only record a document review
- * has, `rider_documents` carrying no trigger).
+ * has, `rider_documents` carrying no trigger) and the T7.01
+ * `user.anonymise` action (the admin erasure decision record
+ * beside the trigger's redacted `users.update` snapshot).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -139,6 +141,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'upload.confirm',
         'upload.create',
         'upload.download',
+        'user.anonymise',
         'user.delete_account',
         'user.status_change',
         'variant.create',

@@ -74,6 +74,12 @@ export const AUDIT_ACTIONS = {
   userStatusChange: 'user.status_change',
   /** A customer deleted their own account. */
   userDeleteAccount: 'user.delete_account',
+  /**
+   * An admin anonymised an account (T7.01, ADR 0023). Actor is the
+   * admin; data carries the reason, the target's role and scrub
+   * counts — never the name, phone or email being erased.
+   */
+  userAnonymise: 'user.anonymise',
   /** An upload grant was issued (T3.02). Data: purpose, content type, size — never the storage key. */
   uploadCreate: 'upload.create',
   /** Uploaded bytes were verified and the grant confirmed (T3.02). */
