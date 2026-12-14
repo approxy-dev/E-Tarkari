@@ -1516,3 +1516,81 @@ order status surfaces here nightly without new wiring.
 Phase 7 inherits: `/admin/reports` as the home for T7.08's
 reports, the Kathmandu-day range rules to reuse, and the
 alert-hook seam for notification delivery failures if wanted.
+
+---
+
+## 10. Phase 5 exit
+
+The exit smoke is permanent: `test/phase5-smoke.e2e.test.ts`
+(1 test) — the roadmap §7 journey end to end through the
+public API, with exact money at every step. One customer, one
+seeded-like store (owner-seeded fixture, the phase 4 pattern),
+one order carrying the whole story:
+
+- **Wallet-funded order.** A 1000.00 eSewa top-up initiates
+  `pending` and credits nothing; the verified webhook callback
+  marks it paid and credits the wallet to exactly 1000.00. The
+  order (2 kg tomato at 100, 1 kg potato at 40, 50 fee = 290.00)
+  places by wallet and debits at placement — balance 710.00,
+  `paymentSummary` paid 290.00 all by wallet, due 0.00.
+- **Weight-adjustment refund to wallet.** The store weighs the
+  tomato under (1.5 of 2 kg); the total falls to 240.00 and, as
+  built in T5.05, the 50.00 refund **queues `pending`** at
+  ready — the summary shows `pendingRefundAmount` 50.00 and
+  the balance has not moved. An admin processing it credits
+  the wallet to 760.00; the summary settles to refunded 50.00,
+  net paid 240.00.
+- **Return with photo, approved and refunded.** After delivery
+  the customer claims 1 kg of the 1.5 kg fulfilled tomato with
+  a private `return_photo` upload (grant → PUT → confirm,
+  `publicUrl` null): amount exactly 100.00, the claimed share
+  of the weighed line. The owner approves and completes;
+  completion queues the refund and moves no money until an
+  admin processes it — balance 860.00, summary refunded
+  150.00 across both refunds, net paid 140.00, due still 0.00
+  (a refund never re-opens a debt, §7.2). The ledger reads
+  `topup +1000.00`, `order_payment -290.00`, `refund +50.00`,
+  `refund +100.00`, summing to the balance.
+- **Review updates store rating.** A 5-star store / 4-star
+  rider review answers maintained aggregates 5.00/1 and
+  4.00/1, and the public store list carries the review.
+- **eSewa initiation fails loud.** Initiating eSewa on a fresh
+  250.00 COD order answers 501 `NOT_IMPLEMENTED` and rolls
+  back whole: the payments list is empty, no payment row
+  exists in the DB, and the order is unchanged
+  (`pending`/`cod`/`pending`, total 250.00).
+
+Two app instances share one database, because the journey
+needs both provider shapes honestly: the simulated adapter
+(the T5.04 test double) for the top-up initiation and signed
+webhook — no real adapter exists until T11.05, and the
+roadmap's "seeded top-up via test credit" is superseded by
+the real initiation-plus-callback path T5.04 built — and the
+real stub adapters for the eSewa step, which a simulated
+adapter would fake. Delivery is walked through the state
+machine by owner SQL (`rider_assigned → picked_up →`
+verified `→ delivered`) because the rider flow is Phase 6,
+the returns/reviews pattern; every money step before and
+after it is HTTP. No product bug surfaced; nothing outside
+the smoke and this section changed.
+
+Verification, exact results (the phase 3/4 exit gate set; no
+`build`, as neither prior exit ran it): lint 6/6 packages,
+typecheck 6/6, `format:check` clean, API tests 2617 passed /
+19 skipped (179 files; the Redis contract), API e2e 1056
+passed (43 files, smoke included), shared 85 passed,
+`shared:check-i18n` 71 codes en+ne, `openapi:check` and
+`check:api-types` clean (108 paths, 151 operations),
+`db:verify` green — 11 migrations, SQL 295 passed across 10
+suites, hardening 44 checks, concurrency 13 checks.
+
+**Phase 5 is complete**: T5.01–T5.09 landed, 108 paths / 151
+operations, 71 error codes, 11 migrations. Out of scope as
+the roadmap fixed: real provider traffic (T11.05),
+partial/split payments, gift cards, loyalty. Phase 6 (rider,
+delivery, payouts, settlement) is next; it inherits the
+delivered-order state walk this smoke had to do by SQL, the
+replacement order queued as a normal pending COD order at
+zero (§6.4), rider rating aggregates already maintained
+(§8.4), and reconciliation findings as the money-health
+signal payouts must stay clean under (§9.4).
