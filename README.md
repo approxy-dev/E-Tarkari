@@ -6,37 +6,37 @@ customer web store, admin console, customer mobile app, rider app.
 Everything is bilingual (English + Nepali) by rule, not by feature flag:
 no user-visible string may be hardcoded in a component.
 
-## What exists today: Phase 2 (backend foundation and identity)
+## What exists today: Phases 2–9 (backend, web store, admin console)
 
-Phase 2 is complete: the API authenticates and authorizes all five roles,
-and the contract, typed client and error dictionaries are generated and
-drift-checked. There is still no commerce — catalog, cart, orders, payments
-and rider operations are Phase 3+, and the three clients are shells that
-build but contain no product screens yet.
+Phases 2–9 are complete: the API covers identity, catalog, cart,
+orders, payments, offers, delivery, rider operations, settlements,
+refunds, notifications, audit and reports (176 paths / 227 operations
+in `apps/api/openapi.json`); the customer web store (Phase 8) and the
+admin + store console (Phase 9, owner/staff/admin by role, console
+cookie + MFA auth) are built on it. The mobile app is the remaining
+shell — Phase 10. Verification records: `docs/phase8-notes.md` §9
+(web exit), `docs/phase9-notes.md` §10 (console exit).
 
-| Package           | What it is                                                                                                      | Status                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, sessions, guards, profile/addresses/devices, audit, jobs, OpenAPI | identity complete (T2.12–T2.19); 85 test files, 1105 passed, 19 skipped (Redis contract, no Redis here); e2e gate 196 passed |
-| `apps/admin`      | Next.js admin console                                                                                           | shell only (one placeholder page); builds, no tests yet                                                                      |
-| `apps/web`        | Next.js customer store                                                                                          | shell only (one placeholder page); builds, no tests yet                                                                      |
-| `apps/mobile`     | Expo (React Native) customer + rider app                                                                        | shell only (placeholder index/rider screens); web export builds, no tests yet                                                |
-| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries               | 85 tests passed                                                                                                              |
-| `db/`             | PostGIS schema (migrations `0001`–`0003`), seeds, SQL test suite                                                | 157 SQL assertions, 14/14 hardening, 9/9 concurrency (see `pnpm db:verify`)                                                  |
+| Package           | What it is                                                                                        | Status                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 9; 160 unit files, 1794 passed, 19 skipped (Redis contract, no Redis here); e2e 1588 passed |
+| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete (T9.01–T9.09); 225 tests passed; notifications/profile still placeholder sections                         |
+| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete (Phase 8); 247 tests passed                                                                               |
+| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | shell only (placeholder index/rider screens); web export builds, no tests yet — Phase 10                           |
+| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | 87 tests passed                                                                                                    |
+| `db/`             | PostGIS schema (migrations `0001`–`0020`), seeds, SQL test suite                                  | 370 SQL checks, 49 hardening, 13 concurrency (see `pnpm db:verify`)                                                |
 
 What does **not** exist yet, so nobody goes looking for it:
 
-- No catalog, cart, checkout, orders, payments, offers, delivery or rider
-  endpoints — the API surface is identity, profile/addresses/devices, admin
-  user-status, upload grants/public files (T3.02), health/readiness and
-  public app config (28 paths, 34 operations in `apps/api/openapi.json`).
+- No mobile product UI (Phase 10) and no deployment/hardening pass
+  yet (Phase 11): Nepali copy is machine-written and unreviewed
+  (T11.08), and no real-browser sign-off pass has run.
 - No real object storage: `STORAGE_PROVIDER=local` writes to disk in
   development; `s3` is a fail-loud stub until T11.04. Production boot
   refuses the local adapter.
 - No real SMS delivery: `SMS_PROVIDER=log` records messages in memory;
   `sparrow`/`aakash` are stubs that throw `NOT_IMPLEMENTED` until a vendor
   is chosen. Production boot refuses the log provider.
-- No client product UI: admin, web and mobile are Phase 0 shells. The typed
-  client in `packages/shared` is ready for them; nothing consumes it yet.
 - No push-notification sending (device tokens are registered and pruned;
   nothing sends to them), no Sentry wiring (`SENTRY_DSN` is validated but
   unused), and Redis-backed paths (cache adapter, BullMQ) are

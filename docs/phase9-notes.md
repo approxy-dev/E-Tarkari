@@ -1336,3 +1336,184 @@ sections were closer than feared — most already had loading + empty
   return and boundary panels are covered by logic tests + SSR/HTTP
   smoke; a human pass (let a session expire on `/orders?tab=returns`,
   stop the API mid-work, crash a section) is the exit-smoke item.
+
+---
+
+## 10. Phase exit verification
+
+Roadmap exit (ROADMAP §11): _owner + staff + admin each complete their
+seeded day-in-life without API tools._ Verified at `580c51d`
+(T9.01–T9.09) on 2026-12-14, browser-less: the accepted proxy is
+scripted HTTP with the console `Origin` header making the exact calls
+the UI makes (cookie jar + CSRF header, computed TOTP), against the
+running API (:4000) on the seeded dev DB, with the production console
+build serving on :3001 (every console route 200, unknown section 404).
+No real browser is available in this environment, so interaction
+itself is not proven here — §10.3 is that checklist. No commit/push in
+this task; this section and a README status correction are the only
+file changes, left uncommitted for the coordinator.
+
+### 10.1 Day-in-life smoke (one continuous seeded scenario, 61/61)
+
+One clean run, **61 passed, 0 failed**, fresh phones, sessions reused
+per actor. The customer/rider legs exist only to seed and deliver the
+order the store works. Money assertions are exact to the paisa.
+
+- **Owner morning**: OTP → console register (session cookies) → `/me`
+  `store_owner` → create store (201 `pending`, commission 10.00%
+  copied from the platform default).
+- **Admin morning**: CLI-created admin (`create-admin`) → login
+  answers `mfaEnrollmentRequired` with no session cookie → TOTP
+  enroll start/confirm → session + 10 recovery codes → `/me` `admin`
+  → dashboard queues (10 queues; baseline stores 10, offers 6,
+  riderKyc 0, refunds 3, returns 2, riderPayouts 0, settlements 1,
+  failedDeliveries 0, staleReadyOrders 3, supportIssues 0 — earlier
+  smokes' fixtures) → pending store in the approval queue → approve.
+- **Owner setup**: open store → opening hours saved (all week,
+  `configured: true`) → delivery tier Rs 50 / 5 km → product + kg
+  variant Rs 100 → restock 50 kg → create staff (201,
+  `userCreated: true`, passwordless) → create offer (10% code,
+  min order Rs 500) → `pending`.
+- **Admin clears the offer queue**: offer present in the pending
+  approval queue → approve → `approved`.
+- **Staff first login**: password login before reset 401 (no
+  temporary password exists) → `reset_password` SMS code → set
+  password → login → store picker shows the store with
+  `myRole: staff`. Forbidden surfaces all **403**: settlements list
+  (money), staff list, admin queues, admin settings, offer create
+  with a valid body (authorization, not validation, refuses).
+- **Customer leg**: OTP signup → address → COD order 2 kg placed,
+  total **250.00** (200.00 + 50.00 delivery), delivery code in the
+  placement body only.
+- **Staff queue**: pending queue lists the order → detail exposes no
+  delivery code → accept → preparing → weigh **2.100 kg** (the COD
+  5% tolerance ceiling) → total follows to **260.00** exactly →
+  `ready_for_pickup`.
+- **Rider leg**: OTP signup → onboard (KYC pending) → both documents
+  uploaded/attached → **admin approves KYC** (second queue item
+  cleared) → online → claim → picked up → delivery-code verify →
+  delivered, COD `paid`. Customer detail: `delivered`, subtotal
+  210.00 + fee 50.00 = total **260.00**, `paid`.
+- **Owner money**: sales today exact — revenue **210.00**, delivered
+  1, placed 1, top product 210.00 / 2.100 kg; settlements initially
+  empty.
+- **Admin money + platform reads**: settlement candidate gross
+  **210.00**, net = gross − commission exact → create settlement
+  (gross 210.00, commission 21.00 at 10.00%, net **189.00**, 1
+  order) → process paid with reference → owner paid list shows the
+  exact net + reference, staff detail still 403. Overview report
+  cohorts sum to `totalOrders`; payments report net = collected +
+  top-ups − refunds exact; settings read returns the 11 allowlisted
+  keys. Final queues: stores 9 (baseline snapshot included the
+  seeded pending store, since approved), offers/KYC/settlements back
+  at baseline exactly — every seeded queue item was cleared by the
+  admin leg.
+- Two earlier attempts failed on smoke-script bugs only (response
+  shapes: `stores/mine` is a bare array, settings nest under
+  `settings`, delivered/customer detail field names; an empty-body
+  offer create 422s on validation before authorization) — fixed in
+  the script, no product change, recorded run is the clean one.
+  Residue: the smoke owners/admins/stores/orders remain in the dev
+  DB as fixtures until `db:verify` (§10.2) rebuilt it from seed, so
+  none of it survives.
+
+### 10.2 Full gates (exact)
+
+- Root lint + typecheck **forced uncached** (turbo `--force`, 11
+  tasks): green, incl. admin hardcoded-string gate (82 tsx files)
+  and web gate (73 tsx files). Root `format:check`: green.
+- Admin tests: **14 files, 225 passed**. Web tests (regression):
+  **22 files, 247 passed**. Shared: **8 files, 87 passed**;
+  `shared:check-i18n` ok (90 error codes, en+ne).
+- API unit (`vitest run src`): **160 files, 1794 passed, 19 skipped**
+  (1813 total).
+- API e2e **serial** (the config's `fileParallelism: false`, the
+  authoritative gate) on a **fresh** `etarkari_test` (dropped +
+  recreated, schema only): **65 files, 1588 passed**.
+- `db:verify`: green — 20 migrations, seed, **370 SQL checks across
+  19 suites**, hardening 49, concurrency 13. It rebuilds the dev DB
+  from scratch (documented behaviour): the day-in-life evidence above
+  is from the pre-verify seeded DB, and the dev DB left behind is a
+  fresh seed. API and console stayed healthy across the rebuild.
+- Builds: `pnpm build` (turbo, 5/5 tasks) green — shared, api,
+  admin, web, mobile. Admin first load 210–232 kB (`/offers` and
+  `/banners` 232 kB, `/categories`/`/reports` 231 kB, `/settings`/
+  `/audit` 230 kB — the §9.1 bundle watch line stands). Web not
+  started for this pass; build only.
+- OpenAPI: **176 paths / 227 operations**, unchanged from the Phase 8
+  exit — Phase 9 added no API surface, as every task recorded.
+  `openapi:check` and shared `check:api-types` both up to date.
+- No product bug found; no code changed, no test weakened.
+
+### 10.3 Acceptance verdict and what HTTP cannot prove
+
+Against the roadmap exit criterion: **met, as far as browser-less
+verification can go** — the same standing as the Phase 8 exit
+(phase8-notes §9.3). Each of the three audiences completed its
+seeded day through the exact endpoints its screens call, with the
+role boundaries (staff money/staff/admin 403s, admin MFA gate,
+passwordless staff first login) and money exactness asserted, and
+the full gate suite is green at the counts above. The §11 page
+inventory is delivered except the two shared placeholders below.
+
+Not proven here, still owed before sign-off — the accumulated
+real-browser human checklist from §1–§9:
+
+- Auth: login/register/enroll forms, QR scan with a real
+  authenticator, recovery-code save gate, wrong-role explanation.
+- Store setup: `/new-store` geolocation + file picker, logo/banner
+  upload preview, hours/tiers/zones editors, closed-reason banners.
+- Catalog/inventory: image picker, low-stock/near-expiry highlighting
+  as rendered, movement/batch forms.
+- Orders: queue sound (hear the beep), nav badge + `(n)` title,
+  keyboard-only weighing (Enter advances focus), returns review.
+- Money: offer form + target picker, settlement/sales rendering,
+  CSV download, staff typing `/settlements` and `/sales` URLs
+  (forbidden panel, not content).
+- Staff: copy-steps clipboard, confirm focus/Esc, manager read-only
+  and plain-staff forbidden renderings.
+- Admin operations: KYC document opening in a tab (signed URL),
+  type-to-confirm anonymisation, destructive-action confirms.
+- Admin platform: maintenance toggle watched from the web store,
+  settings switches, report tabs, audit drill-down.
+- Quality: let a session expire on `/orders?tab=returns` (refresh
+  once, then login with return path), stop the API mid-work (error
+  states, no white screen), crash a section (boundary panel), retry
+  buttons, focus return from dialogs.
+
+### 10.4 Remaining gaps and Phase 10 handoff
+
+Carried forward, recorded rather than faked:
+
+- **Notifications and profile/security are still placeholder
+  sections** (§9.2) — the §11 shared inventory's remaining debt:
+  nav entries and placeholder panels exist, no inbox/profile
+  screens. Password _change_ and TOTP management for signed-in users
+  wait with them. Judge at Phase 11 hardening or pull forward if
+  operations need them sooner.
+- **Nepali copy is machine-written and unreviewed** across the whole
+  console (and web), as recorded every task — native-speaker review
+  is T11.08.
+- **Bundle sizes**: admin first load up to 232 kB; splitting the
+  shared bilingual dictionary per locale is the real fix, Phase 11
+  hardening (§9.1).
+- **No DOM component tests** (no testing-library/jsdom, no-new-deps
+  rule): rendering/focus/dialog behaviour rests on extracted-logic
+  tests + HTTP smoke (§9.1).
+- **API-shape gaps the console works around** (each recorded in its
+  task): no store suspend/reject reason or offer rejection reason on
+  the wire (audit log only); no platform-default commission or
+  weight-tolerance published to store clients (UI pre-validates
+  against the seeded values, server still judges); no
+  has-password/last-login marker for staff; no admin rider-balance
+  read and no payout account-ref reveal (mask only); failed-delivery
+  / stale-ready / support queues are count-only cards until their
+  worklists exist; store queue/detail carry no ETag yet (ADR 0022
+  extension); return evidence photos are count-only for the store.
+- Phase 10 (mobile customer + rider) starts from a complete
+  backend + web + console: the seeded COD lifecycle it must walk on
+  a real Android device in Nepali already runs end-to-end here
+  (customer OTP → COD → staff queue → rider claim/code/delivered),
+  and admin KYC approval in the console is the unlock for the rider
+  online toggle (T10.06). The dev API's raised OTP cap lives only in
+  its `/tmp/api.env`; fresh phones per smoke remain the rule.
