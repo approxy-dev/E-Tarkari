@@ -1,9 +1,41 @@
 import type { NextConfig } from 'next';
 
+/**
+ * Image hosts (T8.03): API image fields are either relative upload URLs
+ * (`/api/v1/uploads/<key>`, local storage adapter — absolutised against
+ * the API origin by `resolveImageUrl`) or absolute URLs under the S3
+ * public base. `next/image` therefore allowlists exactly those two
+ * origins, derived from the same env the app reads, instead of a wildcard
+ * that would turn the image optimizer into an open proxy. Changing
+ * either env requires a rebuild, as with every NEXT_PUBLIC_ value.
+ */
+function imageRemotePatterns(): NonNullable<NextConfig['images']>['remotePatterns'] {
+  const patterns: NonNullable<NextConfig['images']>['remotePatterns'] = [];
+  const add = (raw: string | undefined, pathname: string) => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw.replace(/\/api\/v1\/?$/, ''));
+      patterns.push({
+        protocol: url.protocol.replace(':', '') as 'http' | 'https',
+        hostname: url.hostname,
+        ...(url.port ? { port: url.port } : {}),
+        pathname,
+      });
+    } catch {
+      // A malformed env fails loudly elsewhere (every API call); the
+      // image allowlist simply stays narrower.
+    }
+  };
+  add(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000', '/api/v1/uploads/**');
+  add(process.env.NEXT_PUBLIC_IMAGE_BASE_URL, '/**');
+  return patterns;
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@etarkari/shared'],
   poweredByHeader: false,
+  images: { remotePatterns: imageRemotePatterns() },
   async headers() {
     return [
       {

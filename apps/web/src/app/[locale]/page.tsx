@@ -1,25 +1,40 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { BannerCarousel } from '../../components/banner-carousel';
+import { CategoryTiles } from '../../components/category-tiles';
+import { SectionError } from '../../components/discovery-states';
+import { NearbyStores } from '../../components/nearby-stores';
 import { localePath, parseLocale, translatorFor } from '../../lib/i18n';
+import { fetchBanners, fetchCategories } from '../../lib/server-discovery';
 
 /**
- * Home shell (T8.01): hero + search placeholder + categories placeholder,
- * fully dictionary-driven in both locales. T8.03 replaces the placeholders
- * with banners, category tiles and nearby stores; the search form already
- * targets the store list route it will filter (`/[locale]/stores?q=…`).
+ * Home (T8.03): hero + store search, banner carousel, category tiles,
+ * nearby/popular stores.
+ *
+ * Rendering split (phase8-notes §3): banners and categories are fetched
+ * on the server with a 60s data cache — same for every visitor, real
+ * content in the first paint for SEO. The store section is a client
+ * island priced for the visitor's `localStorage` pin. The page itself is
+ * dynamic SSR rather than ISR so an API outage at build/deploy time can
+ * never bake an error (or stale banners) into static HTML; the data
+ * cache still bounds API load. Section failures render in place with a
+ * retry — the rest of the page serves regardless.
  */
+export const dynamic = 'force-dynamic';
+
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = parseLocale((await params).locale);
   if (locale === null) notFound();
   const t = translatorFor(locale);
+  const [banners, categories] = await Promise.all([fetchBanners(locale), fetchCategories(locale)]);
 
   return (
     <div className="mx-auto max-w-6xl px-4">
-      <section className="py-12 sm:py-16">
+      <section className="py-10 sm:py-14">
         <h1 className="max-w-2xl text-4xl font-bold tracking-tight text-brand-900 sm:text-5xl">
           {t('web.home.heroTitle')}
         </h1>
-        <p className="mt-4 max-w-xl text-lg text-neutral-600">{t('web.home.heroSubtitle')}</p>
+        <p className="mt-4 max-w-xl text-lg text-ink-muted">{t('web.home.heroSubtitle')}</p>
         <form
           action={localePath(locale, '/stores')}
           method="get"
@@ -34,7 +49,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             name="q"
             type="search"
             placeholder={t('web.home.searchPlaceholder')}
-            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           />
           <button
             type="submit"
@@ -52,12 +67,33 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           </Link>
         </p>
       </section>
-      <section aria-labelledby="home-categories" className="pb-16">
+
+      {banners.ok ? (
+        banners.data.length > 0 ? (
+          <div className="pb-10">
+            <BannerCarousel banners={banners.data} />
+          </div>
+        ) : null
+      ) : (
+        <div className="pb-10">
+          <SectionError title={t('web.home.bannersError')} error={banners.error} />
+        </div>
+      )}
+
+      <section aria-labelledby="home-categories" className="pb-12">
         <h2 id="home-categories" className="text-2xl font-semibold tracking-tight">
           {t('web.home.categoriesTitle')}
         </h2>
-        <p className="mt-3 text-neutral-500">{t('web.home.comingSoon')}</p>
+        {categories.ok ? (
+          <CategoryTiles categories={categories.data} locale={locale} />
+        ) : (
+          <div className="mt-4">
+            <SectionError title={t('web.home.categoriesError')} error={categories.error} />
+          </div>
+        )}
       </section>
+
+      <NearbyStores />
     </div>
   );
 }

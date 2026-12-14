@@ -324,3 +324,150 @@ credentialled without the other. `corsMiddleware`'s policy field is now
   `/ne/checkout` 200, hostile `next=//evil.example.com` 200 (falls
   back, no off-site redirect).
 - No commit, no push (per task); HEAD remains `1ffdf7f`.
+
+---
+
+## 3. T8.03 — Home + discovery
+
+Banners carousel, category tiles, nearby stores, store list + search,
+geolocation with manual fallback. No API change, no new dependencies.
+Pure decisions live in `lib/discovery.ts` / `lib/geolocation.ts`
+(unit-tested); components are layout over them.
+
+### 3.1 Rendering split: SSR what is shared, client what needs the pin
+
+- **Banners + categories: server fetch, 60s Next data cache**
+  (`lib/server-discovery.ts`, typed client with a fetch wrapper adding
+  `next: { revalidate: 60 }` and a 5s timeout; the API already sends
+  `Cache-Control: public` 30s/60s). Same for every visitor, so real
+  content lands in the first paint for SEO at ~one API call a minute.
+- **Store list first page: server fetch, uncached.** `/stores?q=&category=`
+  SSR-renders the point-less (rating-ordered) list so shared links and
+  crawlers see stores; the client island refetches priced for the
+  visitor's pin. If the SSR fetch fails the island retries on mount.
+- **Home nearby stores: client only** — meaningless without the
+  `localStorage` pin SSR cannot read. Without a pin it shows the
+  rating-ordered list as "Popular stores" with the compact picker above;
+  browsing never blocks on location.
+- Pages are **dynamic SSR, not ISR**, deliberately: an API outage at
+  build/deploy can never bake an error section (or stale banners) into
+  static HTML. The data cache still bounds API load. Section failures
+  render in place via `renderApiError` with a retry (`router.refresh`
+  for SSR sections, refetch for client ones); the rest of the page
+  serves. `API_INTERNAL_URL` (server-only) overrides the public origin
+  for SSR when the API sits at a different address from the web server.
+- API order is rendered verbatim everywhere: banners in carousel order,
+  categories in tree order, stores in the API's buckets
+  (serviceable+open, serviceable+closed, unserviceable, then distance;
+  rating without a pin). Closed/unserviceable stores keep their cards —
+  muted, with the verdict in words — rather than being hidden or
+  re-sorted client-side.
+
+### 3.2 Banners, categories, search — and two honest gaps
+
+- Carousel: labelled region/slides, prev/next + dot buttons, inactive
+  slides `aria-hidden` with links out of the tab order, auto-advance
+  (6s) paused on hover/focus and never under `prefers-reduced-motion`.
+  Link handling per `link_type`: `category` → `/stores?category=<id>`,
+  `product` → `/products/<id>` (T8.04), `url` → external https in a new
+  tab that says so in its accessible name, `none`/malformed → not a
+  link (targets are shape-checked client-side too, so banner data can
+  never mint a `javascript:` href).
+- **Gap 1 — store/offer banners land on the store list.** Their target
+  is a UUID, the store route is `/stores/[slug]`, and no public endpoint
+  resolves id → slug (nor is there a public offer page). Rather than
+  grow the API in this task, those banners link to `/stores`; T8.04
+  should decide between a public store-by-id read, slug in the banner
+  payload, or accepting the list landing.
+- **Gap 2 — hero search is store-name search.** There is no global
+  product search endpoint (catalog search is per-store,
+  `GET /stores/{id}/catalog?query=`, T8.04), so `?q=` filters store
+  names via `GET /stores?query=` and the copy now says so ("Search
+  stores by name") instead of promising vegetables it cannot find.
+- Category tiles are the tree roots (children named under the tile),
+  linking to `/stores?category=<id>`; the API rolls subcategories up.
+  Store-list chips are the roots too, plus the selected leaf when a
+  banner/tile deep link selects one, so the active filter is always
+  visible and removable. Filter state mirrors into the URL with
+  `history.replaceState` (shareable, no RSC refetch per keystroke; the
+  language switcher reads `window.location.search`, so it preserves
+  filters). Search debounces 300ms; submit is immediate. Keyset
+  load-more appends; any pin/filter change restarts the walk and aborts
+  the in-flight request.
+- Store cards: logo (or initial), bilingual name, open/closed badge,
+  verdict (`delivers` / out-of-range / no-fee-tier / closed — the
+  roadmap's explained out-of-range state, both languages), fee
+  (free-delivery and free-above-threshold included), min order, rating,
+  distance. Money via shared `formatMoney` (paisa only when non-zero),
+  Devanagari digits in Nepali, distance m/km. Whole card is one
+  stretched link to `/stores/[slug]` (T8.04), one tab stop per store.
+  A point-less SSR page shown while the pin refetch runs guesses no
+  verdict (`serviceable: null` renders nothing, never "closed").
+
+### 3.3 Location: prompt on tap, presets, manual pin
+
+- **No unsolicited geolocation prompt.** "Use my location" is a button;
+  the browser dialog answers a tap. Denied / unavailable / timeout /
+  unsupported / fix-outside-Nepal are values with dictionary
+  explanations, and the fallbacks are revealed beside them: popular-area
+  presets (Dhangadhi, Attariya, Kathmandu, Pokhara — one tap, pilot
+  first) and manual latitude/longitude entry (Devanagari digits
+  accepted, Nepal bounds validated, optional label). Coordinates are
+  validated with `isInsideNepal` before they can become a pin, so the
+  API never 422s a discovery call for a pin we accepted. Everything
+  writes through the T8.01 location state; clear returns to
+  browse-everything. The stored preset label is in the locale active
+  when tapped (switching language does not rename a saved pin).
+- Empty states name their cause and the way out: no stores at all, no
+  match for search/filters (clear filters), none near the pin (clear
+  location to browse all). Loading is skeletons with `aria-busy` +
+  sr-only status; result counts are `aria-live` polite.
+
+### 3.4 Images
+
+Trap found by reading the storage adapters: local uploads mint
+**relative** image URLs (`/api/v1/uploads/<key>`) against the API
+origin — rendered verbatim on the web origin they would 404.
+`resolveImageUrl` absolutises them against `NEXT_PUBLIC_API_URL`, keeps
+absolute http(s) (S3 public base), and refuses protocol-relative /
+`data:` / garbage (placeholder initial instead). `next/image`
+remote patterns allowlist exactly the API origin's
+`/api/v1/uploads/**` plus optional `NEXT_PUBLIC_IMAGE_BASE_URL` —
+derived from env in `next.config.ts`, no wildcard open proxy. Verified
+live: optimizer accepts the API host, rejects a foreign host with 400.
+
+### 3.5 Verification (exact)
+
+- Web unit + server-rendered component tests: **9 files, 82 passed**
+  (discovery 17: banner hrefs incl. malformed/`javascript:` targets,
+  image URL resolution, carousel wrap/auto-advance rules, query/param
+  building, money/distance formatting, card meta for
+  serviceable/out-of-range/no-fee-tier/closed/no-pin/free/unrated;
+  geolocation 6: fix accepted, denied/unavailable/timeout/unsupported/
+  outside-Nepal fallbacks, manual pin ASCII+Devanagari, presets in
+  bounds; components 10: carousel labels/hrefs/tab order/external-tab
+  in en+ne, tiles, card en+ne out-of-range, picker full/compact,
+  store-list SSR markup). Vitest gained `esbuild.jsx: 'automatic'` so
+  components can server-render in tests; still no DOM environment
+  (T8.08 tooling decision).
+- Shared: **8 files, 85 passed**; `shared:check-i18n` ok (90 codes).
+  New `web.home/stores/location/a11y` keys in both dictionaries
+  (Nepali machine-written, unreviewed, as before); hero search copy
+  corrected to store-name search; `web.home.comingSoon` removed.
+- Web lint (eslint + hardcoded-string gate, 32 tsx files), typecheck,
+  root `format:check`: green. `next build` green — `/[locale]` and
+  `/[locale]/stores` dynamic SSR, stores 1.7 kB / 141 kB first load.
+- Live smoke (API on seeded dev DB + `next start`, curl): `/en`, `/ne`
+  200 with banner carousel (two temporary banners inserted in the dev
+  DB, deleted after), category tiles and popular-stores section in SSR
+  HTML; `/en/stores`, `/ne/stores?q=fresh` 200 with the seeded
+  Fresh Tarkari Dhangadhi card (open, min order, set-location fee
+  invite) in SSR HTML; `?q=zzzz` renders the no-match empty state.
+  API-side verdicts behind the cards: Dhangadhi pin → serviceable,
+  fee Rs 30, distance 0; pin ~8.1 km out → listed `out_of_range`;
+  Kathmandu pin → empty (beyond the discovery window), which the UI
+  renders as the explained empty-near-pin state. Geolocation-denied is
+  code-tested (no browser in this environment); the picker markup for
+  the fallback is render-tested.
+- API untouched; no API tests run. No commit, no push (per task);
+  HEAD remains `24d10bf`.

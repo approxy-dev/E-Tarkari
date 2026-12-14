@@ -8,9 +8,8 @@ import { useLocation } from './location-provider';
 /**
  * Header location indicator (T8.01): shows the saved pin's label, or the
  * "choose location" prompt when none is set. Links to the store list,
- * where T8.03 puts the picker (geolocation + manual pin); until then it is
- * an honest signpost to where location will be chosen, and browsing is
- * never blocked on it.
+ * where the T8.03 picker (geolocation + presets + manual pin) lives;
+ * browsing is never blocked on it.
  */
 export function LocationIndicator() {
   const { locale, t } = useI18n();

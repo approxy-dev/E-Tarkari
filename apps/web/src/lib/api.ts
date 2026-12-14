@@ -39,12 +39,14 @@ export interface WebApiClientOptions {
   getCsrfToken?: ApiClientConfig['getCsrfToken'];
   /** Fetch seam for tests; defaults to the platform fetch. */
   fetch?: ApiClientConfig['fetch'];
+  /** Credentials mode override; server-side public reads pass `'omit'`. */
+  credentials?: ApiClientConfig['credentials'];
 }
 
 export function createWebApiClient(options: WebApiClientOptions = {}): ApiClient {
   return createApiClient({
     baseUrl: normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()),
-    credentials: 'include',
+    credentials: options.credentials ?? 'include',
     getCsrfToken: options.getCsrfToken ?? readCsrfToken,
     fetch: options.fetch,
   });

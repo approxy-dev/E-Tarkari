@@ -1,0 +1,225 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { localizeDigits } from '@etarkari/shared/i18n';
+import { findCategory, localizedName, type CategoryTreeNode } from '../lib/discovery';
+import type { RenderedApiError } from '../lib/errors';
+import { localePath } from '../lib/i18n';
+import type { InitialStores } from '../lib/server-discovery';
+import {
+  EmptyState,
+  SectionError,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from './discovery-states';
+import { useI18n } from './i18n-provider';
+import { useLocation } from './location-provider';
+import { StoreCard, StoreGridSkeleton } from './store-card';
+import { useStoreDiscovery } from './use-store-discovery';
+
+const PAGE_LIMIT = 20;
+const SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * Store list island (T8.03): search + category chips + pin-priced cards
+ * + keyset load-more. The first page arrives server-rendered (`initial`,
+ * point-less) for first paint/SEO; this component takes over for the
+ * pin, typing and filtering. Filter state mirrors into the URL with
+ * `history.replaceState` — shareable/back-button-safe URLs without an
+ * RSC refetch per keystroke (the language switcher reads
+ * `window.location.search`, so it preserves these filters too).
+ */
+export function StoreList({
+  initial,
+  initialError,
+  initialQuery,
+  initialCategoryId,
+  categories,
+}: {
+  initial: InitialStores | null;
+  initialError: RenderedApiError | null;
+  initialQuery: string;
+  initialCategoryId: string | null;
+  categories: CategoryTreeNode[];
+}) {
+  const { locale, t } = useI18n();
+  const { clearLocation } = useLocation();
+  const [queryInput, setQueryInput] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
+  const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(queryInput.trim()), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [queryInput]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (query !== '') params.set('q', query);
+    if (categoryId !== null) params.set('category', categoryId);
+    const search = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${localePath(locale, '/stores')}${search === '' ? '' : `?${search}`}`,
+    );
+  }, [query, categoryId, locale]);
+
+  const discovery = useStoreDiscovery({ query, categoryId, limit: PAGE_LIMIT, initial });
+  const { items, status, error, hasPin } = discovery;
+  const filtered = query !== '' || categoryId !== null;
+
+  // Chips are the roots; a leaf selected via banner/tile deep link still
+  // gets its chip so the active filter is visible and removable.
+  const selectedNode = categoryId === null ? null : findCategory(categories, categoryId);
+  const chipNodes =
+    selectedNode !== null && !categories.some((node) => node.id === selectedNode.id)
+      ? [selectedNode, ...categories]
+      : categories;
+
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    setQuery(queryInput.trim());
+  };
+
+  const clearFilters = () => {
+    setQueryInput('');
+    setQuery('');
+    setCategoryId(null);
+  };
+
+  const chipClass = (selected: boolean) =>
+    `rounded-full border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+      selected
+        ? 'border-brand-700 bg-brand-700 text-white'
+        : 'border-line bg-surface text-ink hover:bg-neutral-100'
+    }`;
+
+  return (
+    <div>
+      <form onSubmit={submitSearch} role="search" className="flex gap-2">
+        <label htmlFor="stores-search" className="sr-only">
+          {t('web.stores.searchLabel')}
+        </label>
+        <input
+          id="stores-search"
+          type="search"
+          value={queryInput}
+          onChange={(event) => setQueryInput(event.target.value)}
+          placeholder={t('web.stores.searchPlaceholder')}
+          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        />
+        <button type="submit" className={primaryButtonClass}>
+          {t('common.search')}
+        </button>
+      </form>
+
+      {categories.length > 0 ? (
+        <div
+          role="group"
+          aria-label={t('web.stores.categoryFilterLabel')}
+          className="mt-4 flex flex-wrap gap-2"
+        >
+          <button
+            type="button"
+            aria-pressed={categoryId === null}
+            onClick={() => setCategoryId(null)}
+            className={chipClass(categoryId === null)}
+          >
+            {t('web.stores.allCategories')}
+          </button>
+          {chipNodes.map((node) => (
+            <button
+              key={node.id}
+              type="button"
+              aria-pressed={categoryId === node.id}
+              onClick={() => setCategoryId(categoryId === node.id ? null : node.id)}
+              className={chipClass(categoryId === node.id)}
+            >
+              {localizedName(node.nameEn, node.nameNe, locale)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="mt-6" aria-busy={discovery.refreshing || status === 'loading'}>
+        {status === 'loading' ? (
+          <>
+            <p role="status" className="sr-only">
+              {t('web.stores.loading')}
+            </p>
+            <StoreGridSkeleton count={6} />
+          </>
+        ) : status === 'error' && (error ?? initialError) !== null ? (
+          <SectionError
+            title={t('web.stores.errorTitle')}
+            error={(error ?? initialError) as RenderedApiError}
+            onRetry={discovery.retry}
+          />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title={t('web.stores.emptyTitle')}
+            description={t(
+              filtered
+                ? 'web.stores.emptyFiltered'
+                : hasPin
+                  ? 'web.stores.emptyNearPin'
+                  : 'web.stores.emptyNoStores',
+            )}
+          >
+            {filtered ? (
+              <p className="mt-4">
+                <button type="button" onClick={clearFilters} className={secondaryButtonClass}>
+                  {t('web.stores.clearFilters')}
+                </button>
+              </p>
+            ) : hasPin ? (
+              <p className="mt-4">
+                <button type="button" onClick={clearLocation} className={secondaryButtonClass}>
+                  {t('web.stores.browseAllStores')}
+                </button>
+              </p>
+            ) : null}
+          </EmptyState>
+        ) : (
+          <>
+            <p role="status" className="text-sm text-ink-muted">
+              {t('web.stores.resultsCount', {
+                count: localizeDigits(String(items.length), locale === 'ne'),
+              })}
+            </p>
+            <div
+              className={`mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${
+                discovery.refreshing ? 'opacity-60' : ''
+              }`}
+            >
+              {items.map((store) => (
+                <StoreCard key={store.id} store={store} locale={locale} hasPin={hasPin} />
+              ))}
+            </div>
+            {discovery.loadMoreError !== null ? (
+              <div className="mt-6">
+                <SectionError
+                  title={t('web.stores.errorTitle')}
+                  error={discovery.loadMoreError}
+                  onRetry={discovery.loadMore}
+                />
+              </div>
+            ) : discovery.hasMore ? (
+              <p className="mt-6 text-center">
+                <button
+                  type="button"
+                  onClick={discovery.loadMore}
+                  disabled={discovery.loadingMore}
+                  className={secondaryButtonClass}
+                >
+                  {discovery.loadingMore ? t('common.loading') : t('web.stores.loadMore')}
+                </button>
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
