@@ -18,6 +18,7 @@ import type {
   OfferDecisionBody,
   OfferResponse,
   PublicOffer,
+  PublicOfferDetail,
   StoreOfferListQuery,
   UpdateOfferBody,
 } from '../../openapi/schemas/offers.schema.js';
@@ -155,6 +156,35 @@ export class OffersService {
       (row) => toPublicOffer(row),
       (row) => ({ e: row.ends_at_cursor, id: row.id }),
     );
+  }
+
+  /**
+   * The public offer page by id (T8.04): banner `offer` targets
+   * resolve here. Only a currently-public offer answers (the
+   * repository's applicability, store approved when store-scoped);
+   * everything else is the same 404 as missing, so the route is
+   * never an oracle for pending or expired promotions.
+   */
+  async getPublicById(offerId: string): Promise<PublicOfferDetail> {
+    if (!UUID_SHAPE.test(offerId)) throw Errors.notFound('offer');
+    const row = await this.repo.findPublicById(offerId);
+    if (row === null) throw Errors.notFound('offer');
+    return {
+      ...toPublicOffer(row),
+      store:
+        row.store_summary_id === null ||
+        row.store_slug === null ||
+        row.store_name_en === null ||
+        row.store_name_ne === null
+          ? null
+          : {
+              id: row.store_summary_id,
+              slug: row.store_slug,
+              nameEn: row.store_name_en,
+              nameNe: row.store_name_ne,
+              openNow: row.store_open_now ?? false,
+            },
+    };
   }
 
   async getForStore(

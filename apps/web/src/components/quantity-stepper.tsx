@@ -1,0 +1,65 @@
+'use client';
+
+import {
+  formatQuantityLabel,
+  stepQuantity,
+  stepperState,
+  type CatalogVariant,
+} from '../lib/catalog';
+import { useI18n } from './i18n-provider';
+
+/**
+ * Fractional quantity stepper (T8.04): − / quantity / + over the
+ * pure `stepQuantity` grid (min/step/max/available, BigInt
+ * milli-units — see `lib/catalog`). Buttons disable at the bounds,
+ * and the step function itself refuses to cross them, so keyboard
+ * or double-tap races cannot mint an off-step quantity. The
+ * quantity is an `output` with a polite live region; the unit is
+ * part of the announced value.
+ */
+export function QuantityStepper({
+  productName,
+  variant,
+  quantity,
+  onChange,
+}: {
+  productName: string;
+  variant: CatalogVariant;
+  quantity: string;
+  onChange: (quantity: string) => void;
+}) {
+  const { locale, t } = useI18n();
+  const state = stepperState(variant, quantity);
+  const buttonClass =
+    'flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-lg font-semibold text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+
+  return (
+    <div
+      role="group"
+      aria-label={t('web.catalog.quantityLabel', { name: productName })}
+      className="flex items-center gap-2"
+    >
+      <button
+        type="button"
+        aria-label={t('web.catalog.decreaseQty', { name: productName })}
+        disabled={!state.canDecrease}
+        onClick={() => onChange(stepQuantity(variant, state.quantity, -1))}
+        className={buttonClass}
+      >
+        <span aria-hidden="true">−</span>
+      </button>
+      <output aria-live="polite" className="min-w-20 text-center font-medium text-ink">
+        {formatQuantityLabel(state.quantity, variant.unit, locale, t)}
+      </output>
+      <button
+        type="button"
+        aria-label={t('web.catalog.increaseQty', { name: productName })}
+        disabled={!state.canIncrease}
+        onClick={() => onChange(stepQuantity(variant, state.quantity, 1))}
+        className={buttonClass}
+      >
+        <span aria-hidden="true">+</span>
+      </button>
+    </div>
+  );
+}

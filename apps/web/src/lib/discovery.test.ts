@@ -69,13 +69,14 @@ describe('bannerHref', () => {
     expect(bannerHref(banner({ linkType: 'product', linkTarget: PRODUCT_ID }), 'en')).toBe(
       `/en/products/${PRODUCT_ID}`,
     );
-    // Store/offer targets are UUIDs with no public slug resolution: the
-    // store list is the honest landing (phase8-notes §3).
+    // Store/offer targets are UUIDs (T8.04): the store route accepts
+    // the UUID and redirects to the canonical slug; offers land on
+    // the public offer page.
     expect(bannerHref(banner({ linkType: 'store', linkTarget: STORE_ID }), 'en')).toBe(
-      '/en/stores',
+      `/en/stores/${STORE_ID}`,
     );
     expect(bannerHref(banner({ linkType: 'offer', linkTarget: STORE_ID }), 'ne')).toBe(
-      '/ne/stores',
+      `/ne/offers/${STORE_ID}`,
     );
     expect(
       bannerHref(banner({ linkType: 'url', linkTarget: 'https://partner.example.com/x' }), 'en'),

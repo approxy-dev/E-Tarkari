@@ -91,8 +91,10 @@ describe('createApiClient', () => {
     // +3 report operations at T7.08 (admin overview, admin
     // riders, store sales), +2 support operations at T7.09
     // (public support info, order issue report), +3 customer web
-    // auth operations at T8.02 (OTP verify, refresh, logout).
-    expect(calls).toHaveLength(224);
+    // auth operations at T8.02 (OTP verify, refresh, logout),
+    // +2 banner-resolution reads at T8.04 (store by id, public
+    // offer by id).
+    expect(calls).toHaveLength(226);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

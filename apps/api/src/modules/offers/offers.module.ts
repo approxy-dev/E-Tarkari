@@ -2,7 +2,11 @@ import { Module } from '@nestjs/common';
 import { SessionModule } from '../../auth/session.module.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { OfferDiscountService } from './offer-discount.service.js';
-import { AdminOffersController, StoreOffersController } from './offers.controller.js';
+import {
+  AdminOffersController,
+  PublicOffersController,
+  StoreOffersController,
+} from './offers.controller.js';
 import { OffersCrudRepository } from './offers-crud.repository.js';
 import { OffersRepository } from './offers.repository.js';
 import { OffersService } from './offers.service.js';
@@ -16,7 +20,7 @@ import { OffersService } from './offers.service.js';
  */
 @Module({
   imports: [SessionModule],
-  controllers: [StoreOffersController, AdminOffersController],
+  controllers: [StoreOffersController, PublicOffersController, AdminOffersController],
   providers: [
     OffersRepository,
     OfferDiscountService,

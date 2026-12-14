@@ -232,3 +232,22 @@ describe('StoreDiscoveryService.getBySlug', () => {
     expect(findBySlug).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('StoreDiscoveryService.getById (T8.04 banner resolution)', () => {
+  it('renders the same profile addressed by id', async () => {
+    const findById = vi.fn(async () => detailRow());
+    const service = makeService({ findById });
+    const detail = await service.getById(STORE_ID);
+    expect(detail.id).toBe(STORE_ID);
+    expect(detail).not.toHaveProperty('commissionRate');
+    expect(findById).toHaveBeenCalledWith(STORE_ID);
+  });
+
+  it('missing and non-UUID ids are the same 404, malformed never queried', async () => {
+    const findById = vi.fn(async () => null);
+    const service = makeService({ findById });
+    await expect(service.getById(STORE_ID)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(service.getById('fresh-pasal')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(findById).toHaveBeenCalledTimes(1);
+  });
+});

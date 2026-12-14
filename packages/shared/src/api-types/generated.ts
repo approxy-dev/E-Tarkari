@@ -401,12 +401,18 @@ export interface paths {
   "/api/v1/me/wallet/topup": {
     post: operations["initiateWalletTopup"];
   };
+  "/api/v1/offers/{id}": {
+    get: operations["getPublicOffer"];
+  };
   "/api/v1/products/{id}": {
     get: operations["getPublicProduct"];
   };
   "/api/v1/stores": {
     get: operations["listStores"];
     post: operations["createStore"];
+  };
+  "/api/v1/stores/by-id/{id}": {
+    get: operations["getStoreById"];
   };
   "/api/v1/stores/mine": {
     get: operations["listMyStores"];
@@ -5070,6 +5076,24 @@ export interface components {
        * Targeted products/categories; empty when `appliesTo` is `all_products`.
        */
       targets: Array<components["schemas"]["OfferTarget"]>;
+    });
+    /**
+     * One approved, active, in-window offer by id, with its store summary when store-scoped. Summary only — eligibility is a quote-time verdict.
+     */
+    PublicOfferDetail: components["schemas"]["PublicOffer"] & ({
+      /**
+       * The selling store for a store offer; null for a platform offer.
+       */
+      store: {
+        id: string;
+        nameEn: string;
+        nameNe: string;
+        /**
+         * Open at this moment: switched on and inside today’s hours.
+         */
+        openNow: boolean;
+        slug: string;
+      } | null;
     });
     /**
      * One active product of an approved store with variants, offers and store summary. Anything else is the same 404 as missing.
@@ -15908,6 +15932,58 @@ export interface operations {
     };
   };
   /**
+   * Get a public offer by id
+   *
+   * Public. One approved, active, in-window, not-exhausted offer addressed by id — the landing for banner `offer` targets. A store offer carries its store summary (slug for the canonical storefront link) and answers only while that store is approved; a platform offer carries `store: null` and applies everywhere. Pending, rejected, inactive, out-of-window, exhausted and missing ids answer the same 404. Briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  getPublicOffer: {
+    parameters: {
+      path: {
+        /**
+         * The offer id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The public offer.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PublicOfferDetail"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no currently-public offer with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get a public product by id
    *
    * Public. One active product of an approved store: variants with live `availableUnits`, applicable offers summarized, freshness/return policy, and a store summary (`slug`, names, `openNow`). Inactive, deleted and unapproved-store products answer the same 404 as missing. Briefly cacheable (`Cache-Control: public, max-age=30`).
@@ -16303,6 +16379,58 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such store, product or batch — including one belonging to another store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get an approved store by id
+   *
+   * Public. The slug profile addressed by id, for UUID references (banner `store` targets, deep links) that must resolve to the canonical slug page. Pending, suspended, closed, deleted and missing ids answer the same 404; the console read (`GET /stores/{id}`) remains the owner’s view of every state. Briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  getStoreById: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The approved store.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PublicStoreDetail"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no approved store with that id.
        */
       404: {
         content: {
@@ -25462,6 +25590,7 @@ export const OPERATION_ROUTES = {
   getOrderTracking: { method: "GET", path: "/api/v1/me/orders/{id}/tracking" },
   getProductVariant: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   getProfile: { method: "GET", path: "/api/v1/me" },
+  getPublicOffer: { method: "GET", path: "/api/v1/offers/{id}" },
   getPublicProduct: { method: "GET", path: "/api/v1/products/{id}" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
@@ -25469,6 +25598,7 @@ export const OPERATION_ROUTES = {
   getSignedUpload: { method: "GET", path: "/api/v1/uploads/signed/{purpose}/{fileName}" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreBatch: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
+  getStoreById: { method: "GET", path: "/api/v1/stores/by-id/{id}" },
   getStoreBySlug: { method: "GET", path: "/api/v1/stores/{slug}" },
   getStoreCatalog: { method: "GET", path: "/api/v1/stores/{id}/catalog" },
   getStoreHours: { method: "GET", path: "/api/v1/stores/{id}/hours" },

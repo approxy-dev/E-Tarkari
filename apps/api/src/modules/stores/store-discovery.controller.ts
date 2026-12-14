@@ -10,6 +10,7 @@ import {
   type PublicStoreListItem,
   type StoreDiscoveryQuery,
 } from '../../openapi/schemas/store-discovery.schema.js';
+import type { PublicStoreDetail } from '../../openapi/schemas/store-discovery.schema.js';
 import { isConsoleStoreSegment } from './store-discovery.rules.js';
 import { StoreDiscoveryService } from './store-discovery.service.js';
 
@@ -59,6 +60,19 @@ export class StoreDiscoveryController {
     @Query(new ZodValidationPipe(StoreDiscoveryQuerySchema)) query: StoreDiscoveryQuery,
   ): Promise<CursorPage<PublicStoreListItem>> {
     return this.discovery.list(query);
+  }
+
+  /**
+   * Id-addressed twin of the slug profile (T8.04 banner targets).
+   * Two segments, so it shadows nothing: `:slug` is one segment and
+   * the console sub-routes under `:id/…` have literal tails.
+   */
+  @Get('by-id/:id')
+  @Public()
+  @RateLimit(RATE_LIMITS.publicStores)
+  @Header('Cache-Control', DISCOVERY_CACHE_CONTROL)
+  getById(@Param('id') id: string): Promise<PublicStoreDetail> {
+    return this.discovery.getById(id);
   }
 
   @Get(':slug')

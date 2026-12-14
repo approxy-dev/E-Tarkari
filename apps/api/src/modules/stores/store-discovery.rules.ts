@@ -74,6 +74,11 @@ export function isConsoleStoreSegment(segment: string): boolean {
   return segment === 'mine' || UUID_SHAPE.test(segment);
 }
 
+/** Whether a segment is a store id (UUID) rather than a slug (T8.04 by-id read). */
+export function isStoreIdShape(segment: string): boolean {
+  return UUID_SHAPE.test(segment);
+}
+
 /** Slug shape the API mints (T3.03); anything else is a 404, not a lookup. */
 const SLUG_SHAPE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 

@@ -126,6 +126,11 @@ const PUBLIC_ALLOWLIST = [
   // slug profile before login; non-approved stores are absent/404.
   'GET /api/v1/stores',
   'GET /api/v1/stores/{slug}',
+  // T8.04: the slug profile by id (banner store targets) and one
+  // public offer by id (banner offer targets); non-approved stores
+  // and non-public offers are the same 404 as missing.
+  'GET /api/v1/stores/by-id/{id}',
+  'GET /api/v1/offers/{id}',
   // T4.02: anonymous shoppers browse/search an approved store's
   // catalog and read a public product before login; non-approved
   // stores and inactive/deleted products are the same 404, with no

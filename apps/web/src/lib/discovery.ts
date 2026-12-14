@@ -29,11 +29,12 @@ export function localizedName(nameEn: string, nameNe: string, locale: Locale): s
 /**
  * Where a banner tap goes, per `link_type` (phase8-notes §3):
  *   - `category` → the store list filtered to that category;
- *   - `product` → the product page (T8.04 route);
- *   - `store` / `offer` → the store list. The target is a UUID, the store
- *     route is `/stores/[slug]`, and no public endpoint resolves id → slug
- *     (nor is there a public offer page), so the honest landing today is
- *     the list; T8.04 owns closing that gap;
+ *   - `product` → `/products/<id>`, which redirects to the canonical
+ *     nested product page under its store (T8.04);
+ *   - `store` → `/stores/<uuid>`: the store route accepts a UUID
+ *     segment and redirects to the canonical slug, resolved through
+ *     the public by-id read T8.04 added for exactly this;
+ *   - `offer` → `/offers/<uuid>`, the public offer page (T8.04);
  *   - `url` → the external https URL (new tab, see {@link bannerIsExternal});
  *   - `none`, a missing target, or a target that fails the shape the API
  *     guarantees (defence in depth — banner data must never mint a
@@ -55,8 +56,13 @@ export function bannerHref(banner: PublicBanner, locale: Locale): string | null 
         ? localePath(locale, `/products/${target}`)
         : null;
     case 'store':
+      return target !== null && UUID_SHAPE.test(target)
+        ? localePath(locale, `/stores/${target}`)
+        : null;
     case 'offer':
-      return target !== null && UUID_SHAPE.test(target) ? localePath(locale, '/stores') : null;
+      return target !== null && UUID_SHAPE.test(target)
+        ? localePath(locale, `/offers/${target}`)
+        : null;
   }
 }
 
@@ -186,6 +192,17 @@ export function formatCardMoney(amount: string, locale: Locale): string {
     devanagariDigits: locale === 'ne',
     showPaisa: !/\.0+$/.test(amount.trim()),
   });
+}
+
+/** `850 m` / `1.2 km` without the "away" suffix (tiers, radius). */
+export function formatDistanceValue(distanceM: number, locale: Locale, t: Translator): string {
+  if (distanceM < 1000) {
+    return t('web.stores.distanceMValue', {
+      value: localizeDigits(String(Math.round(distanceM)), locale === 'ne'),
+    });
+  }
+  const km = (distanceM / 1000).toFixed(1).replace(/\.0$/, '');
+  return t('web.stores.distanceKmValue', { value: localizeDigits(km, locale === 'ne') });
 }
 
 /** `850 m away` / `1.2 km away` / `10 km away`, digits localised. */

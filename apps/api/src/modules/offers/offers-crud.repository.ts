@@ -66,6 +66,15 @@ export interface OfferCrudRow extends Row {
 }
 
 /** Whole-row write fields, already validated by the service. */
+/** A public offer row plus its store summary columns (T8.04). */
+export interface PublicOfferDetailRow extends OfferCrudRow {
+  store_summary_id: string | null;
+  store_slug: string | null;
+  store_name_en: string | null;
+  store_name_ne: string | null;
+  store_open_now: boolean | null;
+}
+
 export interface OfferWriteFields {
   scope: OfferScope;
   storeId: string | null;
@@ -202,6 +211,31 @@ export class OffersCrudRepository {
         ORDER BY o.ends_at ASC, o.id ASC
         LIMIT $4`,
       [storeId, cursor?.e ?? null, cursor?.id ?? null, fetchLimit],
+    );
+  }
+
+  /**
+   * One currently-public offer by id (T8.04 banner landing): the
+   * public list's applicability (approved, active, in-window, not
+   * total-exhausted) plus, for a store offer, an approved live
+   * store — joined for the slug summary. A platform offer needs no
+   * store. Anything else is null, the service's one 404.
+   */
+  async findPublicById(id: string): Promise<PublicOfferDetailRow | null> {
+    return this.db.queryOne<PublicOfferDetailRow>(
+      `SELECT ${OFFER_COLUMNS},
+              s.id AS store_summary_id, s.slug AS store_slug,
+              s.name_en AS store_name_en, s.name_ne AS store_name_ne,
+              CASE WHEN s.id IS NULL THEN NULL ELSE store_is_open_now(s.id) END AS store_open_now
+         FROM offers o
+         LEFT JOIN stores s
+           ON s.id = o.store_id AND s.status = 'approved' AND s.deleted_at IS NULL
+        WHERE o.id = $1
+          AND o.is_active AND o.approval = 'approved'
+          AND o.starts_at <= now() AND o.ends_at > now()
+          AND (o.usage_limit_total IS NULL OR o.used_count < o.usage_limit_total)
+          AND (o.scope = 'platform' OR s.id IS NOT NULL)`,
+      [id],
     );
   }
 

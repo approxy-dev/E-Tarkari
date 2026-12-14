@@ -17,6 +17,7 @@ import {
   decodeGeoCursor,
   decodeRatingCursor,
   discoveryVerdict,
+  isStoreIdShape,
   isStoreSlugShape,
 } from './store-discovery.rules.js';
 import { imageFields } from './stores.service.js';
@@ -79,6 +80,20 @@ export class StoreDiscoveryService {
     // 404 as a missing store; the lookup never runs for it.
     if (!isStoreSlugShape(slug)) throw Errors.notFound('store');
     const row = await this.repo.findBySlug(slug);
+    if (row === null) throw Errors.notFound('store');
+    return this.toDetail(row);
+  }
+
+  /**
+   * The slug profile addressed by id (T8.04): banner `store`
+   * targets are UUIDs, and the storefront route is slug-shaped, so
+   * shoppers need one public id → profile read to land on the
+   * canonical page. Same approved-only 404 as by slug; the console
+   * read (`GET /stores/{id}`) stays the owner's view of every state.
+   */
+  async getById(id: string): Promise<PublicStoreDetail> {
+    if (!isStoreIdShape(id)) throw Errors.notFound('store');
+    const row = await this.repo.findById(id);
     if (row === null) throw Errors.notFound('store');
     return this.toDetail(row);
   }

@@ -8,6 +8,7 @@ import {
   CreateOfferBodySchema,
   OfferDecisionBodySchema,
   OfferResponseSchema,
+  PublicOfferDetailSchema,
   StoreOfferListQuerySchema,
   StoreOfferListResponseSchema,
   UpdateOfferBodySchema,
@@ -395,6 +396,30 @@ export function registerOffersPaths(registry: OpenAPIRegistry): void {
       404: NOT_FOUND_RESPONSE,
       409: CONFLICT_RESPONSE,
       422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('offers', '{id}'),
+    operationId: 'getPublicOffer',
+    summary: 'Get a public offer by id',
+    description:
+      'Public. One approved, active, in-window, not-exhausted offer ' +
+      'addressed by id — the landing for banner `offer` targets. A ' +
+      'store offer carries its store summary (slug for the canonical ' +
+      'storefront link) and answers only while that store is approved; ' +
+      'a platform offer carries `store: null` and applies everywhere. ' +
+      'Pending, rejected, inactive, out-of-window, exhausted and ' +
+      'missing ids answer the same 404. Briefly cacheable ' +
+      '(`Cache-Control: public, max-age=30`).',
+    tags: ['offers'],
+    'x-roles': ['public'],
+    request: { params: offerIdParam },
+    responses: {
+      200: ok('The public offer.', PublicOfferDetailSchema),
+      404: errorResponse('`NOT_FOUND`: no currently-public offer with that id.'),
       ...COMMON_ERROR_RESPONSES,
     },
   });

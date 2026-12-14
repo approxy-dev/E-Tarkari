@@ -254,6 +254,23 @@ export class StoreDiscoveryRepository {
    * T3.04 cap.
    */
   async findBySlug(slug: string): Promise<DiscoveryDetailRow | null> {
+    return this.findDetail('s.slug = $1', slug);
+  }
+
+  /**
+   * The same approved-only profile addressed by id (T8.04): banner
+   * targets and other UUID references resolve to the slug profile
+   * without widening what is public — pending/suspended/closed/
+   * deleted ids are the same 404 as missing, exactly as by slug.
+   */
+  async findById(id: string): Promise<DiscoveryDetailRow | null> {
+    return this.findDetail('s.id = $1::uuid', id);
+  }
+
+  private async findDetail(
+    predicate: 's.slug = $1' | 's.id = $1::uuid',
+    value: string,
+  ): Promise<DiscoveryDetailRow | null> {
     return this.db.queryOne<DiscoveryDetailRow>(
       `SELECT s.id, s.slug, s.name_en, s.name_ne,
               s.description_en, s.description_ne, s.logo_url, s.banner_url,
@@ -296,8 +313,8 @@ export class StoreDiscoveryRepository {
                  WHERE z.store_id = s.id AND z.is_active
               ), '[]'::jsonb) AS zones
          FROM stores s
-        WHERE s.slug = $1 AND s.status = 'approved' AND s.deleted_at IS NULL`,
-      [slug],
+        WHERE ${predicate} AND s.status = 'approved' AND s.deleted_at IS NULL`,
+      [value],
     );
   }
 }

@@ -432,6 +432,38 @@ export const PublicOfferSchema = registry.register(
 );
 export type PublicOffer = z.infer<typeof PublicOfferSchema>;
 
+/**
+ * The public offer page (T8.04): one approved, active, in-window
+ * offer addressed by id — banner `offer` targets are UUIDs and had
+ * no landing. `store` names the selling store for a store offer
+ * (slug for the canonical storefront link); platform offers carry
+ * `null` and apply everywhere. Anything not currently redeemable
+ * in principle (pending/rejected, inactive, out of window,
+ * total-exhausted, or a store offer of a non-approved store) is
+ * the same 404 as missing.
+ */
+export const PublicOfferDetailSchema = registry.register(
+  'PublicOfferDetail',
+  PublicOfferSchema.extend({
+    store: z
+      .object({
+        id: z.string().uuid(),
+        slug: z.string(),
+        nameEn: z.string(),
+        nameNe: z.string(),
+        openNow: z.boolean().describe('Open at this moment: switched on and inside today’s hours.'),
+      })
+      .nullable()
+      .describe('The selling store for a store offer; null for a platform offer.'),
+  }).openapi({
+    description:
+      'One approved, active, in-window offer by id, with its store summary ' +
+      'when store-scoped. Summary only — eligibility is a quote-time verdict.',
+    additionalProperties: false,
+  }),
+);
+export type PublicOfferDetail = z.infer<typeof PublicOfferDetailSchema>;
+
 /** The full management offer (owner/manager/staff/admin views). */
 export const OfferResponseSchema = registry.register(
   'OfferResponse',

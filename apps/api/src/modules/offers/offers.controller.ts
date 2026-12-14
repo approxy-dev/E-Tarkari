@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
@@ -37,6 +38,7 @@ import {
   type OfferDecisionBody,
   type OfferResponse,
   type PublicOffer,
+  type PublicOfferDetail,
   type StoreOfferListQuery,
   type UpdateOfferBody,
 } from '../../openapi/schemas/offers.schema.js';
@@ -125,6 +127,24 @@ export class StoreOffersController {
     @Param('offerId') offerId: string,
   ): Promise<OfferResponse> {
     return this.offers.deactivateForStore(caller, id, offerId);
+  }
+}
+
+/**
+ * `/offers/:id` (T8.04): the public offer page a banner `offer`
+ * target lands on. Anonymous, caller-invariant (no optional-auth
+ * widening), briefly cacheable like the catalog.
+ */
+@Controller('offers')
+export class PublicOffersController {
+  constructor(private readonly offers: OffersService) {}
+
+  @Get(':id')
+  @Public()
+  @RateLimit(RATE_LIMITS.publicOffers)
+  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=60')
+  getPublic(@Param('id') id: string): Promise<PublicOfferDetail> {
+    return this.offers.getPublicById(id);
   }
 }
 

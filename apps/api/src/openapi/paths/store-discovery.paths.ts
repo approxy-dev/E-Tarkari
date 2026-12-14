@@ -91,4 +91,33 @@ export function registerStoreDiscoveryPaths(registry: OpenAPIRegistry): void {
       ...COMMON_ERROR_RESPONSES,
     },
   });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('stores', 'by-id/{id}'),
+    operationId: 'getStoreById',
+    summary: 'Get an approved store by id',
+    description:
+      'Public. The slug profile addressed by id, for UUID references ' +
+      '(banner `store` targets, deep links) that must resolve to the ' +
+      'canonical slug page. Pending, suspended, closed, deleted and ' +
+      'missing ids answer the same 404; the console read ' +
+      '(`GET /stores/{id}`) remains the owner’s view of every state. ' +
+      'Briefly cacheable (`Cache-Control: public, max-age=30`).',
+    tags: ['stores'],
+    'x-roles': ['public'],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The store id.' }),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'The approved store.',
+        content: { 'application/json': { schema: PublicStoreDetailSchema } },
+      },
+      404: errorResponse('`NOT_FOUND`: no approved store with that id.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
 }

@@ -471,3 +471,176 @@ live: optimizer accepts the API host, rejects a foreign host with 400.
   the fallback is render-tested.
 - API untouched; no API tests run. No commit, no push (per task);
   HEAD remains `24d10bf`.
+
+---
+
+## 4. T8.04 — Store catalog + product detail
+
+Store page, in-store trigram search, category chips, product cards
+with variant selection and a fractional stepper, product page,
+favorite toggle, add-to-cart wiring, and the two banner gaps from
+§3.2 closed. Pure decisions live in `lib/catalog.ts` (unit-tested);
+components are layout over them. Two minimal public API reads were
+added — the only way to land UUID banner targets honestly (§4.1).
+No new dependencies, no migration.
+
+### 4.1 Banner resolution: two public by-id reads, canonical redirects
+
+Gap 1 (§3.2) is closed on the API, not papered over in the UI:
+
+- `GET /stores/by-id/:id` (`getStoreById`) returns the exact slug
+  profile (`PublicStoreDetail`) for an approved store; pending,
+  suspended, closed, deleted, missing and malformed ids are the
+  same 404 as by slug, so it is not an oracle for unapproved
+  stores. The console read (`GET /stores/{id}`) is untouched and
+  keeps its audience; the two-segment path shadows nothing.
+- `GET /offers/:id` (`getPublicOffer`) returns one currently
+  public offer (`PublicOfferDetail` = `PublicOffer` + store
+  summary `{id, slug, nameEn, nameNe, openNow}`, `store: null` for
+  platform offers). Pending/rejected, inactive, out-of-window,
+  total-exhausted, and store offers of a non-approved store are
+  the same 404 as missing — the public list's applicability,
+  addressed by id. No creator/usage fields cross.
+- Both are `x-roles: ['public']`, rate-limited in the existing
+  public buckets, briefly cacheable like the catalog, in the
+  role-matrix public allowlist, with e2e proving the 404 sameness.
+  OpenAPI regenerated: **175 paths / 226 operations**; shared
+  client regenerated, operation-count pin 224 → 226.
+
+Web landings: a store banner links to `/stores/<uuid>`, which the
+store route accepts, resolves server-side, and **307-redirects to
+the canonical slug** (filters preserved) — one URL per store per
+language. An offer banner links to `/offers/<uuid>`, a real offer
+page (terms, code/auto note) whose CTA goes to the store with
+`?offer=<id>` highlighted in the offers strip, or to the store
+list for a platform offer. A product banner keeps
+`/products/<uuid>`, now a resolver that redirects to the canonical
+nested product page. Accepting a UUID in the slug route _without_
+the by-id read was rejected: the catalog is id-addressed but the
+store header (name, hours, tiers) has no public id read, so the
+page could not render its own header.
+
+### 4.2 Routes and rendering split
+
+- `/[locale]/stores/[slug]` — header (bilingual name, other
+  language beneath; open/closed badge; rating; prep time; min
+  order; free-above; address; phone; today's hours in the store's
+  timezone with the week in a disclosure; fee tiers, zones and
+  radius), offers strip, catalog. Header/offers/catalog first page
+  are dynamic SSR (uncached — open verdicts, stock and prices are
+  minute-live), so shared links and crawlers see products in the
+  first paint. The pin-priced delivery quote is a client island in
+  the header (SSR cannot read the `localStorage` pin); without a
+  pin it invites setting one and the tiers are the SSR truth.
+- `/[locale]/stores/[slug]/products/[productId]` — **a page, not a
+  modal**, decided: shareable, crawlable, back-button sane, and
+  the landing deep links need. A wrong/UUID store segment
+  redirects to the canonical nested URL. Bilingual
+  name/description (nullable columns fall back to the other
+  language, never blank), gallery with thumbnails, attributes,
+  freshness/return policy from the product payload (shelf life,
+  perishable, returnable window, refundable, storage/return
+  notes), offer badges with terms, sold-by + open verdict.
+- `/[locale]/offers/[offerId]` and `/[locale]/products/[productId]`
+  as above. An API 404 is the page 404 (`notFound()`); other
+  failures render in place via `renderApiError` with retry, shell
+  intact — the §3 pattern. Metadata titles carry the store/
+  product/offer name per locale (one extra public read per page;
+  the T8.08 metadata pass can revisit).
+
+### 4.3 Catalog island, cards, stepper
+
+- Search (`?q=`, 300 ms debounce, submit immediate) and category
+  chips (`?category=`, roots plus the selected leaf) mirror into
+  the URL with `history.replaceState`, `?offer=` preserved;
+  keyset load-more appends, any filter change restarts the walk
+  and aborts in-flight requests. API order renders verbatim
+  (relevance with a query — `golbheda` finds the tomato — shelf
+  order without). Skeletons, filtered-vs-empty-store empty states,
+  result count `aria-live`.
+- Cards: image/title link (not a stretched link — the card carries
+  controls), organic badge, first offer badge + "+n more", MRP
+  strikethrough with floored whole-percent saving, variant select
+  (radio list on the product page), stock state, stepper,
+  line-total estimate, add-to-cart, favorite heart.
+- **Stepper arithmetic is decimal-string/BigInt, never float**
+  (`lib/catalog.ts`): quantities scale to milli-units, money to
+  paisa. The grid mirrors the DB — step multiples anchored at
+  zero, minimum itself a multiple, cap = largest multiple ≤
+  `maxOrderQty` and ≤ `availableUnits` (already step-rounded by
+  `v_variant_stock`). `stepQuantity` refuses to cross min/max/
+  stock by construction, not only by disabled buttons; off-grid
+  values clamp down. Line total rounds half-up to the paisa (the
+  `order_items` arithmetic), labelled "before offers" — offers are
+  summarized, never applied client-side.
+- Stock states: `out` (available 0), `low` (a documented display
+  heuristic — ≤2 kg/litre, ≤500 g, ≤5 countable units — with the
+  exact remaining quantity printed, since the inventory threshold
+  is in base units and not public), `in`; a product with no
+  variants is "not available yet", distinct from sold out.
+  Default variant is the first orderable one.
+
+### 4.4 Favorites and cart: gated, wired, T8.05 owns the drawer
+
+- Favorite hearts are login-gated (`favoriteAction`): anonymous →
+  login with `next` back to the exact page+query; session-loading
+  → inert (never bounce a signed-in user on a guess);
+  authenticated → toggle. There is no per-product favorite read,
+  so a signed-in visitor's favorites are walked once (100/page,
+  five pages = the 500 cap) into an id set; toggles are
+  optimistic with rollback and a rendered-error toast. Anonymous
+  visitors fetch nothing.
+- Add-to-cart is wired to the real cart API
+  (`POST /me/cart/items` with the decimal-string quantity), same
+  gate shape; success is a toast, since the cart drawer/checkout
+  surface is T8.05. The selection does not survive the login
+  round-trip (the cart does, once added). A closed store still
+  accepts adds, matching the API — the header notice says checkout
+  waits for opening, where `STORE_CLOSED` is judged.
+- New `web.store/catalog/product/offer` keys in both dictionaries
+  (Nepali machine-written, unreviewed, as before); the
+  hardcoded-string gate covers the new pages.
+
+### 4.5 Verification (exact)
+
+- Web unit + server-rendered component tests: **11 files, 115
+  passed** (catalog 24: decimal scaling, stepper grid/min/max/
+  stock cap/whole-only/clamping/no-drift, stock states, default
+  variant, MRP percent, offer labels en+ne, URL contract, gates,
+  store-timezone hours; components 9: card en+ne with
+  price/MRP/offer/stock/stepper labels, out/low/unavailable,
+  stepper disabled bounds, catalog SSR + empty-filtered, header
+  en+ne closed notice, offer card). Banner href tests updated to
+  the UUID landings.
+- Shared: **8 files, 85 passed**; `shared:check-i18n` ok (90
+  codes); `openapi:check` and `check:api-types` ok (175 paths /
+  226 operations).
+- Web lint (eslint + hardcoded-string gate, 45 tsx files),
+  typecheck: green. `next build` green — `/[locale]/stores/[slug]`
+  4.1 kB / 148 kB first load, product page 1.14 kB / 145 kB,
+  offer page 946 B / 125 kB, product resolver 932 B / 122 kB, all
+  dynamic SSR.
+- API: lint + typecheck green; unit **160 files, 1792 passed, 19
+  skipped** (1811 total; +2 `getById`); targeted e2e
+  (store-discovery + offers + role-matrix) **3 files, 1191
+  passed**, including by-id 200/404-sameness and public-offer
+  pending→approved→platform→deactivated. Full serial e2e:
+  **65 files, 1581 passed** (fresh `etarkari_test`).
+- Live smoke (API on seeded dev DB + `next start`, curl):
+  `/en` + `/ne` store page 200 with bilingual header, open badge,
+  tiers, offers strip and catalog (Tomato/Potato, stepper,
+  add-to-cart) in SSR HTML; `?q=golbheda` SSR-renders exactly the
+  tomato (1 product, no Potato in HTML); category deep link
+  filters SSR-side; product page en+ne 200 with freshness/return
+  policy and variant list; offer page en+ne 200 with code and
+  store CTA. Temporary smoke offer + store/offer/product banners
+  were inserted in the dev DB and deleted after: home SSR carries
+  `/en/stores/<uuid>`, `/en/offers/<uuid>`, `/en/products/<uuid>`
+  hrefs; the store UUID 307-redirects to
+  `/en/stores/fresh-tarkari-dhangadhi` and lands 200 with the
+  catalog; the product UUID 307-redirects to the nested product
+  page; missing store/product are 404. API-side: by-id 200 for the
+  seeded store, 404 for the pending store; catalog
+  `query=golbheda` returns the tomato.
+- Root `format:check`: green (all files).
+- No commit, no push (per task); HEAD remains `84aea4b`.

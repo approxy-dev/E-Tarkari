@@ -10448,6 +10448,56 @@
         "description": "An approved, active, in-window offer a shopper can use at this store (its own, plus platform offers). Summary only — minimum-order, first-order and per-user eligibility are quote-time verdicts.",
         "additionalProperties": false
       },
+      "PublicOfferDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PublicOffer"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "store": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "nameEn": {
+                    "type": "string"
+                  },
+                  "nameNe": {
+                    "type": "string"
+                  },
+                  "openNow": {
+                    "type": "boolean",
+                    "description": "Open at this moment: switched on and inside today’s hours."
+                  }
+                },
+                "required": [
+                  "id",
+                  "slug",
+                  "nameEn",
+                  "nameNe",
+                  "openNow"
+                ],
+                "description": "The selling store for a store offer; null for a platform offer."
+              }
+            },
+            "required": [
+              "store"
+            ]
+          }
+        ],
+        "description": "One approved, active, in-window offer by id, with its store summary when store-scoped. Summary only — eligibility is a quote-time verdict.",
+        "additionalProperties": false
+      },
       "PublicProductDetail": {
         "allOf": [
           {
@@ -30009,6 +30059,168 @@
         }
       }
     },
+    "/api/v1/stores/by-id/{id}": {
+      "get": {
+        "operationId": "getStoreById",
+        "summary": "Get an approved store by id",
+        "description": "Public. The slug profile addressed by id, for UUID references (banner `store` targets, deep links) that must resolve to the canonical slug page. Pending, suspended, closed, deleted and missing ids answer the same 404; the console read (`GET /stores/{id}`) remains the owner’s view of every state. Briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approved store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicStoreDetail"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "slug": "example-store",
+                      "nameEn": "Example",
+                      "nameNe": "उदाहरण",
+                      "descriptionEn": "Example text.",
+                      "descriptionNe": "उदाहरण",
+                      "logoUrl": "https://example.com/example",
+                      "bannerUrl": "https://example.com/example",
+                      "phone": "+9779800000000",
+                      "email": "user@example.com",
+                      "addressText": "Example address, Dhangadhi",
+                      "addressTextNe": "उदाहरण",
+                      "district": "Example",
+                      "municipality": "Example",
+                      "wardNo": 1,
+                      "latitude": 28.7,
+                      "longitude": 80.6,
+                      "ratingAvg": "100.00",
+                      "ratingCount": 5,
+                      "openNow": true,
+                      "isOpen": true,
+                      "timezone": "example",
+                      "avgPrepMinutes": 1,
+                      "minOrderAmount": "100.00",
+                      "freeDeliveryAbove": "100.00",
+                      "maxDeliveryDistanceM": 1,
+                      "hours": {
+                        "configured": true,
+                        "days": [
+                          {
+                            "dayOfWeek": 1,
+                            "intervals": [
+                              {
+                                "openTime": "08:00",
+                                "closeTime": "08:00"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "deliveryTiers": [
+                        {
+                          "upToDistanceM": 1,
+                          "fee": "100.00"
+                        }
+                      ],
+                      "deliveryZones": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000000",
+                          "name": "Example",
+                          "fee": "100.00",
+                          "minOrderAmount": "100.00"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no approved store with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/categories": {
       "post": {
         "operationId": "createCategory",
@@ -44510,6 +44722,143 @@
                           }
                         ]
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers/{id}": {
+      "get": {
+        "operationId": "getPublicOffer",
+        "summary": "Get a public offer by id",
+        "description": "Public. One approved, active, in-window, not-exhausted offer addressed by id — the landing for banner `offer` targets. A store offer carries its store summary (slug for the canonical storefront link) and answers only while that store is approved; a platform offer carries `store: null` and applies everywhere. Pending, rejected, inactive, out-of-window, exhausted and missing ids answer the same 404. Briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "offers"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The offer id."
+            },
+            "required": true,
+            "description": "The offer id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The public offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicOfferDetail"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "scope": "platform",
+                      "code": "EXAMPLE",
+                      "titleEn": "Example title",
+                      "titleNe": "उदाहरण",
+                      "discountType": "percentage",
+                      "discountValue": "100.00",
+                      "maxDiscountAmount": "100.00",
+                      "minOrderAmount": "100.00",
+                      "appliesTo": "all_products",
+                      "firstOrderOnly": true,
+                      "endsAt": "2026-12-14T00:00:00.000Z",
+                      "descriptionEn": "Example text.",
+                      "descriptionNe": "उदाहरण",
+                      "startsAt": "2026-12-14T00:00:00.000Z",
+                      "autoApplied": true,
+                      "targets": [
+                        {
+                          "type": "product",
+                          "id": "00000000-0000-4000-8000-000000000000"
+                        }
+                      ],
+                      "store": {
+                        "id": "00000000-0000-4000-8000-000000000000",
+                        "slug": "example-store",
+                        "nameEn": "Example",
+                        "nameNe": "उदाहरण",
+                        "openNow": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no currently-public offer with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
                     }
                   }
                 }

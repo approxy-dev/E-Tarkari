@@ -723,6 +723,45 @@ describeDb('offers CRUD (e2e)', () => {
     expect(stillThere.status).toBe(200);
   });
 
+  it('public offer by id: banner landing for store and platform offers (T8.04)', async () => {
+    const created = await createStoreOfferOk(auth.owner, { code: `${codePrefix}BYID` });
+    // Pending is not public: the same 404 as missing.
+    const pending = await call('get', `${BASE}/offers/${created.id}`);
+    expect(pending.status).toBe(404);
+    expect(pending.body.code).toBe('NOT_FOUND');
+
+    await approveOk(created.id);
+    const live = await call('get', `${BASE}/offers/${created.id}`);
+    expect(live.status, JSON.stringify(live.body)).toBe(200);
+    expect(live.headers['cache-control']).toContain('public, max-age=30');
+    expect(live.body).toMatchObject({
+      id: created.id,
+      scope: 'store',
+      code: `${codePrefix}BYID`,
+      autoApplied: false,
+      store: { id: ids.main, slug: `${token}-main` },
+    });
+    expect(live.body).not.toHaveProperty('createdBy');
+    expect(live.body).not.toHaveProperty('usedCount');
+
+    const platformRes = await call('post', `${BASE}/admin/offers`, auth.admin).send(
+      offerBody({ code: `${codePrefix}BYIDP` }),
+    );
+    expect(platformRes.status, JSON.stringify(platformRes.body)).toBe(201);
+    const platform = await call('get', `${BASE}/offers/${platformRes.body.id}`);
+    expect(platform.status).toBe(200);
+    expect(platform.body).toMatchObject({ scope: 'platform', store: null });
+
+    // Deactivated, missing and malformed are one 404.
+    const deleted = await call('delete', `${BASE}/admin/offers/${platformRes.body.id}`, auth.admin);
+    expect(deleted.status).toBe(200);
+    for (const id of [platformRes.body.id, randomUUID(), 'not-a-uuid']) {
+      const missing = await call('get', `${BASE}/offers/${id}`);
+      expect(missing.status, id).toBe(404);
+      expect(missing.body.code).toBe('NOT_FOUND');
+    }
+  });
+
   it('cookie-authenticated mutations need the CSRF header', async () => {
     const cookieOnly = await request(app.getHttpServer())
       .post(`${BASE}/stores/${ids.main}/offers`)

@@ -47,7 +47,8 @@ function serverApiBaseUrl(): string {
   return internal ? normalizeApiBaseUrl(internal) : apiBaseUrl();
 }
 
-function serverClient(revalidate: boolean) {
+/** Shared SSR client factory (T8.04 catalog reads reuse the policy). */
+export function serverClient(revalidate: boolean) {
   const fetchWithPolicy: ApiFetch = (url, init) =>
     fetch(url, {
       method: init.method,
@@ -64,7 +65,8 @@ function serverClient(revalidate: boolean) {
   });
 }
 
-async function attempt<T>(locale: Locale, run: () => Promise<T>): Promise<ServerResult<T>> {
+/** Failure-as-value wrapper shared by SSR reads (see header). */
+export async function attempt<T>(locale: Locale, run: () => Promise<T>): Promise<ServerResult<T>> {
   try {
     return { ok: true, data: await run() };
   } catch (error) {

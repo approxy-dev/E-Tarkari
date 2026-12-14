@@ -489,6 +489,23 @@ describeDb('store discovery (e2e)', () => {
     }
   });
 
+  it('by-id read resolves an approved store to its slug profile (T8.04)', async () => {
+    const res = await call(`${BASE}/stores/by-id/${ids.open}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.headers['cache-control']).toContain('public, max-age=30');
+    expect(res.body).toMatchObject({ id: ids.open, slug: `${token}-open` });
+    expect(res.body).not.toHaveProperty('commissionRate');
+    expect(res.body).not.toHaveProperty('ownerId');
+
+    // Non-approved, missing and malformed ids are the same 404 as
+    // by slug — the by-id read is not an oracle for pending stores.
+    for (const id of [ids.pending, ids.suspended, randomUUID(), 'not-a-uuid']) {
+      const missing = await call(`${BASE}/stores/by-id/${id}`);
+      expect(missing.status, id).toBe(404);
+      expect(missing.body.code).toBe('NOT_FOUND');
+    }
+  });
+
   it('console segments fall through: mine and :id keep their audiences', async () => {
     const mineAnon = await call(`${BASE}/stores/mine`);
     expect(mineAnon.status).toBe(401);
