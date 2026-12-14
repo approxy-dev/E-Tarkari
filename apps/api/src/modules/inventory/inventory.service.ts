@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { Errors } from '../../common/errors/app-error.js';
 import {
@@ -77,6 +78,7 @@ export class InventoryService {
     private readonly db: DbService,
     private readonly repo: InventoryRepository,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   // ---- reads (admin / owner / any staff) -------------------------------------
@@ -187,6 +189,9 @@ export class InventoryService {
       const violations = movementSignViolations(body.reason, body.quantity);
       if (violations.length > 0) throw Errors.validation(violations);
 
+      // T7.06: crossing into low stock alerts owner + all staff,
+      // judged against the state before this movement.
+      const lowStockBefore = await this.notifications.lowStockSnapshot(client, [body.productId]);
       const movement = await this.repo.insertMovement(client, storeId, {
         productId: body.productId,
         reason: body.reason,
@@ -196,6 +201,11 @@ export class InventoryService {
       });
       const item = await this.repo.findItemTx(client, storeId, body.productId);
       if (item === null) throw new Error('inventory row vanished in its transaction');
+      await this.notifications.notifyLowStockCrossings(
+        client,
+        lowStockBefore,
+        `movement-${movement.id}`,
+      );
       return { movement: toMovementResponse(movement), inventory: toInventoryItemResponse(item) };
     });
   }
@@ -246,6 +256,22 @@ export class InventoryService {
       });
       const updated = await this.repo.findItemTx(client, storeId, productId);
       if (updated === null) throw new Error('inventory row vanished in its transaction');
+      // T7.06: raising the threshold past on-hand is a crossing
+      // too; `current` is the before-state.
+      await this.notifications.notifyLowStockCrossings(
+        client,
+        [
+          {
+            productId,
+            storeId,
+            productNameEn: current.name_en,
+            productNameNe: current.name_ne,
+            quantityOnHand: current.quantity_on_hand,
+            lowStock: current.low_stock,
+          },
+        ],
+        `threshold-${updated.updated_at.toISOString()}`,
+      );
       return updated;
     });
     return toInventoryItemResponse(row);

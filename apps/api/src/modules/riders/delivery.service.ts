@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { RateLimiterService } from '../../cache/rate-limiter.service.js';
 import { RATE_LIMITS } from '../../cache/rate-limit.rules.js';
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { maskPhone } from '../../common/logging/mask.js';
@@ -105,6 +106,7 @@ export class DeliveryService {
     private readonly audit: AuditService,
     private readonly config: AppConfig,
     private readonly limiter: RateLimiterService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** `GET /me/rider/orders/current`: the active delivery, or the 404. */
@@ -157,6 +159,7 @@ export class DeliveryService {
           },
           ip: context.ip ?? null,
         });
+        await this.notifyCustomer(client, orderId, 'orderPickedUp');
         return this.renderCurrentById(client, orderId);
       },
       { retries: 2 },
@@ -322,6 +325,7 @@ export class DeliveryService {
           },
           ip: context.ip ?? null,
         });
+        await this.notifyCustomer(client, orderId, 'orderDelivered');
         return completion;
       },
       { retries: 2 },
@@ -547,10 +551,78 @@ export class DeliveryService {
           },
           ip: context.ip ?? null,
         });
+        // T7.06: a failed delivery is a cancellation to the
+        // customer and the store, notified in this transaction
+        // under the same dedupe keys a plain cancel uses — the
+        // order can only be cancelled once, so neither side can
+        // be told twice.
+        const notifyContext = await this.notifications.orderContext(client, orderId);
+        if (notifyContext !== null) {
+          const storeRecipients = await this.notifications.storeUserIds(
+            client,
+            notifyContext.storeId,
+            'all',
+          );
+          await this.notifications.enqueueMany(client, [
+            {
+              userId: notifyContext.customerId,
+              templateKey: 'orderCancelled',
+              params: {
+                orderNumber: notifyContext.orderNumber,
+                storeNameEn: notifyContext.storeNameEn,
+                storeNameNe: notifyContext.storeNameNe,
+              },
+              dedupeKey: `order.cancelled:${orderId}`,
+              data: {
+                entityType: 'order',
+                entityId: orderId,
+                orderId,
+                storeId: notifyContext.storeId,
+              },
+            },
+            ...storeRecipients.map((userId) => ({
+              userId,
+              templateKey: 'storeOrderCancelled' as const,
+              params: { orderNumber: notifyContext.orderNumber },
+              dedupeKey: `order.cancelled_store:${orderId}`,
+              data: {
+                entityType: 'order',
+                entityId: orderId,
+                orderId,
+                storeId: notifyContext.storeId,
+              },
+            })),
+          ]);
+        }
         return confirmation;
       },
       { retries: 2 },
     );
+  }
+
+  /**
+   * T7.06: the customer's picked-up/delivered notice, in the
+   * transition's transaction. Idempotent retries return before
+   * here; the dedupe key is the backstop.
+   */
+  private async notifyCustomer(
+    client: TxClient,
+    orderId: string,
+    templateKey: 'orderPickedUp' | 'orderDelivered',
+  ): Promise<void> {
+    const context = await this.notifications.orderContext(client, orderId);
+    if (context === null) return;
+    if (templateKey === 'orderPickedUp' && context.riderFirstName === null) return;
+    await this.notifications.enqueue(client, {
+      userId: context.customerId,
+      templateKey,
+      params:
+        templateKey === 'orderPickedUp'
+          ? { orderNumber: context.orderNumber, riderName: context.riderFirstName! }
+          : { orderNumber: context.orderNumber },
+      dedupeKey: `order.${templateKey === 'orderPickedUp' ? 'picked_up' : 'delivered'}:${orderId}`,
+      data: { entityType: 'order', entityId: orderId, orderId, storeId: context.storeId },
+    });
   }
 
   /** The caller's rider profile, or the not-onboarded 404. */

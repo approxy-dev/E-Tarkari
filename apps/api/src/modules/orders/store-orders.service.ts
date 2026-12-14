@@ -4,6 +4,10 @@ import { AppError, Errors } from '../../common/errors/app-error.js';
 import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AUDIT_ACTIONS, AuditService, type AuditAction } from '../../common/audit/audit.service.js';
+import {
+  NotificationService,
+  type NotificationTemplateKey,
+} from '../../common/notifications/notification.service.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
   RejectOrderRequest,
@@ -72,6 +76,13 @@ import {
  * status history and the offers name the same actor.
  */
 
+const NOTIFICATION_BY_ACTION: Readonly<Record<StoreOrderAction, NotificationTemplateKey>> = {
+  accept: 'orderAccepted',
+  reject: 'orderRejected',
+  preparing: 'orderPreparing',
+  ready: 'orderReady',
+};
+
 const AUDIT_BY_ACTION: Readonly<Record<StoreOrderAction, AuditAction>> = {
   accept: AUDIT_ACTIONS.orderAccept,
   reject: AUDIT_ACTIONS.orderReject,
@@ -87,6 +98,7 @@ export class StoreOrdersService {
     private readonly ordersRepo: OrdersRepository,
     private readonly audit: AuditService,
     private readonly dispatch: DispatchService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** `GET /stores/:id/orders`: the queue, pending-priority oldest first. */
@@ -189,6 +201,13 @@ export class StoreOrdersService {
           action === 'reject' || action === 'ready'
             ? await this.ordersRepo.refunds(orderId, client)
             : [];
+        // T7.06 low-stock crossing: `ready` converts reservations
+        // to sales, so the before-state is read now and judged
+        // after the transition, in the same transaction.
+        const lowStockBefore =
+          action === 'ready'
+            ? await this.notifications.lowStockSnapshotForOrder(client, orderId)
+            : [];
         const updated = await this.repo.transition(client, {
           orderId,
           storeId,
@@ -238,6 +257,47 @@ export class StoreOrdersService {
           },
           ip: options.ip ?? null,
         });
+        // T7.06: the customer hears every store decision in this
+        // transaction. `ready` also carries the final weighed
+        // total when weighing adjusted it — one notice with the
+        // amount they will actually pay, not one per re-weigh —
+        // and any product the sale pushed into low stock alerts
+        // the store. Assignment offers notify their riders inside
+        // dispatch, above.
+        const context = await this.notifications.orderContext(client, orderId);
+        if (context !== null) {
+          const templateKey = NOTIFICATION_BY_ACTION[action];
+          await this.notifications.enqueueMany(client, [
+            {
+              userId: context.customerId,
+              templateKey,
+              params:
+                templateKey === 'orderReady'
+                  ? { orderNumber: context.orderNumber }
+                  : {
+                      orderNumber: context.orderNumber,
+                      storeNameEn: context.storeNameEn,
+                      storeNameNe: context.storeNameNe,
+                    },
+              dedupeKey: `order.${action}:${orderId}`,
+              data: { entityType: 'order', entityId: orderId, orderId, storeId },
+            },
+            ...(action === 'ready' && detail.totalAdjustedAt !== null
+              ? [
+                  {
+                    userId: context.customerId,
+                    templateKey: 'orderWeightAdjusted' as const,
+                    params: { orderNumber: context.orderNumber, amount: context.total },
+                    dedupeKey: `order.weight_adjusted:${orderId}`,
+                    data: { entityType: 'order', entityId: orderId, orderId, storeId },
+                  },
+                ]
+              : []),
+          ]);
+        }
+        if (action === 'ready') {
+          await this.notifications.notifyLowStockCrossings(client, lowStockBefore, orderId);
+        }
         return detail;
       },
       // A deadlock against a customer cancel rolls back whole;

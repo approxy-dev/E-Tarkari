@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -211,6 +212,7 @@ function harness(options: HarnessOptions = {}) {
     ordersRepo as unknown as OrdersRepository,
     audit as unknown as AuditService,
     dispatch as unknown as DispatchService,
+    mockNotifications().service,
   );
   return { service, repo, ordersRepo, auditEvents, calls, dispatch };
 }

@@ -221,17 +221,45 @@
       "title": "अर्डर स्वीकृत भयो",
       "body": "{storeName} ले अर्डर {orderNumber} स्वीकार गर्‍यो।"
     },
+    "orderPreparing": {
+      "title": "अर्डर प्याक हुँदैछ",
+      "body": "{storeName} ले अर्डर {orderNumber} प्याक गरिरहेको छ।"
+    },
     "orderReady": {
       "title": "पिकअपको लागि तयार",
       "body": "अर्डर {orderNumber} प्याक भई राइडर पर्खिरहेको छ।"
     },
     "riderAssigned": {
       "title": "राइडर बाटोमा",
-      "body": "{riderName} तपाईंको अर्डर लिन आउँदै हुनुहुन्छ।"
+      "body": "{riderName} अर्डर {orderNumber} लिन आउँदै हुनुहुन्छ।"
+    },
+    "orderPickedUp": {
+      "title": "अर्डर बाटोमा छ",
+      "body": "{riderName} ले अर्डर {orderNumber} उठाएर बाटो लाग्नुभयो।"
     },
     "orderDelivered": {
       "title": "डेलिभर भयो",
       "body": "अर्डर {orderNumber} डेलिभर भयो। धन्यवाद!"
+    },
+    "orderRejected": {
+      "title": "अर्डर अस्वीकृत भयो",
+      "body": "{storeName} ले अर्डर {orderNumber} स्वीकार गर्न सकेन। अग्रिम भुक्तानी भए फिर्ता गरिनेछ।"
+    },
+    "orderCancelled": {
+      "title": "अर्डर रद्द भयो",
+      "body": "{storeName} को अर्डर {orderNumber} रद्द भयो। अग्रिम भुक्तानी भए फिर्ता गरिनेछ।"
+    },
+    "orderWeightAdjusted": {
+      "title": "अर्डरको कुल रकम परिवर्तन भयो",
+      "body": "तौल गरेपछि अर्डर {orderNumber} को कुल रकम रू {amount} भयो।"
+    },
+    "storeNewOrder": {
+      "title": "नयाँ अर्डर",
+      "body": "रू {amount} को अर्डर {orderNumber} स्वीकृतिको पर्खाइमा छ।"
+    },
+    "storeOrderCancelled": {
+      "title": "अर्डर रद्द भयो",
+      "body": "अर्डर {orderNumber} रद्द भयो।"
     },
     "offerAvailable": {
       "title": "नयाँ डेलिभरी उपलब्ध",
@@ -239,7 +267,83 @@
     },
     "refundProcessed": {
       "title": "रकम फिर्ता भयो",
-      "body": "{amount} तपाईंलाई फिर्ता गरियो।"
+      "body": "अर्डर {orderNumber} का लागि रू {amount} फिर्ता गरियो।"
+    },
+    "refundFailed": {
+      "title": "फिर्ता रकममा समस्या",
+      "body": "अर्डर {orderNumber} को रू {amount} फिर्ता प्रक्रिया पूरा हुन सकेन। कृपया सहयोगका लागि सम्पर्क गर्नुहोस्।"
+    },
+    "returnRequested": {
+      "title": "फिर्ता अनुरोध आयो",
+      "body": "अर्डर {orderNumber} का लागि फिर्ता अनुरोध गरिएको छ।"
+    },
+    "returnApproved": {
+      "title": "फिर्ता स्वीकृत भयो",
+      "body": "अर्डर {orderNumber} को तपाईंको फिर्ता अनुरोध स्वीकृत भयो।"
+    },
+    "returnRejected": {
+      "title": "फिर्ता अस्वीकृत भयो",
+      "body": "अर्डर {orderNumber} को तपाईंको फिर्ता अनुरोध स्वीकृत भएन।"
+    },
+    "returnCompleted": {
+      "title": "फिर्ता पूरा भयो",
+      "body": "अर्डर {orderNumber} को फिर्ता पूरा भयो। रकम: रू {amount}।"
+    },
+    "kycApproved": {
+      "title": "KYC स्वीकृत भयो",
+      "body": "तपाईंको राइडर KYC स्वीकृत भयो। अब तपाईं अनलाइन भएर डेलिभरी लिन सक्नुहुन्छ।"
+    },
+    "kycRejected": {
+      "title": "KYC स्वीकृत भएन",
+      "body": "तपाईंको राइडर KYC स्वीकृत भएन। के सच्याउनुपर्छ हेरेर पुनः पेश गर्न एप खोल्नुहोस्।"
+    },
+    "kycDocumentsNeedAttention": {
+      "title": "KYC कागजातमा ध्यान दिनुहोस्",
+      "body": "एउटा KYC कागजातको पुनरावलोकन आवश्यक भएकाले तपाईंको स्वीकृति रोकिएको छ। कागजात हेर्न एप खोल्नुहोस्।"
+    },
+    "licenceExpired": {
+      "title": "लाइसेन्सको म्याद सकियो",
+      "body": "तपाईंको सवारी चालक अनुमतिपत्रको म्याद सकिएकाले तपाईं अफलाइन हुनुहुन्छ। नवीकरण गरी KYC पुनः पेश गर्नुहोस्।"
+    },
+    "payoutProcessed": {
+      "title": "भुक्तानी पठाइयो",
+      "body": "तपाईंलाई रू {amount} भुक्तानी गरियो।"
+    },
+    "payoutRejected": {
+      "title": "भुक्तानी अनुरोध अस्वीकृत",
+      "body": "रू {amount} को तपाईंको भुक्तानी अनुरोध अस्वीकृत भयो। तपाईंको आम्दानी उपलब्ध नै छ।"
+    },
+    "settlementProcessed": {
+      "title": "सेटलमेन्ट भुक्तानी भयो",
+      "body": "{storeName} लाई रू {amount} सेटलमेन्ट भुक्तानी गरियो।"
+    },
+    "settlementFailed": {
+      "title": "सेटलमेन्ट असफल भयो",
+      "body": "{storeName} को रू {amount} सेटलमेन्ट भुक्तानी हुन सकेन। अर्डरहरू नयाँ ब्याचका लागि छोडिएका छन्।"
+    },
+    "offerApproved": {
+      "title": "अफर स्वीकृत भयो",
+      "body": "तपाईंको अफर {offerTitle} स्वीकृत भयो।"
+    },
+    "offerRejected": {
+      "title": "अफर अस्वीकृत भयो",
+      "body": "तपाईंको अफर {offerTitle} स्वीकृत भएन।"
+    },
+    "storeApproved": {
+      "title": "पसल स्वीकृत भयो",
+      "body": "{storeName} स्वीकृत भयो। तयार भएपछि अर्डरका लागि खोल्न सक्नुहुन्छ।"
+    },
+    "storeSuspended": {
+      "title": "पसल निलम्बित भयो",
+      "body": "{storeName} निलम्बित भई अर्डरका लागि बन्द छ। विवरणका लागि सहयोगमा सम्पर्क गर्नुहोस्।"
+    },
+    "storeClosed": {
+      "title": "पसल बन्द गरियो",
+      "body": "{storeName} प्लेटफर्मद्वारा बन्द गरिएको छ। विवरणका लागि सहयोगमा सम्पर्क गर्नुहोस्।"
+    },
+    "lowStock": {
+      "title": "स्टक कम भयो",
+      "body": "{productName} को स्टक कम छ: हातमा {quantity} बाँकी छ।"
     }
   }
 }

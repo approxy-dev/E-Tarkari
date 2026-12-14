@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import type { DbService, TxClient } from '../../db/db.service.js';
@@ -120,6 +121,7 @@ function build(
     db,
     repo as unknown as InventoryRepository,
     audit as unknown as AuditService,
+    mockNotifications().service,
   );
   return { service, repo, audit };
 }

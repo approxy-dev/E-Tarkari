@@ -8,6 +8,7 @@ import type {
 } from '@etarkari/shared/enums';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AUDIT_ACTIONS, AuditService, type AuditAction } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
@@ -103,6 +104,7 @@ export class ReturnsService {
     private readonly repo: ReturnsRepository,
     private readonly uploads: UploadsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -240,6 +242,30 @@ export class ReturnsService {
           },
           ip: context.ip ?? null,
         });
+        // T7.06: the store's decision-makers hear about the claim
+        // in the claiming transaction (owner + managers — a return
+        // is a money decision, not bench work).
+        const recipients = await this.notifications.storeUserIds(
+          client,
+          order.store_id,
+          'managers',
+        );
+        await this.notifications.enqueueMany(
+          client,
+          recipients.map((userId) => ({
+            userId,
+            templateKey: 'returnRequested' as const,
+            params: { orderNumber: order.order_number },
+            dedupeKey: `return.requested:${returnId}`,
+            data: {
+              entityType: 'return',
+              entityId: returnId,
+              returnId,
+              orderId,
+              storeId: order.store_id,
+            },
+          })),
+        );
         return detail;
       },
       // A deadlock against a concurrent claim/completion rolls
@@ -432,6 +458,54 @@ export class ReturnsService {
           },
           ip: context.ip ?? null,
         });
+        // T7.06: the customer hears each decision in its
+        // transaction. Pickup/receive are tracking steps the
+        // return detail already shows; approve/reject/complete
+        // are the decisions. A completed replacement is also a
+        // new order the whole store must fulfil, alerted under
+        // the placement dedupe key.
+        if (action === 'approve' || action === 'reject' || action === 'complete') {
+          const templateKey =
+            action === 'approve'
+              ? 'returnApproved'
+              : action === 'reject'
+                ? 'returnRejected'
+                : 'returnCompleted';
+          await this.notifications.enqueue(client, {
+            userId: locked.customer_id,
+            templateKey,
+            params:
+              action === 'complete'
+                ? { orderNumber: locked.order_number, amount }
+                : { orderNumber: locked.order_number },
+            dedupeKey: `return.${action}:${returnId}`,
+            data: {
+              entityType: 'return',
+              entityId: returnId,
+              returnId,
+              orderId: locked.order_id,
+              storeId: locked.store_id,
+            },
+          });
+        }
+        if (replacementOrderId !== null && detail.replacementOrderNumber !== null) {
+          const recipients = await this.notifications.storeUserIds(client, locked.store_id, 'all');
+          await this.notifications.enqueueMany(
+            client,
+            recipients.map((userId) => ({
+              userId,
+              templateKey: 'storeNewOrder' as const,
+              params: { orderNumber: detail.replacementOrderNumber!, amount: '0.00' },
+              dedupeKey: `order.placed_store:${replacementOrderId}`,
+              data: {
+                entityType: 'order',
+                entityId: replacementOrderId!,
+                orderId: replacementOrderId!,
+                storeId: locked.store_id,
+              },
+            })),
+          );
+        }
         return detail;
       },
       { retries: 2 },

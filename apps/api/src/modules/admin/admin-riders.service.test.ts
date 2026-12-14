@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -178,6 +179,7 @@ function build(
     { record: auditRecord } as unknown as AuditService,
     encryption as unknown as EncryptionService,
     { createSignedDownloadUrl } as unknown as StoragePort,
+    mockNotifications().service,
   );
   return {
     service,

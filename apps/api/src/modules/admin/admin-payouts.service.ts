@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
@@ -73,6 +74,7 @@ export class AdminPayoutsService {
     private readonly repo: MoneyRepository,
     private readonly audit: AuditService,
     private readonly encryption: EncryptionService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** `GET /admin/rider-payouts`: the queue, oldest first. */
@@ -141,6 +143,7 @@ export class AdminPayoutsService {
           },
           ip: options.ip ?? null,
         });
+        await this.notifyRider(client, row.rider_id, 'payoutProcessed', row.amount, row.id);
         return toAdminPayoutWire(this.encryption, row);
       },
       { retries: 2 },
@@ -179,6 +182,7 @@ export class AdminPayoutsService {
           },
           ip: options.ip ?? null,
         });
+        await this.notifyRider(client, row.rider_id, 'payoutRejected', row.amount, row.id);
         return toAdminPayoutWire(this.encryption, row);
       },
       { retries: 2 },
@@ -263,6 +267,29 @@ export class AdminPayoutsService {
       });
     }
     return current;
+  }
+
+  /**
+   * T7.06: the rider hears the payout decision in its
+   * transaction. Amount only — the reference/account details stay
+   * in the app, never in a pushed body.
+   */
+  private async notifyRider(
+    client: Parameters<MoneyRepository['lockPayout']>[0],
+    riderId: string,
+    templateKey: 'payoutProcessed' | 'payoutRejected',
+    amount: string,
+    payoutId: string,
+  ): Promise<void> {
+    const userId = await this.notifications.riderUserId(client, riderId);
+    if (userId === null) return;
+    await this.notifications.enqueue(client, {
+      userId,
+      templateKey,
+      params: { amount },
+      dedupeKey: `payout.${templateKey === 'payoutProcessed' ? 'processed' : 'rejected'}:${payoutId}`,
+      data: { entityType: 'payout', entityId: payoutId, payoutId, riderId },
+    });
   }
 
   private assertAdmin(caller: AuthenticatedUser): void {

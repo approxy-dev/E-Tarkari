@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ValidationFieldError } from '@etarkari/shared/constants';
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import {
@@ -93,6 +94,7 @@ export class OffersService {
     private readonly db: DbService,
     private readonly repo: OffersCrudRepository,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   // ---- store offers ---------------------------------------------------------
@@ -344,6 +346,33 @@ export class OffersService {
         },
         ip: context.ip ?? null,
       });
+      // T7.06: the store's decision-makers get the outcome as an
+      // in-app record in the deciding transaction. The offer
+      // title names it; the coupon code never enters a body.
+      // Keyed by the update stamp: a material edit re-pends the
+      // offer and a second decision notifies again.
+      if (current.store_id !== null) {
+        const recipients = await this.notifications.storeUserIds(
+          client,
+          current.store_id,
+          'managers',
+        );
+        await this.notifications.enqueueMany(
+          client,
+          recipients.map((userId) => ({
+            userId,
+            templateKey: action === 'approve' ? 'offerApproved' : 'offerRejected',
+            params: { offerTitleEn: updated.title_en, offerTitleNe: updated.title_ne },
+            dedupeKey: `offer.${action}:${current.id}:${updated.updated_at.toISOString()}`,
+            data: {
+              entityType: 'offer',
+              entityId: current.id,
+              offerId: current.id,
+              storeId: current.store_id!,
+            },
+          })),
+        );
+      }
       return updated;
     });
     return toOfferResponse(row);

@@ -221,17 +221,45 @@
       "title": "Order accepted",
       "body": "{storeName} accepted order {orderNumber}."
     },
+    "orderPreparing": {
+      "title": "Order being packed",
+      "body": "{storeName} is packing order {orderNumber}."
+    },
     "orderReady": {
       "title": "Ready for pickup",
       "body": "Order {orderNumber} is packed and waiting for a rider."
     },
     "riderAssigned": {
       "title": "Rider on the way",
-      "body": "{riderName} is picking up your order."
+      "body": "{riderName} is picking up order {orderNumber}."
+    },
+    "orderPickedUp": {
+      "title": "Order on its way",
+      "body": "{riderName} picked up order {orderNumber} and is on the way."
     },
     "orderDelivered": {
       "title": "Delivered",
       "body": "Order {orderNumber} was delivered. Thank you!"
+    },
+    "orderRejected": {
+      "title": "Order rejected",
+      "body": "{storeName} could not accept order {orderNumber}. Any prepaid amount will be refunded."
+    },
+    "orderCancelled": {
+      "title": "Order cancelled",
+      "body": "Order {orderNumber} from {storeName} was cancelled. Any prepaid amount will be refunded."
+    },
+    "orderWeightAdjusted": {
+      "title": "Order total updated",
+      "body": "After weighing, order {orderNumber} now totals Rs. {amount}."
+    },
+    "storeNewOrder": {
+      "title": "New order",
+      "body": "Order {orderNumber} for Rs. {amount} is waiting for acceptance."
+    },
+    "storeOrderCancelled": {
+      "title": "Order cancelled",
+      "body": "Order {orderNumber} was cancelled."
     },
     "offerAvailable": {
       "title": "New delivery available",
@@ -239,7 +267,83 @@
     },
     "refundProcessed": {
       "title": "Refund processed",
-      "body": "{amount} was refunded to you."
+      "body": "Rs. {amount} was refunded for order {orderNumber}."
+    },
+    "refundFailed": {
+      "title": "Refund needs attention",
+      "body": "The Rs. {amount} refund for order {orderNumber} could not be processed. Please contact support."
+    },
+    "returnRequested": {
+      "title": "Return requested",
+      "body": "A return was requested for order {orderNumber}."
+    },
+    "returnApproved": {
+      "title": "Return approved",
+      "body": "Your return for order {orderNumber} was approved."
+    },
+    "returnRejected": {
+      "title": "Return rejected",
+      "body": "Your return for order {orderNumber} was not approved."
+    },
+    "returnCompleted": {
+      "title": "Return completed",
+      "body": "Your return for order {orderNumber} is complete. Amount: Rs. {amount}."
+    },
+    "kycApproved": {
+      "title": "KYC approved",
+      "body": "Your rider KYC is approved. You can go online and accept deliveries."
+    },
+    "kycRejected": {
+      "title": "KYC not approved",
+      "body": "Your rider KYC was not approved. Open the app to see what to fix and resubmit."
+    },
+    "kycDocumentsNeedAttention": {
+      "title": "KYC documents need attention",
+      "body": "A KYC document needs review, so your approval is paused. Open the app to check your documents."
+    },
+    "licenceExpired": {
+      "title": "Licence expired",
+      "body": "Your driving licence has expired, so you are offline. Renew it and resubmit your KYC."
+    },
+    "payoutProcessed": {
+      "title": "Payout sent",
+      "body": "Rs. {amount} was paid out to you."
+    },
+    "payoutRejected": {
+      "title": "Payout rejected",
+      "body": "Your payout request for Rs. {amount} was rejected. Your earnings remain available."
+    },
+    "settlementProcessed": {
+      "title": "Settlement paid",
+      "body": "Rs. {amount} was settled to {storeName}."
+    },
+    "settlementFailed": {
+      "title": "Settlement failed",
+      "body": "The Rs. {amount} settlement for {storeName} could not be paid. The orders were released for a new batch."
+    },
+    "offerApproved": {
+      "title": "Offer approved",
+      "body": "Your offer {offerTitle} was approved."
+    },
+    "offerRejected": {
+      "title": "Offer rejected",
+      "body": "Your offer {offerTitle} was not approved."
+    },
+    "storeApproved": {
+      "title": "Store approved",
+      "body": "{storeName} is approved. You can open for orders when ready."
+    },
+    "storeSuspended": {
+      "title": "Store suspended",
+      "body": "{storeName} has been suspended and is closed for orders. Contact support for details."
+    },
+    "storeClosed": {
+      "title": "Store closed",
+      "body": "{storeName} has been closed by the platform. Contact support for details."
+    },
+    "lowStock": {
+      "title": "Low stock",
+      "body": "{productName} is low: {quantity} left on hand."
     }
   }
 }

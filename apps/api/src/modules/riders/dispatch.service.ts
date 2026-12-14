@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
@@ -44,10 +45,12 @@ import {
  *      store's `ready` transition inserts the offers before it
  *      commits, so a ready order and its offers exist together
  *      or not at all — no outbox, no window where the order is
- *      ready but undispatched. Push notification is Phase 7;
- *      offers are pull-read (`GET /me/rider/assignments`, polled
- *      while online). The audit actor for those offers is the
- *      store user whose transition caused them.
+ *      ready but undispatched. Each offer enqueues its rider
+ *      notification (in-app + push + SMS) in the same transaction
+ *      (T7.06; dispatch itself is T7.07); offers are also
+ *      pull-read (`GET /me/rider/assignments`, polled while
+ *      online). The audit actor for those offers is the store
+ *      user whose transition caused them.
  *   2. **Five open offers, fifteen total, nearest first** within
  *      `dispatch_radius_m` (seeded 5000, migration 0012), to
  *      KYC-approved, licence-valid, `online` riders whose pin is
@@ -131,6 +134,7 @@ export class DispatchService {
     private readonly db: DbService,
     private readonly repo: DispatchRepository,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -166,6 +170,7 @@ export class DispatchService {
     });
 
     let offered = 0;
+    const offerEvents = [];
     for (const candidate of candidates) {
       const inserted = await this.repo.insertOffer(
         client,
@@ -189,8 +194,27 @@ export class DispatchService {
         },
         ip: context.ip ?? null,
       });
+      // T7.06: the rider is notified in this transaction —
+      // in-app + push + SMS, the one SMS event, because the
+      // offer expires in seconds and a missed push is a missed
+      // delivery. Distance only: no customer, no address.
+      offerEvents.push({
+        userId: candidate.user_id,
+        templateKey: 'offerAvailable' as const,
+        params: { distance: formatDistance(candidate.distance_m) },
+        dedupeKey: `assignment.offered:${inserted.id}`,
+        data: {
+          entityType: 'assignment',
+          entityId: inserted.id,
+          orderId,
+          storeId: order.store_id,
+          assignmentId: inserted.id,
+          riderId: candidate.rider_id,
+        },
+      });
       offered += 1;
     }
+    await this.notifications.enqueueMany(client, offerEvents);
     return offered;
   }
 
@@ -324,6 +348,7 @@ export class DispatchService {
           },
           ip: context.ip ?? null,
         });
+        await this.notifyRiderAssigned(client, orderId, assignmentId);
         const row = await this.repo.assignmentById(client, assignmentId);
         if (row === null) throw Errors.notFound('assignment');
         return toAssignment(row);
@@ -392,6 +417,7 @@ export class DispatchService {
           },
           ip: context.ip ?? null,
         });
+        await this.notifyRiderAssigned(client, assignment.order_id, assignmentId);
         const row = await this.repo.assignmentById(client, assignmentId);
         if (row === null) throw Errors.notFound('assignment');
         return toAssignment(row);
@@ -510,6 +536,7 @@ export class DispatchService {
           },
           ip: context.ip ?? null,
         });
+        await this.notifyRiderAssigned(client, orderId, inserted.id);
         const row = await this.repo.assignmentById(client, inserted.id);
         if (row === null) throw Errors.notFound('assignment');
         return toAssignment(row);
@@ -593,6 +620,34 @@ export class DispatchService {
       );
     }
     return { expired, reoffered, failed };
+  }
+
+  /**
+   * T7.06: tells the customer a rider took the order, in the
+   * accept/claim/assign transaction. Keyed by assignment, so a
+   * second rider after a drop notifies again while an idempotent
+   * accept retry (which returns before here) does not.
+   */
+  private async notifyRiderAssigned(
+    client: TxClient,
+    orderId: string,
+    assignmentId: string,
+  ): Promise<void> {
+    const context = await this.notifications.orderContext(client, orderId);
+    if (context === null || context.riderFirstName === null) return;
+    await this.notifications.enqueue(client, {
+      userId: context.customerId,
+      templateKey: 'riderAssigned',
+      params: { orderNumber: context.orderNumber, riderName: context.riderFirstName },
+      dedupeKey: `order.rider_assigned:${orderId}:${assignmentId}`,
+      data: {
+        entityType: 'order',
+        entityId: orderId,
+        orderId,
+        storeId: context.storeId,
+        assignmentId,
+      },
+    });
   }
 
   /**
@@ -723,4 +778,10 @@ function toAssignment(row: AssignmentRow): RiderAssignment {
     respondedAt: row.responded_at?.toISOString() ?? null,
     orderStatus: row.order_status,
   };
+}
+
+/** Offer distance for the notification body: metres under 1 km, else km. */
+function formatDistance(distanceM: number): string {
+  if (distanceM < 1000) return `${distanceM} m`;
+  return `${(distanceM / 1000).toFixed(1)} km`;
 }

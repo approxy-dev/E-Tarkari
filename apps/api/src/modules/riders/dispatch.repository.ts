@@ -54,6 +54,8 @@ export interface DispatchRiderRow extends Row {
 /** One candidate rider, nearest first; the row is locked. */
 export interface DispatchCandidateRow extends Row {
   rider_id: string;
+  /** The account to notify about the offer (T7.06). */
+  user_id: string;
   distance_m: number;
 }
 
@@ -206,7 +208,7 @@ export class DispatchRepository {
     },
   ): Promise<DispatchCandidateRow[]> {
     const { rows } = await client.query<DispatchCandidateRow>(
-      `SELECT r.id AS rider_id,
+      `SELECT r.id AS rider_id, r.user_id,
               round(ST_Distance(r.current_location, s.location))::int AS distance_m
          FROM orders o
          JOIN stores s ON s.id = o.store_id

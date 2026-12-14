@@ -32,6 +32,10 @@ REVOKE INSERT, UPDATE, DELETE ON file_uploads FROM app_backend;
 GRANT INSERT (id, owner_user_id, purpose, storage_key, content_type, size_bytes, expires_at)
   ON file_uploads TO app_backend;
 GRANT UPDATE (status, confirmed_at) ON file_uploads TO app_backend;
+-- 0019: keep this in lockstep with db/migrations/0019_notification_core.sql.
+REVOKE UPDATE ON notifications FROM app_backend;
+GRANT UPDATE (status, attempts, last_error, next_attempt_at, sent_at, read_at)
+  ON notifications TO app_backend;
 
 CREATE FUNCTION public.hc_denied(p_label text, p_stmt text) RETURNS text AS $$
 BEGIN
@@ -258,5 +262,14 @@ SELECT CASE WHEN :'hc_mfa_removed'::boolean
 SELECT CASE WHEN has_function_privilege('app_backend', 'revoke_user_credentials(uuid)', 'EXECUTE')
              AND NOT has_function_privilege('public', 'revoke_user_credentials(uuid)', 'EXECUTE')
             THEN 'PASS' ELSE 'FAIL' END || ' H47 revoke_user_credentials is in the API set, PUBLIC locked out';
+-- Phase 7 T7.06 (0019): notification rows are rendered at enqueue
+-- and addressed to one user; app_backend may advance dispatch
+-- state and mark read, but never rewrite the text or re-address
+-- the row. The denied UPDATE matches no rows — column privilege
+-- is judged before row visibility, so it still refuses.
+SELECT public.hc_denied('H48 notification title/body cannot be rewritten',
+  $q$UPDATE notifications SET title = 'forged', body = 'forged'$q$);
+SELECT public.hc_denied('H49 notification cannot be re-addressed to another user',
+  $q$UPDATE notifications SET user_id = '00000000-0000-0000-0000-000000000011'$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

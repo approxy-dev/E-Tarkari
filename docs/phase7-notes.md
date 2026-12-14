@@ -811,3 +811,170 @@ global-state precedents. One pinned-list test moved with the
 catalog it pins: the shared client's operation count
 (210 → 212); the role matrix's per-operation tests account
 for the rest of the e2e growth.
+
+---
+
+## 6. T7.06 — Notification core
+
+Migration `0019_notification_core.sql` (G6), a typed template
+catalog over the shared `notifications.*` dictionaries (33
+templates, en+ne; the original seven extended), and
+`NotificationService.enqueue(tx, {userId, templateKey, params,
+channels, dedupeKey})` wired into every consequential event
+below. No new endpoints, no error code, no OpenAPI change:
+delivery (push/SMS dispatch, retries) and the inbox are T7.07.
+The service is global like `DbModule` — nearly every module
+enqueues, it is stateless, and per-module provider lists would
+only invite a missing registration on the next event wired.
+
+Ground truth first: `notifications` already carried
+`channel in_app/push/sms/email`, `template_key`, `params`,
+`data`, `sent_at`, `read_at` — but no dedupe, attempts or retry
+state (G6), and no writer anywhere; `users.preferred_language`
+is `en|ne` defaulting `ne`; device tokens exist (T2.16) but
+nothing reads them yet; `app_backend` held blanket
+INSERT/SELECT/UPDATE/DELETE from the default privileges.
+
+### 6.1 Migration 0019: dispatch state, grant tightening
+
+`dedupe_key VARCHAR(200)` with a partial unique index (nulls
+never collide), `status pending|sent|failed|skipped`,
+`attempts`, `last_error`, `next_attempt_at` defaulting `now()`.
+In-app rows are born `sent` with `sent_at` stamped — inserting
+the row IS delivery to the inbox; push/SMS rows are born
+`pending` for the T7.07 claim scan, which gets its own partial
+index `(next_attempt_at, created_at, id) WHERE status='pending'
+AND channel IN ('push','sms')`. The inbox keyset walk gets
+`(user_id, created_at DESC, id DESC) WHERE channel='in_app'`
+(the 0001 user index mixes channels; the unread partial stays
+for the badge). UPDATE is tightened to the dispatch columns
+(`status, attempts, last_error, next_attempt_at, sent_at,
+read_at`): the runtime role must not rewrite a rendered
+title/body or re-address a row. INSERT/SELECT stay; DELETE
+stays for anonymisation (T7.01). The hardening header re-grants
+blanket privileges before its checks, so it carries the 0019
+revoke in lockstep (the 0003/0005 pattern) — H48/H49 prove the
+rewrite and re-address refusals.
+
+### 6.2 Enqueue: atomic, snapshot-rendered, allowlisted
+
+`enqueue` writes with the caller's `TxClient` — no nested
+transaction, no outbox. The event and its notifications commit
+together or not at all: a notification cannot announce a
+rolled-back event, and cannot be lost after the event commits.
+The converse is deliberate: an enqueue failure fails the event.
+Silently losing the only notice of a cancellation or payout is
+worse than a retryable 500, and param validation makes the
+failure a programming error caught in tests. The one
+non-failure is a recipient who no longer exists (deleted
+between judgement and enqueue): nobody to notify, the row would
+cascade-delete anyway, so that recipient is skipped with a
+count-only warning. Suspended users still get rows.
+
+Title/body render at enqueue in the recipient's
+`preferred_language` and are stored as the snapshot push/SMS
+need at dispatch; `template_key` + resolved `params` stay
+beside it for T7.07's language-switch re-render. A bilingual
+name is passed as a `<name>En`/`<name>Ne` pair and collapsed
+to the recipient's language before storing, so a re-render
+keeps the original-language proper noun — the snapshot is the
+primary text either way. `type` mirrors `template_key`;
+`data` carries deep-link ids only, from a key allowlist.
+
+Params are an allowlist per template, exact and all required:
+order numbers, amounts, store/product/offer names, a rider's
+first name (cut to the first word by the service), a distance.
+A phone, delivery code, address, identity number, coupon code
+or free-text reason has no param to ride in on, and an
+undeclared param throws before any write (the whole batch is
+validated first). Values are control-stripped, trimmed and
+capped; braces render literally (interpolation is single-pass).
+Rendered bodies and param values are never logged.
+
+Dedupe: the caller names the event instance
+(`order.placed:<orderId>`), the stored key appends
+`:<userId>:<channel>`, and `ON CONFLICT … DO NOTHING` makes a
+replay a per-row no-op. Recurring events include their
+instance discriminator: assignment id for rider-assigned (a
+second rider after a drop notifies again), decision/review
+stamps for KYC, store and offer decisions, licence date for
+licence expiry.
+
+One SQL trap, found by the e2e: the channel parameter feeds
+both the `varchar` column and the `sent_at` CASE, and bare
+reuse makes PostgreSQL deduce two types (`42P08`) — both uses
+are cast `::text`.
+
+### 6.3 Channel and recipient policy
+
+`in_app` always (forced even if a caller passes other
+channels). `push` for events the recipient acts on or would
+otherwise miss. `sms` for exactly one event — the rider
+assignment offer, where the offer expires in seconds and a
+missed push is a missed delivery; SMS costs per message and
+everything else has an app surface. Console-workflow outcomes
+(offer approval, settlement) and order-preparing are in-app
+only. Push rows queue regardless of device tokens; T7.07
+resolves tokens at dispatch and marks no-device rows
+`skipped`, and likewise owns the no-SMS-provider answer for
+queued SMS rows.
+
+| Event                                                                                              | Recipients                  | Channels   |
+| -------------------------------------------------------------------------------------------------- | --------------------------- | ---------- |
+| Order placed                                                                                       | customer; owner + all staff | push       |
+| Accepted / ready / rider assigned / picked up / delivered / rejected / cancelled / weight-adjusted | customer                    | push       |
+| Preparing                                                                                          | customer                    | in-app     |
+| Order cancelled (customer, auto-cancel, failed delivery)                                           | owner + all staff           | push       |
+| Assignment offered                                                                                 | rider                       | push + SMS |
+| Refund processed / failed                                                                          | customer                    | push       |
+| Return requested                                                                                   | owner + managers            | push       |
+| Return approved / rejected / completed                                                             | customer                    | push       |
+| Replacement order completed                                                                        | owner + all staff           | push       |
+| KYC approved / rejected / documents reset / licence expired                                        | rider                       | push       |
+| Payout processed / rejected                                                                        | rider                       | push       |
+| Store approved / suspended / closed                                                                | owner + managers            | push       |
+| Offer approved / rejected                                                                          | owner + managers            | in-app     |
+| Settlement processed / failed                                                                      | owner + managers            | in-app     |
+| Low stock crossing                                                                                 | owner + all staff           | push       |
+
+Store scope follows the existing split: operations every hand
+at the bench acts on go to all staff; money and decisions go
+to owner + managers (the settlement/audit visibility rule).
+Admins get no notifications in the pilot: they work the T7.04
+queues, and notifying every admin of every event is unbounded
+noise; a bounded admin alert can join the catalog when a
+specific event proves it needs one. Weight adjustment notifies
+once, at `ready`, with the final total — not per re-weigh.
+Low stock is crossing-only (before/after snapshots around the
+ready sale conversion, a manual movement, or a threshold
+raise): selling further into an already-low product does not
+re-nag, restocking re-arms. Routine KYC document approvals do
+not notify; only the reset that pauses an approval and forces
+the rider offline does. A provider-pending refund does not
+notify; only processed/failed money decisions do.
+
+### 6.4 Verification
+
+Exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 3333 passed / 19 skipped (222
+files; notification unit 10 + e2e 5 included), API e2e
+1496 passed (60 files), shared 85 passed, `shared:check-i18n` 90 codes
+en+ne, `openapi:check` and `check:api-types` clean (161
+paths, 212 operations — unchanged, no new endpoints),
+`db:verify` green — 19 migrations, SQL 363 passed across 18
+suites (0019 adds 14), hardening 49 checks (H48/H49 new),
+concurrency 13 checks. The test database was recreated
+(`pnpm db:test-create`) before the API and e2e gates. The e2e
+walks a real order: KYC approval reaches the Nepali rider in
+Nepali; placement creates exactly one customer set and one
+store set (owner/manager English, plain staff Nepali) and an
+idempotent replay creates none, the delivery code nowhere in
+the rows; accept/preparing/weigh/ready notify each step with
+the weighed total once; the assignment offer queues
+in-app/push/SMS with distance only; accept/pickup/delivery
+name the rider's first name only; a processed refund notifies
+the amount; a rolled-back transaction leaves no row and a
+replayed enqueue inserts nothing. Unit tests pin the catalog
+to both dictionaries key-for-key and placeholder-for-
+placeholder, SMS to the assignment offer only, and the param
+allowlist against phone/code/reason smuggling.

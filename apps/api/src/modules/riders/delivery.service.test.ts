@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { RateLimiterService } from '../../cache/rate-limiter.service.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
@@ -256,6 +257,7 @@ function harness(options: HarnessOptions = {}) {
     audit as unknown as AuditService,
     config as unknown as AppConfig,
     limiter as unknown as RateLimiterService,
+    mockNotifications().service,
   );
   return { service, repo, dispatch, auditEvents, limiter, order: () => order };
 }

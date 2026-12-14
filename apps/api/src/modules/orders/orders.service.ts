@@ -5,6 +5,7 @@ import { AppError, Errors } from '../../common/errors/app-error.js';
 import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import { AppConfig } from '../../config/config.module.js';
 import { randomDigits } from '../../crypto/random.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
@@ -131,6 +132,7 @@ export class OrdersService {
     private readonly cart: CartService,
     private readonly audit: AuditService,
     private readonly config: AppConfig,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** `POST /me/orders`: place, or replay the order this key placed. */
@@ -350,6 +352,40 @@ export class OrdersService {
           ip: options.ip ?? null,
         });
 
+        // T7.06: customer confirmation + the store's new-order
+        // alert (owner and every staff hand — whoever is at the
+        // bench accepts), in this transaction. A replay returns
+        // above and enqueues nothing; the dedupe keys make even a
+        // re-run of this block a no-op.
+        const context = await this.notifications.orderContext(client, orderId);
+        if (context !== null) {
+          const storeRecipients = await this.notifications.storeUserIds(
+            client,
+            context.storeId,
+            'all',
+          );
+          await this.notifications.enqueueMany(client, [
+            {
+              userId: context.customerId,
+              templateKey: 'orderPlaced',
+              params: {
+                orderNumber: context.orderNumber,
+                storeNameEn: context.storeNameEn,
+                storeNameNe: context.storeNameNe,
+              },
+              dedupeKey: `order.placed:${orderId}`,
+              data: { entityType: 'order', entityId: orderId, orderId, storeId: context.storeId },
+            },
+            ...storeRecipients.map((userId) => ({
+              userId,
+              templateKey: 'storeNewOrder' as const,
+              params: { orderNumber: context.orderNumber, amount: context.total },
+              dedupeKey: `order.placed_store:${orderId}`,
+              data: { entityType: 'order', entityId: orderId, orderId, storeId: context.storeId },
+            })),
+          ]);
+        }
+
         return {
           order: toWire(placed, orderByInput(items, lines), deliveryCode),
           replayed: false,
@@ -467,6 +503,37 @@ export class OrdersService {
           },
           ip: options.ip ?? null,
         });
+        // T7.06: the customer's record and the store's alert, in
+        // this transaction. Whoever cancelled, both sides hear it
+        // from the system rather than discovering it in a queue.
+        const context = await this.notifications.orderContext(client, orderId);
+        if (context !== null) {
+          const storeRecipients = await this.notifications.storeUserIds(
+            client,
+            context.storeId,
+            'all',
+          );
+          await this.notifications.enqueueMany(client, [
+            {
+              userId: context.customerId,
+              templateKey: 'orderCancelled',
+              params: {
+                orderNumber: context.orderNumber,
+                storeNameEn: context.storeNameEn,
+                storeNameNe: context.storeNameNe,
+              },
+              dedupeKey: `order.cancelled:${orderId}`,
+              data: { entityType: 'order', entityId: orderId, orderId, storeId: context.storeId },
+            },
+            ...storeRecipients.map((userId) => ({
+              userId,
+              templateKey: 'storeOrderCancelled' as const,
+              params: { orderNumber: context.orderNumber },
+              dedupeKey: `order.cancelled_store:${orderId}`,
+              data: { entityType: 'order', entityId: orderId, orderId, storeId: context.storeId },
+            })),
+          ]);
+        }
         return toDetail(row!, items, history, refunds, summary);
       },
       // A deadlock against a store transition rolls back whole;

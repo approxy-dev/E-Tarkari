@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -91,7 +92,7 @@ interface HarnessOptions {
   assignmentOrderId?: string | null;
   counts?: { openOffers: number; totalOffers: number };
   radiusSetting?: unknown;
-  candidates?: Array<{ rider_id: string; distance_m: number }>;
+  candidates?: Array<{ rider_id: string; user_id: string; distance_m: number }>;
   offers?: OfferRow[];
   available?: AvailableOrderRow[];
   ownLive?: AssignmentRow | null;
@@ -191,6 +192,7 @@ function harness(options: HarnessOptions = {}) {
     db as unknown as DbService,
     repo as unknown as DispatchRepository,
     audit as unknown as AuditService,
+    mockNotifications().service,
   );
   return { service, repo, auditEvents, txActors };
 }
@@ -209,8 +211,8 @@ describe('offerReadyOrder', () => {
   it('offers to the candidates and audits each with the causing actor', async () => {
     const { service, repo, auditEvents } = harness({
       candidates: [
-        { rider_id: RIDER_ID, distance_m: 120 },
-        { rider_id: OTHER_RIDER_ID, distance_m: 340 },
+        { rider_id: RIDER_ID, user_id: RIDER_ID, distance_m: 120 },
+        { rider_id: OTHER_RIDER_ID, user_id: OTHER_RIDER_ID, distance_m: 340 },
       ],
     });
     const offered = await service.offerReadyOrder({} as TxClient, ORDER_ID, {
@@ -381,7 +383,7 @@ describe('reject', () => {
   it('rejects, audits, and re-dispatches to the next rider in the same tx', async () => {
     const { service, repo, auditEvents } = harness({
       counts: { openOffers: 4, totalOffers: 5 },
-      candidates: [{ rider_id: OTHER_RIDER_ID, distance_m: 900 }],
+      candidates: [{ rider_id: OTHER_RIDER_ID, user_id: OTHER_RIDER_ID, distance_m: 900 }],
     });
     const result = await service.reject(RIDER_USER, ASSIGNMENT_ID);
     expect(result.status).toBe('rejected');
@@ -483,7 +485,7 @@ describe('expireStaleOffers', () => {
         ],
       },
       counts: { openOffers: 0, totalOffers: 5 },
-      candidates: [{ rider_id: OTHER_RIDER_ID, distance_m: 900 }],
+      candidates: [{ rider_id: OTHER_RIDER_ID, user_id: OTHER_RIDER_ID, distance_m: 900 }],
       lockOrderThrowsFor: otherOrder,
     });
     const result = await service.expireStaleOffers(NOW.getTime());

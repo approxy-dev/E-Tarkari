@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value (ADR 0002).
 import { DbService } from '../../db/db.service.js';
@@ -255,14 +256,20 @@ export class MaintenanceJobs {
     @Optional()
     @Inject(STALE_READY_ORDER_ALERT_HOOK)
     staleReadyAlert?: StaleReadyOrderAlertHook,
+    // Optional for the same reason; stateless like AuditService,
+    // so the fallback is the real enqueue writer (T7.06).
+    @Optional() notifications?: NotificationService,
   ) {
     this.audit = audit ?? new AuditService();
+    this.notifications = notifications ?? new NotificationService();
     this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
-    this.dispatch = dispatch ?? new DispatchService(db, new DispatchRepository(), this.audit);
+    this.dispatch =
+      dispatch ?? new DispatchService(db, new DispatchRepository(), this.audit, this.notifications);
     this.staleReadyAlert = staleReadyAlert ?? new LoggingStaleReadyOrderAlertHook();
   }
 
   private readonly audit: AuditService;
+  private readonly notifications: NotificationService;
   private readonly moneyAlert: MoneyReconciliationAlertHook;
   private readonly dispatch: DispatchService;
   private readonly staleReadyAlert: StaleReadyOrderAlertHook;
@@ -734,6 +741,47 @@ export class MaintenanceJobs {
               queuedRefundAmount: queued.rows[0]?.amount ?? null,
             },
           });
+          // T7.06: an auto-cancel is a cancellation to both sides,
+          // notified in the cancelling transaction under the
+          // plain-cancel dedupe keys.
+          const context = await this.notifications.orderContext(client, order.id);
+          if (context !== null) {
+            const storeRecipients = await this.notifications.storeUserIds(
+              client,
+              context.storeId,
+              'all',
+            );
+            await this.notifications.enqueueMany(client, [
+              {
+                userId: context.customerId,
+                templateKey: 'orderCancelled',
+                params: {
+                  orderNumber: context.orderNumber,
+                  storeNameEn: context.storeNameEn,
+                  storeNameNe: context.storeNameNe,
+                },
+                dedupeKey: `order.cancelled:${order.id}`,
+                data: {
+                  entityType: 'order',
+                  entityId: order.id,
+                  orderId: order.id,
+                  storeId: context.storeId,
+                },
+              },
+              ...storeRecipients.map((userId) => ({
+                userId,
+                templateKey: 'storeOrderCancelled' as const,
+                params: { orderNumber: context.orderNumber },
+                dedupeKey: `order.cancelled_store:${order.id}`,
+                data: {
+                  entityType: 'order',
+                  entityId: order.id,
+                  orderId: order.id,
+                  storeId: context.storeId,
+                },
+              })),
+            ]);
+          }
           return true;
         });
         if (didCancel) cancelled += 1;
@@ -840,11 +888,12 @@ export class MaintenanceJobs {
     const expired = await this.db.withTx(null, async (client) => {
       const result = await client.query<{
         id: string;
+        user_id: string;
         old_status: string;
         license_expiry: string;
       }>(
         `WITH due AS (
-           SELECT id, status AS old_status, license_expiry
+           SELECT id, user_id, status AS old_status, license_expiry
              FROM riders
             WHERE kyc_status = 'approved' AND license_expiry <= $1::date
             FOR UPDATE
@@ -856,7 +905,7 @@ export class MaintenanceJobs {
             WHERE r.id = due.id
            RETURNING r.id
          )
-         SELECT due.id, due.old_status,
+         SELECT due.id, due.user_id, due.old_status,
                 due.license_expiry::text AS license_expiry
            FROM due JOIN flipped ON flipped.id = due.id
           ORDER BY due.license_expiry, due.id`,
@@ -882,6 +931,15 @@ export class MaintenanceJobs {
             licenseExpiry: row.license_expiry,
             licenseDocumentExpired: (doc.rowCount ?? 0) > 0,
           },
+        });
+        // T7.06: forced offline is notified in the flipping
+        // transaction, keyed by the licence date so a renewal
+        // that later lapses again notifies again.
+        await this.notifications.enqueue(client, {
+          userId: row.user_id,
+          templateKey: 'licenceExpired',
+          dedupeKey: `rider.licence_expired:${row.id}:${row.license_expiry}`,
+          data: { entityType: 'rider', entityId: row.id, riderId: row.id },
         });
       }
       return result.rows.length;

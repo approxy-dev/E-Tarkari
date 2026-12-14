@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import type { EncryptionService } from '../../crypto/crypto.module.js';
@@ -129,6 +130,7 @@ function harness(options: HarnessOptions = {}) {
     repo as unknown as MoneyRepository,
     audit as unknown as AuditService,
     encryption as unknown as EncryptionService,
+    mockNotifications().service,
   );
   return { service, repo, auditEvents, writes };
 }

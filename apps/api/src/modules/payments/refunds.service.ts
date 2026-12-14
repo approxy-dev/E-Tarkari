@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { PaymentMethod, RefundStatus, ResolutionType } from '@etarkari/shared/enums';
 // Value import: injected class, decorator metadata (ADR 0002).
 import { AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import {
@@ -92,6 +93,7 @@ export class RefundsService {
     private readonly repo: RefundsRepository,
     private readonly audit: AuditService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProviderPort,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** The queue (or any status slice), oldest first, keyset-paginated. */
@@ -219,6 +221,22 @@ export class RefundsService {
 
       const updated = await this.repo.markProcessed(client, refundId, caller.id, providerRef);
       if (updated === null) throw conflict(current.status, 'processed');
+      // T7.06: money back is notified in the processing
+      // transaction — never on the provider-pending answer above,
+      // where nothing has moved yet.
+      await this.notifications.enqueue(client, {
+        userId: current.customer_id,
+        templateKey: 'refundProcessed',
+        params: { orderNumber: current.order_number, amount: current.amount },
+        dedupeKey: `refund.processed:${refundId}`,
+        data: {
+          entityType: 'refund',
+          entityId: refundId,
+          refundId,
+          orderId: current.order_id,
+          storeId: current.store_id,
+        },
+      });
       return updated;
     });
     return toWire(row);
@@ -258,6 +276,22 @@ export class RefundsService {
         oldData: { status: current.status, reason: current.reason },
         data: { ...auditData(current, route.destination), reason: body.reason },
         ip: context.ip ?? null,
+      });
+      // T7.06: a failed refund is the customer's problem to chase,
+      // so they are told in the failing transaction. The reason
+      // itself stays on the refund row, not in a pushed body.
+      await this.notifications.enqueue(client, {
+        userId: current.customer_id,
+        templateKey: 'refundFailed',
+        params: { orderNumber: current.order_number, amount: current.amount },
+        dedupeKey: `refund.failed:${refundId}`,
+        data: {
+          entityType: 'refund',
+          entityId: refundId,
+          refundId,
+          orderId: current.order_id,
+          storeId: current.store_id,
+        },
       });
       return updated;
     });

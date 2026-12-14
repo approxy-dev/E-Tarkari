@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
@@ -99,6 +100,7 @@ export class SettlementService {
     private readonly repo: SettlementRepository,
     private readonly ownership: OwnershipService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** `GET /admin/settlements/candidates`: unsettled delivered orders for a store. */
@@ -341,6 +343,7 @@ export class SettlementService {
           },
           ip: options.ip ?? null,
         });
+        await this.notifyStore(client, row, 'settlementProcessed');
         return toSettlementWire(row);
       },
       { retries: 2 },
@@ -383,9 +386,48 @@ export class SettlementService {
           },
           ip: options.ip ?? null,
         });
+        await this.notifyStore(client, row, 'settlementFailed');
         return toSettlementWire(row);
       },
       { retries: 2 },
+    );
+  }
+
+  /**
+   * T7.06: settlement outcomes go to the owner + managers (the
+   * settlement-visibility split) as an in-app record in the
+   * deciding transaction — console money, not a push.
+   */
+  private async notifyStore(
+    client: TxClient,
+    row: SettlementRow,
+    templateKey: 'settlementProcessed' | 'settlementFailed',
+  ): Promise<void> {
+    const [context, recipients] = await Promise.all([
+      this.notifications.storeContext(client, row.store_id),
+      this.notifications.storeUserIds(client, row.store_id, 'managers'),
+    ]);
+    if (context === null) return;
+    await this.notifications.enqueueMany(
+      client,
+      recipients.map((userId) => ({
+        userId,
+        templateKey,
+        params: {
+          amount: row.net_amount,
+          storeNameEn: context.storeNameEn,
+          storeNameNe: context.storeNameNe,
+        },
+        dedupeKey:
+          `settlement.${templateKey === 'settlementProcessed' ? 'processed' : 'failed'}:` +
+          `${row.id}`,
+        data: {
+          entityType: 'settlement',
+          entityId: row.id,
+          settlementId: row.id,
+          storeId: row.store_id,
+        },
+      })),
     );
   }
 

@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { RIDER_DOC_TYPES, type RiderDocType } from '@etarkari/shared/enums';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationService } from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import {
@@ -70,9 +71,10 @@ import {
  * minted per detail read (≤ 5 min, actor-bound, audited on
  * fetch); the URL itself is never logged or audited.
  *
- * The rider is not notified: notifications are Phase 7. Until
- * then the rider sees the decision and rejection reason on
- * `GET /me/rider`.
+ * The rider is notified of each decision in the deciding
+ * transaction (T7.06), in their preferred language; the
+ * rejection reason itself stays on `GET /me/rider`, never in a
+ * pushed body.
  */
 
 /** Shape check only; a malformed id is a nonexistent rider, not a 422. */
@@ -99,6 +101,7 @@ export class AdminRidersService {
     private readonly audit: AuditService,
     private readonly encryption: EncryptionService,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** The KYC queue (or any slice), oldest first, keyset-paginated. */
@@ -230,6 +233,19 @@ export class AdminRidersService {
         },
         ip: context.ip ?? null,
       });
+      // T7.06: only the consequential document review notifies —
+      // one that pauses an approval and forces the rider offline.
+      // Routine document approvals are visible in the app and
+      // would be push noise. Keyed by the review stamp so a later
+      // reset notifies again.
+      if (resetKyc) {
+        await this.notifications.enqueue(client, {
+          userId: current.user_id,
+          templateKey: 'kycDocumentsNeedAttention',
+          dedupeKey: `rider.kyc_reset:${riderId}:${type}:${reviewed.reviewedAt.toISOString()}`,
+          data: { entityType: 'rider', entityId: riderId, riderId },
+        });
+      }
       return {
         docType: type,
         status: body.status,
@@ -336,6 +352,20 @@ export class AdminRidersService {
           ...(reason === undefined ? {} : { reason }),
         },
         ip: context.ip ?? null,
+      });
+      // T7.06: the rider hears the decision in the deciding
+      // transaction, in their preferred language. The reason
+      // stays on the profile (the app shows it), never in a
+      // pushed body. Keyed by the review stamp: KYC can be
+      // decided, reset and decided again, and each decision
+      // notifies once.
+      await this.notifications.enqueue(client, {
+        userId: updated.user_id,
+        templateKey: action === 'approve' ? 'kycApproved' : 'kycRejected',
+        dedupeKey:
+          `rider.kyc_${action === 'approve' ? 'approved' : 'rejected'}:${riderId}:` +
+          `${updated.kyc_reviewed_at?.toISOString() ?? 'unstamped'}`,
+        data: { entityType: 'rider', entityId: riderId, riderId },
       });
       return updated;
     });

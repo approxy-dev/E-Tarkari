@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -454,6 +455,7 @@ function build(options: BuildOptions = {}) {
     cart as unknown as CartService,
     audit as unknown as AuditService,
     config as unknown as AppConfig,
+    mockNotifications().service,
   );
   return { service, repo, checkoutRepo, discounts, cart, audit, calls };
 }

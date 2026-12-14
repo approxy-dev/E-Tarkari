@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -131,7 +132,7 @@ function build(options: { store?: AdminStoreRow | null } = {}): Fakes {
   } as unknown as StoragePort;
 
   return {
-    service: new AdminStoresService(db, repo, audit, storage),
+    service: new AdminStoresService(db, repo, audit, storage, mockNotifications().service),
     transition,
     updateCommission,
     auditRecord,

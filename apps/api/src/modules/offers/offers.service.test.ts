@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mockNotifications } from '../../common/notifications/notification-mock.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
@@ -177,7 +178,7 @@ function build(
   const auditRecord = vi.fn(async () => true);
   const audit = { record: auditRecord } as unknown as AuditService;
   return {
-    service: new OffersService(db, repo, audit),
+    service: new OffersService(db, repo, audit, mockNotifications().service),
     insert,
     update,
     setApproval,

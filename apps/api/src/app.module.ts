@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { LoggerModule } from 'nestjs-pino';
 import { AppConfig, ConfigModule } from './config/config.module.js';
 import { DbModule } from './db/db.module.js';
+import { NotificationsModule } from './common/notifications/notifications.module.js';
 import { CacheModule } from './cache/cache.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { PublicConfigModule } from './modules/app-config/public-config.module.js';
@@ -58,6 +59,9 @@ import { RidersModule } from './modules/riders/riders.module.js';
         }),
     }),
     DbModule,
+    // T7.06. Notification enqueue, global like DbModule: nearly
+    // every feature module writes rows in its own transaction.
+    NotificationsModule,
     CacheModule,
     CryptoModule,
     SmsModule,

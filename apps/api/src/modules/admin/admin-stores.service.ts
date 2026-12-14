@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AUDIT_ACTIONS, AuditService, type AuditAction } from '../../common/audit/audit.service.js';
+import {
+  NotificationService,
+  type NotificationTemplateKey,
+} from '../../common/notifications/notification.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import {
@@ -33,6 +37,12 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 /** The cursor timestamp shape `created_at_cursor` mints (microseconds, UTC). */
 const CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
+const NOTIFICATION_TEMPLATE: Readonly<Record<StoreTransitionAction, NotificationTemplateKey>> = {
+  approve: 'storeApproved',
+  suspend: 'storeSuspended',
+  close: 'storeClosed',
+};
+
 const AUDIT_ACTION: Readonly<Record<StoreTransitionAction, AuditAction>> = {
   approve: AUDIT_ACTIONS.storeApprove,
   suspend: AUDIT_ACTIONS.storeSuspend,
@@ -65,8 +75,9 @@ const AUDIT_ACTION: Readonly<Record<StoreTransitionAction, AuditAction>> = {
  * the trigger's `stores.update` already carries old/new rate, and
  * there is no reason to record (roadmap: "audited by trigger").
  *
- * The owner is not notified: notifications are Phase 7. Until then
- * the owner sees the new status on `GET /stores/mine`.
+ * The owner and managers are notified of each transition in the
+ * deciding transaction (T7.06); the reason stays in the audit row
+ * and the console, never in a pushed body.
  */
 @Injectable()
 export class AdminStoresService {
@@ -75,6 +86,7 @@ export class AdminStoresService {
     private readonly repo: AdminStoresRepository,
     private readonly audit: AuditService,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
+    private readonly notifications: NotificationService,
   ) {}
 
   /** The approval queue (or any status slice), oldest first, keyset-paginated. */
@@ -201,6 +213,20 @@ export class AdminStoresService {
         },
         ip: context.ip ?? null,
       });
+      // T7.06 (see header). Keyed by the transition stamp: a
+      // store can be suspended, re-approved and suspended again,
+      // and each decision notifies once.
+      const recipients = await this.notifications.storeUserIds(client, storeId, 'managers');
+      await this.notifications.enqueueMany(
+        client,
+        recipients.map((userId) => ({
+          userId,
+          templateKey: NOTIFICATION_TEMPLATE[action],
+          params: { storeNameEn: updated.name_en, storeNameNe: updated.name_ne },
+          dedupeKey: `store.${action}:${storeId}:${updated.updated_at.toISOString()}`,
+          data: { entityType: 'store', entityId: storeId, storeId },
+        })),
+      );
       return updated;
     });
     return this.toAdminStore(row, caller);
