@@ -603,6 +603,31 @@ export const RATE_LIMITS = {
     limit: 60,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Pull-listing reads (T6.05): per user, the offer-read bound.
+   * The rider refreshes the available list while online looking
+   * for work; 120/min caps a stuck poll loop while leaving a
+   * 5-second refresh an order of magnitude of headroom. The
+   * answer is ready orders near the caller's own pin only.
+   */
+  riderAvailableOrderReads: {
+    bucket: 'riderAvailableOrderReads',
+    key: 'user',
+    limit: 120,
+    windowSeconds: 60,
+  },
+  /**
+   * Pull claims (T6.05): per user, the accept/reject bound. A
+   * claim assigns an order and cancels its open offers, so the
+   * bucket bounds claim churn (and probing order ids) while
+   * absorbing double-taps and flaky-network retries.
+   */
+  riderAvailableOrderClaims: {
+    bucket: 'riderAvailableOrderClaims',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

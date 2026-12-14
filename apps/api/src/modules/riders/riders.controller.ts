@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -23,17 +24,20 @@ import { clientIp } from '../../common/util/ip.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
 import {
   AttachRiderDocumentBodySchema,
+  AvailableOrdersQuerySchema,
   CreateRiderBodySchema,
   RiderLocationBodySchema,
   RiderOnlineBodySchema,
   UpdateRiderBodySchema,
   type AttachRiderDocumentBody,
+  type AvailableOrdersQuery,
   type CreateRiderBody,
   type RiderAvailability,
   type RiderLocationBody,
   type RiderLocationResponse,
   type RiderAssignment,
   type RiderAssignmentOffers,
+  type RiderAvailableOrders,
   type RiderOnlineBody,
   type RiderProfile,
   type UpdateRiderBody,
@@ -43,9 +47,10 @@ import { RidersService } from './riders.service.js';
 
 /**
  * `/me/rider` (T6.01, availability + location T6.03, dispatch
- * offers T6.04): rider onboarding, the caller's own KYC profile,
- * going online/offline with location pings, and the open
- * dispatch offers made to the caller. Rider-only at the class level — the role is chosen at
+ * offers T6.04, pull listing T6.05): rider onboarding, the
+ * caller's own KYC profile, going online/offline with location
+ * pings, the open dispatch offers made to the caller, and the
+ * ready orders near the caller they may claim. Rider-only at the class level — the role is chosen at
  * OTP signup (T2.12) and onboarding does not grant it, so a
  * customer/store/admin caller is 403 here. Unsafe methods carry
  * `CsrfGuard` for cookie-authenticated callers; bearer callers are
@@ -151,6 +156,27 @@ export class RidersController {
     @Req() request: Request,
   ): Promise<RiderAssignment> {
     return this.dispatch.accept(caller, id, { ip: clientIp(request) });
+  }
+
+  @Get('available-orders')
+  @RateLimit(RATE_LIMITS.riderAvailableOrderReads)
+  listAvailableOrders(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Query(new ZodValidationPipe(AvailableOrdersQuerySchema)) query: AvailableOrdersQuery,
+  ): Promise<RiderAvailableOrders> {
+    return this.dispatch.listAvailable(caller, query);
+  }
+
+  @Post('available-orders/:orderId/claim')
+  @HttpCode(201)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAvailableOrderClaims)
+  claimAvailableOrder(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('orderId') orderId: string,
+    @Req() request: Request,
+  ): Promise<RiderAssignment> {
+    return this.dispatch.claim(caller, orderId, { ip: clientIp(request) });
   }
 
   @Post('assignments/:id/reject')

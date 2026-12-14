@@ -529,10 +529,15 @@ export const AUDIT_ACTIONS = {
    */
   assignmentOffer: 'assignment.offer',
   /**
-   * An offer was accepted (T6.04) — by the rider, or by an admin
-   * manual assign (`via: 'admin_manual'`, actor the admin; the
-   * assignment row is created already-accepted, so there is no
-   * separate offer row for it). The DB trigger assigned the
+   * An offer was accepted (T6.04) — by the rider
+   * (`via: 'rider_accept'`), by a pull claim (T6.05,
+   * `via: 'rider_claim'`; the row is created already-accepted
+   * unless the claim took the rider's own open offer), or by
+   * an admin manual assign (`via: 'admin_manual'`, actor the
+   * admin; the assignment row is created already-accepted, so
+   * there is no separate offer row for it). One accept event
+   * for all three causes, told apart by `via` — no separate
+   * claim action. The DB trigger assigned the
    * order, busied the rider and cancelled the other open offers
    * in the same transaction; this row is the actor record.
    * Data: order id/number, rider id, store id, `via`.

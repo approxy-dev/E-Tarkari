@@ -230,6 +230,12 @@ export interface paths {
   "/api/v1/me/rider/assignments/{id}/reject": {
     post: operations["rejectRiderAssignment"];
   };
+  "/api/v1/me/rider/available-orders": {
+    get: operations["listRiderAvailableOrders"];
+  };
+  "/api/v1/me/rider/available-orders/{orderId}/claim": {
+    post: operations["claimRiderAvailableOrder"];
+  };
   "/api/v1/me/rider/documents/{docType}": {
     put: operations["attachRiderDocument"];
   };
@@ -922,6 +928,15 @@ export interface components {
        * A confirmed `rider_document` upload owned by the caller (upload and confirm through `/me/uploads` first). Another user’s upload, an unconfirmed one, or a different purpose is refused with the same 422.
        */
       uploadId: string;
+    };
+    /**
+     * Available-orders query.
+     */
+    AvailableOrdersQuery: {
+      /**
+       * Pickup radius in metres from the rider’s current pin, 100 to 50000. Omit for the platform dispatch radius.
+       */
+      radiusM?: number;
     };
     /**
      * Batch list query.
@@ -4545,6 +4560,72 @@ export interface components {
       status: "offline" | "online" | "busy";
     };
     /**
+     * One ready, unassigned order near the rider. Carries no customer name, phone, address or drop location — those follow claiming.
+     */
+    RiderAvailableOrder: {
+      /**
+       * Metres from the store to the customer (the order’s delivery snapshot), or null when it was not recorded. No customer address or pin is disclosed before claiming.
+       */
+      deliveryDistanceM: number | null;
+      /**
+       * How many order lines to collect.
+       */
+      itemCount: number;
+      /**
+       * The ready order to claim.
+       */
+      orderId: string;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      /**
+       * The order total, NPR decimal string (the COD amount to collect).
+       */
+      orderTotal: string;
+      paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
+      /**
+       * Metres from the rider’s current pin to the store, rounded.
+       */
+      pickupDistanceM: number;
+      /**
+       * Seconds since the order became ready, judged by the server clock.
+       */
+      readyAgeSeconds: number | null;
+      /**
+       * ISO 8601 time the store marked the order ready.
+       */
+      readyAt: string | null;
+      /**
+       * What the rider earns for this delivery, NPR decimal string: the gross delivery fee at the rider’s commission rate plus the per-delivery bonus — the same formula the DB snapshots as `rider_fee` at delivery.
+       */
+      riderFeeEstimate: string;
+      store: {
+        /**
+         * The store address, for the pickup.
+         */
+        addressText: string;
+        id: string;
+        latitude: number;
+        longitude: number;
+        nameEn: string;
+        nameNe: string;
+      };
+    };
+    /**
+     * Orders the rider may claim right now.
+     */
+    RiderAvailableOrders: {
+      /**
+       * Ready, unassigned orders, nearest first (at most 50).
+       */
+      items: Array<components["schemas"]["RiderAvailableOrder"]>;
+      /**
+       * The effective pickup radius judged, in metres.
+       */
+      radiusM: number;
+    };
+    /**
      * One attached KYC document. Private: no file key, no public URL.
      */
     RiderDocument: {
@@ -7550,6 +7631,90 @@ export interface operations {
       };
       /**
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Claim a ready order
+   *
+   * Rider role only. Claiming creates the assignment and accepts it in one transaction: the order becomes `rider_assigned`, the caller busy, and the order’s other open offers cancelled, atomically. Claiming an order the caller already holds an open offer on accepts that offer; claiming their own live assignment again is an idempotent success. A taken or no-longer-ready order is 409 `ASSIGNMENT_NOT_AVAILABLE` — the loser of a claim race gets the same code; drop the card and re-list. The caller must be KYC-approved (403 `KYC_REQUIRED`), online (409 `RIDER_OFFLINE` / `RIDER_BUSY`) with a fresh pin (422 `LOCATION_REQUIRED`), and the pickup must lie within 50 km of that pin. No body. Cookie-authenticated callers must send the CSRF header.
+   */
+  claimRiderAvailableOrder: {
+    parameters: {
+      path: {
+        /**
+         * The ready order to claim.
+         */
+        orderId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Claimed; the order is `rider_assigned`.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["RiderAssignment"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order, or not onboarded yet.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ASSIGNMENT_NOT_AVAILABLE` when the order was taken or is no longer ready; `RIDER_OFFLINE` / `RIDER_BUSY` when the caller cannot take work.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `LOCATION_REQUIRED` without a fresh pin.
        */
       422: {
         content: {
@@ -14400,6 +14565,90 @@ export interface operations {
     };
   };
   /**
+   * List ready orders near me to claim
+   *
+   * Rider role only; 404 before onboarding. Ready, unassigned orders within `radiusM` of the caller’s current pin (default: the platform dispatch radius), nearest first, at most 50. This is a work queue, not a browse: the caller must be KYC-approved (403 `KYC_REQUIRED`), online (409 `RIDER_OFFLINE`; `RIDER_BUSY` mid-delivery) with a location ping no older than 5 minutes (422 `LOCATION_REQUIRED`) — an empty list only means no ready work in radius. Orders already offered to the caller are excluded (they are on the assignments list); orders the caller previously rejected may appear and be claimed. Each item carries the store, pickup and delivery distances, fee estimate, total, item count and ready age — no customer name, phone, address or drop location before claiming.
+   */
+  listRiderAvailableOrders: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Pickup radius in metres from the rider’s current pin, 100 to 50000. Omit for the platform dispatch radius.
+         */
+        radiusM?: number;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The claimable orders and the effective radius.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderAvailableOrders"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: this rider account has not onboarded yet.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `RIDER_OFFLINE` / `RIDER_BUSY`: not available for work.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `LOCATION_REQUIRED` without a fresh pin, or `VALIDATION_ERROR` for a radius outside 100–50000 metres.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List a product’s batches
    *
    * Admin, the store owner, or any staff of the store; cross-store 404. One keyset page in expiry order (soonest first, undated last, then received order — FEFO order), optionally filtered by `status`. Every status is listed without the filter, discarded included: the list is the batch history.
@@ -18852,6 +19101,7 @@ export const OPERATION_ROUTES = {
   approveStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/approve" },
   attachRiderDocument: { method: "PUT", path: "/api/v1/me/rider/documents/{docType}" },
   cancelOrder: { method: "POST", path: "/api/v1/me/orders/{id}/cancel" },
+  claimRiderAvailableOrder: { method: "POST", path: "/api/v1/me/rider/available-orders/{orderId}/claim" },
   clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   completeStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/complete" },
@@ -18947,6 +19197,7 @@ export const OPERATION_ROUTES = {
   listOrders: { method: "GET", path: "/api/v1/me/orders" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   listRiderAssignments: { method: "GET", path: "/api/v1/me/rider/assignments" },
+  listRiderAvailableOrders: { method: "GET", path: "/api/v1/me/rider/available-orders" },
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },
   listStoreOffers: { method: "GET", path: "/api/v1/stores/{id}/offers" },

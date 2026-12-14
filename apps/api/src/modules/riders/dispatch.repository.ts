@@ -45,6 +45,10 @@ export interface DispatchRiderRow extends Row {
   status: RiderStatus;
   /** `YYYY-MM-DD` (the DATE column rendered as text). */
   license_expiry: string;
+  /** When the pin was last recorded; the pull listing judges its age. */
+  location_updated_at: Date | null;
+  /** Whether a pin exists at all (the pin itself never leaves SQL). */
+  has_location: boolean;
 }
 
 /** One candidate rider, nearest first; the row is locked. */
@@ -99,6 +103,26 @@ export interface OfferRow extends Row {
   payment_method: PaymentMethod;
   item_count: number;
   ready_at: Date | null;
+}
+
+/** One ready order as the pull listing renders it. No customer facts. */
+export interface AvailableOrderRow extends Row {
+  order_id: string;
+  order_number: string;
+  store_id: string;
+  store_name_en: string;
+  store_name_ne: string;
+  store_address_text: string;
+  store_latitude: number;
+  store_longitude: number;
+  pickup_distance_m: number;
+  delivery_distance_m: number | null;
+  rider_fee_estimate: string;
+  order_total: string;
+  payment_method: PaymentMethod;
+  item_count: number;
+  ready_at: Date | null;
+  ready_age_seconds: number | null;
 }
 
 /** One offer the expiry job flipped, for its audit row. */
@@ -266,7 +290,9 @@ export class DispatchRepository {
   ): Promise<DispatchRiderRow | null> {
     const { rows } = await client.query<DispatchRiderRow>(
       `SELECT id, user_id, kyc_status, status,
-              license_expiry::text AS license_expiry
+              license_expiry::text AS license_expiry,
+              location_updated_at,
+              (current_location IS NOT NULL) AS has_location
          FROM riders WHERE user_id = $1${forUpdate ? ' FOR UPDATE' : ''}`,
       [userId],
     );
@@ -281,7 +307,9 @@ export class DispatchRepository {
   ): Promise<DispatchRiderRow | null> {
     const { rows } = await client.query<DispatchRiderRow>(
       `SELECT id, user_id, kyc_status, status,
-              license_expiry::text AS license_expiry
+              license_expiry::text AS license_expiry,
+              location_updated_at,
+              (current_location IS NOT NULL) AS has_location
          FROM riders WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''}`,
       [riderId],
     );
@@ -394,6 +422,121 @@ export class DispatchRepository {
       [assignmentId, status],
     );
     return result.rowCount ?? 0;
+  }
+
+  /**
+   * The pull listing (T6.05): ready, unassigned orders near the
+   * rider, nearest first, through `available_orders_for_rider`
+   * — the DB function owns the ready/unassigned/online/KYC/
+   * radius judgement and the fee-estimate formula, so push and
+   * pull cannot drift. The joins add only what the function
+   * does not return (store address/pin, item count, ready age);
+   * no customer column is selected. Orders already offered to
+   * this rider (open and unexpired) are excluded: they are on
+   * the assignments list with a countdown, and listing them
+   * here too would present one job as two. A prior rejected/
+   * expired/cancelled assignment does **not** exclude — pull
+   * is rider-initiated, so a change of mind is claimable even
+   * though push never re-asks (the loop bound is push's).
+   */
+  async listAvailableOrders(
+    client: TxClient,
+    riderId: string,
+    radiusM: number,
+    limit: number,
+  ): Promise<AvailableOrderRow[]> {
+    const { rows } = await client.query<AvailableOrderRow>(
+      `SELECT a.order_id, a.order_number::text AS order_number,
+              a.store_id, a.store_name_en, a.store_name_ne,
+              s.address_text AS store_address_text,
+              ST_Y(s.location::geometry) AS store_latitude,
+              ST_X(s.location::geometry) AS store_longitude,
+              round(a.pickup_distance_m)::int AS pickup_distance_m,
+              a.delivery_distance_m,
+              a.rider_fee_estimate::text AS rider_fee_estimate,
+              a.order_total::text AS order_total,
+              a.pay_method AS payment_method,
+              (SELECT count(*)::int FROM order_items i WHERE i.order_id = o.id)
+                AS item_count,
+              o.ready_at,
+              CASE WHEN o.ready_at IS NULL THEN NULL
+                   ELSE GREATEST(0, floor(extract(epoch FROM (now() - o.ready_at)))::int)
+              END AS ready_age_seconds
+         FROM available_orders_for_rider($1, $2) a
+         JOIN orders o ON o.id = a.order_id
+         JOIN stores s ON s.id = a.store_id
+        WHERE NOT EXISTS (
+                SELECT 1 FROM rider_assignments mine
+                 WHERE mine.order_id = a.order_id
+                   AND mine.rider_id = $1
+                   AND mine.status = 'offered'
+                   AND mine.expires_at > now()
+              )
+        ORDER BY a.pickup_distance_m, a.order_id
+        LIMIT $3`,
+      [riderId, radiusM, limit],
+    );
+    return rows;
+  }
+
+  /**
+   * The caller's live assignment on one order, locked: an
+   * accepted row (a claim retry) or an open unexpired offer
+   * (claiming it accepts that offer). Decided rows — rejected,
+   * expired, cancelled — are history the claim writes past,
+   * so they are not returned.
+   */
+  async lockOwnLiveAssignmentForOrder(
+    client: TxClient,
+    orderId: string,
+    riderId: string,
+  ): Promise<AssignmentRow | null> {
+    const { rows } = await client.query<AssignmentRow>(
+      `SELECT ${ASSIGNMENT_COLUMNS}
+         FROM rider_assignments a
+         JOIN orders o ON o.id = a.order_id
+        WHERE a.order_id = $1 AND a.rider_id = $2
+          AND (a.status = 'accepted'
+               OR (a.status = 'offered' AND a.expires_at > now()))
+        ORDER BY a.offered_at DESC, a.id DESC
+        LIMIT 1
+        FOR UPDATE OF a`,
+      [orderId, riderId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** Whether the rider already carries an order (the busy belt, §3.2). */
+  async hasActiveDelivery(client: TxClient, riderId: string): Promise<boolean> {
+    const { rows } = await client.query<{ active: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM orders
+          WHERE rider_id = $1 AND status IN ('rider_assigned', 'picked_up')
+       ) AS active`,
+      [riderId],
+    );
+    return rows[0]?.active ?? false;
+  }
+
+  /**
+   * Metres from the rider's pin to the order's store, rounded,
+   * or null when the rider has no pin. The claim's outer bound
+   * is judged on this; the pin itself never leaves SQL.
+   */
+  async pickupDistanceM(
+    client: TxClient,
+    orderId: string,
+    riderId: string,
+  ): Promise<number | null> {
+    const { rows } = await client.query<{ distance_m: number | null }>(
+      `SELECT round(ST_Distance(r.current_location, s.location))::int AS distance_m
+         FROM orders o
+         JOIN stores s ON s.id = o.store_id
+         JOIN riders r ON r.id = $2
+        WHERE o.id = $1`,
+      [orderId, riderId],
+    );
+    return rows[0]?.distance_m ?? null;
   }
 
   /**

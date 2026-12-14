@@ -4,8 +4,10 @@ import { z } from '../registry.js';
 import { ErrorEnvelopeSchema } from '../schemas/common.schema.js';
 import {
   AdminAssignOrderBodySchema,
+  AvailableOrdersQuerySchema,
   RiderAssignmentOffersSchema,
   RiderAssignmentSchema,
+  RiderAvailableOrdersSchema,
 } from '../schemas/rider.schema.js';
 import {
   COMMON_ERROR_RESPONSES,
@@ -15,8 +17,10 @@ import {
 } from './health.paths.js';
 
 /**
- * Registers the dispatch operations (T6.04): the rider's open
- * offers, accept/reject, and the admin manual assign. The
+ * Registers the dispatch operations (T6.04) and the pull
+ * listing (T6.05): the rider's open offers, accept/reject, the
+ * ready orders near the rider and claiming one, and the admin
+ * manual assign. The
  * `x-roles` values duplicate the controllers' `@Roles(...)`;
  * `compareRoutes` checks the two agree at boot.
  */
@@ -38,6 +42,10 @@ const assignmentIdParam = z.object({
 
 const orderIdParam = z.object({
   id: z.string().uuid().openapi({ description: 'The ready order to assign.' }),
+});
+
+const claimOrderIdParam = z.object({
+  orderId: z.string().uuid().openapi({ description: 'The ready order to claim.' }),
 });
 
 export function registerDispatchPaths(registry: OpenAPIRegistry): void {
@@ -124,6 +132,84 @@ export function registerDispatchPaths(registry: OpenAPIRegistry): void {
       403: FORBIDDEN_RESPONSE,
       404: errorResponse('`NOT_FOUND`: no such assignment for this rider.'),
       409: errorResponse('`ASSIGNMENT_NOT_AVAILABLE`: the offer was already decided.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('me', 'rider/available-orders'),
+    operationId: 'listRiderAvailableOrders',
+    summary: 'List ready orders near me to claim',
+    description:
+      'Rider role only; 404 before onboarding. Ready, unassigned ' +
+      'orders within `radiusM` of the caller’s current pin ' +
+      '(default: the platform dispatch radius), nearest first, ' +
+      'at most 50. This is a work queue, not a browse: the ' +
+      'caller must be KYC-approved (403 `KYC_REQUIRED`), online ' +
+      '(409 `RIDER_OFFLINE`; `RIDER_BUSY` mid-delivery) with a ' +
+      'location ping no older than 5 minutes (422 ' +
+      '`LOCATION_REQUIRED`) — an empty list only means no ready ' +
+      'work in radius. Orders already offered to the caller are ' +
+      'excluded (they are on the assignments list); orders the ' +
+      'caller previously rejected may appear and be claimed. ' +
+      'Each item carries the store, pickup and delivery ' +
+      'distances, fee estimate, total, item count and ready ' +
+      'age — no customer name, phone, address or drop location ' +
+      'before claiming.',
+    tags: ['riders'],
+    'x-roles': ['rider'],
+    security: [{ bearerAuth: [] }],
+    request: { query: AvailableOrdersQuerySchema },
+    responses: {
+      200: ok('The claimable orders and the effective radius.', RiderAvailableOrdersSchema),
+      401: UNAUTHORIZED_RESPONSE,
+      403: errorResponse('`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.'),
+      404: errorResponse('`NOT_FOUND`: this rider account has not onboarded yet.'),
+      409: errorResponse('`RIDER_OFFLINE` / `RIDER_BUSY`: not available for work.'),
+      422: errorResponse(
+        '`LOCATION_REQUIRED` without a fresh pin, or `VALIDATION_ERROR` ' +
+          'for a radius outside 100–50000 metres.',
+      ),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me', 'rider/available-orders/{orderId}/claim'),
+    operationId: 'claimRiderAvailableOrder',
+    summary: 'Claim a ready order',
+    description:
+      'Rider role only. Claiming creates the assignment and ' +
+      'accepts it in one transaction: the order becomes ' +
+      '`rider_assigned`, the caller busy, and the order’s other ' +
+      'open offers cancelled, atomically. Claiming an order ' +
+      'the caller already holds an open offer on accepts that ' +
+      'offer; claiming their own live assignment again is an ' +
+      'idempotent success. A taken or no-longer-ready order is ' +
+      '409 `ASSIGNMENT_NOT_AVAILABLE` — the loser of a claim ' +
+      'race gets the same code; drop the card and re-list. The ' +
+      'caller must be KYC-approved (403 `KYC_REQUIRED`), online ' +
+      '(409 `RIDER_OFFLINE` / `RIDER_BUSY`) with a fresh pin ' +
+      '(422 `LOCATION_REQUIRED`), and the pickup must lie ' +
+      'within 50 km of that pin. No body. ' +
+      'Cookie-authenticated callers must send the CSRF header.',
+    tags: ['riders'],
+    'x-roles': ['rider'],
+    security: [{ bearerAuth: [] }],
+    request: { params: claimOrderIdParam },
+    responses: {
+      201: ok('Claimed; the order is `rider_assigned`.', RiderAssignmentSchema),
+      401: UNAUTHORIZED_RESPONSE,
+      403: errorResponse('`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.'),
+      404: errorResponse('`NOT_FOUND`: no such order, or not onboarded yet.'),
+      409: errorResponse(
+        '`ASSIGNMENT_NOT_AVAILABLE` when the order was taken or is ' +
+          'no longer ready; `RIDER_OFFLINE` / `RIDER_BUSY` when the ' +
+          'caller cannot take work.',
+      ),
+      422: errorResponse('`LOCATION_REQUIRED` without a fresh pin.'),
       ...COMMON_ERROR_RESPONSES,
     },
   });

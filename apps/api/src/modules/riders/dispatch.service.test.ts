@@ -5,6 +5,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import type { DbService, TxClient } from '../../db/db.service.js';
 import type {
   AssignmentRow,
+  AvailableOrderRow,
   DispatchOrderRow,
   DispatchRepository,
   DispatchRiderRow,
@@ -13,10 +14,12 @@ import type {
 import { DispatchService } from './dispatch.service.js';
 
 /**
- * Dispatch decisions against fakes (T6.04): the offer caps and
- * audit actor, the accept race loser's code, expiry and
- * idempotent retries, reject re-dispatch, the admin assign's
- * no-override gates, and the expiry job's per-order isolation.
+ * Dispatch decisions against fakes (T6.04, pull listing
+ * T6.05): the offer caps and audit actor, the accept race
+ * loser's code, expiry and idempotent retries, reject
+ * re-dispatch, the admin assign's no-override gates, the
+ * expiry job's per-order isolation, and the pull gate/claim
+ * paths.
  * The e2e suite proves the same against real PostgreSQL,
  * including the concurrent-accept race itself.
  */
@@ -46,6 +49,8 @@ function riderRow(overrides: Partial<DispatchRiderRow> = {}): DispatchRiderRow {
     kyc_status: 'approved',
     status: 'online',
     license_expiry: '2030-01-15',
+    location_updated_at: new Date(),
+    has_location: true,
     ...overrides,
   };
 }
@@ -88,6 +93,10 @@ interface HarnessOptions {
   radiusSetting?: unknown;
   candidates?: Array<{ rider_id: string; distance_m: number }>;
   offers?: OfferRow[];
+  available?: AvailableOrderRow[];
+  ownLive?: AssignmentRow | null;
+  activeDelivery?: boolean;
+  pickupDistanceM?: number | null;
   staleOrderIds?: string[];
   flippedByOrder?: Record<string, unknown[]>;
   lockOrderThrowsFor?: string;
@@ -113,12 +122,20 @@ function harness(options: HarnessOptions = {}) {
       expires_at: new Date(NOW.getTime() + 30_000),
       responded_at: null,
     })),
-    insertAccepted: vi.fn(async () => ({
-      id: ASSIGNMENT_ID,
-      offered_at: NOW,
-      expires_at: new Date(NOW.getTime() + 30_000),
-      responded_at: NOW,
-    })),
+    insertAccepted: vi.fn(async () => {
+      assignment = assignmentRow({
+        status: 'accepted',
+        responded_at: NOW,
+        order_status: 'rider_assigned',
+        order_rider_id: RIDER_ID,
+      });
+      return {
+        id: ASSIGNMENT_ID,
+        offered_at: NOW,
+        expires_at: new Date(NOW.getTime() + 30_000),
+        responded_at: NOW,
+      };
+    }),
     riderByUserId: vi.fn(async () => (options.rider === undefined ? riderRow() : options.rider)),
     riderById: vi.fn(async () => (options.rider === undefined ? riderRow() : options.rider)),
     assignmentOrderId: vi.fn(async () =>
@@ -127,6 +144,12 @@ function harness(options: HarnessOptions = {}) {
     lockAssignmentForRider: vi.fn(async () => assignment),
     assignmentById: vi.fn(async () => assignment),
     listOffers: vi.fn(async () => options.offers ?? []),
+    listAvailableOrders: vi.fn(async () => options.available ?? []),
+    lockOwnLiveAssignmentForOrder: vi.fn(async () => options.ownLive ?? null),
+    hasActiveDelivery: vi.fn(async () => options.activeDelivery ?? false),
+    pickupDistanceM: vi.fn(async () =>
+      options.pickupDistanceM === undefined ? 250 : options.pickupDistanceM,
+    ),
     respondToOffer: vi.fn(async (_client: TxClient, _id: string, status: string) => {
       if (assignment !== null) {
         assignment = {
@@ -483,5 +506,154 @@ describe('expireStaleOffers', () => {
       failed: 0,
     });
     expect(auditEvents).toHaveLength(0);
+  });
+});
+
+describe('listAvailable', () => {
+  const availableRow: AvailableOrderRow = {
+    order_id: ORDER_ID,
+    order_number: '100001',
+    store_id: STORE_ID,
+    store_name_en: 'Tarkari Pasal',
+    store_name_ne: 'तरकारी पसल',
+    store_address_text: 'Main Road, Dhangadhi',
+    store_latitude: 28.687,
+    store_longitude: 80.589,
+    pickup_distance_m: 250,
+    delivery_distance_m: 1200,
+    rider_fee_estimate: '45.00',
+    order_total: '150.00',
+    payment_method: 'cod',
+    item_count: 2,
+    ready_at: NOW,
+    ready_age_seconds: 90,
+  };
+
+  it('defaults the radius to the dispatch setting and carries no customer facts', async () => {
+    const { service, repo } = harness({ available: [availableRow], radiusSetting: 7500 });
+    const list = await service.listAvailable(RIDER_USER, {});
+    expect(list.radiusM).toBe(7500);
+    expect(repo.listAvailableOrders).toHaveBeenCalledWith(expect.anything(), RIDER_ID, 7500, 50);
+    expect(list.items[0]).toMatchObject({
+      orderId: ORDER_ID,
+      riderFeeEstimate: '45.00',
+      readyAgeSeconds: 90,
+      itemCount: 2,
+    });
+    expect(JSON.stringify(list)).not.toContain('customer');
+
+    const explicit = harness({ available: [] });
+    expect((await explicit.service.listAvailable(RIDER_USER, { radiusM: 900 })).radiusM).toBe(900);
+    expect(explicit.repo.dispatchRadiusSetting).not.toHaveBeenCalled();
+  });
+
+  it('the pull gate: KYC 403, busy/offline 409, stale pin 422, not onboarded 404', async () => {
+    const cases: Array<[HarnessOptions, string]> = [
+      [{ rider: null }, 'NOT_FOUND'],
+      [{ rider: riderRow({ kyc_status: 'pending', status: 'offline' }) }, 'KYC_REQUIRED'],
+      [{ rider: riderRow({ license_expiry: '2020-01-01' }) }, 'KYC_REQUIRED'],
+      [{ rider: riderRow({ status: 'busy' }) }, 'RIDER_BUSY'],
+      [{ activeDelivery: true }, 'RIDER_BUSY'],
+      [{ rider: riderRow({ status: 'offline' }) }, 'RIDER_OFFLINE'],
+      [
+        { rider: riderRow({ location_updated_at: new Date(Date.now() - 10 * 60_000) }) },
+        'LOCATION_REQUIRED',
+      ],
+      [
+        { rider: riderRow({ has_location: false, location_updated_at: null }) },
+        'LOCATION_REQUIRED',
+      ],
+    ];
+    for (const [options, code] of cases) {
+      const { service, repo } = harness(options);
+      expect((await codeOf(service.listAvailable(RIDER_USER, {}))).code, code).toBe(code);
+      expect(repo.listAvailableOrders).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('claim', () => {
+  it('creates the accepted assignment and audits rider_claim', async () => {
+    const { service, repo, auditEvents } = harness();
+    const claimed = await service.claim(RIDER_USER, ORDER_ID);
+    expect(claimed).toMatchObject({ status: 'accepted', orderStatus: 'rider_assigned' });
+    expect(repo.insertAccepted).toHaveBeenCalledWith(expect.anything(), ORDER_ID, RIDER_ID, 30);
+    expect(auditEvents).toHaveLength(1);
+    expect(auditEvents[0]).toMatchObject({
+      actorUserId: RIDER_USER.id,
+      action: 'assignment.accept',
+      entityType: 'assignment',
+      data: expect.objectContaining({ via: 'rider_claim', orderId: ORDER_ID }),
+    });
+    expect(auditEvents[0]).not.toHaveProperty('oldData');
+  });
+
+  it('claiming your own open offer accepts that offer instead of inserting', async () => {
+    const { service, repo, auditEvents } = harness({ ownLive: assignmentRow() });
+    const claimed = await service.claim(RIDER_USER, ORDER_ID);
+    expect(claimed.status).toBe('accepted');
+    expect(repo.respondToOffer).toHaveBeenCalledWith(expect.anything(), ASSIGNMENT_ID, 'accepted');
+    expect(repo.insertAccepted).not.toHaveBeenCalled();
+    expect(auditEvents[0]).toMatchObject({
+      oldData: { status: 'offered' },
+      data: expect.objectContaining({ via: 'rider_claim' }),
+    });
+  });
+
+  it('re-claiming your own live assignment is idempotent, no second audit', async () => {
+    const own = assignmentRow({
+      status: 'accepted',
+      order_status: 'rider_assigned',
+      order_rider_id: RIDER_ID,
+    });
+    const { service, repo, auditEvents } = harness({
+      ownLive: own,
+      order: orderRow({ status: 'rider_assigned', rider_id: RIDER_ID }),
+      rider: riderRow({ status: 'busy' }),
+    });
+    expect((await service.claim(RIDER_USER, ORDER_ID)).status).toBe('accepted');
+    expect(repo.insertAccepted).not.toHaveBeenCalled();
+    expect(auditEvents).toHaveLength(0);
+  });
+
+  it('taken, non-ready and out-of-range orders are ASSIGNMENT_NOT_AVAILABLE', async () => {
+    const taken = harness({
+      order: orderRow({ status: 'rider_assigned', rider_id: OTHER_RIDER_ID }),
+    });
+    expect((await codeOf(taken.service.claim(RIDER_USER, ORDER_ID))).code).toBe(
+      'ASSIGNMENT_NOT_AVAILABLE',
+    );
+    const preparing = harness({ order: orderRow({ status: 'preparing' }) });
+    expect((await codeOf(preparing.service.claim(RIDER_USER, ORDER_ID))).code).toBe(
+      'ASSIGNMENT_NOT_AVAILABLE',
+    );
+    const far = harness({ pickupDistanceM: 50_001 });
+    const farError = await codeOf(far.service.claim(RIDER_USER, ORDER_ID));
+    expect(farError.code).toBe('ASSIGNMENT_NOT_AVAILABLE');
+    expect(farError.params).toMatchObject({ reason: 'out_of_range' });
+    expect(far.repo.insertAccepted).not.toHaveBeenCalled();
+  });
+
+  it('busy, offline, pending and stale-pin riders are refused distinctly', async () => {
+    const cases: Array<[HarnessOptions, string]> = [
+      [{ rider: riderRow({ status: 'busy' }) }, 'RIDER_BUSY'],
+      [{ rider: riderRow({ status: 'offline' }) }, 'RIDER_OFFLINE'],
+      [{ rider: riderRow({ kyc_status: 'pending', status: 'offline' }) }, 'KYC_REQUIRED'],
+      [
+        { rider: riderRow({ location_updated_at: new Date(Date.now() - 10 * 60_000) }) },
+        'LOCATION_REQUIRED',
+      ],
+      [{ rider: null }, 'NOT_FOUND'],
+      [{ order: null }, 'NOT_FOUND'],
+    ];
+    for (const [options, code] of cases) {
+      const { service, repo } = harness(options);
+      expect((await codeOf(service.claim(RIDER_USER, ORDER_ID))).code, code).toBe(code);
+      expect(repo.insertAccepted).not.toHaveBeenCalled();
+    }
+    const malformed = harness();
+    expect((await codeOf(malformed.service.claim(RIDER_USER, 'not-a-uuid'))).code).toBe(
+      'NOT_FOUND',
+    );
   });
 });

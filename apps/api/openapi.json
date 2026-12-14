@@ -1242,6 +1242,20 @@
         "additionalProperties": false,
         "description": "Attach (or replace) the document of the docType in the path. Replace semantics: one document per docType, the new upload supersedes the old and its review status resets to `pending`."
       },
+      "AvailableOrdersQuery": {
+        "type": "object",
+        "properties": {
+          "radiusM": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 50000,
+            "description": "Pickup radius in metres from the rider’s current pin, 100 to 50000. Omit for the platform dispatch radius.",
+            "example": 5000
+          }
+        },
+        "additionalProperties": false,
+        "description": "Available-orders query."
+      },
       "BatchListQuery": {
         "type": "object",
         "properties": {
@@ -9525,6 +9539,137 @@
           "locationUpdatedAt"
         ],
         "description": "The rider’s availability and current pin after an online/offline call.",
+        "additionalProperties": false
+      },
+      "RiderAvailableOrder": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The ready order to claim."
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "store": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nameEn": {
+                "type": "string"
+              },
+              "nameNe": {
+                "type": "string"
+              },
+              "addressText": {
+                "type": "string",
+                "description": "The store address, for the pickup."
+              },
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "nameEn",
+              "nameNe",
+              "addressText",
+              "latitude",
+              "longitude"
+            ],
+            "additionalProperties": false
+          },
+          "pickupDistanceM": {
+            "type": "integer",
+            "description": "Metres from the rider’s current pin to the store, rounded."
+          },
+          "deliveryDistanceM": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Metres from the store to the customer (the order’s delivery snapshot), or null when it was not recorded. No customer address or pin is disclosed before claiming."
+          },
+          "riderFeeEstimate": {
+            "type": "string",
+            "description": "What the rider earns for this delivery, NPR decimal string: the gross delivery fee at the rider’s commission rate plus the per-delivery bonus — the same formula the DB snapshots as `rider_fee` at delivery."
+          },
+          "orderTotal": {
+            "type": "string",
+            "description": "The order total, NPR decimal string (the COD amount to collect)."
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "itemCount": {
+            "type": "integer",
+            "description": "How many order lines to collect."
+          },
+          "readyAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 time the store marked the order ready."
+          },
+          "readyAgeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since the order became ready, judged by the server clock."
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "store",
+          "pickupDistanceM",
+          "deliveryDistanceM",
+          "riderFeeEstimate",
+          "orderTotal",
+          "paymentMethod",
+          "itemCount",
+          "readyAt",
+          "readyAgeSeconds"
+        ],
+        "description": "One ready, unassigned order near the rider. Carries no customer name, phone, address or drop location — those follow claiming.",
+        "additionalProperties": false
+      },
+      "RiderAvailableOrders": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderAvailableOrder"
+            },
+            "description": "Ready, unassigned orders, nearest first (at most 50)."
+          },
+          "radiusM": {
+            "type": "integer",
+            "description": "The effective pickup radius judged, in metres."
+          }
+        },
+        "required": [
+          "items",
+          "radiusM"
+        ],
+        "description": "Orders the rider may claim right now.",
         "additionalProperties": false
       },
       "RiderDocument": {
@@ -32943,6 +33088,234 @@
           },
           "409": {
             "description": "`ASSIGNMENT_NOT_AVAILABLE`: the offer was already decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/available-orders": {
+      "get": {
+        "operationId": "listRiderAvailableOrders",
+        "summary": "List ready orders near me to claim",
+        "description": "Rider role only; 404 before onboarding. Ready, unassigned orders within `radiusM` of the caller’s current pin (default: the platform dispatch radius), nearest first, at most 50. This is a work queue, not a browse: the caller must be KYC-approved (403 `KYC_REQUIRED`), online (409 `RIDER_OFFLINE`; `RIDER_BUSY` mid-delivery) with a location ping no older than 5 minutes (422 `LOCATION_REQUIRED`) — an empty list only means no ready work in radius. Orders already offered to the caller are excluded (they are on the assignments list); orders the caller previously rejected may appear and be claimed. Each item carries the store, pickup and delivery distances, fee estimate, total, item count and ready age — no customer name, phone, address or drop location before claiming.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 50000,
+              "description": "Pickup radius in metres from the rider’s current pin, 100 to 50000. Omit for the platform dispatch radius.",
+              "example": 5000
+            },
+            "required": false,
+            "description": "Pickup radius in metres from the rider’s current pin, 100 to 50000. Omit for the platform dispatch radius.",
+            "name": "radiusM",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The claimable orders and the effective radius.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAvailableOrders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`RIDER_OFFLINE` / `RIDER_BUSY`: not available for work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`LOCATION_REQUIRED` without a fresh pin, or `VALIDATION_ERROR` for a radius outside 100–50000 metres.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/available-orders/{orderId}/claim": {
+      "post": {
+        "operationId": "claimRiderAvailableOrder",
+        "summary": "Claim a ready order",
+        "description": "Rider role only. Claiming creates the assignment and accepts it in one transaction: the order becomes `rider_assigned`, the caller busy, and the order’s other open offers cancelled, atomically. Claiming an order the caller already holds an open offer on accepts that offer; claiming their own live assignment again is an idempotent success. A taken or no-longer-ready order is 409 `ASSIGNMENT_NOT_AVAILABLE` — the loser of a claim race gets the same code; drop the card and re-list. The caller must be KYC-approved (403 `KYC_REQUIRED`), online (409 `RIDER_OFFLINE` / `RIDER_BUSY`) with a fresh pin (422 `LOCATION_REQUIRED`), and the pickup must lie within 50 km of that pin. No body. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The ready order to claim."
+            },
+            "required": true,
+            "description": "The ready order to claim.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Claimed; the order is `rider_assigned`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is not approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order, or not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ASSIGNMENT_NOT_AVAILABLE` when the order was taken or is no longer ready; `RIDER_OFFLINE` / `RIDER_BUSY` when the caller cannot take work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`LOCATION_REQUIRED` without a fresh pin.",
             "content": {
               "application/json": {
                 "schema": {

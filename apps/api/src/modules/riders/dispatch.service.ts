@@ -6,11 +6,15 @@ import { AppError, Errors } from '../../common/errors/app-error.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
   AdminAssignOrderBody,
+  AvailableOrdersQuery,
   RiderAssignment,
   RiderAssignmentOffers,
+  RiderAvailableOrders,
 } from '../../openapi/schemas/rider.schema.js';
 import {
   DISPATCH_LOCATION_MAX_AGE_MINUTES,
+  DISPATCH_RADIUS_MAX_M,
+  MAX_AVAILABLE_ORDERS_LISTED,
   MAX_OPEN_OFFERS_LISTED,
   OFFER_TTL_SECONDS,
   offersToMake,
@@ -19,10 +23,16 @@ import {
 import {
   DispatchRepository,
   type AssignmentRow,
+  type AvailableOrderRow,
   type DispatchRiderRow,
   type OfferRow,
 } from './dispatch.repository.js';
-import { assertKycApproved, isLicenseExpiredOn, kathmanduDate } from './rider.rules.js';
+import {
+  assertKycApproved,
+  isLicenseExpiredOn,
+  isLocationFresh,
+  kathmanduDate,
+} from './rider.rules.js';
 
 /**
  * Push dispatch (T6.04), recorded in `docs/phase6-notes.md` §4.
@@ -78,6 +88,20 @@ import { assertKycApproved, isLicenseExpiredOn, kathmanduDate } from './rider.ru
  *      `assignment.*` events; offers cancelled as a side effect
  *      (winner accepted, rider went offline) write no row of
  *      their own — the accept/offline row is their record.
+ *   7. **Pull listing and claim (T6.05)** reuse the same gates
+ *      and guards: listing is a work queue, not a browse, so an
+ *      offline rider is 409 `RIDER_OFFLINE`, busy 409
+ *      `RIDER_BUSY`, unapproved/licence-lapsed 403
+ *      `KYC_REQUIRED` and a stale pin 422 `LOCATION_REQUIRED`
+ *      rather than an empty list that reads as "no work". A
+ *      claim creates the assignment already-accepted in one
+ *      transaction (the admin-assign statement) — or accepts
+ *      the caller's own open offer on that order when one is
+ *      live — and audits `assignment.accept` with
+ *      `via: 'rider_claim'`, so pull, push and admin accepts
+ *      are one event told apart by cause. Prior rejection does
+ *      not bar a claim: push never re-asks (the loop bound),
+ *      pull is the rider changing their mind.
  */
 
 /** How an offer round arose; carried on every `assignment.offer` audit row. */
@@ -168,6 +192,125 @@ export class DispatchService {
       const rows = await this.repo.listOffers(client, rider.id, MAX_OPEN_OFFERS_LISTED);
       return { items: rows.map(toOffer) };
     });
+  }
+
+  /**
+   * `GET /me/rider/available-orders`: ready, unassigned orders
+   * near the caller, nearest first, through
+   * `available_orders_for_rider`. The radius defaults to the
+   * `dispatch_radius_m` setting (judged like dispatch judges
+   * it); an explicit `radiusM` is bounds-checked by the query
+   * schema. Eligibility is the dispatch candidate rule restated
+   * as errors (decision 7 above), so an empty list only ever
+   * means "no ready work in radius".
+   */
+  async listAvailable(
+    caller: AuthenticatedUser,
+    query: AvailableOrdersQuery,
+  ): Promise<RiderAvailableOrders> {
+    this.requireRider(caller);
+    return this.db.withTx(caller.id, async (client) => {
+      const rider = await this.repo.riderByUserId(client, caller.id);
+      if (rider === null) throw Errors.notFound('rider');
+      await this.requirePullEligible(client, rider);
+      const radiusM =
+        query.radiusM ?? parseDispatchRadiusM(await this.repo.dispatchRadiusSetting(client));
+      const rows = await this.repo.listAvailableOrders(
+        client,
+        rider.id,
+        radiusM,
+        MAX_AVAILABLE_ORDERS_LISTED,
+      );
+      return { items: rows.map(toAvailableOrder), radiusM };
+    });
+  }
+
+  /**
+   * `POST /me/rider/available-orders/:orderId/claim`: take a
+   * ready order without waiting to be offered it. Judged under
+   * the order row lock (the accept race's serialisation point),
+   * so two claims — or a claim against an accept — settle as
+   * one winner and `ASSIGNMENT_NOT_AVAILABLE` for the rest.
+   * A taken or non-ready order is that same 409; a missing one
+   * is 404. Claiming your own live assignment again is an
+   * idempotent success; claiming an order you hold an open
+   * offer on accepts that offer. The pickup must lie inside
+   * the listing's outer radius bound, so an order id learned
+   * elsewhere cannot be claimed from across the country, while
+   * every listed order (radius at most that bound) is
+   * claimable.
+   */
+  async claim(
+    caller: AuthenticatedUser,
+    orderId: string,
+    context: { ip?: string | null } = {},
+  ): Promise<RiderAssignment> {
+    this.requireRider(caller);
+    if (!UUID_SHAPE.test(orderId)) throw Errors.notFound('order');
+    return this.db.withTx(
+      caller.id,
+      async (client) => {
+        const callerRider = await this.repo.riderByUserId(client, caller.id);
+        if (callerRider === null) throw Errors.notFound('rider');
+        const order = await this.repo.lockOrder(client, orderId);
+        if (order === null) throw Errors.notFound('order');
+        const own = await this.repo.lockOwnLiveAssignmentForOrder(client, orderId, callerRider.id);
+        // A retry of the claim (or accept) that already won.
+        if (
+          own !== null &&
+          own.status === 'accepted' &&
+          order.rider_id === callerRider.id &&
+          (order.status === 'rider_assigned' || order.status === 'picked_up')
+        ) {
+          return toAssignment(own);
+        }
+        if (order.status !== 'ready_for_pickup' || order.rider_id !== null) {
+          throw notAvailable({ orderStatus: order.status });
+        }
+        const rider = (await this.repo.riderById(client, callerRider.id, true)) ?? callerRider;
+        await this.requirePullEligible(client, rider);
+        const distanceM = await this.repo.pickupDistanceM(client, orderId, rider.id);
+        if (distanceM === null || distanceM > DISPATCH_RADIUS_MAX_M) {
+          throw notAvailable({ reason: 'out_of_range' });
+        }
+        let assignmentId: string;
+        let oldData: { status: string } | undefined;
+        if (own !== null && own.status === 'offered') {
+          // Already offered to the caller: claim is that accept.
+          const updated = await this.repo.respondToOffer(client, own.id, 'accepted');
+          if (updated !== 1) throw notAvailable({ assignmentStatus: own.status });
+          assignmentId = own.id;
+          oldData = { status: 'offered' };
+        } else {
+          const inserted = await this.repo.insertAccepted(
+            client,
+            orderId,
+            rider.id,
+            OFFER_TTL_SECONDS,
+          );
+          assignmentId = inserted.id;
+        }
+        await this.audit.record(client, {
+          actorUserId: caller.id,
+          action: AUDIT_ACTIONS.assignmentAccept,
+          entityType: 'assignment',
+          entityId: assignmentId,
+          ...(oldData === undefined ? {} : { oldData }),
+          data: {
+            orderId,
+            orderNumber: order.order_number,
+            storeId: order.store_id,
+            riderId: rider.id,
+            via: 'rider_claim',
+          },
+          ip: context.ip ?? null,
+        });
+        const row = await this.repo.assignmentById(client, assignmentId);
+        if (row === null) throw Errors.notFound('assignment');
+        return toAssignment(row);
+      },
+      { retries: 2 },
+    );
   }
 
   /**
@@ -453,6 +596,35 @@ export class DispatchService {
     return { rider, assignment };
   }
 
+  /**
+   * The pull gate (T6.05): the dispatch candidate rule as
+   * errors, in the order a client can act on them — KYC first
+   * (403, the profile must be fixed), then busy (409, finish
+   * the delivery; the active-order belt catches an inconsistent
+   * row, the §3.2 pattern), offline (409, go online), and a
+   * pin older than the dispatch freshness bound (422, ping).
+   * The DB function and insert guard re-judge approved+online
+   * behind this; the freshness bound is policy only here and
+   * in candidate selection, so both read the same constant.
+   */
+  private async requirePullEligible(client: TxClient, rider: DispatchRiderRow): Promise<void> {
+    this.requireApprovedAndLicensed(rider);
+    if (rider.status === 'busy' || (await this.repo.hasActiveDelivery(client, rider.id))) {
+      throw new AppError('RIDER_BUSY');
+    }
+    if (rider.status === 'offline') {
+      throw new AppError('RIDER_OFFLINE', { riderStatus: rider.status });
+    }
+    if (
+      !rider.has_location ||
+      !isLocationFresh(rider.location_updated_at, new Date(), DISPATCH_LOCATION_MAX_AGE_MINUTES)
+    ) {
+      throw new AppError('LOCATION_REQUIRED', {
+        maxLocationAgeMinutes: DISPATCH_LOCATION_MAX_AGE_MINUTES,
+      });
+    }
+  }
+
   /** The T6.03 gate, restated for accept/admin-assign: approved KYC, licence in date. */
   private requireApprovedAndLicensed(rider: DispatchRiderRow): void {
     assertKycApproved(rider.kyc_status);
@@ -494,6 +666,29 @@ function toOffer(row: OfferRow): RiderAssignmentOffers['items'][number] {
     paymentMethod: row.payment_method,
     itemCount: row.item_count,
     readyAt: row.ready_at?.toISOString() ?? null,
+  };
+}
+
+function toAvailableOrder(row: AvailableOrderRow): RiderAvailableOrders['items'][number] {
+  return {
+    orderId: row.order_id,
+    orderNumber: row.order_number,
+    store: {
+      id: row.store_id,
+      nameEn: row.store_name_en,
+      nameNe: row.store_name_ne,
+      addressText: row.store_address_text,
+      latitude: row.store_latitude,
+      longitude: row.store_longitude,
+    },
+    pickupDistanceM: row.pickup_distance_m,
+    deliveryDistanceM: row.delivery_distance_m,
+    riderFeeEstimate: row.rider_fee_estimate,
+    orderTotal: row.order_total,
+    paymentMethod: row.payment_method,
+    itemCount: row.item_count,
+    readyAt: row.ready_at?.toISOString() ?? null,
+    readyAgeSeconds: row.ready_age_seconds,
   };
 }
 

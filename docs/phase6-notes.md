@@ -786,3 +786,151 @@ migrations, SQL suites 300 passed / 0 failed, hardening 44,
 concurrency 13 — including the DB-level two-riders-accept
 race). The test database was recreated (`pnpm db:test-create`)
 before the e2e gate, as in T6.02/T6.03.
+
+---
+
+## 5. T6.05 — Rider pull listing
+
+No migration, no new error codes (still 81), no new audit
+action: the schema already carries the pull model —
+`available_orders_for_rider(p_rider, p_radius_m)` (ready,
+unassigned, KYC-approved + `online` rider with a pin, within
+radius, nearest first, fee estimate
+`round(delivery_fee * rider_commission_rate / 100, 2) +
+per_delivery_bonus`), `app_backend` already holds EXECUTE
+(0004, hardening-checked), and the assignment guards/triggers
+do the claim's atomic work. Two operations in the dispatch
+module: `GET /me/rider/available-orders?radiusM` and
+`POST /me/rider/available-orders/:orderId/claim` (201).
+OpenAPI regenerated (126 paths, 171 operations) with the
+shared client; role matrix gained the two answers
+(not-onboarded list/claim 404). Rate limits
+`riderAvailableOrderReads` 120/min and
+`riderAvailableOrderClaims` 60/15 min per user. CSRF on the
+claim.
+
+The listing is the DB function joined only for what it does
+not return — store address/pin, item count, `ready_at` and a
+server-judged `readyAgeSeconds` — so the ready/unassigned/
+radius judgement and the fee formula live in one place and
+push/pull cannot drift. The payload is the offer's privacy
+shape minus the offer identity: store, pickup and delivery
+distances, fee estimate, order total, payment method, item
+count, ready age; no customer name, phone, address or drop
+pin is selected. `radiusM` is an integer 100–50000 (the
+`dispatch_radius_m` setting bounds; outside is 422, never a
+silent clamp), defaults to the setting judged exactly as
+dispatch judges it (malformed → 5000), and the answer echoes
+the effective `radiusM`. The list is capped at 50 nearest
+first with no cursor: a geo list re-ranks on every ping and
+claim, so a keyset cursor over distance would page a set
+that no longer exists; claiming re-lists the rest.
+
+### 5.1 The pull gate: errors, not an empty list
+
+Listing is a work queue, not a browse, so eligibility — the
+dispatch candidate rule (§4.1) — is answered as the distinct
+errors the rest of the module already uses, in the order a
+client can act on them: not onboarded 404; KYC
+pending/rejected/expired or licence lapsed 403
+`KYC_REQUIRED`; `busy` or carrying an active delivery (the
+§3.2 belt) 409 `RIDER_BUSY`; `offline` 409 `RIDER_OFFLINE`;
+no pin or a pin older than the 5-minute dispatch freshness
+bound 422 `LOCATION_REQUIRED` with `maxLocationAgeMinutes`.
+An empty list therefore only ever means "no ready work in
+radius" — an offline rider told "empty" would wait for work
+that can never be offered, and the DB function returning
+zero rows for them is a judgement, not an explanation. The
+claim runs the identical gate. Freshness is policy the
+function does not judge (it checks a pin exists); both
+candidate selection and pull read
+`DISPATCH_LOCATION_MAX_AGE_MINUTES`, so the bound cannot
+split.
+
+### 5.2 Claim: create + accept in one transaction
+
+The claim locks in the dispatch order — order row, then the
+caller's live assignment, then the rider row — so claim vs
+claim and claim vs accept serialise on the order: one
+winner, the rest 409 `ASSIGNMENT_NOT_AVAILABLE` (taken and
+non-ready orders answer the same code with `orderStatus`;
+a missing or malformed order id is 404). The winning path
+is the admin-assign statement, `insertAccepted`: the insert
+guard judges ready/KYC/online, the accept trigger assigns
+the order, busies the rider and cancels the other open
+offers, all in the claim transaction. Two refinements:
+claiming an order the caller already holds an open,
+unexpired offer on **accepts that offer** (same assignment
+row, `oldData: offered`) instead of inserting beside it,
+and re-claiming your own live assignment is an idempotent
+201 with no second audit row (the accept-retry rule). The
+pickup must lie within the listing's outer bound (50 km of
+the fresh pin), else `ASSIGNMENT_NOT_AVAILABLE` with
+`reason: 'out_of_range'` — every listed order is claimable
+(the query caps at that bound), but an order id learned
+elsewhere cannot be claimed from across the country.
+
+Audit: `assignment.accept` reused with `via: 'rider_claim'`
+— push accept, pull claim and admin assign are one event
+told apart by cause, so no `assignment.claim` catalog entry;
+ids, order number and store only, never a distance or
+location. The DB prose/unique backstops already map to
+`ASSIGNMENT_NOT_AVAILABLE` (§4.4); the service pre-checks
+under the locks answer first.
+
+### 5.3 Offered-to-me excluded; rejected reclaimable
+
+Orders already offered to the caller (open, unexpired) are
+**excluded** from the listing: they sit on the assignments
+list with a countdown, and presenting one job on two
+surfaces invites a double-tap race between them — the claim
+still accepts that offer if the client calls it anyway
+(§5.2), so nothing is unclaimable. A prior **rejected,
+expired or cancelled** assignment does not exclude and does
+not bar the claim. That asymmetry with push is deliberate:
+the never-re-ask rule (§4.1) bounds the push loop — the
+system must not nag — while pull is rider-initiated, so a
+change of mind costs no loop and rescues exactly the spent
+orders §4.1 leaves waiting for this listing. Admin assign
+already overrides the same history; pull gives the rider
+the same override over their own earlier no. One revisit
+is owed at T6.06: a rider who _dropped_ an order (accepted
+row cancelled by the drop) is indistinguishable in
+`rider_assignments` from a cancelled offer, so pull can
+currently re-claim a dropped order; the drop task decides
+whether that needs a cooldown.
+
+### 5.4 Tests and verification
+
+New: `dispatch.rules.test.ts` pull bounds (1), service
+tests (7: radius default/override and privacy shape, the
+five gate errors on list and claim, claim insert + audit,
+claim-accepts-own-offer, idempotent re-claim,
+taken/non-ready/out-of-range one 409), role-matrix entries,
+shared dispatch count 169 → 171, and
+`test/available-orders.e2e.test.ts` (5 tests, Pokhara
+fixtures so other suites' riders cannot become candidates,
+riders held offline while orders ready so pull is the only
+surface: nearest-first across two stores with non-ready,
+tight-radius and offered-to-me exclusions, invalid radii
+422, fee estimate equal to the snapshot formula judged in
+SQL, payload without customer phone/name; claim assigning
+atomically with the holder's offer cancelled, rider busy,
+one `rider_claim` audit, assigned order unlisted, taken and
+non-ready claims 409, missing 404, retry idempotent, busy
+second claim `RIDER_BUSY`; concurrent claims — one 201,
+loser 409 `ASSIGNMENT_NOT_AVAILABLE`, one accepted row, one
+audit; offline/pending/busy/stale gates distinct on list
+and claim with nothing written, not-onboarded 404, customer
+403, anonymous 401; rejected order re-listed and reclaimed
+as a new assignment, open-offer claim accepting that same
+assignment).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2836 passed / 19
+skipped (190 files), API e2e 1199 passed (48 files), shared
+85 passed, `shared:check-i18n` 81 codes en+ne,
+`openapi:check` and `check:api-types` clean (126 paths, 171
+operations). No migration, so no `db:verify`. The test
+database was recreated (`pnpm db:test-create`) before the
+API and e2e gates, as in T6.02–T6.04.

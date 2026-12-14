@@ -431,6 +431,10 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/me/rider/assignments/{id}/accept': 404,
   'POST /api/v1/me/rider/assignments/{id}/reject': 404,
   'POST /api/v1/admin/orders/{id}/assign': 422,
+  // T6.05 pull listing. The matrix rider has not onboarded, so
+  // the list and the claim answer the not-onboarded 404.
+  'GET /api/v1/me/rider/available-orders': 404,
+  'POST /api/v1/me/rider/available-orders/{orderId}/claim': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

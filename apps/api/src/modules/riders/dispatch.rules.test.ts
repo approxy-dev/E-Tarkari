@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   DISPATCH_RADIUS_DEFAULT_M,
+  DISPATCH_RADIUS_MAX_M,
+  DISPATCH_RADIUS_MIN_M,
+  MAX_AVAILABLE_ORDERS_LISTED,
   MAX_OPEN_OFFERS_PER_ORDER,
   MAX_TOTAL_OFFERS_PER_ORDER,
   offersToMake,
@@ -8,9 +11,12 @@ import {
 } from './dispatch.rules.js';
 
 /**
- * Dispatch policy bounds (T6.04): the radius setting is judged
- * on every dispatch, and the offer caps bound the re-dispatch
- * loop. The e2e suite proves the same against real PostgreSQL.
+ * Dispatch policy bounds (T6.04, pull listing T6.05): the
+ * radius setting is judged on every dispatch, the offer caps
+ * bound the re-dispatch loop, and the pull list is a bounded
+ * nearest-first page inside the same radius bounds the query
+ * schema validates. The e2e suite proves the same against
+ * real PostgreSQL.
  */
 
 describe('parseDispatchRadiusM', () => {
@@ -53,5 +59,14 @@ describe('offersToMake', () => {
     expect(offersToMake(0, MAX_TOTAL_OFFERS_PER_ORDER - 2)).toBe(2);
     expect(offersToMake(0, MAX_TOTAL_OFFERS_PER_ORDER)).toBe(0);
     expect(offersToMake(3, MAX_TOTAL_OFFERS_PER_ORDER + 4)).toBe(0);
+  });
+});
+
+describe('pull listing bounds', () => {
+  it('caps the list and shares the dispatch radius bounds', () => {
+    expect(MAX_AVAILABLE_ORDERS_LISTED).toBe(50);
+    expect(DISPATCH_RADIUS_MIN_M).toBe(100);
+    expect(DISPATCH_RADIUS_MAX_M).toBe(50_000);
+    expect(parseDispatchRadiusM(DISPATCH_RADIUS_MAX_M)).toBe(DISPATCH_RADIUS_MAX_M);
   });
 });

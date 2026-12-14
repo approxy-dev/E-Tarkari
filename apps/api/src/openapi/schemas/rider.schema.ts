@@ -895,3 +895,111 @@ export const AdminAssignOrderBodySchema = registry.register(
     }),
 );
 export type AdminAssignOrderBody = z.infer<typeof AdminAssignOrderBodySchema>;
+
+/**
+ * Rider pull listing (T6.05), recorded in
+ * `docs/phase6-notes.md` §5. The item mirrors the dispatch
+ * offer's privacy shape (store, distances, fee estimate, total,
+ * item count, ready age — never the customer) minus the offer
+ * identity: there is no assignment until the rider claims.
+ * `radiusM` bounds match the `dispatch_radius_m` setting bounds
+ * (`DISPATCH_RADIUS_MIN_M`/`MAX_M` in dispatch.rules.ts); omitted,
+ * the setting itself is the radius and the answer echoes the
+ * effective value.
+ */
+export const AvailableOrdersQuerySchema = registry.register(
+  'AvailableOrdersQuery',
+  z
+    .object({
+      radiusM: z.coerce
+        .number()
+        .int()
+        .min(100)
+        .max(50_000)
+        .optional()
+        .openapi({
+          description:
+            'Pickup radius in metres from the rider’s current pin, ' +
+            '100 to 50000. Omit for the platform dispatch radius.',
+          example: 5000,
+        }),
+    })
+    .strict()
+    .openapi({ description: 'Available-orders query.', additionalProperties: false }),
+);
+export type AvailableOrdersQuery = z.infer<typeof AvailableOrdersQuerySchema>;
+
+export const RiderAvailableOrderSchema = registry.register(
+  'RiderAvailableOrder',
+  z
+    .object({
+      orderId: z.string().uuid().describe('The ready order to claim.'),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      store: z
+        .object({
+          id: z.string().uuid(),
+          nameEn: z.string(),
+          nameNe: z.string(),
+          addressText: z.string().describe('The store address, for the pickup.'),
+          latitude: z.number(),
+          longitude: z.number(),
+        })
+        .openapi({ additionalProperties: false }),
+      pickupDistanceM: z
+        .number()
+        .int()
+        .describe('Metres from the rider’s current pin to the store, rounded.'),
+      deliveryDistanceM: z
+        .number()
+        .int()
+        .nullable()
+        .describe(
+          'Metres from the store to the customer (the order’s delivery ' +
+            'snapshot), or null when it was not recorded. No customer ' +
+            'address or pin is disclosed before claiming.',
+        ),
+      riderFeeEstimate: z
+        .string()
+        .describe(
+          'What the rider earns for this delivery, NPR decimal string: ' +
+            'the gross delivery fee at the rider’s commission rate plus ' +
+            'the per-delivery bonus — the same formula the DB snapshots ' +
+            'as `rider_fee` at delivery.',
+        ),
+      orderTotal: z
+        .string()
+        .describe('The order total, NPR decimal string (the COD amount to collect).'),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      itemCount: z.number().int().describe('How many order lines to collect.'),
+      readyAt: z.string().nullable().describe('ISO 8601 time the store marked the order ready.'),
+      readyAgeSeconds: z
+        .number()
+        .int()
+        .nullable()
+        .describe('Seconds since the order became ready, judged by the server clock.'),
+    })
+    .openapi({
+      description:
+        'One ready, unassigned order near the rider. Carries no ' +
+        'customer name, phone, address or drop location — those ' +
+        'follow claiming.',
+      additionalProperties: false,
+    }),
+);
+export type RiderAvailableOrder = z.infer<typeof RiderAvailableOrderSchema>;
+
+export const RiderAvailableOrdersSchema = registry.register(
+  'RiderAvailableOrders',
+  z
+    .object({
+      items: z
+        .array(RiderAvailableOrderSchema)
+        .describe('Ready, unassigned orders, nearest first (at most 50).'),
+      radiusM: z.number().int().describe('The effective pickup radius judged, in metres.'),
+    })
+    .openapi({
+      description: 'Orders the rider may claim right now.',
+      additionalProperties: false,
+    }),
+);
+export type RiderAvailableOrders = z.infer<typeof RiderAvailableOrdersSchema>;

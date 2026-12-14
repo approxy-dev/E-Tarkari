@@ -43,6 +43,16 @@ export const DISPATCH_LOCATION_MAX_AGE_MINUTES = 5;
 /** The rider's open-offer list is capped; offers live 30 s, so 50 is already a flood. */
 export const MAX_OPEN_OFFERS_LISTED = 50;
 
+/**
+ * The pull listing (T6.05) is capped the same way, nearest
+ * first, with no cursor: a geo list re-ranks on every ping and
+ * every claim, so a keyset cursor over distance would page
+ * through a set that no longer exists. Fifty ready orders
+ * inside one rider's radius is already more choice than a
+ * rider can judge; claiming one re-lists the rest.
+ */
+export const MAX_AVAILABLE_ORDERS_LISTED = 50;
+
 /** `dispatch_radius_m` fallback, matching the 0012 seed and `available_orders_for_rider`. */
 export const DISPATCH_RADIUS_DEFAULT_M = 5000;
 export const DISPATCH_RADIUS_MIN_M = 100;
