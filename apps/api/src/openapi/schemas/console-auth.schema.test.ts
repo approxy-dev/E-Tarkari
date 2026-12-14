@@ -4,6 +4,7 @@ import {
   ConsolePasswordResetBodySchema,
   ConsoleRegisterBodySchema,
   TotpEnrollConfirmBodySchema,
+  TotpEnrollStartBodySchema,
 } from './console-auth.schema.js';
 
 /**
@@ -96,5 +97,28 @@ describe('TotpEnrollConfirmBodySchema', () => {
       TotpEnrollConfirmBodySchema.safeParse({ code: '123456', enrollToken: 't' }).success,
     ).toBe(true);
     expect(TotpEnrollConfirmBodySchema.safeParse({ enrollToken: 't' }).success).toBe(false);
+  });
+});
+
+describe('TotpEnrollStartBodySchema', () => {
+  it('accepts first-time shapes and rotation proof, refuses code+recoveryCode', () => {
+    expect(TotpEnrollStartBodySchema.safeParse({}).success).toBe(true);
+    expect(TotpEnrollStartBodySchema.safeParse({ enrollToken: 't' }).success).toBe(true);
+    expect(
+      TotpEnrollStartBodySchema.safeParse({ password: 'correct-password', code: '123456' }).success,
+    ).toBe(true);
+    expect(
+      TotpEnrollStartBodySchema.safeParse({
+        password: 'correct-password',
+        recoveryCode: 'ABCD-EFGH-JKMN-PQRS',
+      }).success,
+    ).toBe(true);
+    expect(
+      TotpEnrollStartBodySchema.safeParse({
+        password: 'correct-password',
+        code: '123456',
+        recoveryCode: 'ABCD-EFGH-JKMN-PQRS',
+      }).success,
+    ).toBe(false);
   });
 });

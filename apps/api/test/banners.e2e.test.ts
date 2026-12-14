@@ -519,7 +519,10 @@ describeDb('banners (e2e)', () => {
     ]);
 
     // A private purpose (return_photo) can never become a banner.
-    const privateUpload = await confirmedUpload(admin.token, 'return_photo');
+    // Minted by a customer: return_photo is customer-only now, so an
+    // admin cannot even create the grant this attach refuses.
+    const customer = await makeUser('customer');
+    const privateUpload = await confirmedUpload(customer.token, 'return_photo');
     const privateRes = await call('post', `${BASE}/admin/banners`, admin.token).send({
       ...base,
       imageUploadId: privateUpload.uploadId,

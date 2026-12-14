@@ -316,6 +316,11 @@ describeDb('stores (e2e)', () => {
       return grant.body.fileKey as string;
     }
 
+    // Logo minting is purpose-gated on owning/staffing a store, so the
+    // first store comes first; create-with-logo is exercised on the
+    // second store below.
+    await createStore(owner.token);
+    await createStore(other.token);
     const ownKey = await confirmedLogo(owner.token);
     const store = await createStore(owner.token, { logoFileKey: ownKey });
     expect(store.logoFileKey).toBe(ownKey);

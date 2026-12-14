@@ -49,6 +49,9 @@ export interface MfaRow extends Row {
   secret_enc: Buffer;
   enabled_at: Date | null;
   last_used_step: string;
+  /** Rotation secret awaiting confirmation (0024); null when none. */
+  pending_secret_enc: Buffer | null;
+  pending_created_at: Date | null;
 }
 
 @Injectable()
@@ -239,7 +242,8 @@ export class ConsoleAuthRepository {
   /** The MFA row for a user, or null when they never started enrollment. */
   async findMfa(userId: string): Promise<MfaRow | null> {
     return this.db.queryOne<MfaRow>(
-      `SELECT user_id, secret_enc, enabled_at, last_used_step::text AS last_used_step
+      `SELECT user_id, secret_enc, enabled_at, last_used_step::text AS last_used_step,
+              pending_secret_enc, pending_created_at
          FROM user_mfa
         WHERE user_id = $1`,
       [userId],
@@ -247,14 +251,13 @@ export class ConsoleAuthRepository {
   }
 
   /**
-   * Creates or replaces the unconfirmed MFA secret.
+   * Creates or replaces the unconfirmed MFA secret (first enrollment).
    *
-   * Replacing resets `enabled_at` and `last_used_step`: the old secret stops
-   * working the moment a new enrollment starts, so there is never a window
-   * where two secrets are valid. An admin who abandons re-enrollment is not
-   * locked out — the next password login offers enrollment again — but they
-   * also cannot fall back to the old authenticator entry, which is the point
-   * of rotating.
+   * Only called when no enabled factor exists: rotating an enabled
+   * factor goes through `setPendingRotationMfa`, which leaves the
+   * working secret untouched until confirm. The pending-rotation
+   * columns are cleared here so a stale rotation secret can never
+   * outlive a fresh first-time enrollment.
    */
   async upsertPendingMfa(client: TxClient, userId: string, secretEnc: Buffer): Promise<void> {
     await client.query(
@@ -263,9 +266,39 @@ export class ConsoleAuthRepository {
        ON CONFLICT (user_id) DO UPDATE
           SET secret_enc = EXCLUDED.secret_enc,
               enabled_at = NULL,
-              last_used_step = 0`,
+              last_used_step = 0,
+              pending_secret_enc = NULL,
+              pending_created_at = NULL`,
       [userId, secretEnc],
     );
+  }
+
+  /**
+   * Stores a rotation secret beside the enabled factor (0024).
+   *
+   * Guarded on `enabled_at IS NOT NULL`: this statement must never be
+   * the way a first enrollment is created, and the enabled secret,
+   * `enabled_at` and `last_used_step` are deliberately not touched —
+   * the current authenticator keeps working until confirm swaps the
+   * pending secret in. Starting rotation again replaces the pending
+   * secret (the service re-proves password + current factor first).
+   * Returns whether a row matched.
+   */
+  async setPendingRotationMfa(
+    client: TxClient,
+    userId: string,
+    pendingSecretEnc: Buffer,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ user_id: string }>(
+      `UPDATE user_mfa
+          SET pending_secret_enc = $2,
+              pending_created_at = now()
+        WHERE user_id = $1
+          AND enabled_at IS NOT NULL
+        RETURNING user_id`,
+      [userId, pendingSecretEnc],
+    );
+    return rows.length === 1;
   }
 
   /**
@@ -285,12 +318,45 @@ export class ConsoleAuthRepository {
     const { rows } = await client.query<{ user_id: string }>(
       `UPDATE user_mfa
           SET enabled_at = now(),
-              last_used_step = $3
+              last_used_step = $3,
+              pending_secret_enc = NULL,
+              pending_created_at = NULL
         WHERE user_id = $1
           AND secret_enc = $2
           AND enabled_at IS NULL
         RETURNING user_id`,
       [input.userId, input.secretEnc, input.step],
+    );
+    return rows.length === 1;
+  }
+
+  /**
+   * Confirms a rotation: the pending secret becomes the enabled one.
+   *
+   * One guarded update swaps `secret_enc`, restamps `enabled_at`,
+   * records the confirming step as `last_used_step` (so the confirming
+   * code cannot be replayed at login) and clears the pending pair.
+   * Guarded on the exact pending ciphertext the caller verified
+   * against and on a factor still being enabled, so two concurrent
+   * confirms — or a confirm racing a fresh rotation start — resolve
+   * to exactly one winner. Returns whether this call won.
+   */
+  async confirmRotationMfa(
+    client: TxClient,
+    input: { userId: string; pendingSecretEnc: Buffer; step: number },
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ user_id: string }>(
+      `UPDATE user_mfa
+          SET secret_enc = pending_secret_enc,
+              enabled_at = now(),
+              last_used_step = $3,
+              pending_secret_enc = NULL,
+              pending_created_at = NULL
+        WHERE user_id = $1
+          AND pending_secret_enc = $2
+          AND enabled_at IS NOT NULL
+        RETURNING user_id`,
+      [input.userId, input.pendingSecretEnc, input.step],
     );
     return rows.length === 1;
   }

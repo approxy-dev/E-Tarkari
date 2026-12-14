@@ -46,8 +46,9 @@ interface Fakes {
   storage: Record<string, ReturnType<typeof vi.fn>>;
 }
 
-function build(options: { existing?: UploadRow | null } = {}): Fakes {
+function build(options: { existing?: UploadRow | null; affiliated?: boolean } = {}): Fakes {
   const repo = {
+    hasStoreAffiliation: vi.fn(async () => options.affiliated ?? false),
     insert: vi.fn(async (_client: TxClient, input: Record<string, unknown>) =>
       row({
         id: input.id as string,
@@ -143,12 +144,102 @@ describe('UploadsService.create', () => {
     );
     await expect(
       service.create(caller, {
-        purpose: 'product_image',
+        purpose: 'return_photo',
         contentType: 'image/png',
         sizeBytes: 100,
       }),
     ).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
     expect(repo.insert).not.toHaveBeenCalled();
+  });
+
+  it('purpose gate: a customer cannot mint banner/category/store imagery (403)', async () => {
+    const { service, repo, storage } = build();
+    for (const purpose of [
+      'banner_image',
+      'category_image',
+      'store_logo',
+      'store_banner',
+      'product_image',
+      'rider_document',
+    ] as const) {
+      await expect(
+        service.create(caller, { purpose, contentType: 'image/png', sizeBytes: 100 }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+    }
+    expect(repo.insert).not.toHaveBeenCalled();
+    expect(storage.createUploadTarget).not.toHaveBeenCalled();
+  });
+
+  it('purpose gate: admin mints banner/category/store imagery, not rider/customer purposes', async () => {
+    const admin: AuthenticatedUser = { ...caller, role: 'admin' };
+    const { service } = build();
+    for (const purpose of ['banner_image', 'category_image', 'product_image'] as const) {
+      const grant = await service.create(admin, {
+        purpose,
+        contentType: 'image/png',
+        sizeBytes: 100,
+      });
+      expect(grant.purpose).toBe(purpose);
+    }
+    for (const purpose of ['rider_document', 'return_photo'] as const) {
+      await expect(
+        service.create(admin, { purpose, contentType: 'image/png', sizeBytes: 100 }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+    }
+  });
+
+  it('purpose gate: store imagery needs a store affiliation for owner/staff', async () => {
+    const owner: AuthenticatedUser = { ...caller, role: 'store_owner' };
+    const staff: AuthenticatedUser = { ...caller, role: 'store_staff' };
+
+    const unaffiliated = build({ affiliated: false });
+    await expect(
+      unaffiliated.service.create(owner, {
+        purpose: 'product_image',
+        contentType: 'image/png',
+        sizeBytes: 100,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+    expect(unaffiliated.repo.hasStoreAffiliation).toHaveBeenCalledWith(
+      expect.anything(),
+      caller.id,
+    );
+
+    const affiliated = build({ affiliated: true });
+    const grant = await affiliated.service.create(owner, {
+      purpose: 'product_image',
+      contentType: 'image/png',
+      sizeBytes: 100,
+    });
+    expect(grant.purpose).toBe('product_image');
+    const logo = await affiliated.service.create(staff, {
+      purpose: 'store_logo',
+      contentType: 'image/png',
+      sizeBytes: 100,
+    });
+    expect(logo.purpose).toBe('store_logo');
+    // Affiliation does not unlock platform imagery.
+    await expect(
+      affiliated.service.create(owner, {
+        purpose: 'banner_image',
+        contentType: 'image/png',
+        sizeBytes: 100,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
+  });
+
+  it('purpose gate: rider_document is rider-only, return_photo customer-only', async () => {
+    const rider: AuthenticatedUser = { ...caller, role: 'rider' };
+    const { service } = build();
+    const doc = await service.create(rider, {
+      purpose: 'rider_document',
+      contentType: 'application/pdf',
+      sizeBytes: 100,
+    });
+    expect(doc.purpose).toBe('rider_document');
+    await expect(
+      service.create(rider, { purpose: 'return_photo', contentType: 'image/png', sizeBytes: 100 }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', statusCode: 403 });
   });
 });
 

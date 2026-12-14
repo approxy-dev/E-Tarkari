@@ -607,11 +607,14 @@ describeDb('console auth (e2e)', () => {
     const owner = await insertConsoleUser('store_owner');
     const cookies = jar(await login(ip, owner.phone));
 
-    async function enrollWith(jarValues: Map<string, string>) {
+    async function enrollWith(
+      jarValues: Map<string, string>,
+      startBody: Record<string, unknown> = {},
+    ) {
       const started = await post(`${BASE}/totp/enroll/start`, ip)
         .set('Cookie', cookieHeader(jarValues))
         .set('X-CSRF-Token', jarValues.get('et_csrf') as string)
-        .send({});
+        .send(startBody);
       expect(started.status).toBe(200);
       const secret = base32Decode(started.body.secretBase32 as string) as Buffer;
       const confirmed = await post(`${BASE}/totp/enroll/confirm`, ip)
@@ -620,13 +623,65 @@ describeDb('console auth (e2e)', () => {
         .send({ code: totpCodeForStep(secret, totpStep(new Date())) });
       expect(confirmed.status).toBe(200);
       expect(confirmed.body.recoveryCodes).toHaveLength(10);
-      return { codes: confirmed.body.recoveryCodes as string[], jar: jar(confirmed) };
+      return { codes: confirmed.body.recoveryCodes as string[], jar: jar(confirmed), secret };
     }
 
     const first = await enrollWith(cookies.values);
-    // Rotate from the session the first enrollment issued.
-    const second = await enrollWith(first.jar.values);
+
+    // A session alone cannot rotate an enabled factor: password plus
+    // the current factor are required, and the refusal changes nothing.
+    const bare = await post(`${BASE}/totp/enroll/start`, ip)
+      .set('Cookie', cookieHeader(first.jar.values))
+      .set('X-CSRF-Token', first.jar.values.get('et_csrf') as string)
+      .send({});
+    expect(bare.status).toBe(401);
+    expect(bare.body.code).toBe('INVALID_CREDENTIALS');
+    const before = await helper.query<{ secret: string; pending: string | null }>(
+      `SELECT encode(secret_enc, 'hex') AS secret,
+              encode(pending_secret_enc, 'hex') AS pending
+         FROM user_mfa WHERE user_id = $1`,
+      [owner.id],
+    );
+    expect(before[0]?.pending).toBeNull();
+
+    // Rotate from the session the first enrollment issued, proving the
+    // password and the current factor (next step: confirm spent this
+    // one). The pending secret is stored beside the enabled one; the
+    // enabled secret is untouched until confirm swaps it.
+    const started = await post(`${BASE}/totp/enroll/start`, ip)
+      .set('Cookie', cookieHeader(first.jar.values))
+      .set('X-CSRF-Token', first.jar.values.get('et_csrf') as string)
+      .send({
+        password: PASSWORD,
+        code: totpCodeForStep(first.secret, totpStep(new Date()) + 1),
+      });
+    expect(started.status).toBe(200);
+    const midRotation = await helper.query<{ secret: string; pending: string | null }>(
+      `SELECT encode(secret_enc, 'hex') AS secret,
+              encode(pending_secret_enc, 'hex') AS pending
+         FROM user_mfa WHERE user_id = $1`,
+      [owner.id],
+    );
+    expect(midRotation[0]?.secret).toBe(before[0]?.secret);
+    expect(midRotation[0]?.pending).not.toBeNull();
+    expect(midRotation[0]?.pending).not.toBe(before[0]?.secret);
+
+    const secondSecret = base32Decode(started.body.secretBase32 as string) as Buffer;
+    const confirmed = await post(`${BASE}/totp/enroll/confirm`, ip)
+      .set('Cookie', cookieHeader(first.jar.values))
+      .set('X-CSRF-Token', first.jar.values.get('et_csrf') as string)
+      .send({ code: totpCodeForStep(secondSecret, totpStep(new Date())) });
+    expect(confirmed.status).toBe(200);
+    const second = { codes: confirmed.body.recoveryCodes as string[] };
     expect(second.codes).not.toEqual(first.codes);
+    const after = await helper.query<{ secret: string; pending: string | null }>(
+      `SELECT encode(secret_enc, 'hex') AS secret,
+              encode(pending_secret_enc, 'hex') AS pending
+         FROM user_mfa WHERE user_id = $1`,
+      [owner.id],
+    );
+    expect(after[0]?.secret).toBe(midRotation[0]?.pending);
+    expect(after[0]?.pending).toBeNull();
 
     // Exactly one live set remains: the ten new codes, none of the old.
     const live = await helper.query<{ n: string }>(

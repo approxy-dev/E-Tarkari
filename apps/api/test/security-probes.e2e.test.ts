@@ -99,6 +99,17 @@ describeDb('security probes (T11.10 e2e)', () => {
     return { id, token: auth };
   }
 
+  /** A live store for this owner, so product_image minting unlocks. */
+  async function makeStoreFor(ownerId: string): Promise<void> {
+    const suffix = randomUUID().slice(0, 8);
+    await helper.query(
+      `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text, location)
+       VALUES ($1, $2, 'पसल', $3, $4, 'Dhangadhi',
+               ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)`,
+      [ownerId, `Probe Upload ${suffix}`, `probe-upload-${suffix}`, uniquePhone()],
+    );
+  }
+
   /** Hand-mints a JWT the way an attacker with no secret cannot. */
   function forge(
     claims: Record<string, unknown>,
@@ -240,6 +251,7 @@ describeDb('security probes (T11.10 e2e)', () => {
 
   it('a confirmed upload grant cannot be re-PUT to swap its bytes', async () => {
     const owner = await makeUser('store_owner');
+    await makeStoreFor(owner.id);
     const grant = await call('post', `${BASE}/me/uploads`, owner.token).send({
       purpose: 'product_image',
       contentType: 'image/png',
@@ -275,6 +287,7 @@ describeDb('security probes (T11.10 e2e)', () => {
 
   it('upload declarations cannot smuggle SVG or a traversal filename', async () => {
     const owner = await makeUser('store_owner');
+    await makeStoreFor(owner.id);
     const svg = await call('post', `${BASE}/me/uploads`, owner.token).send({
       purpose: 'product_image',
       contentType: 'image/svg+xml',

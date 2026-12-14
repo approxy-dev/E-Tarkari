@@ -750,6 +750,7 @@ describeDb('products (e2e)', () => {
       { fileKey: extraKey, url: `${BASE}/uploads/${extraKey}` },
     ]);
 
+    await createStore(other.token);
     const foreignKey = await confirmedImage(other.token, 'product_image');
     const foreign = await call(
       'patch',
@@ -761,7 +762,9 @@ describeDb('products (e2e)', () => {
       { field: 'imageFileKey', rule: 'not_owned_confirmed_upload' },
     ]);
 
-    const wrongPurpose = await confirmedImage(owner.token, 'category_image');
+    // category_image is admin-only to mint now; store_logo is the
+    // wrong-purpose upload an affiliated owner can still produce.
+    const wrongPurpose = await confirmedImage(owner.token, 'store_logo');
     const wrong = await call(
       'patch',
       `${BASE}/stores/${store.id}/products/${product.id}`,

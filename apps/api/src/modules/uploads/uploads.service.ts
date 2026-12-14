@@ -40,7 +40,11 @@ import { UploadsRepository, type UploadRow } from './uploads.repository.js';
  * Ownership answers are 404, never 403 (roadmap §3 rule 4): another
  * user's upload id, a malformed id and a nonexistent id are one
  * answer. The single exception is admin download of a private file,
- * which is audited.
+ * which is audited. Purpose minting is the other 403: who may create
+ * a grant for which purpose is role-gated in `create` (see
+ * {@link assertPurposeAllowed}), because public purposes are served
+ * to anyone holding the key — an ungated grant is free public image
+ * hosting under the platform's name.
  *
  * Audit ownership: the API writes upload.create / upload.confirm /
  * upload.download (private only) inside the caller's transaction.
@@ -92,6 +96,7 @@ export class UploadsService {
     options: { ip?: string | null } = {},
   ): Promise<CreateUploadResponse> {
     assertDeclaredUpload(body.purpose, body.contentType, body.sizeBytes);
+    await this.assertPurposeAllowed(caller, body.purpose);
 
     const uploadId = randomUUID();
     const storageKey = generateStorageKey(body.purpose, body.contentType);
@@ -141,6 +146,59 @@ export class UploadsService {
       status: 'pending',
       expiresAt: row.expires_at.toISOString(),
     };
+  }
+
+  /**
+   * Who may mint a grant for each purpose (403 `FORBIDDEN` otherwise):
+   *
+   *   - `banner_image` / `category_image`: admin only — platform
+   *     merchandising imagery, attached by admin flows;
+   *   - `store_logo` / `store_banner`: admin, a store_owner (logo and
+   *     banner are chosen during first-store onboarding, before any
+   *     store exists to be affiliated with), or affiliated staff;
+   *   - `product_image`: admin, or a user who owns or staffs
+   *     (manager/staff) some live store — the people who can actually
+   *     attach the file;
+   *   - `rider_document`: rider only (their own KYC);
+   *   - `return_photo`: customer only (their own returns).
+   *
+   * The purpose list is closed (`UPLOAD_PURPOSES`), so every purpose
+   * has an explicit branch; a new purpose must add one here. The gate
+   * runs before any storage target or row exists, so a refused mint
+   * leaves nothing behind.
+   */
+  private async assertPurposeAllowed(
+    caller: AuthenticatedUser,
+    purpose: UploadPurpose,
+  ): Promise<void> {
+    switch (purpose) {
+      case 'banner_image':
+      case 'category_image':
+        if (caller.role !== 'admin') throw Errors.forbidden();
+        return;
+      case 'store_logo':
+      case 'store_banner':
+      case 'product_image': {
+        if (caller.role === 'admin') return;
+        // First-store onboarding picks logo/banner before the store
+        // exists; the store_owner role itself is console-gated.
+        if (caller.role === 'store_owner' && purpose !== 'product_image') return;
+        if (caller.role !== 'store_owner' && caller.role !== 'store_staff') {
+          throw Errors.forbidden();
+        }
+        const affiliated = await this.db.withTx(caller.id, (client) =>
+          this.repo.hasStoreAffiliation(client, caller.id),
+        );
+        if (!affiliated) throw Errors.forbidden();
+        return;
+      }
+      case 'rider_document':
+        if (caller.role !== 'rider') throw Errors.forbidden();
+        return;
+      case 'return_photo':
+        if (caller.role !== 'customer') throw Errors.forbidden();
+        return;
+    }
   }
 
   /**

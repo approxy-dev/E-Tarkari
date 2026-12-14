@@ -166,9 +166,12 @@ export function registerConsoleAuthPaths(registry: OpenAPIRegistry): void {
     summary: 'Start TOTP enrollment',
     description:
       'Callable with an `enrollToken` (admin first login) or an existing ' +
-      'console session. Creates or replaces the unconfirmed secret and ' +
-      'returns it exactly once; any previous secret stops working ' +
-      'immediately. Cookie-authenticated calls need `X-CSRF-Token`.',
+      'console session. First-time enrollment creates or replaces the ' +
+      'unconfirmed secret and returns it exactly once. Rotating an ' +
+      'already-enabled factor additionally requires `password` plus a ' +
+      'current `code` or `recoveryCode`; the new secret stays pending ' +
+      'and the existing factor keeps working until confirm swaps it in. ' +
+      'Cookie-authenticated calls need `X-CSRF-Token`.',
     tags: ['auth'],
     'x-roles': [...CONSOLE_ROLES],
     security: [{ consoleCookieAuth: [] }, { bearerAuth: [] }],
@@ -184,7 +187,9 @@ export function registerConsoleAuthPaths(registry: OpenAPIRegistry): void {
         content: { 'application/json': { schema: TotpEnrollStartResponseSchema } },
       },
       401: errorResponse(
-        '`UNAUTHORIZED` (no session/token) or `MFA_INVALID` (bad/stale enroll token).',
+        '`UNAUTHORIZED` (no session/token), `INVALID_CREDENTIALS` (rotation ' +
+          'password missing/wrong) or `MFA_INVALID` (bad/stale enroll token, ' +
+          'or rotation factor proof missing/wrong/replayed).',
       ),
       403: errorResponse('`FORBIDDEN` (non-console role) or `CSRF_INVALID` (missing CSRF header).'),
       422: VALIDATION_ERROR_RESPONSE,
@@ -198,7 +203,8 @@ export function registerConsoleAuthPaths(registry: OpenAPIRegistry): void {
     operationId: 'confirmTotpEnrollment',
     summary: 'Confirm TOTP enrollment and sign in',
     description:
-      'Verifies a code against the pending secret, enables MFA, mints ten ' +
+      'Verifies a code against the pending secret (for rotation, the ' +
+      'pending secret replaces the enabled one only here), enables MFA, mints ten ' +
       'single-use recovery codes (shown once; only HMAC hashes are stored) ' +
       'and completes the login. ' +
       SESSION_COOKIES,

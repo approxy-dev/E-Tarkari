@@ -40,6 +40,19 @@ export const RATE_LIMITS = {
   },
   /** TOTP attempts are per authenticated user: the password is already known. */
   consoleTotp: { bucket: 'consoleTotp', key: 'user', limit: 5, windowSeconds: 5 * 60 },
+  /**
+   * Rotation proof (password + current factor at enroll/start) gets its
+   * own bucket at the same numbers: sharing `consoleTotp` would let a
+   * legitimate rotation (start proof + confirm) starve the login
+   * second-factor budget, and a stolen session guessing codes here
+   * must not lock the owner out of logging in either.
+   */
+  consoleMfaRotation: {
+    bucket: 'consoleMfaRotation',
+    key: 'user',
+    limit: 5,
+    windowSeconds: 5 * 60,
+  },
   /** A second-factor prompt must not be brute-forced in 6 digits. */
   otpVerify: { bucket: 'otpVerify', key: 'phone', limit: 10, windowSeconds: 15 * 60 },
   refresh: { bucket: 'refresh', key: 'ip', limit: 60, windowSeconds: 60 },

@@ -40,6 +40,28 @@ COPY apps/api apps/api
 RUN pnpm --filter @etarkari/shared build \
   && pnpm --filter @etarkari/api build
 
+# Operator CLI: create-admin must run inside this image (the first
+# admin is created on the deploy host, which has no repo checkout or
+# vite-node). A second, plain tsc build compiles scripts/create-admin.ts
+# and its transitive imports to dist-scripts/ — same compiler options
+# as tsconfig.json, rootDir at apps/api so the emitted layout keeps
+# scripts/ beside src/ and relative imports resolve unchanged. The
+# entrypoint is then:
+#   node apps/api/dist-scripts/scripts/create-admin.js --phone ... \
+#     --email ... --name ... --confirm-production
+# (docs/runbooks/data-protection.md §5). No logic is duplicated: this
+# is the same source `pnpm --filter @etarkari/api create-admin` runs.
+RUN pnpm --filter @etarkari/api exec tsc scripts/create-admin.ts \
+  --outDir dist-scripts --rootDir . \
+  --module NodeNext --moduleResolution NodeNext \
+  --target ES2022 --lib ES2023 --types node \
+  --skipLibCheck --esModuleInterop \
+  --experimentalDecorators --emitDecoratorMetadata \
+  --useDefineForClassFields false \
+  --strict --noUncheckedIndexedAccess \
+  --forceConsistentCasingInFileNames \
+  --declaration false --sourceMap false
+
 # ---------------------------------------------------------------------------
 # Prod deps: production-only install of the same subtree. Separate from
 # the builder so dev tooling (nest CLI, vitest, typescript) is absent
@@ -77,20 +99,27 @@ RUN apt-get update \
 # apps/api/node_modules holds relative symlinks into it (and the
 # @etarkari/shared workspace link). Copying both trees at the same
 # relative depths keeps every symlink valid.
-COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=prod-deps /app/apps/api/node_modules ./apps/api/node_modules
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-COPY packages/shared/package.json ./packages/shared/package.json
-COPY --from=builder /app/apps/api/dist ./apps/api/dist
-COPY apps/api/package.json ./apps/api/package.json
+COPY --chown=node:node --from=prod-deps /app/node_modules ./node_modules
+COPY --chown=node:node --from=prod-deps /app/apps/api/node_modules ./apps/api/node_modules
+COPY --chown=node:node --from=builder /app/packages/shared/dist ./packages/shared/dist
+COPY --chown=node:node packages/shared/package.json ./packages/shared/package.json
+COPY --chown=node:node --from=builder /app/apps/api/dist ./apps/api/dist
+# Compiled create-admin CLI (see builder stage); run via
+# `docker compose run --rm api node apps/api/dist-scripts/scripts/create-admin.js ...`
+COPY --chown=node:node --from=builder /app/apps/api/dist-scripts ./apps/api/dist-scripts
+COPY --chown=node:node apps/api/package.json ./apps/api/package.json
 # System default-image library, served by the API (docs/default-images.md).
-COPY apps/api/assets ./apps/api/assets
-COPY db/migrations ./db/migrations
+COPY --chown=node:node apps/api/assets ./apps/api/assets
+COPY --chown=node:node db/migrations ./db/migrations
 # Reference seed only (T11.10): demo seeds deliberately stay out of the image.
-COPY db/seeds-reference ./db/seeds-reference
-COPY db/init ./db/init
-COPY scripts/db.mjs ./scripts/db.mjs
-RUN chown -R node:node /app
+COPY --chown=node:node db/seeds-reference ./db/seeds-reference
+# db/init is deliberately NOT copied: scripts/db.mjs never reads it
+# (bootstrap creates roles/extensions itself), and the dev init script
+# hardcodes a published development password that must not ship.
+COPY --chown=node:node scripts/db.mjs ./scripts/db.mjs
+# Monthly owner-role partition cron (docs/ops-jobs.md), runnable from
+# this image so the deploy host needs no repo checkout for it either.
+COPY --chown=node:node scripts/partition-maintenance.sh ./scripts/partition-maintenance.sh
 
 USER node
 EXPOSE 4000

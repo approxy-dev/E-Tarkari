@@ -7623,13 +7623,25 @@ export interface components {
       user: components["schemas"]["ConsoleAuthUser"];
     };
     /**
-     * Start (or restart) TOTP enrollment. Returns the secret exactly once.
+     * Start (or restart) TOTP enrollment. Returns the secret exactly once. Rotating an enabled factor additionally requires `password` plus `code` or `recoveryCode` for the current factor.
      */
     TotpEnrollStartBody: {
+      /**
+       * Required only when rotating an already-enabled factor: a current code from the existing authenticator. Exactly one of `code` / `recoveryCode`. Omit for first-time enrollment.
+       */
+      code?: string;
       /**
        * The token from a login that answered `mfaEnrollmentRequired`. Omit it when calling with an existing session (cookie or bearer).
        */
       enrollToken?: string;
+      /**
+       * Required only when rotating an already-enabled factor: the account password, re-proved so a stolen session alone cannot replace MFA. Omit for first-time enrollment.
+       */
+      password?: string;
+      /**
+       * Rotation alternative to `code`: one unused recovery code from the existing enrollment. It is consumed. Exactly one of `code` / `recoveryCode`.
+       */
+      recoveryCode?: string;
     };
     /**
      * A fresh, unconfirmed TOTP secret. Confirm with a code to enable it.
@@ -11376,7 +11388,7 @@ export interface operations {
   /**
    * Confirm TOTP enrollment and sign in
    *
-   * Verifies a code against the pending secret, enables MFA, mints ten single-use recovery codes (shown once; only HMAC hashes are stored) and completes the login. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
+   * Verifies a code against the pending secret (for rotation, the pending secret replaces the enabled one only here), enables MFA, mints ten single-use recovery codes (shown once; only HMAC hashes are stored) and completes the login. Sets `et_at` (httpOnly access cookie), `et_rt` (httpOnly refresh cookie, scoped to the console auth routes) and `et_csrf` (readable CSRF cookie; echo it in `X-CSRF-Token` on unsafe cookie-authenticated requests). All three are `SameSite=Strict`.
    */
   confirmTotpEnrollment: {
     parameters: {
@@ -13055,7 +13067,7 @@ export interface operations {
   /**
    * Request an upload grant
    *
-   * Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Cookie-authenticated callers must send the CSRF header.
+   * Validates purpose, content type and exact size against the per-purpose policy (images 5 MiB; rider_document 10 MiB with PDF; return_photo 5 MiB images) and returns a one-hour grant: PUT the raw bytes to uploadUrl with the returned headers, then confirm. No filename is accepted; the fileKey is server-generated. Minting is purpose-gated by role: banner/category images are admin-only; store logo/banner and product images need admin or a user who owns/staffs a store; rider_document is rider-only; return_photo is customer-only (403 `FORBIDDEN` otherwise). Cookie-authenticated callers must send the CSRF header.
    */
   createUpload: {
     parameters: {
@@ -13087,7 +13099,7 @@ export interface operations {
         };
       };
       /**
-       * `CSRF_INVALID`: cookie session without the CSRF header.
+       * `FORBIDDEN` (this role may not mint this purpose) or `CSRF_INVALID` (cookie session without the CSRF header).
        */
       403: {
         content: {
@@ -24161,7 +24173,7 @@ export interface operations {
   /**
    * Start TOTP enrollment
    *
-   * Callable with an `enrollToken` (admin first login) or an existing console session. Creates or replaces the unconfirmed secret and returns it exactly once; any previous secret stops working immediately. Cookie-authenticated calls need `X-CSRF-Token`.
+   * Callable with an `enrollToken` (admin first login) or an existing console session. First-time enrollment creates or replaces the unconfirmed secret and returns it exactly once. Rotating an already-enabled factor additionally requires `password` plus a current `code` or `recoveryCode`; the new secret stays pending and the existing factor keeps working until confirm swaps it in. Cookie-authenticated calls need `X-CSRF-Token`.
    */
   startTotpEnrollment: {
     parameters: {
@@ -24185,7 +24197,7 @@ export interface operations {
         };
       };
       /**
-       * `UNAUTHORIZED` (no session/token) or `MFA_INVALID` (bad/stale enroll token).
+       * `UNAUTHORIZED` (no session/token), `INVALID_CREDENTIALS` (rotation password missing/wrong) or `MFA_INVALID` (bad/stale enroll token, or rotation factor proof missing/wrong/replayed).
        */
       401: {
         content: {

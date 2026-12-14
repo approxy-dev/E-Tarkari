@@ -341,7 +341,10 @@ describeDb('rider onboarding (e2e)', () => {
     ).send({ uploadId: foreign.uploadId });
     expect(foreignAttach.status).toBe(422);
 
-    const wrongPurpose = await upload(riderA.token, 'return_photo');
+    // return_photo is customer-only to mint now; a customer's upload is
+    // still the same wrong-purpose 422 at attach.
+    const customer = await makeUser('customer');
+    const wrongPurpose = await upload(customer.token, 'return_photo');
     const wrongAttach = await call('put', `${BASE}/me/rider/documents/selfie`, riderA.token).send({
       uploadId: wrongPurpose.uploadId,
     });

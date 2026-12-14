@@ -56,6 +56,8 @@ function mfaRow(overrides: Partial<MfaRow> = {}): MfaRow {
     secret_enc: Buffer.from(SECRET_BASE32, 'utf8'),
     enabled_at: new Date(),
     last_used_step: '0',
+    pending_secret_enc: null,
+    pending_created_at: null,
     ...overrides,
   };
 }
@@ -82,7 +84,9 @@ interface Fakes {
   setPasswordHash: ReturnType<typeof vi.fn>;
   findMfa: ReturnType<typeof vi.fn>;
   upsertPendingMfa: ReturnType<typeof vi.fn>;
+  setPendingRotationMfa: ReturnType<typeof vi.fn>;
   confirmMfa: ReturnType<typeof vi.fn>;
+  confirmRotationMfa: ReturnType<typeof vi.fn>;
   advanceMfaStep: ReturnType<typeof vi.fn>;
   insertRecoveryCodes: ReturnType<typeof vi.fn>;
   revokeRecoveryCodes: ReturnType<typeof vi.fn>;
@@ -102,6 +106,7 @@ function build(
     otpError?: unknown;
     advanceOk?: boolean;
     confirmOk?: boolean;
+    setPendingOk?: boolean;
     consumeOk?: boolean;
     revokedCount?: number;
     limitedKey?: string;
@@ -174,7 +179,9 @@ function build(
   const setPasswordHash = vi.fn(async () => true);
   const findMfa = vi.fn(async () => options.mfa ?? null);
   const upsertPendingMfa = vi.fn(async () => undefined);
+  const setPendingRotationMfa = vi.fn(async () => options.setPendingOk ?? true);
   const confirmMfa = vi.fn(async () => options.confirmOk ?? true);
+  const confirmRotationMfa = vi.fn(async () => options.confirmOk ?? true);
   const advanceMfaStep = vi.fn(async () => options.advanceOk ?? true);
   const insertRecoveryCodes = vi.fn(async () => undefined);
   const revokeRecoveryCodes = vi.fn(async () => options.revokedCount ?? 0);
@@ -191,7 +198,9 @@ function build(
     setPasswordHash,
     findMfa,
     upsertPendingMfa,
+    setPendingRotationMfa,
     confirmMfa,
+    confirmRotationMfa,
     advanceMfaStep,
     insertRecoveryCodes,
     revokeRecoveryCodes,
@@ -263,7 +272,9 @@ function build(
     setPasswordHash,
     findMfa,
     upsertPendingMfa,
+    setPendingRotationMfa,
     confirmMfa,
+    confirmRotationMfa,
     advanceMfaStep,
     insertRecoveryCodes,
     revokeRecoveryCodes,
@@ -652,6 +663,123 @@ describe('ConsoleAuthService enrollment', () => {
         CTX,
       ),
     ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+  });
+
+  it('rotation start without password + current factor is refused, factor untouched', async () => {
+    // Session only: no password, no code.
+    const bare = build({ mfa: mfaRow() });
+    await expect(bare.service.enrollStart({}, caller, CTX)).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(bare.setPendingRotationMfa).not.toHaveBeenCalled();
+    expect(bare.upsertPendingMfa).not.toHaveBeenCalled();
+
+    // Password but no factor proof.
+    const noFactor = build({ mfa: mfaRow() });
+    await expect(
+      noFactor.service.enrollStart({ password: 'correct-password' }, caller, CTX),
+    ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+    expect(noFactor.setPendingRotationMfa).not.toHaveBeenCalled();
+
+    // Wrong password with a valid code.
+    const wrongPassword = build({ mfa: mfaRow(), passwordOk: false });
+    await expect(
+      wrongPassword.service.enrollStart(
+        { password: 'wrong-password', code: currentCode() },
+        caller,
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+    expect(wrongPassword.setPendingRotationMfa).not.toHaveBeenCalled();
+    expect(wrongPassword.advanceMfaStep).not.toHaveBeenCalled();
+
+    // Correct password, wrong code.
+    const wrongCode = build({ mfa: mfaRow() });
+    const badCode = currentCode() === '000000' ? '000001' : '000000';
+    await expect(
+      wrongCode.service.enrollStart({ password: 'correct-password', code: badCode }, caller, CTX),
+    ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+    expect(wrongCode.setPendingRotationMfa).not.toHaveBeenCalled();
+  });
+
+  it('rotation start with password + current code stores only the pending secret', async () => {
+    const fakes = build({ mfa: mfaRow() });
+    const result = await fakes.service.enrollStart(
+      { password: 'correct-password', code: currentCode() },
+      caller,
+      CTX,
+    );
+    expect(result.secretBase32).toMatch(/^[A-Z2-7]{32}$/);
+    // Pending columns only; the enabled secret is never replaced at start.
+    expect(fakes.setPendingRotationMfa).toHaveBeenCalledWith(
+      expect.anything(),
+      USER_ID,
+      expect.any(Buffer),
+    );
+    expect(fakes.upsertPendingMfa).not.toHaveBeenCalled();
+    // The proof code's step is spent, so it cannot be replayed at login.
+    expect(fakes.advanceMfaStep).toHaveBeenCalledWith(
+      expect.anything(),
+      USER_ID,
+      totpStep(new Date()),
+    );
+  });
+
+  it('rotation start accepts a recovery code and consumes it; a spent one is refused', async () => {
+    const ok = build({ mfa: mfaRow(), consumeOk: true });
+    await ok.service.enrollStart(
+      { password: 'correct-password', recoveryCode: 'ABCD-EFGH-JKMN-PQRS' },
+      caller,
+      CTX,
+    );
+    expect(ok.consumeRecoveryCode).toHaveBeenCalled();
+    expect(ok.setPendingRotationMfa).toHaveBeenCalled();
+
+    const spent = build({ mfa: mfaRow(), consumeOk: false });
+    await expect(
+      spent.service.enrollStart(
+        { password: 'correct-password', recoveryCode: 'ABCD-EFGH-JKMN-PQRS' },
+        caller,
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+    expect(spent.setPendingRotationMfa).not.toHaveBeenCalled();
+  });
+
+  it('rotation confirm swaps the pending secret; no pending or stale pending is refused', async () => {
+    const pending = Buffer.from(SECRET_BASE32, 'utf8');
+    const fakes = build({
+      mfa: mfaRow({ pending_secret_enc: pending, pending_created_at: new Date() }),
+    });
+    const result = await fakes.service.enrollConfirm({ code: currentCode() }, caller, CTX);
+    expect(result.recoveryCodes).toHaveLength(10);
+    expect(fakes.confirmRotationMfa).toHaveBeenCalledWith(expect.anything(), {
+      userId: USER_ID,
+      pendingSecretEnc: pending,
+      step: totpStep(new Date()),
+    });
+    expect(fakes.confirmMfa).not.toHaveBeenCalled();
+    expect(fakes.revokeRecoveryCodes).toHaveBeenCalled();
+
+    // Enabled factor but rotation never started: confirm must not
+    // re-confirm the live secret.
+    const noPending = build({ mfa: mfaRow() });
+    await expect(
+      noPending.service.enrollConfirm({ code: currentCode() }, caller, CTX),
+    ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+    expect(noPending.confirmRotationMfa).not.toHaveBeenCalled();
+
+    // Pending secret older than the rotation window is stale.
+    const stale = build({
+      mfa: mfaRow({
+        pending_secret_enc: pending,
+        pending_created_at: new Date(Date.now() - 11 * 60 * 1000),
+      }),
+    });
+    await expect(
+      stale.service.enrollConfirm({ code: currentCode() }, caller, CTX),
+    ).rejects.toMatchObject({ code: 'MFA_INVALID' });
+    expect(stale.confirmRotationMfa).not.toHaveBeenCalled();
   });
 
   it('revokes the previous session when rotating via a session', async () => {

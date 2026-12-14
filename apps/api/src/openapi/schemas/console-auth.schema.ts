@@ -149,11 +149,47 @@ export const TotpEnrollStartBodySchema = registry.register(
         'The token from a login that answered `mfaEnrollmentRequired`. ' +
           'Omit it when calling with an existing session (cookie or bearer).',
       ).optional(),
+      password: presentedPasswordSchema.optional().openapi({
+        description:
+          'Required only when rotating an already-enabled factor: the account ' +
+          'password, re-proved so a stolen session alone cannot replace MFA. ' +
+          'Omit for first-time enrollment.',
+      }),
+      code: otpCodeSchema.optional().openapi({
+        description:
+          'Required only when rotating an already-enabled factor: a current ' +
+          'code from the existing authenticator. Exactly one of `code` / ' +
+          '`recoveryCode`. Omit for first-time enrollment.',
+      }),
+      recoveryCode: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .optional()
+        .openapi({
+          description:
+            'Rotation alternative to `code`: one unused recovery code from the ' +
+            'existing enrollment. It is consumed. Exactly one of `code` / ' +
+            '`recoveryCode`.',
+        }),
     })
     .strict()
+    .superRefine((body, ctx) => {
+      if (body.code !== undefined && body.recoveryCode !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['code'],
+          params: { rule: 'not_allowed' },
+        });
+      }
+    })
     .default({})
     .openapi({
-      description: 'Start (or restart) TOTP enrollment. Returns the secret exactly once.',
+      description:
+        'Start (or restart) TOTP enrollment. Returns the secret exactly once. ' +
+        'Rotating an enabled factor additionally requires `password` plus ' +
+        '`code` or `recoveryCode` for the current factor.',
       additionalProperties: false,
     }),
 );

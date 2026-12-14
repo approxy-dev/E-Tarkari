@@ -50,6 +50,10 @@ export function registerUploadsPaths(registry: OpenAPIRegistry): void {
       'return_photo 5 MiB images) and returns a one-hour grant: PUT the ' +
       'raw bytes to uploadUrl with the returned headers, then confirm. ' +
       'No filename is accepted; the fileKey is server-generated. ' +
+      'Minting is purpose-gated by role: banner/category images are ' +
+      'admin-only; store logo/banner and product images need admin or ' +
+      'a user who owns/staffs a store; rider_document is rider-only; ' +
+      'return_photo is customer-only (403 `FORBIDDEN` otherwise). ' +
       'Cookie-authenticated callers must send the CSRF header.',
     tags: ['uploads'],
     'x-roles': ['any'],
@@ -66,7 +70,10 @@ export function registerUploadsPaths(registry: OpenAPIRegistry): void {
         content: { 'application/json': { schema: CreateUploadResponseSchema } },
       },
       401: UNAUTHORIZED_RESPONSE,
-      403: CSRF_RESPONSE,
+      403: errorResponse(
+        '`FORBIDDEN` (this role may not mint this purpose) or `CSRF_INVALID` ' +
+          '(cookie session without the CSRF header).',
+      ),
       422: VALIDATION_ERROR_RESPONSE,
       ...COMMON_ERROR_RESPONSES,
     },

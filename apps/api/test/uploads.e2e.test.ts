@@ -81,6 +81,17 @@ describeDb('uploads (e2e)', () => {
     return { id, token };
   }
 
+  /** A live store owned by this user, so store-imagery purposes unlock. */
+  async function makeStoreFor(ownerId: string): Promise<void> {
+    const suffix = randomUUID().slice(0, 8);
+    await helper.query(
+      `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text, location)
+       VALUES ($1, $2, $2, $3, '+9779800000001', 'Main Road',
+               ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)`,
+      [ownerId, `Uploads Store ${suffix}`, `uploads-store-${suffix}`],
+    );
+  }
+
   function bearer(token: string) {
     return { Authorization: `Bearer ${token}` };
   }
@@ -165,6 +176,7 @@ describeDb('uploads (e2e)', () => {
 
   it('public flow: create -> PUT -> confirm -> attach check -> anonymous fetch', async () => {
     const owner = await makeUser('store_owner');
+    await makeStoreFor(owner.id);
     const grant = await createGrant(owner.token, 'product_image', 'image/png', PNG.length);
     expect(grant.method).toBe('PUT');
     expect(grant.headers).toEqual({ 'Content-Type': 'image/png' });
@@ -278,6 +290,61 @@ describeDb('uploads (e2e)', () => {
     expect(JSON.stringify(audits)).not.toContain(grant.fileKey);
   });
 
+  it('purpose gate: minting is role-gated per purpose (403 FORBIDDEN)', async () => {
+    const customer = await makeUser('customer');
+    const banner = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(customer.token))
+      .send({ purpose: 'banner_image', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(banner.status).toBe(403);
+    expect(banner.body.code).toBe('FORBIDDEN');
+
+    const category = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(customer.token))
+      .send({ purpose: 'category_image', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(category.status).toBe(403);
+
+    // A store_owner with no store yet cannot mint store imagery...
+    const owner = await makeUser('store_owner');
+    const unaffiliated = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(owner.token))
+      .send({ purpose: 'product_image', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(unaffiliated.status).toBe(403);
+    expect(unaffiliated.body.code).toBe('FORBIDDEN');
+
+    // ...but logo/banner are picked during first-store onboarding,
+    // before any store exists, so a store_owner may mint those.
+    const onboardingLogo = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(owner.token))
+      .send({ purpose: 'store_logo', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(onboardingLogo.status).toBe(201);
+
+    // ...and product imagery works once they own a store.
+    await makeStoreFor(owner.id);
+    const affiliated = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(owner.token))
+      .send({ purpose: 'product_image', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(affiliated.status).toBe(201);
+
+    const rider = await makeUser('rider');
+    const riderReturn = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(rider.token))
+      .send({ purpose: 'return_photo', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(riderReturn.status).toBe(403);
+
+    const admin = await makeUser('admin');
+    const adminBanner = await http()
+      .post(`${BASE}/me/uploads`)
+      .set(bearer(admin.token))
+      .send({ purpose: 'banner_image', contentType: 'image/png', sizeBytes: PNG.length });
+    expect(adminBanner.status).toBe(201);
+  });
+
   it('unauthenticated calls are 401; the public route needs no token', async () => {
     const noTokenCreate = await http()
       .post(`${BASE}/me/uploads`)
@@ -312,7 +379,9 @@ describeDb('uploads (e2e)', () => {
   });
 
   it('byte mismatches are 422: wrong header type, oversize body, short body, magic bytes', async () => {
-    const user = await makeUser();
+    // Admin: product_image minting is purpose-gated (see the gate test);
+    // this test is about bytes, not roles.
+    const user = await makeUser('admin');
 
     const wrongHeader = await createGrant(user.token, 'product_image', 'image/png', PNG.length);
     expect((await putBytes(user.token, wrongHeader, PNG, 'image/jpeg')).status).toBe(422);

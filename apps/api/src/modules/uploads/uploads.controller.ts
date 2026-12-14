@@ -37,8 +37,11 @@ import { UploadsService, type UploadDownload } from './uploads.service.js';
 /**
  * `/me/uploads` (T3.02): presigned-style upload grants for any
  * signed-in role — owners upload logos, riders KYC documents,
- * customers return photos, admins banners. Role is not the gate;
- * ownership of the grant is (404 for another user's id).
+ * customers return photos, admins banners. The route is `@AnyRole`
+ * because every role has some purpose; which purpose a caller may
+ * mint is gated per-purpose in the service (403), and ownership of
+ * an existing grant is the gate for the rest (404 for another
+ * user's id).
  *
  * Mutating handlers carry `CsrfGuard` for cookie-authenticated
  * callers (console uploads); bearer callers are exempt inside the

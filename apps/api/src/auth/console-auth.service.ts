@@ -89,6 +89,8 @@ const LOCK_MINUTES = 15;
 const MFA_TOKEN_TTL_SECONDS = 5 * 60;
 /** Lifetime of the `mfa_enroll` purpose token, in seconds. */
 const ENROLL_TOKEN_TTL_SECONDS = 10 * 60;
+/** How long a started rotation stays confirmable, in seconds (0024). */
+const PENDING_ROTATION_TTL_SECONDS = 10 * 60;
 /** Recovery codes minted per enrollment. */
 const RECOVERY_CODE_COUNT = 10;
 /**
@@ -319,11 +321,19 @@ export class ConsoleAuthService {
    * Starts enrollment: a fresh secret, returned exactly once.
    *
    * Callable with an `enrollToken` (the admin first-login flow) or with a
-   * session (an owner/staff member opting in, or anyone rotating). Starting
-   * replaces any previous secret immediately — there is no window with two
-   * valid secrets — and resets confirmation, so an abandoned re-enrollment
-   * leaves the account needing enrollment at next login rather than locked
-   * out.
+   * session (an owner/staff member opting in, or anyone rotating).
+   *
+   * First-time enrollment (no enabled factor) is unchanged: the secret
+   * replaces any previous unconfirmed one.
+   *
+   * Rotation (an enabled factor exists) is a credential replacement, so
+   * a session alone is not enough: the caller must re-prove the account
+   * password plus the current factor (a TOTP code, whose step is spent
+   * so it cannot be replayed at login, or one recovery code, which is
+   * consumed). The new secret is stored in the pending columns (0024)
+   * and the enabled factor keeps working until confirm swaps it in —
+   * an abandoned or attacker-started rotation therefore neither kills
+   * the working authenticator nor locks the owner out.
    */
   async enrollStart(
     input: TotpEnrollStartBody,
@@ -334,17 +344,26 @@ export class ConsoleAuthService {
     await this.hitLimit(`mfa-enroll:${user.id}`, RATE_LIMITS.consoleEnrollStart);
 
     const existing = await this.repo.findMfa(user.id);
-    if (via === 'enroll_token' && existing !== null && existing.enabled_at !== null) {
+    const rotating = existing !== null && existing.enabled_at !== null;
+    if (via === 'enroll_token' && rotating) {
       // The token was minted because no confirmed factor existed; one does
       // now, so this token is stale and must not reset a working enrollment.
       throw Errors.mfaInvalid();
     }
+    if (rotating) {
+      await this.verifyRotationProof(user, existing, input, context);
+    }
 
     const secret = generateTotpSecret();
     const secretEnc = this.encryption.encrypt(MFA_ENCRYPTION_PURPOSE, secret.base32);
-    await this.db.withTx(user.id, (client) =>
-      this.repo.upsertPendingMfa(client, user.id, secretEnc),
-    );
+    await this.db.withTx(user.id, async (client) => {
+      if (rotating) {
+        const stored = await this.repo.setPendingRotationMfa(client, user.id, secretEnc);
+        if (!stored) throw Errors.mfaInvalid();
+      } else {
+        await this.repo.upsertPendingMfa(client, user.id, secretEnc);
+      }
+    });
 
     this.logger.log(
       `TOTP enrollment started for ${maskPhone(user.phone)} via ${via} from ${context.ip}`,
@@ -360,45 +379,149 @@ export class ConsoleAuthService {
   }
 
   /**
+   * The rotation gate: password plus current factor, both re-proved.
+   *
+   * Missing or wrong password is the same `INVALID_CREDENTIALS` as a
+   * wrong current password at password change (Argon2 work is spent
+   * either way, dummy when no password is presented or stored).
+   * Missing/wrong/replayed factor proof is `MFA_INVALID`, rate-limited
+   * on its own rotation budget (same numbers as login TOTP, separate
+   * bucket so rotation cannot starve login) and audited as a failed
+   * login, because the session already attributes the attempt. A TOTP
+   * proof spends its step through the guarded advance, exactly like a
+   * login code; a recovery proof consumes the code. Nothing about the
+   * stored factor changes here — the pending secret is written by the
+   * caller only after this returns.
+   */
+  private async verifyRotationProof(
+    user: ConsoleUserRow,
+    mfa: MfaRow,
+    input: TotpEnrollStartBody,
+    context: ConsoleAuthContext,
+  ): Promise<void> {
+    await this.hitLimit(`mfa-rotation:${user.id}`, RATE_LIMITS.consoleMfaRotation);
+
+    const passwordOk =
+      input.password === undefined || user.password_hash === null
+        ? await this.passwords.verifyDummy(input.password ?? '')
+        : await this.passwords.verify(user.password_hash, input.password);
+    if (!passwordOk) {
+      await this.auditOnly(
+        user.id,
+        AUDIT_ACTIONS.loginFailed,
+        { method: 'mfa_rotation', reason: 'password' },
+        context,
+      );
+      throw Errors.invalidCredentials();
+    }
+
+    if (input.recoveryCode !== undefined) {
+      const consumed = await this.consumeRecoveryCode(user, input.recoveryCode, context);
+      if (!consumed) {
+        await this.auditOnly(
+          user.id,
+          AUDIT_ACTIONS.loginFailed,
+          { method: 'mfa_rotation', reason: 'recovery_code' },
+          context,
+        );
+        throw Errors.mfaInvalid();
+      }
+      return;
+    }
+
+    const step = input.code === undefined ? null : this.matchCode(mfa, input.code);
+    if (step === null) {
+      await this.auditOnly(
+        user.id,
+        AUDIT_ACTIONS.loginFailed,
+        { method: 'mfa_rotation', reason: 'totp' },
+        context,
+      );
+      throw Errors.mfaInvalid();
+    }
+    const advanced = await this.db.withTx(user.id, (client) =>
+      this.repo.advanceMfaStep(client, user.id, step),
+    );
+    if (!advanced) {
+      await this.auditOnly(
+        user.id,
+        AUDIT_ACTIONS.loginFailed,
+        { method: 'mfa_rotation', reason: 'replay' },
+        context,
+      );
+      throw Errors.mfaInvalid();
+    }
+  }
+
+  /**
    * Confirms enrollment, mints recovery codes, and completes the login.
+   *
+   * Two shapes share this: first-time enrollment confirms the
+   * unconfirmed `secret_enc`; rotation confirms the pending secret
+   * (0024) and the guarded update swaps it in as the enabled secret —
+   * until that moment the old factor kept working, so an abandoned
+   * rotation strands nobody. A pending rotation older than
+   * {@link PENDING_ROTATION_TTL_SECONDS} is stale and refused; starting
+   * again (with fresh proof) mints a new one. An enroll token can
+   * never confirm a rotation: it was minted only when no factor was
+   * enabled.
    *
    * The guarded confirm update, the revocation of any previous enrollment's
    * recovery codes, the new recovery-code inserts and the audit row commit
    * together, so a code can never exist for an enrollment that did not
    * confirm, two concurrent confirms produce exactly one set of recovery
    * codes, and rotation never leaves the old codes alive alongside the new
-   * secret (T3.01; before migration 0004 they accumulated, phase2-notes
-   * §18.5). Revocation happens at confirm, not at enroll start: starting
-   * already kills the old secret, and an abandoned rotation must not also
-   * strand the user without the recovery codes that are their way back in
-   * — the old codes die at the exact moment their replacements are minted.
-   * When the caller also held a session (rotation), that session is revoked
-   * once the new one exists: the old authenticator entry and the old
-   * session die together.
+   * secret (T3.01). Revocation happens at confirm, not at enroll start:
+   * an abandoned rotation must not strand the user without the recovery
+   * codes that are their way back in — the old codes die at the exact
+   * moment their replacements are minted. When the caller also held a
+   * session (rotation), that session is revoked once the new one exists:
+   * the old authenticator entry and the old session die together.
    */
   async enrollConfirm(
     input: TotpEnrollConfirmBody,
     caller: AuthenticatedUser | undefined,
     context: ConsoleAuthContext,
   ): Promise<ConsoleSessionResult & { recoveryCodes: string[] }> {
-    const { user } = await this.resolveEnrollUser(input.enrollToken, caller);
+    const { user, via } = await this.resolveEnrollUser(input.enrollToken, caller);
     await this.hitLimit(`mfa:${user.id}`, RATE_LIMITS.consoleTotp);
 
     const mfa = await this.repo.findMfa(user.id);
-    if (mfa === null || mfa.enabled_at !== null) throw Errors.mfaInvalid();
+    if (mfa === null) throw Errors.mfaInvalid();
 
-    const step = this.matchCode(mfa, input.code);
+    const rotating = mfa.enabled_at !== null;
+    let pendingSecretEnc: Buffer | null = null;
+    if (rotating) {
+      if (via === 'enroll_token') throw Errors.mfaInvalid();
+      if (
+        mfa.pending_secret_enc === null ||
+        mfa.pending_created_at === null ||
+        mfa.pending_created_at.getTime() + PENDING_ROTATION_TTL_SECONDS * 1000 <= Date.now()
+      ) {
+        throw Errors.mfaInvalid();
+      }
+      pendingSecretEnc = mfa.pending_secret_enc;
+    }
+
+    const step = this.matchSecret(user.id, pendingSecretEnc ?? mfa.secret_enc, input.code);
     if (step === null) throw Errors.mfaInvalid();
 
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => generateRecoveryCode());
     const codeHashes = recoveryCodes.map((code) => this.recoveryCodeHash(user.id, code));
 
     await this.db.withTx(user.id, async (client) => {
-      const confirmed = await this.repo.confirmMfa(client, {
-        userId: user.id,
-        secretEnc: mfa.secret_enc,
-        step,
-      });
+      const confirmed =
+        pendingSecretEnc !== null
+          ? await this.repo.confirmRotationMfa(client, {
+              userId: user.id,
+              pendingSecretEnc,
+              step,
+            })
+          : await this.repo.confirmMfa(client, {
+              userId: user.id,
+              secretEnc: mfa.secret_enc,
+              step,
+            });
       if (!confirmed) throw Errors.mfaInvalid();
       const revokedRecoveryCodes = await this.repo.revokeRecoveryCodes(client, user.id);
       await this.repo.insertRecoveryCodes(client, user.id, codeHashes);
@@ -407,7 +530,7 @@ export class ConsoleAuthService {
         action: AUDIT_ACTIONS.mfaEnrolled,
         entityType: 'user',
         entityId: user.id,
-        data: { role: user.role, client: 'web', revokedRecoveryCodes },
+        data: { role: user.role, client: 'web', revokedRecoveryCodes, rotation: rotating },
         ip: context.ip,
       });
     });
@@ -667,17 +790,22 @@ export class ConsoleAuthService {
    * row is unusual.
    */
   private matchCode(mfa: MfaRow, code: string): number | null {
+    return this.matchSecret(mfa.user_id, mfa.secret_enc, code);
+  }
+
+  /** {@link matchCode} against an explicit ciphertext (the pending rotation secret). */
+  private matchSecret(userId: string, secretEnc: Buffer, code: string): number | null {
     let secret: Buffer | null;
     try {
-      secret = base32Decode(this.encryption.decrypt(MFA_ENCRYPTION_PURPOSE, mfa.secret_enc));
+      secret = base32Decode(this.encryption.decrypt(MFA_ENCRYPTION_PURPOSE, secretEnc));
     } catch (error) {
       this.logger.error(
-        `Stored TOTP secret for user ${mfa.user_id} does not decrypt: ${(error as Error).message}`,
+        `Stored TOTP secret for user ${userId} does not decrypt: ${(error as Error).message}`,
       );
       return null;
     }
     if (secret === null) {
-      this.logger.error(`Stored TOTP secret for user ${mfa.user_id} is not valid base32`);
+      this.logger.error(`Stored TOTP secret for user ${userId} is not valid base32`);
       return null;
     }
     return matchTotpCode(secret, code);
