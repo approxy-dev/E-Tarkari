@@ -1,0 +1,42 @@
+'use client';
+
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { localePath } from '../lib/i18n';
+import { useI18n } from './i18n-provider';
+
+/**
+ * Shared frame for account sub-pages (T8.07): back link to the
+ * hub, page title and one-line description, then the section.
+ * Guarding is the route's `RequireAuth`; this is presentation.
+ */
+export function AccountShell({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  const { locale, t } = useI18n();
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-10">
+      <Link
+        href={localePath(locale, '/account')}
+        className="text-sm font-medium text-brand-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      >
+        {t('web.account.backToAccount')}
+      </Link>
+      <h1 className="mt-4 text-3xl font-bold tracking-tight text-brand-900">{title}</h1>
+      <p className="mt-2 text-ink-muted">{description}</p>
+      <div className="mt-8">{children}</div>
+    </div>
+  );
+}
+
+export const accountInputClass =
+  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-ink-muted';
+export const accountLabelClass = 'block text-sm font-medium text-ink';
+export const accountErrorClass = 'mt-1 text-sm text-danger-700';
+export const accountCardClass = 'rounded-xl border border-line bg-surface p-5 shadow-card';

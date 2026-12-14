@@ -27,7 +27,14 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     // Query read from window, not useSearchParams: the hook would bail
     // these pages out of SSR entirely for a value only the redirect needs.
     const redirect = guardRedirect(status, locale, `${pathname}${window.location.search}`);
-    if (redirect !== null) router.replace(redirect);
+    if (redirect === null) return;
+    // A short delay, cancelled on unmount: logout/account-deletion
+    // (T8.07) clears the session and navigates home in the same
+    // breath, and an immediate replace would race that push and
+    // land the customer on login instead. If this page is still
+    // mounted after the delay, the visit really is anonymous.
+    const timer = window.setTimeout(() => router.replace(redirect), 100);
+    return () => window.clearTimeout(timer);
   }, [status, locale, pathname, router]);
 
   if (status !== 'authenticated') {

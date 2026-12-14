@@ -1117,3 +1117,177 @@ otherwise.
   product deactivated so discovery is unpolluted.
 - API untouched; no API tests run. No commit, no push (per
   task); HEAD remains `505043e`.
+
+---
+
+## 7. T8.07 — Account
+
+Account hub + profile, addresses, favorites, wallet,
+notifications inbox with header unread badge, language
+preference persisted to profile, logout, and account deletion.
+Pure decisions live in `lib/account.ts` (unit-tested);
+components are layout over them (`account-home`,
+`account-profile`, `account-addresses`, `account-favorites`,
+`account-wallet`, `account-notifications`). No API change, no
+migration, no new dependencies — every Phase 2/5/7 account API
+was already reachable through the typed client. Device-token
+registration is deliberately not wired: web push is out of
+Phase 8 scope (exit note), so there is no token to register.
+
+### 7.1 Routes and hub
+
+- `/[locale]/account` hub plus sub-routes `profile`,
+  `addresses`, `favorites`, `wallet`, `notifications`, each
+  behind `RequireAuth` with localised metadata, prerendered
+  en+ne as static shells (the session is client truth, as
+  before). The hub shows the masked phone, nav cards (orders
+  included), the live unread badge on the notifications card,
+  and logout.
+- One guard fix fell out of deletion: `RequireAuth` now delays
+  its anonymous redirect 100 ms, cancelled on unmount. Logout
+  and account deletion clear the session and navigate home in
+  the same breath; an immediate `replace` to login raced that
+  push. A genuinely anonymous visit still redirects, 100 ms
+  later.
+
+### 7.2 Profile and deletion
+
+- Name / email / preferred language; phone masked
+  (`+977********678`, the API's own mask shape) and read-only —
+  it is the OTP login identifier and `PATCH /me` cannot change
+  it. Only changed fields are sent (`judgeProfileForm` diffs;
+  blank email clears, email lowercased, an untouched email
+  never re-sends and so never clears its verification; an
+  unchanged form sends nothing and says so). `EMAIL_TAKEN`
+  renders localised from `errors.<CODE>`.
+- Saving a new language persists `preferredLanguage` to the
+  profile **and** switches the route locale (preference cookie
+  - localStorage too), landing on the same page in the chosen
+    language. The radio starts from the profile preference, not
+    the URL locale, so saving a name while browsing the other
+    language does not silently rewrite the preference. A saved
+    profile is adopted into session state (`applyProfile`) so
+    the header name agrees immediately.
+- Danger zone on the profile page: consequences first
+  (anonymisation, address scrub, order history kept for
+  accounting, wallet balance lost, active orders block,
+  re-register with the same phone), then an explicit
+  acknowledge checkbox arms the destructive button.
+  `DELETE /me` 409 `ACCOUNT_HAS_ACTIVE_ORDERS` renders
+  localised; on 204 the local session is dropped without a
+  logout call (the API already revoked every session —
+  `clearSession`) and the customer lands home.
+
+### 7.3 Addresses, favorites
+
+- Addresses: list in API order (default first), add/edit
+  through the checkout `AddressForm` — extended with `initial`
+  (PATCH edit), `onCancel`, and `idPrefix`; pin presets /
+  manual / geolocation come with it. Make-default merges
+  locally (previous default demoted, mirroring the atomic API
+  switch); delete (inline confirm) and un-defaulting refetch,
+  because the API promotes another address and the client must
+  not guess which. The 10-address cap is stated, and the add
+  button gives way to the limit message at the cap (the API's
+  409 remains the backstop).
+- Favorites: keyset load-more, live price/stock, unfavorite
+  (optimistic with rollback), and add-to-cart. The favorite's
+  `bestVariant` carries price/stock but not min/step rules, so
+  add-to-cart re-reads the public product and adds the default
+  orderable variant at its minimum, opening the drawer like
+  every other add; a product that went unorderable between
+  list and tap says so and refetches instead of guessing a
+  quantity. Unavailable (no active variant) and out-of-stock
+  are distinct states with add disabled; non-live products
+  never reach the list (API drops them, save kept server-side).
+
+### 7.4 Wallet and the top-up stub
+
+- Balance + keyset ledger, newest first, signed amounts
+  (decimal strings, BigInt paisa), running `balanceAfter`,
+  bilingual reason labels for all six reasons, order link when
+  the entry carries one.
+- Top-up: amount + eSewa/Khalti rendered **disabled
+  coming-soon**, exactly like checkout's provider methods —
+  initiation is a 501 stub until T11.05 and records nothing,
+  so no success is faked and nothing can be charged. The
+  amount judgement (Rs 10–100,000, Devanagari digits,
+  canonical decimal string) and the submit handler (fresh
+  idempotency key, 501 surfaced as the localised
+  coming-soon line, other errors via `renderApiError`) are
+  wired and unit-tested behind the one-line `topupLive` gate
+  T11.05 flips when the adapters and redirect handoff land.
+
+### 7.5 Notifications inbox and badge
+
+- `NotificationsProvider` owns the unread count shared by the
+  header bell and the hub/inbox: fetched on sign-in, polled
+  every 60 s while the tab is visible, refreshed on window
+  focus and visibility return. Failures keep the last known
+  count; anonymous visitors fetch nothing and see no bell.
+  The badge caps at `99+` (digits localised); the accessible
+  name carries the exact count.
+- Inbox: all/unread filter, keyset load-more, mark read
+  (row leaves the unread view, stays read in All), mark all
+  read; both update the badge immediately. Title/body
+  re-render in the **current** locale from
+  `templateKey + params` (shared `renderNotification`), with
+  the enqueue-time snapshot as fallback for unknown templates
+  or missing params (a `{placeholder}` leak never renders).
+- Deep links from `data`, UUID-checked before any href is
+  minted, order first (an order event also carries `storeId`),
+  then product, offer, store (UUID store route redirects to
+  the slug, T8.04). No payload, no link — the row is still
+  readable and markable.
+
+### 7.6 Verification (exact)
+
+- Web unit + server-rendered component tests: **19 files, 221
+  passed** (account logic 18: phone mask incl. already-masked,
+  profile diff/email-clear/judgement, address sort/upsert/
+  limit/form round-trip, favorite availability/merge, wallet
+  direction/signed formatting/merge, top-up judgement incl.
+  Devanagari + range, stub-error recognition, notification
+  re-render/fallback/deep-link priority + UUID refusal, badge
+  cap/digits, poll gate; components 12: profile form en+ne
+  masked phone, danger zone consequences, address card
+  default/non-default, favorite available/out/unavailable,
+  ledger row en+ne, disabled top-up, notification row
+  unread/read en+ne, bell badge). New `web.account.*` +
+  `web.nav.notifications` keys in both dictionaries (Nepali
+  machine-written, unreviewed, as before); the stub
+  `web.account.comingSoon` key removed.
+- Shared: **8 files, 87 passed**; `shared:check-i18n` ok (90
+  codes); shared lint + typecheck green; shared rebuilt so
+  the new keys reach `dist`.
+- Web lint (eslint + hardcoded-string gate, 72 tsx files),
+  typecheck: green. `next build` green — `/[locale]/account`
+  2.2 kB / 154 kB first load, profile 4.3 kB / 156 kB,
+  addresses 4.09 kB / 160 kB, favorites 5.01 kB / 162 kB,
+  wallet 5.3 kB / 157 kB, notifications 3.97 kB / 156 kB,
+  en+ne prerendered. Root `format:check` green.
+- Live smoke (API on seeded dev DB + `next start`, curl +
+  cookie session via dev OTP `123456`, log SMS; the T8.05
+  smoke store/product temporarily reopened/reactivated and
+  closed/deactivated again after): signup → profile PATCH
+  (name, email lowercased, language en→ne→en) → two addresses,
+  default switch, edit, delete-default promotion → favorite
+  add/list (Rs 100, in stock, best variant) → wallet `0.00`
+  empty ledger, top-up initiation **501 `NOT_IMPLEMENTED`**
+  with balance untouched → COD order 100076 (Rs 130) →
+  unread-count 1, inbox `orderPlaced` with order/store data,
+  mark-read, read-all, unread 0 → delete blocked **409
+  `ACCOUNT_HAS_ACTIVE_ORDERS`** → cancel, unfavorite, delete
+  **204**, `GET /me` then **401**. Web SSR: all six account
+  routes 200 in both locales with localised titles. Limits:
+  no browser in this environment, so badge polling cadence,
+  language-switch navigation, drawer opening from favorites
+  and the deletion redirect are code- and unit-tested, not
+  click-tested; the live wallet ledger was the empty state
+  (ledger rows are component-tested — seeding money movement
+  needs a provider/refund flow outside this task). The smoke
+  account deleted itself; its cancelled order remains in the
+  dev DB (append-only history), store closed and product
+  deactivated after.
+- API untouched; no API tests run. No commit, no push (per
+  task); HEAD remains `e2bef73`.

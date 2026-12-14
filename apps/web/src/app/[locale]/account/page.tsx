@@ -5,7 +5,7 @@ import { RequireAuth } from '../../../components/require-auth';
 import { parseLocale, translatorFor } from '../../../lib/i18n';
 
 /**
- * Account page (guard T8.02, content T8.07). Anonymous visitors are
+ * Account hub (guard T8.02, content T8.07). Anonymous visitors are
  * redirected to login with `next` back here.
  */
 export async function generateMetadata({

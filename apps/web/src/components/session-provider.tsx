@@ -47,6 +47,13 @@ export interface SessionContextValue {
   refresh: () => Promise<boolean>;
   /** Ends the session server-side and locally. Never throws. */
   logout: () => Promise<void>;
+  /** Adopts a just-saved profile (T8.07) so the header/hub agree. */
+  applyProfile: (profile: SessionUser) => void;
+  /**
+   * Drops the local session without a server call — for account
+   * deletion (T8.07), where the API already revoked every session.
+   */
+  clearSession: () => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -264,9 +271,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     becomeAnonymous();
   }, [becomeAnonymous, rotateLocked]);
 
+  const applyProfile = useCallback((profile: SessionUser) => {
+    if (statusRef.current === 'authenticated') setUser(profile);
+  }, []);
+
   const value = useMemo<SessionContextValue>(
-    () => ({ status, user, signIn, refresh, logout }),
-    [status, user, signIn, refresh, logout],
+    () => ({ status, user, signIn, refresh, logout, applyProfile, clearSession: becomeAnonymous }),
+    [status, user, signIn, refresh, logout, applyProfile, becomeAnonymous],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -5,9 +5,10 @@ import { AccountNav } from './account-nav';
 import { CartNav } from './cart-drawer';
 import { LanguageSwitcher } from './language-switcher';
 import { LocationIndicator } from './location-indicator';
+import { NotificationsNav } from './notifications-nav';
 
 /**
- * Site header (T8.01, account state T8.02, brand §5.6): logo lockup on
+ * Site header (T8.01, account state T8.02, brand §5.6, bell T8.07): logo lockup on
  * white (the primary lockup ships on a white background), location
  * indicator, primary nav (home / stores), account state, language
  * switcher. Server component; the switcher, location label and account
@@ -67,6 +68,7 @@ export function Header({ locale }: { locale: Locale }) {
           </ul>
         </nav>
         <div className="ml-auto flex items-center gap-1">
+          <NotificationsNav />
           <CartNav />
           <AccountNav />
           <LanguageSwitcher />

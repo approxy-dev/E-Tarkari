@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { addressFormValuesFrom } from '../lib/account';
 import { getApiClient } from '../lib/api';
 import {
   judgeAddressForm,
@@ -16,32 +17,51 @@ import { useLocation } from './location-provider';
 import { useToast } from './toast-provider';
 
 /**
- * New delivery address (T8.05): label/landmark/recipient plus a
- * map pin chosen the T8.03 way — geolocation on tap, popular-area
- * presets, manual coordinates (no map-tiles library; the pin is
- * two validated numbers, prefilled from the browsing location
- * when one is set). Validation is `judgeAddressForm` (pure);
+ * Delivery address form (T8.05 create, T8.07 edit): label/
+ * landmark/recipient plus a map pin chosen the T8.03 way —
+ * geolocation on tap, popular-area presets, manual coordinates
+ * (no map-tiles library; the pin is two validated numbers,
+ * prefilled from the browsing location when creating). With
+ * `initial` it edits that address (`PATCH`, same body shape);
+ * without, it creates. Validation is `judgeAddressForm` (pure);
  * server field errors attach to their inputs, everything else
- * renders through `renderApiError`.
+ * renders through `renderApiError`. `idPrefix` keeps input ids
+ * unique when the account page could show a form beside a list.
  */
-export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }) {
+export function AddressForm({
+  onSaved,
+  initial,
+  onCancel,
+  idPrefix = 'address',
+}: {
+  onSaved: (address: Address) => void;
+  /** The address being edited; omit to create a new one. */
+  initial?: Address;
+  onCancel?: () => void;
+  idPrefix?: string;
+}) {
   const { locale, t } = useI18n();
   const { location } = useLocation();
   const toast = useToast();
-  const [values, setValues] = useState<AddressFormValues>({
-    label: '',
-    recipientName: '',
-    recipientPhone: '',
-    addressText: '',
-    landmark: '',
-    municipality: '',
-    district: '',
-    tole: '',
-    wardNo: '',
-    latitude: location !== null ? String(location.lat) : '',
-    longitude: location !== null ? String(location.lng) : '',
-    isDefault: false,
-  });
+  const editing = initial !== undefined;
+  const [values, setValues] = useState<AddressFormValues>(() =>
+    initial !== undefined
+      ? addressFormValuesFrom(initial)
+      : {
+          label: '',
+          recipientName: '',
+          recipientPhone: '',
+          addressText: '',
+          landmark: '',
+          municipality: '',
+          district: '',
+          tole: '',
+          wardNo: '',
+          latitude: location !== null ? String(location.lat) : '',
+          longitude: location !== null ? String(location.lng) : '',
+          isDefault: false,
+        },
+  );
   const [fieldErrors, setFieldErrors] = useState<AddressFieldError[]>([]);
   const [serverFieldErrors, setServerFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -80,8 +100,18 @@ export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }
     if (judgement.body === null) return;
     setSaving(true);
     try {
-      const address = await getApiClient().operations.createAddress({ body: judgement.body });
-      toast.push(t('web.checkout.addressSaved'), 'success');
+      const api = getApiClient();
+      const address =
+        initial !== undefined
+          ? await api.operations.updateAddress({
+              path: { id: initial.id },
+              body: judgement.body,
+            })
+          : await api.operations.createAddress({ body: judgement.body });
+      toast.push(
+        t(editing ? 'web.account.addresses.updated' : 'web.checkout.addressSaved'),
+        'success',
+      );
       onSaved(address);
     } catch (error) {
       const rendered = renderApiError(error, locale);
@@ -115,11 +145,11 @@ export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }
     options: { placeholderKey?: string; inputMode?: 'tel' | 'numeric'; autoComplete?: string } = {},
   ) => (
     <div>
-      <label htmlFor={`address-${field}`} className={labelClass}>
+      <label htmlFor={`${idPrefix}-${field}`} className={labelClass}>
         {t(labelKey)} <span className="font-normal text-ink-muted">({t('common.optional')})</span>
       </label>
       <input
-        id={`address-${field}`}
+        id={`${idPrefix}-${field}`}
         type="text"
         inputMode={options.inputMode}
         autoComplete={options.autoComplete}
@@ -130,24 +160,24 @@ export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }
         }
         aria-describedby={
           fieldErrors.includes(field as AddressFieldError) || serverFieldErrors[field]
-            ? `address-${field}-error`
+            ? `${idPrefix}-${field}-error`
             : undefined
         }
         onChange={(event) => set(field, event.target.value)}
         className={`${inputClass} mt-1`}
       />
       {field === 'recipientPhone' && fieldErrors.includes('recipientPhone') ? (
-        <p id="address-recipientPhone-error" role="alert" className={errorClass}>
+        <p id={`${idPrefix}-recipientPhone-error`} role="alert" className={errorClass}>
           {t('web.checkout.phoneInvalid')}
         </p>
       ) : null}
       {field === 'wardNo' && fieldErrors.includes('wardNo') ? (
-        <p id="address-wardNo-error" role="alert" className={errorClass}>
+        <p id={`${idPrefix}-wardNo-error`} role="alert" className={errorClass}>
           {t('web.checkout.wardInvalid')}
         </p>
       ) : null}
       {serverFieldErrors[field] ? (
-        <p id={`address-${field}-error`} role="alert" className={errorClass}>
+        <p id={`${idPrefix}-${field}-error`} role="alert" className={errorClass}>
           {serverFieldErrors[field]}
         </p>
       ) : null}
@@ -173,24 +203,24 @@ export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }
         })}
       </div>
       <div>
-        <label htmlFor="address-addressText" className={labelClass}>
+        <label htmlFor={`${idPrefix}-addressText`} className={labelClass}>
           {t('web.checkout.addressText')}{' '}
           <span className="font-normal text-ink-muted">({t('common.required')})</span>
         </label>
         <textarea
-          id="address-addressText"
+          id={`${idPrefix}-addressText`}
           rows={2}
           value={values.addressText}
           placeholder={t('web.checkout.addressTextPlaceholder')}
           aria-invalid={fieldErrors.includes('addressText')}
           aria-describedby={
-            fieldErrors.includes('addressText') ? 'address-addressText-error' : undefined
+            fieldErrors.includes('addressText') ? `${idPrefix}-addressText-error` : undefined
           }
           onChange={(event) => set('addressText', event.target.value)}
           className={`${inputClass} mt-1`}
         />
         {fieldErrors.includes('addressText') ? (
-          <p id="address-addressText-error" role="alert" className={errorClass}>
+          <p id={`${idPrefix}-addressText-error`} role="alert" className={errorClass}>
             {t('web.checkout.addressRequired')}
           </p>
         ) : null}
@@ -240,40 +270,40 @@ export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }
         ) : null}
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="address-latitude" className={labelClass}>
+            <label htmlFor={`${idPrefix}-latitude`} className={labelClass}>
               {t('web.location.latitude')}
             </label>
             <input
-              id="address-latitude"
+              id={`${idPrefix}-latitude`}
               type="text"
               inputMode="decimal"
               value={values.latitude}
               placeholder={t('web.location.latitudePlaceholder')}
               aria-invalid={fieldErrors.includes('pin')}
-              aria-describedby={fieldErrors.includes('pin') ? 'address-pin-error' : undefined}
+              aria-describedby={fieldErrors.includes('pin') ? `${idPrefix}-pin-error` : undefined}
               onChange={(event) => set('latitude', event.target.value)}
               className={`${inputClass} mt-1`}
             />
           </div>
           <div>
-            <label htmlFor="address-longitude" className={labelClass}>
+            <label htmlFor={`${idPrefix}-longitude`} className={labelClass}>
               {t('web.location.longitude')}
             </label>
             <input
-              id="address-longitude"
+              id={`${idPrefix}-longitude`}
               type="text"
               inputMode="decimal"
               value={values.longitude}
               placeholder={t('web.location.longitudePlaceholder')}
               aria-invalid={fieldErrors.includes('pin')}
-              aria-describedby={fieldErrors.includes('pin') ? 'address-pin-error' : undefined}
+              aria-describedby={fieldErrors.includes('pin') ? `${idPrefix}-pin-error` : undefined}
               onChange={(event) => set('longitude', event.target.value)}
               className={`${inputClass} mt-1`}
             />
           </div>
         </div>
         {fieldErrors.includes('pin') ? (
-          <p id="address-pin-error" role="alert" className={errorClass}>
+          <p id={`${idPrefix}-pin-error`} role="alert" className={errorClass}>
             {t('web.checkout.invalidPin')}
           </p>
         ) : values.latitude !== '' && values.longitude !== '' ? (
@@ -299,9 +329,21 @@ export function AddressForm({ onSaved }: { onSaved: (address: Address) => void }
         </p>
       ) : null}
 
-      <button type="submit" disabled={saving} className={primaryButtonClass}>
-        {saving ? t('web.checkout.savingAddress') : t('web.checkout.saveAddress')}
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={saving} className={primaryButtonClass}>
+          {saving ? t('web.checkout.savingAddress') : t('web.checkout.saveAddress')}
+        </button>
+        {onCancel !== undefined ? (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onCancel}
+            className={secondaryButtonClass}
+          >
+            {t('common.cancel')}
+          </button>
+        ) : null}
+      </div>
     </form>
   );
 }
