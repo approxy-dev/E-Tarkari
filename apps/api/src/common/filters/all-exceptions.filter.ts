@@ -14,6 +14,7 @@ import {
 } from '@etarkari/shared/constants';
 import type { Request, Response } from 'express';
 import { AppError } from '../errors/app-error.js';
+import type { ErrorContext, ErrorReporter } from '../../observability/error-reporter.js';
 import { resolveRequestId } from '../middleware/request-id.middleware.js';
 import { isPgError, mapDbError } from '../../db/db-error-mapper.js';
 
@@ -29,10 +30,19 @@ import { isPgError, mapDbError } from '../../db/db-error-mapper.js';
  * Nothing here serializes a stack trace, an exception message or a SQL string.
  * The full detail goes to the log with the request id, which is the only link
  * between what the customer saw and what actually happened.
+ *
+ * Server-side failures (5xx, DB errors, unhandled throws) are also
+ * captured to the error reporter (T11.07, Sentry when a DSN is
+ * configured) with request id/method/path/code only — never body,
+ * headers or query string; the reporter scrubs again regardless.
+ * Client mistakes (4xx) are not reported: they are the caller's
+ * bug, and reporting them would drown the real signal.
  */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger('Exception');
+
+  constructor(private readonly reporter?: ErrorReporter) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
@@ -41,9 +51,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       Request & { requestId?: string; id?: string; method?: string; url?: string }
     >();
     const requestId = resolveRequestId(request);
-    const where = `${request.method ?? '-'} ${request.url ?? '-'}`;
+    // Path only in logs/reports: the query string can carry a
+    // signed capability (the logger serializer's rule, T6.02).
+    const path = (request.url ?? '-').split('?')[0];
+    const where = `${request.method ?? '-'} ${path}`;
 
-    const { code, params } = this.normalize(exception, requestId, where);
+    const { code, params } = this.normalize(
+      exception,
+      {
+        requestId,
+        method: request.method,
+        path,
+      },
+      where,
+    );
     const body: ApiErrorBody = {
       statusCode: API_ERROR_STATUS[code],
       code,
@@ -75,15 +96,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
   /** Turns anything thrown into a code and optional params, logging detail. */
   private normalize(
     exception: unknown,
-    requestId: string,
+    context: ErrorContext,
     where: string,
   ): { code: ErrorCode; params?: ApiErrorBody['params'] } {
+    const requestId = context.requestId;
     if (exception instanceof AppError) {
       // Already a code. Log the message at a level that matches the severity:
       // a 4xx is the client's mistake and does not deserve an error line.
       if (exception.statusCode >= 500) {
         this.logger.error(`${exception.code} at ${where}: ${exception.message}`, undefined, {
           requestId,
+        });
+        this.reporter?.captureException(exception, {
+          ...context,
+          statusCode: exception.statusCode,
+          code: exception.code,
         });
       }
       return { code: exception.code, params: exception.params };
@@ -110,6 +137,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         this.logger.error(`HttpException ${status} at ${where}: ${message ?? ''}`, undefined, {
           requestId,
         });
+        this.reporter?.captureException(exception, { ...context, statusCode: status, code });
       }
       return { code, params: message ? { detail: message } : undefined };
     }
@@ -118,6 +146,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const mapped = mapDbError(exception);
       this.logger.error(`DB error ${mapped.code} at ${where}: ${mapped.detail}`, undefined, {
         requestId,
+      });
+      this.reporter?.captureException(exception, {
+        ...context,
+        statusCode: API_ERROR_STATUS[mapped.code],
+        code: mapped.code,
       });
       return { code: mapped.code };
     }
@@ -135,6 +168,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const detail =
       exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
     this.logger.error(`Unhandled error at ${where}: ${detail}`, undefined, { requestId });
+    this.reporter?.captureException(exception, {
+      ...context,
+      statusCode: API_ERROR_STATUS.INTERNAL_ERROR,
+      code: 'INTERNAL_ERROR',
+    });
     return { code: 'INTERNAL_ERROR' };
   }
 }

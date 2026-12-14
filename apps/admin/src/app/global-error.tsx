@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect } from 'react';
+import { reportClientError } from '../lib/error-reporting';
 import { translatorFor } from '../lib/i18n';
 import './globals.css';
 
@@ -18,6 +20,11 @@ export default function GlobalError({
 }) {
   const en = translatorFor('en');
   const ne = translatorFor('ne');
+
+  useEffect(() => {
+    // DSN-gated (T11.07); a no-op until NEXT_PUBLIC_SENTRY_DSN is set.
+    reportClientError(error, 'admin-global-error');
+  }, [error]);
   return (
     <html lang="en">
       <body className="bg-surface-muted text-ink">

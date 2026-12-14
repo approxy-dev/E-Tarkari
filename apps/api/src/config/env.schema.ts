@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { parseSentryDsn } from '../observability/sentry-dsn.js';
 
 /**
  * Environment schema. The API refuses to boot with bad config (Playbook 0.5):
@@ -432,7 +433,45 @@ export const envSchema = z
     TOTP_ISSUER: z.string().min(1).default('E-Tarkari'),
 
     LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
-    SENTRY_DSN: z.string().url().optional(),
+
+    /**
+     * Error reporting (T11.07). `SENTRY_DSN` unset disables the
+     * reporter cleanly; set, it must be a real DSN
+     * (`https://<public-key>@<host>/<project-id>`) — validated by
+     * the same parser the envelope adapter sends through, so a
+     * pasted project URL refuses the boot instead of silently
+     * dropping every event. Empty reads as unset (the optional-
+     * provider pattern above).
+     */
+    SENTRY_DSN: optionalUrl.refine(
+      (v) => v === undefined || parseSentryDsn(v) !== null,
+      'must be a Sentry DSN: https://<public-key>@<host>/<project-id> ' +
+        '(http is allowed only for a loopback ingest)',
+    ),
+    /** Sentry environment tag; defaults to NODE_ENV at the reporter. */
+    SENTRY_ENVIRONMENT: optionalNonEmpty,
+    /** Release tag (image tag / git SHA) stamped on every event. */
+    SENTRY_RELEASE: optionalNonEmpty,
+    /** Fraction of error events sent, 0..1. 1 = all (pilot default). */
+    SENTRY_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(1),
+
+    /**
+     * Operational alert routing (T11.07). The webhook receives the
+     * JSON shape defined in `observability/alerts.ts`; point it at
+     * a Slack/Telegram/email bridge. Unset, alerts fall back to
+     * `error` log lines. The URL can itself be a capability
+     * (bridge URLs embed tokens), so it is never logged, and
+     * plaintext is refused outside loopback (superRefine below).
+     */
+    ALERT_WEBHOOK_URL: optionalUrl,
+    /** Bearer token for the alert webhook, when the bridge checks one. */
+    ALERT_WEBHOOK_TOKEN: optionalNonEmpty,
+    /** Per-alert re-fire suppression window, minutes. */
+    ALERT_COOLDOWN_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
+    /** Low-stock product count that raises the warning alert. */
+    ALERT_LOW_STOCK_COUNT: z.coerce.number().int().min(1).max(100_000).default(10),
+    /** Single-queue depth that raises the warning alert. */
+    ALERT_QUEUE_DEPTH: z.coerce.number().int().min(1).max(1_000_000).default(50),
 
     SWAGGER_ENABLED: bool.default(true),
   })
@@ -565,6 +604,28 @@ export const envSchema = z
             'must differ from S3_BUCKET: naming the private bucket as the public ' +
             'bucket would put KYC documents behind the public-read policy',
         });
+      }
+    }
+
+    // The alert webhook carries operational detail and its URL may
+    // embed a bridge token: https everywhere except loopback, where
+    // the fake-webhook proof (scripts/observability-smoke.mjs) runs.
+    if (value.ALERT_WEBHOOK_URL) {
+      let webhook: URL | null = null;
+      try {
+        webhook = new URL(value.ALERT_WEBHOOK_URL);
+      } catch {
+        webhook = null;
+      }
+      if (webhook) {
+        const loopback = ['localhost', '127.0.0.1', '::1'].includes(webhook.hostname);
+        if (webhook.protocol !== 'https:' && !loopback) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['ALERT_WEBHOOK_URL'],
+            message: 'must be https (http is allowed only for a loopback bridge)',
+          });
+        }
       }
     }
 

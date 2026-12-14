@@ -25,8 +25,9 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 | `money-reconciliation`     | daily (~10 min)        | API (`RUN_JOBS`) | read-only transaction; alert repeats while findings stand                          | read-only checks: per-order `payments`/`refunds` vs `orders.payment_status`, wallet ledger sums vs balances, refunds pending > 48 h; alert on findings, never auto-fix (T5.09)                                                                                                                                                                                                                                                |
 | `notification-dispatch`    | every 15 s (~10 s)     | API (`RUN_JOBS`) | claim lease + attempts guard; at most 50 rows/run, rerun no-op for terminal rows   | claim due `pending` push/SMS rows (`FOR UPDATE SKIP LOCKED`, attempts at claim, 2-min lease), send outside the claim tx (push via `PUSH_PROVIDER`; SMS via `SmsService` under the daily budget), mark `sent`/`skipped`/`failed` or retry with backoff (15 s doubling, 5 attempts); prune dead device tokens; Expo sends batch ≤100/request and record tickets for `push-receipts`; redacted `last_error` only (T7.07, T11.05) |
 | `push-receipts`            | every 15 min (~12 min) | API (`RUN_JOBS`) | resolved tickets deleted; rerun no-op for resolved rows; at most 1000 checked/run  | read Expo push receipts for tickets ≥15 min old (Expo clears receipts after 24 h; older tickets swept), delete resolved tickets, prune `device_tokens` Expo reports `DeviceNotRegistered`; no-op sweep when the provider has no receipts (T11.05)                                                                                                                                                                             |
+| `alert-evaluation`         | every 5 min (~90 s)    | API (`RUN_JOBS`) | read-only signals; per-key cooldown dedupes delivery, resolved sent once           | judge drift / stale refunds (>48 h) / low-stock / stale-ready / queue depths / readiness / job failures against thresholds and route firing+resolved alerts to `ALERT_WEBHOOK_URL` (log fallback), criticals mirrored to Sentry (T11.07; `docs/runbooks/observability.md`)                                                                                                                                                    |
 
-All fourteen are owned by the one API instance with `RUN_JOBS=true`
+All fifteen are owned by the one API instance with `RUN_JOBS=true`
 (see below) and run as `app_backend` with a null actor; none needs
 the owner role or DDL. The only scheduled work outside that
 instance is the monthly partition cron at the end of this file.
@@ -54,7 +55,7 @@ worker.
 First runs after boot are staggered (notification-dispatch ~10 s,
 assignment-expiry ~15 s,
 order-expiry ~30 s, rider-location-staleness ~45 s, drift-check
-~1 min, stale-ready-order-alert ~2 min, otp-cleanup ~5 min,
+~1 min, alert-evaluation ~90 s, stale-ready-order-alert ~2 min, otp-cleanup ~5 min,
 refresh-cleanup ~6 min, upload-cleanup ~7 min, batch-expiry
 ~8 min, cart-cleanup ~9 min, money-reconciliation ~10 min,
 rider-licence-expiry ~11 min, push-receipts ~12 min) rather than a full interval later,
@@ -74,7 +75,8 @@ stale-ready-order-alert `stale=<n> reoffered=<n> failed=<n> thresholdMinutes=<n>
 order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`,
 rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMismatches=<n> walletMismatches=<n> staleRefunds=<n>`,
 notification-dispatch `claimed=<n> sent=<n> skipped=<n> failed=<n> retried=<n> prunedDevices=<n>`,
-push-receipts `checked=<n> resolved=<n> prunedDevices=<n> expired=<n>`), or
+push-receipts `checked=<n> resolved=<n> prunedDevices=<n> expired=<n>`,
+alert-evaluation `firing=<n> delivered=<n> resolved=<n> drift=<n> staleRefunds=<n> lowStock=<n> staleReady=<n>`), or
 `job <name> failed durationMs=<ms>: <error>` at `error`.
 
 - A non-zero cart-cleanup count additionally logs at `warn` with the
@@ -229,8 +231,9 @@ it is removed there.
 Stale-offer-expiry landed with dispatch (T6.04), licence
 expiry at T6.03, the stale `ready_for_pickup` alert plus
 rider location staleness at T6.10, and notification dispatch
-at T7.07 — thirteen API jobs in all, confirmed against the
-definitions in `maintenance-jobs.ts` at T7.07 (names,
+at T7.07, push receipts at T11.05 and alert evaluation at
+T11.07 — fifteen API jobs in all, confirmed against the
+definitions in `maintenance-jobs.ts` (names,
 cadences, first runs, batch limits and log details above). To add a job: add a definition in
 `apps/api/src/modules/jobs/maintenance-jobs.ts` (name, interval, idempotent
 `run`), and it is scheduled by both runners with the same logging. A job

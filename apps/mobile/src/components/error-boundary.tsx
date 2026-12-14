@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { dictionaries } from '@etarkari/shared/i18n';
 import { theme } from '../lib/theme';
+import { reportClientError } from '../lib/error-reporting';
 import { PrimaryButton } from './ui';
 
 /**
@@ -20,6 +21,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   static getDerivedStateFromError(): State {
     return { crashed: true };
+  }
+
+  componentDidCatch(error: Error): void {
+    // DSN-gated (T11.07); a no-op until EXPO_PUBLIC_SENTRY_DSN is set.
+    reportClientError(error, 'mobile-error-boundary');
   }
 
   render() {

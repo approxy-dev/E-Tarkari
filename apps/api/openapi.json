@@ -508,6 +508,349 @@
         "description": "One keyset page of offers (admin view), newest first.",
         "additionalProperties": false
       },
+      "AdminOpsSummary": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "description": "Snapshot instant, ISO 8601 UTC."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Day boundary timezone (Asia/Kathmandu)."
+          },
+          "date": {
+            "type": "string",
+            "description": "The Kathmandu calendar day `today` aggregates."
+          },
+          "today": {
+            "type": "object",
+            "properties": {
+              "ordersPlaced": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Orders placed today."
+              },
+              "ordersDelivered": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Orders delivered today (whenever placed)."
+              },
+              "ordersCancelled": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Orders cancelled/rejected today."
+              },
+              "gmv": {
+                "type": "string",
+                "pattern": "^-?\\d+\\.\\d{2}$",
+                "description": "Delivered merchandise value today (settlement gross, the reports definition), NPR decimal string."
+              },
+              "paymentsPaid": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Payments reaching a paid state today (by paid_at)."
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+\\.\\d{2}$",
+                    "description": "Their total amount, NPR decimal string."
+                  }
+                },
+                "required": [
+                  "count",
+                  "amount"
+                ]
+              },
+              "refundsProcessed": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Refunds processed today (by processed_at)."
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+\\.\\d{2}$",
+                    "description": "Their total amount, NPR decimal string."
+                  }
+                },
+                "required": [
+                  "count",
+                  "amount"
+                ]
+              },
+              "dispatch": {
+                "type": "object",
+                "properties": {
+                  "offers": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Rider offers made today."
+                  },
+                  "accepted": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Offers accepted today (by responded_at)."
+                  },
+                  "ridersOnline": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Riders online now."
+                  },
+                  "ridersBusy": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Riders busy now."
+                  },
+                  "staleReadyOrders": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Ready orders past the stale threshold with no rider, now."
+                  }
+                },
+                "required": [
+                  "offers",
+                  "accepted",
+                  "ridersOnline",
+                  "ridersBusy",
+                  "staleReadyOrders"
+                ]
+              }
+            },
+            "required": [
+              "ordersPlaced",
+              "ordersDelivered",
+              "ordersCancelled",
+              "gmv",
+              "paymentsPaid",
+              "refundsProcessed",
+              "dispatch"
+            ],
+            "additionalProperties": false
+          },
+          "signals": {
+            "type": "object",
+            "properties": {
+              "driftedProducts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Products disagreeing with the inventory ledger; healthy is 0."
+              },
+              "stalePendingRefunds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Refunds pending over 48 hours."
+              },
+              "lowStockProducts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Products at or under their low-stock threshold."
+              },
+              "staleReadyOrders": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Ready orders past the stale threshold with no rider."
+              },
+              "queueDepths": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Items waiting in this queue."
+                },
+                "description": "Back-office queue depths by name (refundsPending, returnsRequested, riderPayoutsRequested, settlementsPending, notificationsPendingOld, notificationsFailed24h)."
+              }
+            },
+            "required": [
+              "driftedProducts",
+              "stalePendingRefunds",
+              "lowStockProducts",
+              "staleReadyOrders",
+              "queueDepths"
+            ],
+            "additionalProperties": false
+          },
+          "readiness": {
+            "type": "object",
+            "properties": {
+              "database": {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down"
+                ]
+              },
+              "redis": {
+                "type": "string",
+                "enum": [
+                  "up",
+                  "down",
+                  "not_configured"
+                ]
+              }
+            },
+            "required": [
+              "database",
+              "redis"
+            ],
+            "additionalProperties": false
+          },
+          "alerts": {
+            "type": "object",
+            "properties": {
+              "webhookConfigured": {
+                "type": "boolean",
+                "description": "True when ALERT_WEBHOOK_URL routes alerts; false = log fallback only."
+              },
+              "cooldownMinutes": {
+                "type": "integer",
+                "description": "Per-alert re-fire suppression window."
+              },
+              "sentryEnabled": {
+                "type": "boolean",
+                "description": "True when SENTRY_DSN error reporting is on."
+              },
+              "evaluatedInThisProcess": {
+                "type": "boolean",
+                "description": "Alert dispatch state lives on the RUN_JOBS instance; false means this process has not evaluated (split api/worker deployment) and active/lastFired describe this process only, while signals are always live."
+              },
+              "lastEvaluatedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "active": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "critical",
+                        "warning"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "severity",
+                    "title"
+                  ]
+                }
+              },
+              "lastFired": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "critical",
+                        "warning"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "firedAt": {
+                      "type": "string"
+                    },
+                    "delivery": {
+                      "type": "string",
+                      "enum": [
+                        "webhook",
+                        "log",
+                        "suppressed-cooldown",
+                        "webhook-failed-logged"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "severity",
+                    "title",
+                    "firedAt",
+                    "delivery"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "webhookConfigured",
+              "cooldownMinutes",
+              "sentryEnabled",
+              "evaluatedInThisProcess",
+              "lastEvaluatedAt",
+              "active",
+              "lastFired"
+            ],
+            "additionalProperties": false
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "job": {
+                  "type": "string"
+                },
+                "lastSuccessAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastFailureAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "consecutiveFailures": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "job",
+                "lastSuccessAt",
+                "lastFailureAt",
+                "consecutiveFailures"
+              ]
+            },
+            "description": "Maintenance-job health recorded in this process (empty on an instance that does not run jobs)."
+          }
+        },
+        "required": [
+          "generatedAt",
+          "timezone",
+          "date",
+          "today",
+          "signals",
+          "readiness",
+          "alerts",
+          "jobs"
+        ],
+        "description": "Ops dashboard summary: today, live signals, readiness, alert and job state.",
+        "additionalProperties": false
+      },
       "AdminOverviewReport": {
         "type": "object",
         "properties": {
@@ -65442,6 +65785,193 @@
                           "oldestAt": "2026-12-14T00:00:00.000Z"
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ops/summary": {
+      "get": {
+        "operationId": "getAdminOpsSummary",
+        "summary": "Ops dashboard summary (admin)",
+        "description": "Admin only. One screen of operations: today (Asia/Kathmandu) orders placed/delivered/cancelled and GMV, payments paid and refunds processed, dispatch offers/accepts and riders online/busy; the live alert signals (inventory drift, refunds pending over 48h, low-stock count, stale ready orders, queue depths) read exactly as the alert-evaluation job judges them; readiness; and this process’s alert dispatch + maintenance-job health (on a split api/worker deployment those live on the worker — `evaluatedInThisProcess` says which truth the answer carries). Range history stays on `/admin/reports/*`; queue drill-down on `/admin/queues`. Counts and money totals only: no PII, ids, webhook URLs or DSNs.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ops summary snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOpsSummary"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "generatedAt": "2026-12-14T00:00:00.000Z",
+                      "timezone": "example",
+                      "date": "2026-12-14",
+                      "today": {
+                        "ordersPlaced": 1,
+                        "ordersDelivered": 1,
+                        "ordersCancelled": 1,
+                        "gmv": "100.00",
+                        "paymentsPaid": {
+                          "count": 1,
+                          "amount": "100.00"
+                        },
+                        "refundsProcessed": {
+                          "count": 1,
+                          "amount": "100.00"
+                        },
+                        "dispatch": {
+                          "offers": 1,
+                          "accepted": 1,
+                          "ridersOnline": 1,
+                          "ridersBusy": 1,
+                          "staleReadyOrders": 1
+                        }
+                      },
+                      "signals": {
+                        "driftedProducts": 1,
+                        "stalePendingRefunds": 1,
+                        "lowStockProducts": 1,
+                        "staleReadyOrders": 1,
+                        "queueDepths": {}
+                      },
+                      "readiness": {
+                        "database": "up",
+                        "redis": "up"
+                      },
+                      "alerts": {
+                        "webhookConfigured": true,
+                        "cooldownMinutes": 1,
+                        "sentryEnabled": true,
+                        "evaluatedInThisProcess": true,
+                        "lastEvaluatedAt": "2026-12-14T00:00:00.000Z",
+                        "active": [
+                          {
+                            "key": "example/file-key",
+                            "severity": "critical",
+                            "title": "Example title"
+                          }
+                        ],
+                        "lastFired": [
+                          {
+                            "key": "example/file-key",
+                            "severity": "critical",
+                            "title": "Example title",
+                            "firedAt": "2026-12-14T00:00:00.000Z",
+                            "delivery": "webhook"
+                          }
+                        ]
+                      },
+                      "jobs": [
+                        {
+                          "job": "example",
+                          "lastSuccessAt": "2026-12-14T00:00:00.000Z",
+                          "lastFailureAt": "2026-12-14T00:00:00.000Z",
+                          "consecutiveFailures": 1
+                        }
+                      ]
                     }
                   }
                 }

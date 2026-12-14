@@ -694,3 +694,52 @@ describe('validateEnv payment providers (T5.03, live T11.05)', () => {
     expect(env.ESEWA_ENABLED).toBe(false);
   });
 });
+
+describe('observability config (T11.07)', () => {
+  it('defaults to disabled Sentry, log-fallback alerts, documented thresholds', () => {
+    const env = validateEnv({});
+    expect(env.SENTRY_DSN).toBeUndefined();
+    expect(env.SENTRY_SAMPLE_RATE).toBe(1);
+    expect(env.ALERT_WEBHOOK_URL).toBeUndefined();
+    expect(env.ALERT_COOLDOWN_MINUTES).toBe(60);
+    expect(env.ALERT_LOW_STOCK_COUNT).toBe(10);
+    expect(env.ALERT_QUEUE_DEPTH).toBe(50);
+    // Empty reads as unset, like the other optional providers.
+    expect(validateEnv({ SENTRY_DSN: '', ALERT_WEBHOOK_URL: '' }).SENTRY_DSN).toBeUndefined();
+  });
+
+  it('accepts a real DSN and refuses a pasted project URL without echoing it', () => {
+    const env = validateEnv({
+      SENTRY_DSN: 'https://SENTINEL-dsn-key@o42.ingest.example.invalid/4501',
+      SENTRY_ENVIRONMENT: 'staging',
+      SENTRY_RELEASE: 'v1.2.3',
+      SENTRY_SAMPLE_RATE: '0.25',
+    });
+    expect(env.SENTRY_ENVIRONMENT).toBe('staging');
+    expect(env.SENTRY_SAMPLE_RATE).toBe(0.25);
+
+    let message = '';
+    try {
+      validateEnv({
+        SENTRY_DSN: 'https://sentry.example.invalid/organizations/SENTINEL-org/projects/api/',
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('SENTRY_DSN');
+    expect(message).not.toContain('SENTINEL-org');
+    expect(() => validateEnv({ SENTRY_SAMPLE_RATE: '1.5' })).toThrow(/SENTRY_SAMPLE_RATE/);
+  });
+
+  it('refuses a plaintext alert webhook outside loopback', () => {
+    expect(() => validateEnv({ ALERT_WEBHOOK_URL: 'http://bridge.example.invalid/hook' })).toThrow(
+      /ALERT_WEBHOOK_URL.*https/s,
+    );
+    const env = validateEnv({
+      ALERT_WEBHOOK_URL: 'http://127.0.0.1:9999/hook',
+      ALERT_WEBHOOK_TOKEN: 'example-token',
+      ALERT_COOLDOWN_MINUTES: '15',
+    });
+    expect(env.ALERT_COOLDOWN_MINUTES).toBe(15);
+  });
+});

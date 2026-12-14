@@ -19,6 +19,7 @@ import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminRidersPaths } from './paths/admin-riders.paths.js';
 import { registerAdminQueuesPaths } from './paths/admin-queues.paths.js';
+import { registerOpsPaths } from './paths/ops.paths.js';
 import { registerAuditPaths } from './paths/audit.paths.js';
 import { registerNotificationsPaths } from './paths/notifications.paths.js';
 import { registerSupportPaths } from './paths/support.paths.js';
@@ -162,6 +163,7 @@ function ensurePathsRegistered(): void {
   registerSettlementPaths(registry);
   registerAdminSettingsPaths(registry);
   registerAdminQueuesPaths(registry);
+  registerOpsPaths(registry);
   registerBannersPaths(registry);
   registerAuditPaths(registry);
   registerNotificationsPaths(registry);

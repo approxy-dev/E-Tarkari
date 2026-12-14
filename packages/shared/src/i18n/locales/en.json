@@ -1253,7 +1253,54 @@
       "staffStartTitle": "Getting started",
       "staffStartHelp": "Your work starts in the order queue: accept new orders, prepare and weigh items, then mark them ready for the rider. Catalog and inventory keep stock up to date.",
       "staffStartOrders": "Open the order queue",
-      "hoursLoadFailed": "We could not load opening hours, so the open/closed reason below may be incomplete."
+      "hoursLoadFailed": "We could not load opening hours, so the open/closed reason below may be incomplete.",
+      "ops": {
+        "title": "Operations today",
+        "help": "Today's orders, payments and dispatch (Asia/Kathmandu), with the live alert signals the operations job judges every five minutes.",
+        "needsAttention": "Attention needed — a critical signal is firing.",
+        "allClear": "All clear — no critical signals.",
+        "generatedAt": "Updated {time}",
+        "dispatchValue": "{offers} offers · {accepted} accepted · {online} riders online",
+        "today": {
+          "ordersPlaced": "Orders placed",
+          "ordersDelivered": "Orders delivered",
+          "gmv": "Delivered value (GMV)",
+          "paymentsPaid": "Payments paid",
+          "dispatch": "Dispatch"
+        },
+        "signal": {
+          "drift": {
+            "title": "Inventory drift",
+            "help": "Products disagreeing with the stock ledger. Healthy is zero; any count needs investigation."
+          },
+          "staleRefunds": {
+            "title": "Refunds pending over 48h",
+            "help": "Refunds waiting past the processing expectation. Clear them in the refunds queue."
+          },
+          "lowStock": {
+            "title": "Low-stock products",
+            "help": "Products at or under their low-stock threshold across all stores."
+          },
+          "staleReady": {
+            "title": "Stale ready orders",
+            "help": "Ready orders waiting past the threshold with no rider. Assign by hand or check rider coverage."
+          }
+        },
+        "alertsTitle": "Alerts and readiness",
+        "webhookRouted": "Alerts are routed to the configured webhook (re-fire cooldown {count} minutes).",
+        "webhookUnrouted": "No alert webhook is configured — alerts reach the API error log only. Set ALERT_WEBHOOK_URL to route them to a human.",
+        "sentryOn": "Error reporting (Sentry) is on.",
+        "sentryOff": "Error reporting (Sentry) is off — set SENTRY_DSN to enable it.",
+        "readiness": "Readiness: database {database}, Redis {redis}.",
+        "readinessState": {
+          "up": "up",
+          "down": "down",
+          "not_configured": "not configured"
+        },
+        "evaluatedElsewhere": "Alert dispatch runs on the jobs instance; this screen shows live signals, and active-alert state is held there.",
+        "activeAlert": "Active alert: {title}",
+        "failingJob": "Job {job} is failing ({count} consecutive failures)."
+      }
     },
     "auth": {
       "loginTitle": "Console sign in",

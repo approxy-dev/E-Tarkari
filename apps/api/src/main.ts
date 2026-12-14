@@ -16,6 +16,7 @@ import { GLOBAL_RATE_LIMIT } from './cache/rate-limit.rules.js';
 import { documentAndVerify, asSwaggerDocument } from './openapi/verify.js';
 import { configureBodyParsers } from './http/body-parsers.js';
 import { API_GLOBAL_PREFIX, GLOBAL_PREFIX_EXEMPT_ROUTES } from './http/routing.js';
+import { ERROR_REPORTER, type ErrorReporter } from './observability/error-reporter.js';
 
 async function bootstrap(): Promise<void> {
   // Local development only; a no-op in production and test. Must run before
@@ -97,7 +98,9 @@ async function bootstrap(): Promise<void> {
   );
 
   app.setGlobalPrefix(API_GLOBAL_PREFIX, { exclude: [...GLOBAL_PREFIX_EXEMPT_ROUTES] });
-  app.useGlobalFilters(new AllExceptionsFilter());
+  const reporter = app.get<ErrorReporter>(ERROR_REPORTER);
+  app.useGlobalFilters(new AllExceptionsFilter(reporter));
+  installProcessErrorHandlers(reporter, logger);
   app.enableShutdownHooks();
 
   if (config.SWAGGER_ENABLED && !config.isProduction) {
@@ -126,6 +129,33 @@ async function bootstrap(): Promise<void> {
   await app.listen(config.PORT, '0.0.0.0');
   logger.log(`API listening on http://localhost:${config.PORT} (${preflight.NODE_ENV})`, {
     context: 'Bootstrap',
+  });
+}
+
+/**
+ * Last-resort capture for failures outside the request/job paths
+ * (T11.07). An unhandled rejection is reported and logged but does
+ * not kill the process — the failing promise's owner already lost
+ * its result, and taking every in-flight request down with it
+ * would be the larger incident. An uncaught exception means
+ * process state is unknowable: report, flush bounded, exit 1 so
+ * the orchestrator restarts a clean process (Node's default crash,
+ * with the event delivered first).
+ */
+function installProcessErrorHandlers(
+  reporter: ErrorReporter,
+  logger: { error(message: string): void },
+): void {
+  process.on('unhandledRejection', (reason: unknown) => {
+    logger.error(
+      `Unhandled promise rejection: ${reason instanceof Error ? reason.message : String(reason)}`,
+    );
+    reporter.captureException(reason, { tags: { source: 'unhandledRejection' } });
+  });
+  process.on('uncaughtException', (error: Error) => {
+    logger.error(`Uncaught exception: ${error.message}`);
+    reporter.captureException(error, { tags: { source: 'uncaughtException' } });
+    void reporter.flush(2_000).finally(() => process.exit(1));
   });
 }
 

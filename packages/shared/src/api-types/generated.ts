@@ -52,6 +52,9 @@ export interface paths {
   "/api/v1/admin/offers/{id}/reject": {
     post: operations["rejectStoreOffer"];
   };
+  "/api/v1/admin/ops/summary": {
+    get: operations["getAdminOpsSummary"];
+  };
   "/api/v1/admin/orders/{id}/assign": {
     post: operations["adminAssignOrder"];
   };
@@ -729,6 +732,149 @@ export interface components {
     AdminOfferListResponse: {
       items: Array<components["schemas"]["OfferResponse"]>;
       nextCursor: string | null;
+    };
+    /**
+     * Ops dashboard summary: today, live signals, readiness, alert and job state.
+     */
+    AdminOpsSummary: {
+      alerts: {
+        active: Array<{
+          key: string;
+          severity: "critical" | "warning";
+          title: string;
+        }>;
+        /**
+         * Per-alert re-fire suppression window.
+         */
+        cooldownMinutes: number;
+        /**
+         * Alert dispatch state lives on the RUN_JOBS instance; false means this process has not evaluated (split api/worker deployment) and active/lastFired describe this process only, while signals are always live.
+         */
+        evaluatedInThisProcess: boolean;
+        lastEvaluatedAt: string | null;
+        lastFired: Array<{
+          delivery: "webhook" | "log" | "suppressed-cooldown" | "webhook-failed-logged";
+          firedAt: string;
+          key: string;
+          severity: "critical" | "warning";
+          title: string;
+        }>;
+        /**
+         * True when SENTRY_DSN error reporting is on.
+         */
+        sentryEnabled: boolean;
+        /**
+         * True when ALERT_WEBHOOK_URL routes alerts; false = log fallback only.
+         */
+        webhookConfigured: boolean;
+      };
+      /**
+       * The Kathmandu calendar day `today` aggregates.
+       */
+      date: string;
+      /**
+       * Snapshot instant, ISO 8601 UTC.
+       */
+      generatedAt: string;
+      /**
+       * Maintenance-job health recorded in this process (empty on an instance that does not run jobs).
+       */
+      jobs: Array<{
+        consecutiveFailures: number;
+        job: string;
+        lastFailureAt: string | null;
+        lastSuccessAt: string | null;
+      }>;
+      readiness: {
+        database: "up" | "down";
+        redis: "up" | "down" | "not_configured";
+      };
+      signals: {
+        /**
+         * Products disagreeing with the inventory ledger; healthy is 0.
+         */
+        driftedProducts: number;
+        /**
+         * Products at or under their low-stock threshold.
+         */
+        lowStockProducts: number;
+        /**
+         * Back-office queue depths by name (refundsPending, returnsRequested, riderPayoutsRequested, settlementsPending, notificationsPendingOld, notificationsFailed24h).
+         */
+        queueDepths: Record<string, number>;
+        /**
+         * Refunds pending over 48 hours.
+         */
+        stalePendingRefunds: number;
+        /**
+         * Ready orders past the stale threshold with no rider.
+         */
+        staleReadyOrders: number;
+      };
+      /**
+       * Day boundary timezone (Asia/Kathmandu).
+       */
+      timezone: string;
+      today: {
+        dispatch: {
+          /**
+           * Offers accepted today (by responded_at).
+           */
+          accepted: number;
+          /**
+           * Rider offers made today.
+           */
+          offers: number;
+          /**
+           * Riders busy now.
+           */
+          ridersBusy: number;
+          /**
+           * Riders online now.
+           */
+          ridersOnline: number;
+          /**
+           * Ready orders past the stale threshold with no rider, now.
+           */
+          staleReadyOrders: number;
+        };
+        /**
+         * Delivered merchandise value today (settlement gross, the reports definition), NPR decimal string.
+         */
+        gmv: string;
+        /**
+         * Orders cancelled/rejected today.
+         */
+        ordersCancelled: number;
+        /**
+         * Orders delivered today (whenever placed).
+         */
+        ordersDelivered: number;
+        /**
+         * Orders placed today.
+         */
+        ordersPlaced: number;
+        paymentsPaid: {
+          /**
+           * Their total amount, NPR decimal string.
+           */
+          amount: string;
+          /**
+           * Payments reaching a paid state today (by paid_at).
+           */
+          count: number;
+        };
+        refundsProcessed: {
+          /**
+           * Their total amount, NPR decimal string.
+           */
+          amount: string;
+          /**
+           * Refunds processed today (by processed_at).
+           */
+          count: number;
+        };
+      };
     };
     /**
      * The admin overview report for a Kathmandu date range.
@@ -14474,6 +14620,61 @@ export interface operations {
     };
   };
   /**
+   * Ops dashboard summary (admin)
+   *
+   * Admin only. One screen of operations: today (Asia/Kathmandu) orders placed/delivered/cancelled and GMV, payments paid and refunds processed, dispatch offers/accepts and riders online/busy; the live alert signals (inventory drift, refunds pending over 48h, low-stock count, stale ready orders, queue depths) read exactly as the alert-evaluation job judges them; readiness; and this process’s alert dispatch + maintenance-job health (on a split api/worker deployment those live on the worker — `evaluatedInThisProcess` says which truth the answer carries). Range history stays on `/admin/reports/*`; queue drill-down on `/admin/queues`. Counts and money totals only: no PII, ids, webhook URLs or DSNs.
+   */
+  getAdminOpsSummary: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The ops summary snapshot.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminOpsSummary"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Platform overview report (admin)
    *
    * Admin only. Aggregates for a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): orders placed in range by current status (every status, zero-filled) with the cancellation rate, and the delivered cohort’s money — GMV (settlement gross: goods after store-funded discount plus packaging, delivery fee and tax excluded), average order value, commission earned and delivery margin from `v_order_settlement` — plus refunds processed in range and new users by role, stores and riders created in range. Money is NPR decimal strings; an inverted or over-long range is 422.
@@ -25908,6 +26109,7 @@ export const OPERATION_ROUTES = {
   getAdminBanner: { method: "GET", path: "/api/v1/admin/banners/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
+  getAdminOpsSummary: { method: "GET", path: "/api/v1/admin/ops/summary" },
   getAdminOverviewReport: { method: "GET", path: "/api/v1/admin/reports/overview" },
   getAdminPaymentsReport: { method: "GET", path: "/api/v1/admin/reports/payments" },
   getAdminQueues: { method: "GET", path: "/api/v1/admin/queues" },

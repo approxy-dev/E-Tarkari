@@ -94,6 +94,17 @@ const REDACT_PATHS = [
   '*.signedUrl',
   '*.uploadUrl',
   '*.signature',
+
+  // Observability sink credentials (T11.07): a DSN public key and
+  // an alert-webhook URL/token are write capabilities for their
+  // bridges; a config object logged whole must not hand them out.
+  '*.dsn',
+  '*.sentryDsn',
+  '*.webhookUrl',
+  '*.alertWebhookUrl',
+  '*.alertWebhookToken',
+  '*.authorization',
+  'req.headers["x-sentry-auth"]',
 ];
 
 /**
@@ -134,11 +145,31 @@ export function serializeRequestForLog(req: {
  * the pretty-printing decision come from the same place as every other setting
  * and cannot drift from the schema.
  */
-export function buildLoggerConfig(options: { level: string; pretty: boolean }): Params {
+export function buildLoggerConfig(options: {
+  level: string;
+  pretty: boolean;
+  /** Environment tag on every line (T11.07 log shipping). */
+  environment?: string;
+  /** Release tag on every line, when the deploy names one. */
+  release?: string;
+}): Params {
   return {
     pinoHttp: {
       serializers: { req: serializeRequestForLog },
       level: options.level,
+      // One JSON object per line on stdout is the shipping contract
+      // (docs/runbooks/observability.md): the platform collector
+      // reads stdout, no log files exist in the container. `base`
+      // stamps the fields a collector filters on — service, env,
+      // release — beside pino's level/time/msg and the request id
+      // from customProps. Hostname is omitted: in a container it is
+      // a random id that only adds cardinality.
+      base: {
+        pid: process.pid,
+        service: 'etarkari-api',
+        ...(options.environment ? { env: options.environment } : {}),
+        ...(options.release ? { release: options.release } : {}),
+      },
       genReqId: (req: IncomingMessage, res: ServerResponse) => {
         // An inbound id is honoured only if it is safe to echo into a header
         // and into every log line; anything else is replaced.

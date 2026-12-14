@@ -3,6 +3,8 @@ import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js
 import { NotificationDispatchService } from '../../common/notifications/notification-dispatch.service.js';
 import { NotificationService } from '../../common/notifications/notification.service.js';
 import { PushReceiptsService } from '../../push/push-receipts.service.js';
+// Value import: constructor parameter (see DbService note below).
+import { AlertEvaluationService } from '../../observability/alert-evaluation.service.js';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value (ADR 0002).
 import { DbService } from '../../db/db.service.js';
@@ -91,17 +93,17 @@ export const RIDER_LOCATION_STALENESS_JOB = 'rider-location-staleness';
 export const NOTIFICATION_DISPATCH_JOB = 'notification-dispatch';
 /** Expo push receipts are read back and dead tokens pruned, every 15 min (T11.05). */
 export const PUSH_RECEIPTS_JOB = 'push-receipts';
+/** Operational signals judged and routed to a human, every 5 min (T11.07). */
+export const ALERT_EVALUATION_JOB = 'alert-evaluation';
 
 /**
  * Where a non-zero drift count is reported.
  *
- * A seam, not a metrics system: the default implementation logs at `error`,
- * which is what an operator can act on today. When Sentry or a metrics
- * exporter lands, it implements this interface and increments
- * `inventory_drift_products` / captures an event here — the job and the
- * schedulers do not change. `SENTRY_DSN` is already validated in config but
- * nothing consumes it yet; inventing a Sentry integration inside a cleanup
- * job would be the wrong place to start one.
+ * A seam, not a metrics system: the default implementation logs at `error`.
+ * Since T11.07 the human routing lives in the `alert-evaluation` job, which
+ * re-reads the same signal every five minutes and routes it through the
+ * alert dispatcher (webhook/log, cooldown-deduped) — one routing path, so
+ * this hook stays the immediate log line and does not double-alert.
  */
 export interface DriftAlertHook {
   onInventoryDrift(driftedProducts: number): void;
@@ -116,8 +118,6 @@ export class LoggingDriftAlertHook implements DriftAlertHook {
   private readonly logger = new Logger('Jobs');
 
   onInventoryDrift(driftedProducts: number): void {
-    // Placeholder for the Sentry/metric increment: replace this class, not
-    // the call site, when observability lands.
     this.logger.error(
       `inventory drift detected: ${driftedProducts} product(s) disagree with ` +
         'the inventory ledger (v_inventory_drift). Stock is written only ' +
@@ -277,9 +277,14 @@ export class MaintenanceJobs {
     // Optional for the same reason; without it the receipt job
     // fails loudly rather than guessing a provider (T11.05).
     @Optional() pushReceipts?: PushReceiptsService,
+    // Optional for the same reason; without it the alert job
+    // fails loudly rather than silently not alerting (T11.07).
+    // The global observability module provides it in the real graph.
+    @Optional() alertEvaluation?: AlertEvaluationService,
   ) {
     this.notificationDispatch = notificationDispatch;
     this.pushReceipts = pushReceipts;
+    this.alertEvaluation = alertEvaluation;
     this.audit = audit ?? new AuditService();
     this.notifications = notifications ?? new NotificationService();
     this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
@@ -295,6 +300,7 @@ export class MaintenanceJobs {
   private readonly staleReadyAlert: StaleReadyOrderAlertHook;
   private readonly notificationDispatch?: NotificationDispatchService;
   private readonly pushReceipts?: PushReceiptsService;
+  private readonly alertEvaluation?: AlertEvaluationService;
 
   /**
    * The job definitions, in schedule order.
@@ -467,6 +473,18 @@ export class MaintenanceJobs {
         initialDelayMs: 12 * 60 * 1000,
         run: () => this.checkPushReceipts(clock()),
       },
+      {
+        name: ALERT_EVALUATION_JOB,
+        // Every five minutes: drift/stale-ready/refund signals are
+        // minute-scale operational facts, and the dispatcher's
+        // cooldown (default 60 min) — not this cadence — is what
+        // stops a standing condition from re-alerting. First run
+        // 90 s after boot, after drift-check's minute, so a restart
+        // routes whatever accumulated while the API was down.
+        intervalMs: 5 * 60 * 1000,
+        initialDelayMs: 90 * 1000,
+        run: () => this.evaluateAlerts(clock()),
+      },
     ];
   }
 
@@ -519,6 +537,36 @@ export class MaintenanceJobs {
       detail:
         `checked=${result.checked} resolved=${result.resolved} ` +
         `prunedDevices=${result.prunedDevices} expired=${result.expired}`,
+    };
+  }
+
+  /**
+   * Judges the operational signals and routes firing alerts to a
+   * human (T11.07). The judgement/routing lives in
+   * `AlertEvaluationService` + the dispatcher; this wrapper shapes
+   * the job result. Rows affected is alerts currently firing, so
+   * the finish log graphs the standing-alert count.
+   */
+  async evaluateAlerts(nowMs: number): Promise<JobResult> {
+    if (!this.alertEvaluation) {
+      throw new Error(
+        'alert evaluation is not configured: AlertEvaluationService ' +
+          'was not provided (the global observability module provides it)',
+      );
+    }
+    const result = await this.alertEvaluation.evaluate(nowMs);
+    const delivered = result.outcomes.filter(
+      (o) => o.event === 'firing' && o.delivery !== 'suppressed-cooldown',
+    ).length;
+    const resolved = result.outcomes.filter((o) => o.event === 'resolved').length;
+    return {
+      rowsAffected: result.alerts.length,
+      detail:
+        `firing=${result.alerts.length} delivered=${delivered} resolved=${resolved} ` +
+        `drift=${result.signals.driftedProducts} ` +
+        `staleRefunds=${result.signals.stalePendingRefunds} ` +
+        `lowStock=${result.signals.lowStockProducts} ` +
+        `staleReady=${result.signals.staleReadyOrders}`,
     };
   }
 

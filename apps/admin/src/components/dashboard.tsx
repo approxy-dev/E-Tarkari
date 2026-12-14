@@ -7,6 +7,7 @@ import { getApiClient } from '../lib/api';
 import { isConsoleRole } from '../lib/auth';
 import { canToggleOpen, type Store, type StoreHours } from '../lib/store';
 import { AdminQueueCards } from './admin-queues';
+import { AdminOpsSummarySection } from './ops-summary';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import { StoreStatusBanner } from './store-status';
@@ -137,6 +138,7 @@ export function Dashboard() {
       ) : isAdmin ? (
         <>
           <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.adminHelp')}</p>
+          <AdminOpsSummarySection />
           <AdminQueueCards heading="dashboard" />
         </>
       ) : (

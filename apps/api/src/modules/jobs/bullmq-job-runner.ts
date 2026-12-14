@@ -47,7 +47,7 @@ import {
  * again until an API restart, with no error anywhere. Re-upserting is
  * cadence-neutral (verified live: an existing scheduler's `next` does not
  * move), so a one-minute re-registration bounds that outage to about a
- * minute at the cost of thirteen idempotent upserts a minute.
+ * minute at the cost of fifteen idempotent upserts a minute.
  */
 
 /** Queue name. Part of the operational contract; dashboards key on it. */

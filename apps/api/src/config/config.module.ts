@@ -256,6 +256,30 @@ export class AppConfig implements Env {
   get SENTRY_DSN(): string | undefined {
     return this.env.SENTRY_DSN;
   }
+  get SENTRY_ENVIRONMENT(): string | undefined {
+    return this.env.SENTRY_ENVIRONMENT;
+  }
+  get SENTRY_RELEASE(): string | undefined {
+    return this.env.SENTRY_RELEASE;
+  }
+  get SENTRY_SAMPLE_RATE(): number {
+    return this.env.SENTRY_SAMPLE_RATE;
+  }
+  get ALERT_WEBHOOK_URL(): string | undefined {
+    return this.env.ALERT_WEBHOOK_URL;
+  }
+  get ALERT_WEBHOOK_TOKEN(): string | undefined {
+    return this.env.ALERT_WEBHOOK_TOKEN;
+  }
+  get ALERT_COOLDOWN_MINUTES(): number {
+    return this.env.ALERT_COOLDOWN_MINUTES;
+  }
+  get ALERT_LOW_STOCK_COUNT(): number {
+    return this.env.ALERT_LOW_STOCK_COUNT;
+  }
+  get ALERT_QUEUE_DEPTH(): number {
+    return this.env.ALERT_QUEUE_DEPTH;
+  }
   get SWAGGER_ENABLED(): boolean {
     return this.env.SWAGGER_ENABLED;
   }

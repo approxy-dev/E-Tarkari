@@ -17,9 +17,12 @@ import {
   type JobLogger,
   type JobResult,
   type JobRunner,
+  type JobDefinition,
   type JobRunnerMode,
 } from './job-runner.js';
 import { MaintenanceJobs } from './maintenance-jobs.js';
+import { ERROR_REPORTER, type ErrorReporter } from '../../observability/error-reporter.js';
+import { JobHealthRegistry } from '../../observability/job-health.js';
 
 /**
  * Owns the job runner's lifecycle (T2.17).
@@ -80,8 +83,42 @@ export class JobsService implements OnModuleInit, OnApplicationShutdown {
     private readonly config: AppConfig,
     private readonly maintenance: MaintenanceJobs,
     @Optional() @Inject(JOB_RUNNER_FACTORY) runnerFactory?: JobRunnerFactory,
+    // T11.07: job health for the alert evaluation + ops summary,
+    // and failure capture to Sentry. Optional so unit tests can
+    // construct the service bare; the global observability module
+    // provides both in the real graph.
+    @Optional() jobHealth?: JobHealthRegistry,
+    @Optional() @Inject(ERROR_REPORTER) reporter?: ErrorReporter,
   ) {
     this.runnerFactory = runnerFactory ?? selectJobRunner;
+    this.jobHealth = jobHealth;
+    this.reporter = reporter;
+  }
+
+  private readonly jobHealth?: JobHealthRegistry;
+  private readonly reporter?: ErrorReporter;
+
+  /**
+   * Wraps a definition with health recording + failure capture.
+   * The wrapper rethrows: BullMQ must still mark the job failed,
+   * and the timer runner's swallow-and-log contract is unchanged
+   * (executeJob owns that decision).
+   */
+  private instrument(definition: JobDefinition): JobDefinition {
+    return {
+      ...definition,
+      run: async () => {
+        try {
+          const result = await definition.run();
+          this.jobHealth?.recordSuccess(definition.name);
+          return result;
+        } catch (error) {
+          this.jobHealth?.recordFailure(definition.name, error);
+          this.reporter?.captureException(error, { tags: { job: definition.name } });
+          throw error;
+        }
+      },
+    };
   }
 
   /** Which scheduler is live, or null when processors are not started. */
@@ -104,7 +141,7 @@ export class JobsService implements OnModuleInit, OnApplicationShutdown {
         'Exactly one instance may set this.',
     );
     this.runner = this.runnerFactory(this.config, this.logger);
-    await this.runner.start(this.maintenance.definitions());
+    await this.runner.start(this.maintenance.definitions().map((d) => this.instrument(d)));
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -122,7 +159,7 @@ export class JobsService implements OnModuleInit, OnApplicationShutdown {
   async runJob(name: string, clock: () => number = Date.now): Promise<JobResult> {
     const definition = this.maintenance.definitions(clock).find((d) => d.name === name);
     if (!definition) throw new Error(`unknown job: ${name}`);
-    const result = await executeJob(definition, this.logger, { rethrow: true });
+    const result = await executeJob(this.instrument(definition), this.logger, { rethrow: true });
     // executeJob with rethrow either returns the result or throws.
     return result as JobResult;
   }

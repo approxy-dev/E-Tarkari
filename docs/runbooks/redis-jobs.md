@@ -20,7 +20,8 @@ set this.` If that line appears in two instances' logs, fix the
   deployment config — do not rely on the safety net below.
 - Safety net, not a licence: with BullMQ, two `RUN_JOBS=true`
   instances **share** the work instead of duplicating it (verified
-  live: 13 schedulers total after both registered, each 15-second
+  live at T11.02: 13 schedulers total after both registered — 15 since
+  T11.05/T11.07 added `push-receipts` and `alert-evaluation` — each 15-second
   job executed once per tick across both processes, a manual and a
   delayed enqueue each executed exactly once). Registration is an
   upsert keyed by job name, so restarts/redeploys update the same
@@ -56,12 +57,12 @@ set this.` If that line appears in two instances' logs, fix the
   revoked. Without persistence the system still self-heals (§5) —
   schedulers re-register within ~60 s of Redis returning — but
   rate-limit windows and deny entries reset, and the first job
-  iteration after re-registration fires immediately for all 13 jobs.
+  iteration after re-registration fires immediately for all 15 jobs.
   Persistence is cheap at this keyspace size; take it.
 - **Key prefix:** `REDIS_KEY_PREFIX` namespaces everything
   (`etarkari:` cache keys, `etarkari:bull:maintenance:...` queue
   keys). Two environments may share one Redis only with different
-  prefixes (verified live: a second prefix got its own 13 schedulers
+  prefixes (verified live: a second prefix got its own schedulers (13 at T11.02; 15 now)
   and ran its own jobs; the first environment was untouched).
   Prefer separate instances per environment anyway; prefix isolation
   is the fallback, not the plan.
@@ -77,7 +78,7 @@ Prefix below is `REDIS_KEY_PREFIX` (default `etarkari:`).
 
 | Keys                                             | Meaning                                                                                                             | Healthy shape                                                                                    |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `<prefix>bull:maintenance:repeat:<job>` (×13)    | One BullMQ scheduler per maintenance job                                                                            | Exactly 13. Fewer = data loss or wrong prefix; more = renamed job stranded or second environment |
+| `<prefix>bull:maintenance:repeat:<job>` (×15)    | One BullMQ scheduler per maintenance job                                                                            | Exactly 15. Fewer = data loss or wrong prefix; more = renamed job stranded or second environment |
 | `<prefix>bull:maintenance:delayed`               | Next iterations waiting                                                                                             | Non-empty; next due within 15 s (fastest cadence)                                                |
 | `<prefix>bull:maintenance:completed` / `:failed` | Bounded job history (50 / 100 kept)                                                                                 | `failed` not growing; inspect entries after any `job <name> failed` log                          |
 | `<prefix>rl:*`                                   | Rate-limit counters (`rl:global:ip:…`, `rl:route:otpVerify:phone:…`, `rl:login:id:<hash>`, `rl:otp:ip:…:<date>`, …) | TTLs ≤ window; a counter far above its limit = active abuse or a stuck client                    |
@@ -87,7 +88,7 @@ Prefix below is `REDIS_KEY_PREFIX` (default `etarkari:`).
 
 Alert on: `/ready` reporting `redis: down` (503), any
 `could not register maintenance schedulers` error, scheduler count
-≠ 13, `used_memory` > 50 % of `maxmemory`, and absence of
+≠ 15, `used_memory` > 50 % of `maxmemory`, and absence of
 `job notification-dispatch finished` / `job assignment-expiry
 finished` log lines for > 2 minutes from the `RUN_JOBS` instance
 (the 15-second jobs are the heartbeat; silence means jobs stopped).
@@ -122,13 +123,13 @@ return; investigate the data loss itself (persistence config, §2).
 
 **Redis down for minutes.** Follow §4: traffic serves, abuse
 controls are degraded, jobs pause. Restore Redis; confirm `/ready`
-200, scheduler count 13, heartbeat resumed, and a
+200, scheduler count 15, heartbeat resumed, and a
 `maintenance schedulers re-registered after Redis failure` log line
 (or queued upserts landing silently). Order-expiry/assignment-expiry
 catch up on their next ticks; nothing needs manual replay.
 
 **Jobs not firing but Redis healthy.** Check, in order: exactly one
-instance logs `RUN_JOBS=true`; scheduler count is 13 under the
+instance logs `RUN_JOBS=true`; scheduler count is 15 under the
 expected prefix; the `failed` set / `job <name> failed` logs (a job
 failing repeatedly retries 3× with backoff, then waits for its next
 scheduled run); worker connected (`CLIENT LIST`).
@@ -144,18 +145,18 @@ Run once per staging environment, and after any Redis/provider
 change. Record results in the phase notes.
 
 1. Boot one API with `RUN_JOBS=true`, one with `false`, both with
-   `REDIS_URL` set. Logs: jobs instance registers 13 schedulers;
+   `REDIS_URL` set. Logs: jobs instance registers 15 schedulers;
    other logs `RUN_JOBS=false`. `/ready` shows `redis: up` on both.
-2. Scheduler count in Redis is exactly 13
+2. Scheduler count in Redis is exactly 15
    (`--scan --pattern '<prefix>bull:maintenance:repeat:*'`, excluding
    `:timestamp` job keys); intervals match `docs/ops-jobs.md`
    (15 s assignment/notification, 60 s order-expiry/staleness,
    15 min drift, daily cleanups).
-3. Watch logs 2 minutes: all 13 jobs finish once (first iteration is
+3. Watch logs 2 minutes: all 15 jobs finish once (first iteration is
    immediate on registration); 15-second jobs repeat on cadence;
    nothing runs on the `RUN_JOBS=false` instance.
 4. Start a second `RUN_JOBS=true` instance briefly: scheduler count
-   stays 13 and each tick still executes once across both. Remove it.
+   stays 15 and each tick still executes once across both. Remove it.
 5. Rate limits: 11 OTP verifies for one phone → 429 from the 11th,
    counter key `rl:route:otpVerify:phone:<phone>` = 11+; 11 console
    logins for one identifier → 429, `rl:login:id:<hash>` present.
@@ -166,7 +167,7 @@ change. Record results in the phase notes.
    `REFRESH_REUSED`, the family's access token is 401 everywhere.
 7. Flush/failover drill (staging only): `FLUSHALL` or restart Redis
    without persistence. Jobs pause, API serves, `/ready` reflects
-   Redis state; schedulers return to 13 and the heartbeat resumes
+   Redis state; schedulers return to 15 and the heartbeat resumes
    within ~60 s **without** an API restart.
 8. Redis-down drill: stop Redis for 2 minutes. `/health` 200,
    `/ready` 503, OTP login still works, error logs are throttled

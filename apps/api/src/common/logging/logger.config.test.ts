@@ -219,3 +219,60 @@ describe('buildLoggerConfig', () => {
     expect(autoLogging.ignore({ url: '/api/v1/orders' })).toBe(false);
   });
 });
+
+describe('structured log shipping shape (T11.07)', () => {
+  it('emits one JSON object per line with service/env/release and request id', () => {
+    const captured = captureStream();
+    const config = buildLoggerConfig({
+      level: 'info',
+      pretty: false,
+      environment: 'production',
+      release: 'v1.2.3',
+    });
+    const logger = pino(
+      {
+        level: 'info',
+        redact: config.pinoHttp.redact,
+        base: config.pinoHttp.base,
+      },
+      captured.stream,
+    );
+    logger.info({ requestId: 'req-123' }, 'job drift-check finished rows=0');
+    const lines = captured.text().trimEnd().split('\n');
+    expect(lines).toHaveLength(1);
+    const line = JSON.parse(lines[0] as string) as Record<string, unknown>;
+    expect(line.level).toBe(30);
+    expect(typeof line.time).toBe('number');
+    expect(line.service).toBe('etarkari-api');
+    expect(line.env).toBe('production');
+    expect(line.release).toBe('v1.2.3');
+    expect(line.requestId).toBe('req-123');
+    expect(line.msg).toContain('drift-check');
+    // No pretty transport in the shipping shape: stdout JSON is the contract.
+    expect(config.pinoHttp.transport).toBeUndefined();
+  });
+
+  it('redacts observability sink credentials logged in a config shape', () => {
+    const { logger, text } = makeLogger();
+    logger.info(
+      {
+        config: {
+          sentryDsn: 'https://SENTINEL-dsn-key@o42.ingest.example.invalid/4501',
+          alertWebhookUrl: 'https://bridge.example.invalid/hook/SENTINEL-webhook-token',
+          alertWebhookToken: 'SENTINEL-webhook-token',
+          authorization: 'Bearer SENTINEL-access-token',
+        },
+        req: { headers: { 'x-sentry-auth': 'Sentry sentry_key=SENTINEL-dsn-key' } },
+      },
+      'boot config',
+    );
+    const output = text();
+    for (const sentinel of [
+      'SENTINEL-dsn-key',
+      'SENTINEL-webhook-token',
+      'SENTINEL-access-token',
+    ]) {
+      expect(output, `${sentinel} leaked into the log`).not.toContain(sentinel);
+    }
+  });
+});

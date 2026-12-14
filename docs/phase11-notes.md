@@ -875,3 +875,144 @@ clean on changed files, secrets scan **0 findings**,
 `openapi:check` + generated-types check current,
 `shared:check-i18n` ok (91 error codes en+ne). Nothing was
 committed or pushed for this task.
+
+---
+
+## 7. T11.07 — Observability
+
+Roadmap acceptance: _induced error appears in Sentry without
+secrets; alert fires on drift._ No Sentry/monitoring account
+exists, so both sinks are credential-gated and the acceptance was
+proven against fake ingest/webhook servers plus a live boot with
+seeded drift (§7.2). Runbook:
+[`runbooks/observability.md`](./runbooks/observability.md).
+
+### 7.1 What landed
+
+- **Error reporting port + Sentry envelope adapter**
+  (`apps/api/src/observability/`): `@sentry/node` is not in the
+  workspace and cannot be installed into the repo here; rather
+  than transplant a large SDK tree for capture-only needs, the
+  adapter implements Sentry's documented envelope ingest protocol
+  (newline-delimited JSON to `/api/<project-id>/envelope/` with
+  `X-Sentry-Auth`) behind a port, so the official SDK can replace
+  it in one file if tracing/replay are ever wanted. `SENTRY_DSN`
+  unset = no-op reporter; set but malformed = boot refusal naming
+  the variable (the schema validates with the adapter's own DSN
+  parser). Captures: API 5xx/DB/unhandled (exception filter,
+  request id/method/path/code only), job failures (`job` tag),
+  unhandled rejections (reported, process continues) and uncaught
+  exceptions (reported, bounded flush, exit 1). Release/env tags,
+  `SENTRY_SAMPLE_RATE`, 429 `Retry-After`/`X-Sentry-Rate-Limits`
+  backoff by dropping, never throws into a request.
+- **Redaction extended to the sink** (`scrub.ts`, ADR 0009):
+  secret-bearing keys at any depth (passwords, OTP/TOTP, tokens,
+  push tokens, `accountRef`, citizenship/license numbers,
+  signed/upload URLs, DSN, webhook URL/token, phone, coordinates)
+  plus free-text patterns (Bearer/JWT, signed-URL query
+  capabilities, DSN keys, Nepali phones). Logger redaction gained
+  the observability credentials too. Sentinel tests plant every
+  shape and assert absence from the bytes that leave.
+- **Client hooks**: web/admin/mobile error boundaries report
+  through a small gated envelope client per app
+  (`NEXT_PUBLIC_SENTRY_DSN` / `EXPO_PUBLIC_SENTRY_DSN`, build-time;
+  compose/Dockerfile args wired, release = `IMAGE_TAG`). Unset =
+  exactly the previous behaviour. Source-map upload is not wired
+  (no SDK/build plugin) — recorded in the runbook, not claimed.
+- **Alerts**: new `alert-evaluation` job (every 5 min, first run
+  ~90 s; **15 jobs** now — ops-jobs and the redis-jobs scheduler
+  count updated, historical T11.02 evidence kept labelled)
+  judging drift, refunds pending >48 h (T5.09 definition),
+  low-stock count, stale-ready (T6.10 rule), queue depths
+  (admin-queues predicates + stuck/failed notifications),
+  readiness, and job failures (new in-process job-health
+  registry; no runs table). Thresholds env-tunable
+  (`ALERT_LOW_STOCK_COUNT` 10, `ALERT_QUEUE_DEPTH` 50,
+  `ALERT_COOLDOWN_MINUTES` 60). Delivery: generic HTTPS webhook
+  with the documented v1 JSON shape (`text` field for
+  Slack/Telegram/email bridges; owner picks the bridge), bearer
+  token optional, https-only outside loopback, URL/token never
+  logged; unset = `error` log fallback; failure retries next
+  cycle; standing alerts re-fire once per cooldown; clearing
+  sends one `resolved`. Criticals mirror to Sentry as message
+  events. The existing drift/money/stale-ready hooks stay the
+  immediate log lines — one routing path, no double-alert.
+- **Structured logs**: JSON-lines-to-stdout contract documented
+  (no log files in the container; platform collects stdout);
+  every line now stamps `service`/`env`/`release` beside
+  level/time/requestId, verified by parsing a real pino line in
+  test. Query strings were already stripped; `/health`/`/ready`
+  stay unlogged.
+- **Dashboard**: `GET /admin/ops/summary` (OpenAPI 179 → 180
+  paths, operations 230 → 231) — today (Kathmandu) orders/GMV/
+  payments/dispatch, live alert signals, readiness, alert/job
+  state — rendered as the admin dashboard's “Operations today”
+  section (bilingual en+ne). Range history stays on the existing
+  reports; the summary reuses their definitions. Alert dispatch
+  state is worker-local on a split deployment and the payload
+  says so (`evaluatedInThisProcess`) instead of implying quiet.
+- **Runbook** `docs/runbooks/observability.md`: Sentry project
+  setup, alert bridge options, log-shipping contract, uptime
+  monitor targets (`/health`, `/ready`, web/admin `/`), threshold
+  table, incident first-look, owner checklist. Deploy env
+  inventory and API README updated; `.env.example` files cover
+  every new variable (schema/example parity test).
+
+### 7.2 Proof (exact)
+
+- **Smoke** (`pnpm smoke:observability`, fake ingest + webhook on
+  loopback, real `dist` classes): **20/20 PASS** — induced error
+  with sentinel bearer/OTP/signature/password/`accountRef`/phone
+  arrived as one envelope at `/api/42/envelope/` with
+  `X-Sentry-Auth` version+key, env/release/service/code tags,
+  path kept and query stripped, **no sentinel in the envelope
+  bytes**; seeded drift judged critical and delivered to the
+  webhook **exactly once inside the cooldown** across three
+  evaluations, v1 payload shape, token in header only, one
+  `resolved` on clearing; no-DSN reporter disabled and silent.
+- **Live boot** (API + worker in one process, real PostgreSQL
+  :5432 / Redis :16379 isolated prefix, fake ingest/webhook):
+  seeded drift by bumping one inventory row as owner
+  (`v_inventory_drift` = 1), booted with DSN + webhook set —
+  boot logs named both sinks enabled (values never logged),
+  `/health` ok, `/ready` database+redis up, BullMQ first
+  iteration ran `alert-evaluation` within ~20 s:
+  `firing=1 delivered=1 drift=1`; the webhook received the
+  critical `inventory_drift` firing and Sentry ingest received
+  the mirrored error event (`service=api-jobs`,
+  `alert_key=inventory_drift`, env/release tags). Unauthenticated
+  `GET /admin/ops/summary` answered the standard 401 envelope.
+  Drift reverted (`v_inventory_drift` = 0), processes stopped,
+  isolated Redis prefix deleted (54 keys).
+- **Unit**: observability suites (scrub sentinels, reporter vs
+  fake ingest incl. 429 backoff/sampling/transport failure,
+  alert rules + dispatcher cooldown/resolved/refusal, evaluation
+  wiring), env-schema observability rules, logger JSON-shape +
+  credential redaction, client reporter ×3, admin ops judgement.
+  Full suites: API unit **1886 passed / 21 skipped** (168 files;
+  the skipped are the Redis suites, run live separately:
+  **37/37**), web **266/266** (24), admin **231/231** (16),
+  mobile **308/308** (13), shared **87/87** (8). A precedence bug
+  in the web/admin client path fallback (`??` vs `?:`) was caught
+  by the new client test and fixed.
+- Environment note: `/tmp` hit 100% during parallel test runs
+  (PG data + SWC cache live there); suites were run sequentially
+  with caches under `~/workspace/.cache` and test temp dirs
+  cleared — no pgdata touched.
+
+### 7.3 Gates and owner actions
+
+Lint **6/6**, typecheck **6/6** (`npx pnpm@9.12.0`), Prettier
+clean on changed files, secrets scan **0 findings**,
+`openapi:check` + generated-types check current,
+`shared:check-i18n` ok (91 error codes en+ne). Nothing was
+committed or pushed for this task.
+
+Owner actions (runbook §9): create the Sentry org/projects and
+set DSNs (API env, web/admin build args, EAS env); choose and
+configure the alert bridge (`ALERT_WEBHOOK_URL`/token) and
+receive a test alert; create uptime monitors for
+`/health`/`/ready`/web/admin; decide log retention/forwarder;
+review thresholds at pilot scale. Until then the system runs in
+the designed unrouted mode: alerts are error log lines and the
+admin dashboard states that plainly.

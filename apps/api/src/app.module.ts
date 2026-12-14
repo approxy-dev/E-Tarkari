@@ -43,6 +43,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { RidersModule } from './modules/riders/riders.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SupportModule } from './modules/support/support.module.js';
+import { ObservabilityModule } from './observability/observability.module.js';
 
 @Module({
   imports: [
@@ -57,6 +58,8 @@ import { SupportModule } from './modules/support/support.module.js';
       useFactory: (config: AppConfig) =>
         buildLoggerConfig({
           level: config.LOG_LEVEL,
+          environment: config.SENTRY_ENVIRONMENT ?? config.NODE_ENV,
+          release: config.SENTRY_RELEASE,
           // Pretty printing is for a human watching a terminal. It emits
           // multi-line, coloured text, which a log collector cannot parse.
           pretty: config.NODE_ENV === 'development',
@@ -147,6 +150,10 @@ import { SupportModule } from './modules/support/support.module.js';
     SupportModule,
     HealthModule,
     PublicConfigModule,
+    // T11.07. Error reporting (Sentry envelope, DSN-gated), alert
+    // routing (webhook/log), job health, admin ops summary. Global:
+    // the exception filter and jobs consume the reporter.
+    ObservabilityModule,
   ],
   providers: [
     // The global guard chain, in execution order (T2.14). Nest runs

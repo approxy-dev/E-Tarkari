@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
+import { reportClientError } from '../../lib/error-reporting';
 import { DEFAULT_LOCALE, isLocale, translatorFor } from '../../lib/i18n';
 
 /**
@@ -26,6 +27,7 @@ export default function LocaleError({
 
   useEffect(() => {
     console.error(error);
+    reportClientError(error, 'web-locale-error');
   }, [error]);
 
   return (

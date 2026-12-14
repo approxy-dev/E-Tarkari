@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { reportClientError } from '../lib/error-reporting';
 import { DEFAULT_LOCALE, isLocale, translatorFor } from '../lib/i18n';
 import './globals.css';
 
@@ -25,6 +26,8 @@ export default function GlobalError({
 
   useEffect(() => {
     console.error(error);
+    // DSN-gated (T11.07); a no-op until NEXT_PUBLIC_SENTRY_DSN is set.
+    reportClientError(error, 'web-global-error');
   }, [error]);
 
   return (
