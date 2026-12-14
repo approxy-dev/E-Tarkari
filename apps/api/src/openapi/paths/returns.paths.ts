@@ -3,6 +3,7 @@ import { servedPath } from '../../http/routing.js';
 import { z } from '../registry.js';
 import { ErrorEnvelopeSchema } from '../schemas/common.schema.js';
 import {
+  AdminReturnListQuerySchema,
   ApproveReturnBodySchema,
   CreateReturnBodySchema,
   RejectReturnBodySchema,
@@ -156,6 +157,30 @@ export function registerReturnsPaths(registry: OpenAPIRegistry): void {
       401: UNAUTHORIZED_RESPONSE,
       403: FORBIDDEN_RESPONSE,
       404: RETURN_NOT_FOUND,
+      422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('admin/returns', ''),
+    operationId: 'listAdminReturns',
+    summary: 'List all returns (admin review queue, oldest first)',
+    description:
+      'Admin only. The global returns queue (T7.04): every store’s ' +
+      'claims, keyset pages oldest first, `status=requested` is the ' +
+      'review queue behind the `returns` count in `GET /admin/queues`, ' +
+      'optionally scoped with `storeId`. Read-only — decisions stay on ' +
+      'the store routes, where the admin override already lives.',
+    tags: ['admin', 'returns'],
+    'x-roles': ['admin'],
+    security: [{ bearerAuth: [] }],
+    request: { query: AdminReturnListQuerySchema },
+    responses: {
+      200: ok('One page of returns, oldest first.', ReturnListResponseSchema),
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
       422: VALIDATION_ERROR_RESPONSE,
       ...COMMON_ERROR_RESPONSES,
     },

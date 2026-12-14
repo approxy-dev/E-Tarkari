@@ -11,6 +11,8 @@ import { SettlementService } from '../settlements/settlement.service.js';
 import { UsersModule } from '../users/users.module.js';
 import { AdminDispatchController } from './admin-dispatch.controller.js';
 import { AdminPayoutsController } from './admin-payouts.controller.js';
+import { AdminQueuesController } from './admin-queues.controller.js';
+import { AdminQueuesService } from './admin-queues.service.js';
 import { AdminPayoutsService } from './admin-payouts.service.js';
 import { AdminSettingsController } from './admin-settings.controller.js';
 import { AdminSettingsService } from './admin-settings.service.js';
@@ -34,7 +36,8 @@ import { AdminUsersService } from './admin-users.service.js';
  * `MoneyRepository` likewise), store settlement (T6.09; the
  * stateless `SettlementRepository`/`SettlementService`
  * likewise, shared with the store read in `StoresModule`) and
- * platform settings (T7.02). Imports `UsersModule`
+ * platform settings (T7.02) and the approval-queue
+ * summary (T7.04). Imports `UsersModule`
  * for the shared `UsersRepository`, `SessionModule` for
  * revocation and audit, and `StorageModule` for the port that
  * derives store image URLs and mints signed KYC document URLs
@@ -51,6 +54,7 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminPayoutsController,
     AdminSettlementsController,
     AdminSettingsController,
+    AdminQueuesController,
   ],
   providers: [
     AdminUsersRepository,
@@ -66,6 +70,7 @@ import { AdminUsersService } from './admin-users.service.js';
     SettlementRepository,
     SettlementService,
     AdminSettingsService,
+    AdminQueuesService,
     CsrfGuard,
   ],
 })

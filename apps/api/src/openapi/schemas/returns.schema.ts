@@ -137,6 +137,39 @@ export const ReturnListQuerySchema = registry.register(
 );
 export type ReturnListQuery = z.infer<typeof ReturnListQuerySchema>;
 
+/**
+ * The global admin returns queue (T7.04): the store queue's
+ * shape plus an optional store scope, so the `returns` count
+ * in `GET /admin/queues` has an admin drill-down that does not
+ * require knowing which store a claim belongs to first.
+ * Decisions stay on the store routes (admin override there).
+ */
+export const AdminReturnListQuerySchema = registry.register(
+  'AdminReturnListQuery',
+  z
+    .object({
+      status: z
+        .enum(RETURN_STATUSES)
+        .optional()
+        .openapi({
+          description:
+            'Only returns in this status. Omit for every return; ' +
+            '`status=requested` is the review queue.',
+        }),
+      storeId: z.string().uuid().optional().openapi({ description: 'Only this store’s.' }),
+      cursor: cursorField,
+      limit: limitField,
+    })
+    .strict()
+    .openapi({
+      description:
+        'Admin return list query. Pages are oldest first (`createdAt`, then ' +
+        '`id`) — the queue is worked front to back, like the store queue.',
+      additionalProperties: false,
+    }),
+);
+export type AdminReturnListQuery = z.infer<typeof AdminReturnListQuerySchema>;
+
 export const ApproveReturnBodySchema = registry.register(
   'ApproveReturnBody',
   z

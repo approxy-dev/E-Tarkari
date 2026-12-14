@@ -234,7 +234,14 @@ export class OffersService {
     const limit = clampLimit(query.limit);
     const cursor = decodeListCursor(query.cursor, 'c');
     const rows = await this.repo.listAdmin(
-      { scope: query.scope, approval: query.approval, storeId: query.storeId },
+      {
+        scope: query.scope,
+        // `status` is the T7.04 alias of `approval`; the schema
+        // refuses the pair when they disagree.
+        approval: query.approval ?? query.status,
+        storeId: query.storeId,
+        order: query.order ?? 'newest',
+      },
       cursor,
       limit + 1,
     );

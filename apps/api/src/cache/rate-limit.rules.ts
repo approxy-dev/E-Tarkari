@@ -837,6 +837,18 @@ export const RATE_LIMITS = {
    * public category tree.
    */
   publicBanners: { bucket: 'publicBanners', key: 'ip', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin queue summary (T7.04): the console badges poll this;
+   * per admin at the admin-settings read bound — a badge refresh
+   * a second is plenty, and the snapshot scans nine queues.
+   */
+  adminQueueReads: { bucket: 'adminQueueReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin return reads (T7.04): the global returns queue, per
+   * admin at the admin queue-read bound (the store queue keeps
+   * the wider `returnReads` its staff share).
+   */
+  adminReturnReads: { bucket: 'adminReturnReads', key: 'user', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

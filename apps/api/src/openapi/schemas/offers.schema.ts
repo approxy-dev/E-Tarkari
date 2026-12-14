@@ -347,13 +347,45 @@ export const AdminOfferListQuerySchema = registry.register(
         .enum(APPROVAL_STATUSES)
         .optional()
         .openapi({ description: 'Only this approval state (`pending` is the approval queue).' }),
+      status: z
+        .enum(APPROVAL_STATUSES)
+        .optional()
+        .openapi({
+          description:
+            'Alias of `approval`, so every admin queue list filters by ' +
+            '`status` (T7.04). Sending both with different values is a 422.',
+        }),
       storeId: z.string().uuid().optional().openapi({ description: 'Only this store’s offers.' }),
+      order: z
+        .enum(['newest', 'oldest'])
+        .optional()
+        .openapi({
+          description:
+            'Page order by creation. Default `newest` (the original list); ' +
+            '`oldest` works the approval queue front to back like every ' +
+            'other admin queue. Restart the cursor walk when it changes.',
+        }),
       cursor: cursorSchema,
       limit: limitSchema,
     })
     .strict()
+    .superRefine((query, ctx) => {
+      if (
+        query.approval !== undefined &&
+        query.status !== undefined &&
+        query.approval !== query.status
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['status'],
+          params: { rule: 'status_approval_conflict' },
+        });
+      }
+    })
     .openapi({
-      description: 'Admin offer list query: every scope, newest first, keyset-paginated.',
+      description:
+        'Admin offer list query: every scope, keyset-paginated, newest ' +
+        'first unless `order=oldest` (the approval-queue walk).',
       additionalProperties: false,
     }),
 );

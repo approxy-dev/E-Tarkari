@@ -52,6 +52,9 @@ export interface paths {
   "/api/v1/admin/orders/{id}/assign": {
     post: operations["adminAssignOrder"];
   };
+  "/api/v1/admin/queues": {
+    get: operations["getAdminQueues"];
+  };
   "/api/v1/admin/refunds": {
     get: operations["listAdminRefunds"];
   };
@@ -66,6 +69,9 @@ export interface paths {
   };
   "/api/v1/admin/reports/payments": {
     get: operations["getAdminPaymentsReport"];
+  };
+  "/api/v1/admin/returns": {
+    get: operations["listAdminReturns"];
   };
   "/api/v1/admin/rider-payouts": {
     get: operations["listAdminRiderPayouts"];
@@ -625,7 +631,7 @@ export interface components {
       riderId: string;
     };
     /**
-     * Admin offer list query: every scope, newest first, keyset-paginated.
+     * Admin offer list query: every scope, keyset-paginated, newest first unless `order=oldest` (the approval-queue walk).
      */
     AdminOfferListQuery: {
       /**
@@ -641,9 +647,17 @@ export interface components {
        */
       limit?: number | null;
       /**
+       * Page order by creation. Default `newest` (the original list); `oldest` works the approval queue front to back like every other admin queue. Restart the cursor walk when it changes.
+       */
+      order?: "newest" | "oldest";
+      /**
        * Only this scope.
        */
       scope?: "platform" | "store";
+      /**
+       * Alias of `approval`, so every admin queue list filters by `status` (T7.04). Sending both with different values is a 422.
+       */
+      status?: "pending" | "approved" | "rejected";
       /**
        * Only this store’s offers.
        */
@@ -655,6 +669,42 @@ export interface components {
     AdminOfferListResponse: {
       items: Array<components["schemas"]["OfferResponse"]>;
       nextCursor: string | null;
+    };
+    /**
+     * One queue: how many wait, and since when the oldest has waited.
+     */
+    AdminQueueSummary: {
+      /**
+       * Items waiting in this queue.
+       */
+      count: number;
+      /**
+       * When the oldest waiting item entered the queue, ISO 8601 UTC; null when the queue is empty. Age is `generatedAt - oldestAt`.
+       */
+      oldestAt: string | null;
+    };
+    /**
+     * The approval-queue summary: one snapshot, counts and oldest waits only.
+     */
+    AdminQueuesResponse: {
+      /**
+       * The snapshot instant, ISO 8601 UTC. Every count was read in one statement, so the queues describe the same moment.
+       */
+      generatedAt: string;
+      /**
+       * Every back-office queue, by name.
+       */
+      queues: {
+        failedDeliveries: components["schemas"]["AdminQueueSummary"];
+        offers: components["schemas"]["AdminQueueSummary"];
+        refunds: components["schemas"]["AdminRefundQueueSummary"];
+        returns: components["schemas"]["AdminQueueSummary"];
+        riderKyc: components["schemas"]["AdminQueueSummary"];
+        riderPayouts: components["schemas"]["AdminQueueSummary"];
+        settlements: components["schemas"]["AdminQueueSummary"];
+        staleReadyOrders: components["schemas"]["AdminStaleReadyQueueSummary"];
+        stores: components["schemas"]["AdminQueueSummary"];
+      };
     };
     /**
      * One refund in the admin queue.
@@ -754,6 +804,44 @@ export interface components {
        * Cursor for the next page, or null on the last page.
        */
       nextCursor: string | null;
+    };
+    /**
+     * Pending refunds, with the stale subset called out.
+     */
+    AdminRefundQueueSummary: {
+      /**
+       * Items waiting in this queue.
+       */
+      count: number;
+      /**
+       * When the oldest waiting item entered the queue, ISO 8601 UTC; null when the queue is empty. Age is `generatedAt - oldestAt`.
+       */
+      oldestAt: string | null;
+      /**
+       * Pending refunds queued more than 48 hours ago — the subset that has breached the processing expectation and triages first.
+       */
+      staleCount: number;
+    };
+    /**
+     * Admin return list query. Pages are oldest first (`createdAt`, then `id`) — the queue is worked front to back, like the store queue.
+     */
+    AdminReturnListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only returns in this status. Omit for every return; `status=requested` is the review queue.
+       */
+      status?: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+      /**
+       * Only this store’s.
+       */
+      storeId?: string;
     };
     /**
      * The admin rider detail: the summary plus documents with signed URLs.
@@ -999,6 +1087,23 @@ export interface components {
        * Only this store’s.
        */
       storeId?: string;
+    };
+    /**
+     * Ready orders waiting past the stale-ready threshold with no rider.
+     */
+    AdminStaleReadyQueueSummary: {
+      /**
+       * Items waiting in this queue.
+       */
+      count: number;
+      /**
+       * When the oldest waiting item entered the queue, ISO 8601 UTC; null when the queue is empty. Age is `generatedAt - oldestAt`.
+       */
+      oldestAt: string | null;
+      /**
+       * The `stale_ready_order_alert_minutes` threshold in force for this snapshot (the stored setting, or the seeded default when it is absent or malformed — the stale-ready job’s rule).
+       */
+      thresholdMinutes: number;
     };
     /**
      * Admin store list query. Pages are oldest first (`createdAt`, then `id`) — an approval queue is worked front to back. Soft-deleted stores never appear.
@@ -13635,6 +13740,61 @@ export interface operations {
     };
   };
   /**
+   * Approval-queue summary (admin)
+   *
+   * Admin only. One snapshot of every back-office queue — pending stores, pending offers, pending rider KYC, pending refunds (with the >48h stale subset), requested returns, requested rider payouts, pending settlements, unconfirmed failed-delivery reports and stale ready orders — each as a count plus the oldest waiting item’s queue-entry instant (`oldestAt`, null when empty). All counts are read in one statement against `generatedAt`, and each matches its underlying list’s queue filter (e.g. `stores` is `GET /admin/stores?status=pending`). Counts and timestamps only: no PII, ids or amounts.
+   */
+  getAdminQueues: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The queue summary snapshot.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminQueuesResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one refund (admin)
    *
    * Admin only. The queue row in full, decided or pending.
@@ -16752,9 +16912,17 @@ export interface operations {
          */
         limit?: number | null;
         /**
+         * Page order by creation. Default `newest` (the original list); `oldest` works the approval queue front to back like every other admin queue. Restart the cursor walk when it changes.
+         */
+        order?: "newest" | "oldest";
+        /**
          * Only this scope.
          */
         scope?: "platform" | "store";
+        /**
+         * Alias of `approval`, so every admin queue list filters by `status` (T7.04). Sending both with different values is a 422.
+         */
+        status?: "pending" | "approved" | "rejected";
         /**
          * Only this store’s offers.
          */
@@ -16846,6 +17014,86 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["AdminRefundListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List all returns (admin review queue, oldest first)
+   *
+   * Admin only. The global returns queue (T7.04): every store’s claims, keyset pages oldest first, `status=requested` is the review queue behind the `returns` count in `GET /admin/queues`, optionally scoped with `storeId`. Read-only — decisions stay on the store routes, where the admin override already lives.
+   */
+  listAdminReturns: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only returns in this status. Omit for every return; `status=requested` is the review queue.
+         */
+        status?: "requested" | "approved" | "rejected" | "pickup_scheduled" | "received" | "completed" | "cancelled";
+        /**
+         * Only this store’s.
+         */
+        storeId?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of returns, oldest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReturnListResponse"];
         };
       };
       /**
@@ -23604,6 +23852,7 @@ export const OPERATION_ROUTES = {
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
   getAdminPaymentsReport: { method: "GET", path: "/api/v1/admin/reports/payments" },
+  getAdminQueues: { method: "GET", path: "/api/v1/admin/queues" },
   getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
   getAdminRider: { method: "GET", path: "/api/v1/admin/riders/{id}" },
   getAdminRiderPayout: { method: "GET", path: "/api/v1/admin/rider-payouts/{id}" },
@@ -23652,6 +23901,7 @@ export const OPERATION_ROUTES = {
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
   listAdminRefunds: { method: "GET", path: "/api/v1/admin/refunds" },
+  listAdminReturns: { method: "GET", path: "/api/v1/admin/returns" },
   listAdminRiderPayouts: { method: "GET", path: "/api/v1/admin/rider-payouts" },
   listAdminRiders: { method: "GET", path: "/api/v1/admin/riders" },
   listAdminSettlementCandidates: { method: "GET", path: "/api/v1/admin/settlements/candidates" },

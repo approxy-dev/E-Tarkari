@@ -13,6 +13,7 @@ import { AppError, Errors } from '../../common/errors/app-error.js';
 import { clampLimit, cursorPage, type CursorPage } from '../../common/pagination/pagination.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
+  AdminReturnListQuery,
   ApproveReturnBody,
   CreateReturnBody,
   RejectReturnBody,
@@ -277,6 +278,27 @@ export class ReturnsService {
     await this.assertAccess(caller, storeId, 'read');
     const limit = clampLimit(query.limit);
     const rows = await this.repo.listStore(storeId, query.status, cursor, limit + 1);
+    return this.page(rows, limit);
+  }
+
+  /**
+   * `GET /admin/returns` (T7.04): the global review queue,
+   * oldest first — the drill-down behind the `returns` count
+   * in `GET /admin/queues`. Read-only; decisions stay on the
+   * store routes where the admin override already lives.
+   */
+  async listAdmin(
+    caller: AuthenticatedUser,
+    query: AdminReturnListQuery,
+  ): Promise<CursorPage<ReturnSummary>> {
+    if (caller.role !== 'admin') throw Errors.forbidden();
+    const cursor = query.cursor === undefined ? null : decodeReturnsCursor(query.cursor);
+    const limit = clampLimit(query.limit);
+    const rows = await this.repo.listAdmin(
+      { status: query.status, storeId: query.storeId },
+      cursor,
+      limit + 1,
+    );
     return this.page(rows, limit);
   }
 

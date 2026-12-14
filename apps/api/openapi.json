@@ -410,10 +410,27 @@
             ],
             "description": "Only this approval state (`pending` is the approval queue)."
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "description": "Alias of `approval`, so every admin queue list filters by `status` (T7.04). Sending both with different values is a 422."
+          },
           "storeId": {
             "type": "string",
             "format": "uuid",
             "description": "Only this store’s offers."
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "newest",
+              "oldest"
+            ],
+            "description": "Page order by creation. Default `newest` (the original list); `oldest` works the approval queue front to back like every other admin queue. Restart the cursor walk when it changes."
           },
           "cursor": {
             "type": "string",
@@ -431,7 +448,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Admin offer list query: every scope, newest first, keyset-paginated."
+        "description": "Admin offer list query: every scope, keyset-paginated, newest first unless `order=oldest` (the approval-queue walk)."
       },
       "AdminOfferListResponse": {
         "type": "object",
@@ -454,6 +471,152 @@
           "nextCursor"
         ],
         "description": "One keyset page of offers (admin view), newest first.",
+        "additionalProperties": false
+      },
+      "AdminQueuesResponse": {
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "description": "The snapshot instant, ISO 8601 UTC. Every count was read in one statement, so the queues describe the same moment."
+          },
+          "queues": {
+            "type": "object",
+            "properties": {
+              "stores": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Stores awaiting approval (`GET /admin/stores?status=pending`)."
+                  }
+                ]
+              },
+              "offers": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Offers awaiting approval (`GET /admin/offers?approval=pending`)."
+                  }
+                ]
+              },
+              "riderKyc": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Riders awaiting KYC review (`GET /admin/riders?kycStatus=pending`)."
+                  }
+                ]
+              },
+              "refunds": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminRefundQueueSummary"
+                  },
+                  {
+                    "description": "Refunds awaiting processing (`GET /admin/refunds?status=pending`)."
+                  }
+                ]
+              },
+              "returns": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Return claims awaiting review (`GET /admin/returns?status=requested`)."
+                  }
+                ]
+              },
+              "riderPayouts": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Rider payouts awaiting processing (`GET /admin/rider-payouts?status=requested`)."
+                  }
+                ]
+              },
+              "settlements": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Store settlements awaiting processing (`GET /admin/settlements?status=pending`)."
+                  }
+                ]
+              },
+              "failedDeliveries": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Picked-up orders with a rider failed-delivery report awaiting store/admin confirmation (no admin list; confirmed per store)."
+                  }
+                ]
+              },
+              "staleReadyOrders": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminStaleReadyQueueSummary"
+                  },
+                  {
+                    "description": "Orders ready past the stale threshold with no rider assigned (no admin list; rescued by manual assign)."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "stores",
+              "offers",
+              "riderKyc",
+              "refunds",
+              "returns",
+              "riderPayouts",
+              "settlements",
+              "failedDeliveries",
+              "staleReadyOrders"
+            ],
+            "description": "Every back-office queue, by name.",
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "generatedAt",
+          "queues"
+        ],
+        "description": "The approval-queue summary: one snapshot, counts and oldest waits only.",
+        "additionalProperties": false
+      },
+      "AdminQueueSummary": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Items waiting in this queue."
+          },
+          "oldestAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the oldest waiting item entered the queue, ISO 8601 UTC; null when the queue is empty. Age is `generatedAt - oldestAt`."
+          }
+        },
+        "required": [
+          "count",
+          "oldestAt"
+        ],
+        "description": "One queue: how many wait, and since when the oldest has waited.",
         "additionalProperties": false
       },
       "AdminRefund": {
@@ -662,6 +825,74 @@
         ],
         "description": "One keyset page of refunds, oldest first.",
         "additionalProperties": false
+      },
+      "AdminRefundQueueSummary": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Items waiting in this queue."
+          },
+          "oldestAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the oldest waiting item entered the queue, ISO 8601 UTC; null when the queue is empty. Age is `generatedAt - oldestAt`."
+          },
+          "staleCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Pending refunds queued more than 48 hours ago — the subset that has breached the processing expectation and triages first."
+          }
+        },
+        "required": [
+          "count",
+          "oldestAt",
+          "staleCount"
+        ],
+        "description": "Pending refunds, with the stale subset called out.",
+        "additionalProperties": false
+      },
+      "AdminReturnListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "approved",
+              "rejected",
+              "pickup_scheduled",
+              "received",
+              "completed",
+              "cancelled"
+            ],
+            "description": "Only returns in this status. Omit for every return; `status=requested` is the review queue."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only this store’s."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin return list query. Pages are oldest first (`createdAt`, then `id`) — the queue is worked front to back, like the store queue."
       },
       "AdminRiderDetail": {
         "allOf": [
@@ -1202,6 +1433,34 @@
         },
         "additionalProperties": false,
         "description": "Admin settlement list query. Pages are oldest first (`createdAt`, then `id`) — a queue is worked front to back."
+      },
+      "AdminStaleReadyQueueSummary": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Items waiting in this queue."
+          },
+          "oldestAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the oldest waiting item entered the queue, ISO 8601 UTC; null when the queue is empty. Age is `generatedAt - oldestAt`."
+          },
+          "thresholdMinutes": {
+            "type": "integer",
+            "description": "The `stale_ready_order_alert_minutes` threshold in force for this snapshot (the stored setting, or the seeded default when it is absent or malformed — the stale-ready job’s rule)."
+          }
+        },
+        "required": [
+          "count",
+          "oldestAt",
+          "thresholdMinutes"
+        ],
+        "description": "Ready orders waiting past the stale-ready threshold with no rider.",
+        "additionalProperties": false
       },
       "AdminStoreListQuery": {
         "type": "object",
@@ -30157,12 +30416,41 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ],
+              "description": "Alias of `approval`, so every admin queue list filters by `status` (T7.04). Sending both with different values is a 422."
+            },
+            "required": false,
+            "description": "Alias of `approval`, so every admin queue list filters by `status` (T7.04). Sending both with different values is a 422.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "format": "uuid",
               "description": "Only this store’s offers."
             },
             "required": false,
             "description": "Only this store’s offers.",
             "name": "storeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ],
+              "description": "Page order by creation. Default `newest` (the original list); `oldest` works the approval queue front to back like every other admin queue. Restart the cursor walk when it changes."
+            },
+            "required": false,
+            "description": "Page order by creation. Default `newest` (the original list); `oldest` works the approval queue front to back like every other admin queue. Restart the cursor walk when it changes.",
+            "name": "order",
             "in": "query"
           },
           {
@@ -34325,6 +34613,166 @@
           },
           "404": {
             "description": "`NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/returns": {
+      "get": {
+        "operationId": "listAdminReturns",
+        "summary": "List all returns (admin review queue, oldest first)",
+        "description": "Admin only. The global returns queue (T7.04): every store’s claims, keyset pages oldest first, `status=requested` is the review queue behind the `returns` count in `GET /admin/queues`, optionally scoped with `storeId`. Read-only — decisions stay on the store routes, where the admin override already lives.",
+        "tags": [
+          "admin",
+          "returns"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requested",
+                "approved",
+                "rejected",
+                "pickup_scheduled",
+                "received",
+                "completed",
+                "cancelled"
+              ],
+              "description": "Only returns in this status. Omit for every return; `status=requested` is the review queue."
+            },
+            "required": false,
+            "description": "Only returns in this status. Omit for every return; `status=requested` is the review queue.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only this store’s."
+            },
+            "required": false,
+            "description": "Only this store’s.",
+            "name": "storeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of returns, oldest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40665,6 +41113,76 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/queues": {
+      "get": {
+        "operationId": "getAdminQueues",
+        "summary": "Approval-queue summary (admin)",
+        "description": "Admin only. One snapshot of every back-office queue — pending stores, pending offers, pending rider KYC, pending refunds (with the >48h stale subset), requested returns, requested rider payouts, pending settlements, unconfirmed failed-delivery reports and stale ready orders — each as a count plus the oldest waiting item’s queue-entry instant (`oldestAt`, null when empty). All counts are read in one statement against `generatedAt`, and each matches its underlying list’s queue filter (e.g. `stores` is `GET /admin/stores?status=pending`). Counts and timestamps only: no PII, ids or amounts.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The queue summary snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminQueuesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

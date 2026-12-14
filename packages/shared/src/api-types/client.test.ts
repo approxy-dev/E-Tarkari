@@ -83,8 +83,10 @@ describe('createApiClient', () => {
     // live-tracking operation at T6.07, +10 rider-money
     // operations at T6.08, +8 store-settlement operations at
     // T6.09, +3 admin user operations at T7.01, +2 admin
-    // settings operations at T7.02, +6 banner operations at T7.03.
-    expect(calls).toHaveLength(208);
+    // settings operations at T7.02, +6 banner operations at T7.03,
+    // +2 approval-queue operations at T7.04 (queues summary +
+    // global admin returns list).
+    expect(calls).toHaveLength(210);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

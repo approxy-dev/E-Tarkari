@@ -223,6 +223,10 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/admin/banners/{id}': 404,
   'PATCH /api/v1/admin/banners/{id}': 422,
   'DELETE /api/v1/admin/banners/{id}': 404,
+  // T7.04 approval queues + global returns queue (admin only).
+  // Both lists/summary are valid first reads (200).
+  'GET /api/v1/admin/queues': 200,
+  'GET /api/v1/admin/returns': 200,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

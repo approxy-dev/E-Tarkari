@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AdminOfferListQuerySchema,
   CreateOfferBodySchema,
   OfferDecisionBodySchema,
   StoreOfferListQuerySchema,
@@ -94,5 +95,28 @@ describe('decision and list query shapes', () => {
     expect(StoreOfferListQuerySchema.safeParse({ management: 'yes' }).success).toBe(false);
     expect(StoreOfferListQuerySchema.safeParse({ approval: 'pending' }).success).toBe(true);
     expect(StoreOfferListQuerySchema.safeParse({ approval: 'live' }).success).toBe(false);
+  });
+});
+
+describe('AdminOfferListQuerySchema (T7.04 harmonisation)', () => {
+  it('accepts the status alias and oldest-first queue order', () => {
+    expect(AdminOfferListQuerySchema.safeParse({ status: 'pending' }).success).toBe(true);
+    expect(
+      AdminOfferListQuerySchema.safeParse({ approval: 'pending', status: 'pending' }).success,
+    ).toBe(true);
+    expect(AdminOfferListQuerySchema.safeParse({ order: 'oldest' }).success).toBe(true);
+    expect(AdminOfferListQuerySchema.safeParse({}).success).toBe(true);
+  });
+
+  it('refuses a status/approval disagreement and unknown orders', () => {
+    const conflict = AdminOfferListQuerySchema.safeParse({
+      approval: 'pending',
+      status: 'approved',
+    });
+    expect(conflict.success).toBe(false);
+    if (!conflict.success) {
+      expect(conflict.error.issues[0]?.path).toEqual(['status']);
+    }
+    expect(AdminOfferListQuerySchema.safeParse({ order: 'random' }).success).toBe(false);
   });
 });

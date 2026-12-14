@@ -320,6 +320,35 @@ export class ReturnsRepository {
     );
   }
 
+  /**
+   * One keyset page of the global admin queue (T7.04), oldest
+   * first — the store queue without the store scope, plus an
+   * optional store filter. `status='requested'` here is exactly
+   * the `returns` count in `GET /admin/queues`.
+   */
+  async listAdmin(
+    filters: { status?: string; storeId?: string },
+    cursor: ReturnsCursor | null,
+    fetchLimit: number,
+  ): Promise<ReturnRow[]> {
+    return this.db.query<ReturnRow>(
+      `${RETURN_SELECT}
+        WHERE ($1::return_status IS NULL OR rr.status = $1)
+          AND ($2::uuid IS NULL OR o.store_id = $2)
+          AND ($3::timestamptz IS NULL
+               OR (rr.created_at, rr.id) > ($3::timestamptz, $4::uuid))
+        ORDER BY rr.created_at ASC, rr.id ASC
+        LIMIT $5`,
+      [
+        filters.status ?? null,
+        filters.storeId ?? null,
+        cursor?.c ?? null,
+        cursor?.id ?? null,
+        fetchLimit,
+      ],
+    );
+  }
+
   /** One return scoped to its customer, or null (missing and another customer's alike). */
   async findForCustomer(
     returnId: string,

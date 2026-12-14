@@ -224,20 +224,35 @@ export class OffersCrudRepository {
     );
   }
 
-  /** The admin list: every scope, filtered, newest first. */
+  /**
+   * The admin list: every scope, filtered. Newest first by
+   * default (the original list); `order: 'oldest'` walks the
+   * approval queue front to back like every other admin queue
+   * (T7.04) — the direction is an allowlisted enum mapped to
+   * constant fragments, never caller text.
+   */
   async listAdmin(
-    filters: { scope?: OfferScope; approval?: ApprovalStatus; storeId?: string },
+    filters: {
+      scope?: OfferScope;
+      approval?: ApprovalStatus;
+      storeId?: string;
+      order?: 'newest' | 'oldest';
+    },
     cursor: { c: string; id: string } | null,
     fetchLimit: number,
   ): Promise<OfferCrudRow[]> {
+    const oldest = filters.order === 'oldest';
+    const comparison = oldest ? '>' : '<';
+    const direction = oldest ? 'ASC' : 'DESC';
     return this.db.query<OfferCrudRow>(
       `SELECT ${OFFER_COLUMNS}
          FROM offers o
         WHERE ($1::offer_scope IS NULL OR o.scope = $1::offer_scope)
           AND ($2::approval_status IS NULL OR o.approval = $2::approval_status)
           AND ($3::uuid IS NULL OR o.store_id = $3::uuid)
-          AND ($4::timestamptz IS NULL OR (o.created_at, o.id) < ($4::timestamptz, $5::uuid))
-        ORDER BY o.created_at DESC, o.id DESC
+          AND ($4::timestamptz IS NULL
+               OR (o.created_at, o.id) ${comparison} ($4::timestamptz, $5::uuid))
+        ORDER BY o.created_at ${direction}, o.id ${direction}
         LIMIT $6`,
       [
         filters.scope ?? null,

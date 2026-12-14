@@ -492,3 +492,151 @@ catalogs they pin: the audit-action list (three banner
 actions) and the shared client's operation count
 (202 → 208); the role matrix's per-operation tests account
 for the rest of the e2e growth.
+
+---
+
+## 4. T7.04 — Approval queues
+
+`GET /admin/queues`: one snapshot of every back-office queue
+as `{generatedAt, queues: {<name>: {count, oldestAt}}}` —
+counts and oldest-wait timestamps only, no PII, ids or
+amounts. No migration, no new error code (90 codes stand), no
+audit row (a read). OpenAPI regenerated (159 paths, 210
+operations) with the shared client; role matrix gained the
+two allowed-role answers (both 200). Reads
+`adminQueueReads` 60/min per admin (the console badges poll
+this; a second is plenty and the snapshot scans nine queues),
+the new admin returns list `adminReturnReads` 60/min.
+
+### 4.1 Which queues, defined to match their lists
+
+The roadmap's five are mandatory; four more join because they
+are the same back-office work in the same console: rider
+payouts and store settlements already have admin process
+queues (T6.08/T6.09), and failed-delivery reports and stale
+ready orders are work an admin must rescue (confirm / manual
+assign) that previously had no counting surface at all — the
+stale-ready job alerted, but nothing counted. Support issues
+join at T7.09, when they have a table; there is nothing to
+count yet.
+
+Each count is its underlying list's queue filter verbatim —
+no predicate the list does not apply, none omitted that it
+does (the table lives in `admin-queues.rules.ts`):
+
+| Queue              | Definition                                                                                                                                          | List                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `stores`           | live, `status='pending'`                                                                                                                            | `GET /admin/stores?status=pending`                |
+| `offers`           | `approval='pending'`, active or not — the list applies no `is_active` filter, so an inactive pending offer still awaits a decision and still counts | `GET /admin/offers?approval=pending`              |
+| `riderKyc`         | `kyc_status='pending'`                                                                                                                              | `GET /admin/riders?kycStatus=pending`             |
+| `refunds`          | `status='pending'`, plus `staleCount`: queued more than 48h ago, the breached-expectation subset that triages first                                 | `GET /admin/refunds?status=pending`               |
+| `returns`          | `status='requested'`                                                                                                                                | `GET /admin/returns?status=requested` (new, §4.2) |
+| `riderPayouts`     | `status='requested'` (COD remittances are born `paid`, never counted)                                                                               | `GET /admin/rider-payouts?status=requested`       |
+| `settlements`      | `status='pending'`                                                                                                                                  | `GET /admin/settlements?status=pending`           |
+| `failedDeliveries` | `picked_up` with a failure report stamped — exactly the confirm route's precondition (T6.07); confirming cancels the order out of the count         | none (confirmed per store)                        |
+| `staleReadyOrders` | the stale-ready job's candidate rule verbatim (T6.10): ready, no rider, no accepted assignment, `ready_at` at/before now − threshold                | none (rescued by manual assign)                   |
+
+`oldestAt` is when the oldest waiting item entered its queue:
+`created_at`, except payouts (`requested_at`, the list's sort
+key), failed deliveries (the report stamp) and stale ready
+orders (`ready_at`, when the wait began, not when it crossed
+the threshold). Null when the queue is empty. Age is
+`generatedAt − oldestAt`, computed by the client — the server
+sends instants, not durations that stale in transit. Two
+queues carry one extra field each, where the number needs
+its yardstick: `refunds.staleCount` and
+`staleReadyOrders.thresholdMinutes` (the threshold in force
+for this snapshot).
+
+All nine counts are **one SQL statement** of scalar
+subqueries, so they describe the same snapshot — a decision
+landing mid-read cannot make the badges disagree — and
+`now()` is shared by `generatedAt`, the refund-stale cutoff
+and the stale-ready cutoff. The threshold is judged inside
+the statement by the stale-ready job's parser rule (stored
+JSON number or numeric string naming an integer inside
+5–240, anything else the seeded 15), with bounds/default
+bound as parameters from the job's constants so the two
+readers of the setting cannot drift.
+
+### 4.2 Filter audit: fixed vs left
+
+Audited every underlying list (stores T3.10, offers T4.06,
+refunds T5.05, riders T6.02, returns T5.06, payouts T6.08,
+settlements T6.09). Already uniform, verified and left
+alone: `cursor`/`limit` everywhere (opaque keyset, default
+20, clamped 1–100), strict query objects, oldest-first queue
+order — with the two exceptions below.
+
+**Fixed, additively:**
+
+- **Returns had no admin list.** The count's only drill-down
+  was per-store, which requires knowing the store first.
+  `GET /admin/returns?status&storeId&cursor&limit` is the
+  global queue, oldest first, same summary shape; read-only,
+  because decisions already have one surface (the store
+  routes, admin override included) and a second decision
+  surface is a second place for the rules to drift.
+- **Offers named its filter `approval`, every other queue
+  `status`.** `status` is now an alias of `approval` on
+  `GET /admin/offers` (both sent and disagreeing is a 422,
+  `status_approval_conflict`); `approval` stays primary, so
+  no existing client moves.
+- **Offers was the one newest-first admin list.** The default
+  stays `newest` (existing clients walk it), and
+  `order=oldest` walks the approval queue front to back like
+  every other queue; the direction is an allowlisted enum
+  mapped to constant SQL fragments, and the cursor walk
+  restarts when it changes.
+
+**Left, deliberately:**
+
+- **Riders keep `kycStatus`.** `status` on that list is
+  already availability (`online`/`offline`/`busy`); an alias
+  would collide with a different filter, and `kycStatus` is
+  the precise name for the queue being counted.
+- The store offer management list keeps `approval` only — it
+  is a store surface, not an admin queue — and the customer
+  returns list stays newest-first, as a history should.
+- No list gained a `total`: keyset pagination exists to avoid
+  counting append-heavy tables per request (roadmap §3 rule
+  14); the queue summary is where counts live, read once.
+
+### 4.3 Verification
+
+The e2e seeds exactly one waiting item per queue (the refund
+aged 49h, so `staleCount` moves too; the stale-ready order
+ready five hours ago, past every threshold the setting
+allows) between two summary reads and asserts each count
+increments by exactly one with a sane `oldestAt`; each
+underlying list under its queue filter then contains the
+seeded item (scoped `storeId`/`riderId` filters where the
+list has them) and its oldest-first head's queue-entry
+instant equals the summary's `oldestAt`; approving the
+pending store decrements `stores` by one; non-admin 403 and
+anonymous 401 on both new routes. Global counts are shared
+state, so the serial e2e gate is where exact deltas are
+authoritative (the T7.02 global-flip precedent) — the
+baseline/after reads bracket the seeding inserts as tightly
+as possible, the seeded offer is pending (inert for shoppers,
+so parallel totals cannot move), and every seeded item is
+resolved or deleted in `afterAll`. Two fixture traps: the
+payout guard judges the available balance, so the rider
+earns an approved earning first (whose `total_amount` is a
+generated column — inserting it is refused), and the return
+fixture carries no claim lines, so its summary amount is
+zero; it proves queue membership, not claim arithmetic,
+which T5.06's suite owns.
+
+Exact results (the T7.01–T7.03 gate set): lint 6/6 packages,
+typecheck 6/6, `format:check` clean, API tests 3281 passed /
+19 skipped (216 files; the Redis contract), API e2e 1474
+passed (58 files, `admin-queues.e2e` 5 tests included),
+shared 85 passed, `shared:check-i18n` 90 codes en+ne,
+`openapi:check` and `check:api-types` clean (159 paths, 210
+operations). No migration or seed change, so no `db:verify`.
+The test database was recreated (`pnpm db:test-create`)
+before the API and e2e gates. One pinned-list test moved
+with the catalog it pins: the shared client's operation
+count (208 → 210); the role matrix's per-operation tests
+account for the rest of the e2e growth.
