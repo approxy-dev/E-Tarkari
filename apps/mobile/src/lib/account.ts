@@ -324,7 +324,7 @@ export type NotificationRoute =
 
 export const CUSTOMER_HOME_HREF = '/(customer)/(tabs)';
 export const CUSTOMER_WALLET_HREF = '/(customer)/wallet';
-export const RIDER_HOME_HREF = '/(rider)';
+export const RIDER_HOME_HREF = '/(rider)/(tabs)';
 
 /**
  * Template keys whose landing is the order detail (the Phase 7

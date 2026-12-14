@@ -382,13 +382,13 @@ describe('deep-link routing decision', () => {
     expect(notificationRoute({ data: { orderId: { id: ORDER_ID } } }).kind).toBe('home');
   });
 
-  it('riders land on rider home until their screens exist', () => {
+  it('riders land on rider home until offer/earnings screens exist', () => {
     const route = notificationRoute({
       type: 'offerAvailable',
       data: { assignmentId: ORDER_ID },
       role: 'rider',
     });
-    expect(route).toEqual({ kind: 'home', href: '/(rider)', fallback: true });
+    expect(route).toEqual({ kind: 'home', href: '/(rider)/(tabs)', fallback: true });
   });
 
   it('inbox rows route by templateKey, falling back to type', () => {

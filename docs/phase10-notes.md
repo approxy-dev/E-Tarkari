@@ -798,3 +798,165 @@ are pushed above the tabs.
   delivery/tap (package absent, server provider stub), badge
   polling on a real device (decision logic unit-tested; counts
   smoke-verified).
+
+---
+
+## 6. T10.06 — Rider onboarding/KYC
+
+Rider navigation (stack over home / earnings / account tabs, the
+onboarding/edit screen pushed above), the onboarding gate, the
+form, private document capture/upload, KYC status states and the
+online toggle. No API change: `getMyRiderProfile`,
+`onboardRider`, `updateMyRiderProfile`, `attachRiderDocument`,
+the upload grant flow, `goRiderOnline`/`goRiderOffline` and
+`recordRiderLocation` already carry everything (phase6-notes
+§1–§3). Pure logic in `src/lib/rider.ts`, upload flow in
+`src/lib/rider-document-upload.ts`, profile state + polling in
+`src/lib/rider-provider.tsx`, screens in
+`src/components/rider-ui.tsx` + `app/(rider)/`.
+
+### 6.1 Decisions where the roadmap was silent
+
+- **There is no submit-for-review endpoint, and no payout
+  account in onboarding — checked, not assumed.** `POST
+/me/rider` creates the profile already `pending`; documents
+  attach afterwards, and editing identity/vehicle/licence
+  fields or replacing a document on a non-pending profile
+  returns KYC to `pending` and forces offline (the resubmission
+  path). The rider-visible "submit" is create/patch + attach
+  the required documents. Payout method/account has no field
+  on `CreateRiderBody`/`UpdateRiderBody`: the account reference
+  is collected per payout request (T6.08), encrypted and
+  answered masked only, so the earnings placeholder (T10.08)
+  says when it will be asked instead of the onboarding form
+  inventing a field the API would refuse.
+- **Required documents are the admin rule, mirrored:**
+  `nid_front` + `license` present and not rejected
+  (admin-riders.rules.ts); `nid_back`, `vehicle_registration`
+  and `selfie` are optional, and a required document still
+  `pending` does not block approval. The checklist shows all
+  five types with required/optional and per-document status;
+  the gate splits pending into documents-incomplete (rider's
+  move) vs pending-review (reviewer's).
+- **Gate on the home tab:** not onboarded → onboarding form;
+  pending → status + checklist; rejected → reason + fix/
+  resubmit; expired → licence-renewal copy + fix; approved →
+  online toggle. Pending profiles poll every 20 s foregrounded
+  (reads allow 120/min) plus manual/pull refresh, so an admin
+  decision lands without a tap. The earnings tab is an honest
+  T10.08 placeholder (commission terms from the profile are
+  real; no invented figures); the account tab mirrors the
+  customer hub (masked phone, profile/vehicle + documents nav,
+  notifications/language/support/version, logout). The T10.01
+  home shell is deleted — both role groups have real homes now.
+- **Validation mirrors the API exactly** (`rider.ts`):
+  citizenship/licence canonicalisation (uppercase, separators
+  stripped, 5–30 ASCII alphanumerics, typed 5–40), vehicle
+  canonicalisation (Unicode letters kept for Devanagari
+  plates, 2–30), address 1–500, home pin inside the Nepal box,
+  licence expiry a real `YYYY-MM-DD` strictly after Kathmandu
+  today and ≤20 years out. Devanagari digits convert
+  client-side everywhere numbers are typed (identity, licence
+  expiry, vehicle, coordinates). Bicycle riders get the frame-
+  number copy up front, and `VEHICLE_NUMBER_TAKEN` (likewise
+  citizenship/licence conflicts) lands under its own field —
+  the UNIQUE-column trap is surfaced, never worked around with
+  a shared placeholder.
+- **Numbers are entry-only.** The edit form prefills everything
+  the API returns and leaves identity numbers blank beside
+  their masked current value (blank = keep; re-entering counts
+  as a change, the API no-ops a same-value resend). Submitted
+  values are cleared from state on save; summaries show masked
+  forms with localised digits. Changed-fields-only PATCH, with
+  the KYC-reset warning shown before an identity/vehicle/
+  licence edit on a non-pending profile. Nothing logs identity
+  numbers, account references, document URLs or coordinates.
+- **Documents are staged, then uploaded:** pick (library or
+  camera, permission only from the explicit tap) → staged card
+  with remove → grant (`rider_document`, private, ≤10 MiB,
+  JPEG/PNG/WebP; PDF admitted by the grant but the image
+  picker cannot yield one) → PUT bytes (bearer only to the API
+  origin, never on a presigned URL) → confirm → attach, with
+  per-stage progress labels. Replace is pick-new-then-upload;
+  there is no detach endpoint, so an attached document can
+  only be replaced — removal exists for the staged pick, which
+  is the honest boundary. Signed URLs are an admin surface;
+  the rider app never receives, persists or shows one.
+  `expo-image-picker` is still absent (§4.1 config unchanged),
+  so in this build capture reports unavailable with the
+  required-documents explanation beside it; the profile still
+  reaches pending and the upload flow is unit- and
+  smoke-verified end to end.
+- **Approval unlocks the toggle; the toggle makes the real
+  call.** Only approved + un-lapsed + non-busy may go online
+  (busy refuses both flips; offline is never KYC-gated).
+  Going online is one tap → one GPS fix via the location seam
+  → `goRiderOnline` with the pin; when GPS is
+  unavailable/denied (package absent today, §3.1) the rider
+  explicitly chooses their current area (city preset or typed
+  coordinates) and the copy says live streaming arrives in
+  T10.07 and to stay in the chosen area — coordinates are
+  never invented. `LOCATION_REQUIRED` reopens the manual pin,
+  `KYC_REQUIRED`/`RIDER_BUSY` refresh the profile so the gate
+  re-renders from server truth.
+- **Strings:** 110 new `mobile.*` keys en+ne (Nepali
+  machine-written, T11.08), reusing `console.admin.kyc.*`
+  (doc types/statuses, vehicle types, masked labels),
+  `rider.goOnline/goOffline`, `web.location.*` and `common.*`
+  so rider, console and web say the same thing.
+  `mobile.riderHomeBody` no longer promises a later update.
+
+### 6.2 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **199 passed** (169 prior + 30 new in
+  `src/lib/rider.test.ts` — identity/vehicle canonicalisation
+  incl. Devanagari digits and plates, masking display en+ne,
+  licence-expiry format/calendar/future/20-year bounds and
+  Kathmandu date, create-form body + every-field errors +
+  bicycle frame rule, edit changed-fields-only/blank-keeps/
+  no-change/KYC-reset flag/pin pair, document checklist vs the
+  admin approval rule + grant judgement, status gate +
+  polling decision, availability unlock/busy/offline-always/
+  merge/online body, conflict + server-field mapping, upload
+  grant→PUT→confirm→attach stages with session-on-API-target
+  and presigned-no-auth, rider strings en+ne).
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all routes incl. rider tabs +
+  onboarding, with the guarded image-picker/location requires.
+  Native bundle not attempted.
+- HTTP smoke of the exact calls the app makes plus the admin
+  console calls, fresh riders, dev API on :4000, fixture PNG
+  document bytes through the grant PUT: **47/47** — config;
+  rider signup (masked phone); profile 404 before onboarding;
+  past-expiry 422 with field; onboard 201 pending/offline
+  (bicycle frame number) with masked identity and full numbers
+  absent from the answer; second onboard 409; online-while-
+  pending 403 `KYC_REQUIRED`; second rider's duplicate frame
+  409 `VEHICLE_NUMBER_TAKEN`; `nid_front`/`license`/`selfie`
+  grant→PUT→confirm→attach; pending with required documents
+  complete; `create-admin` CLI admin → enrollment-required
+  login → TOTP enroll → session+CSRF; KYC queue masked with
+  no missing required; detail signed URL fetched and bytes
+  matched the fixture (URL never printed); admin approve →
+  rider approved and still offline; online without pin 422
+  `LOCATION_REQUIRED`; online with pin 200 (the acceptance:
+  approval unlocks the toggle), idempotent re-online, ping,
+  offline; rejected path (second rider onboard + documents →
+  reject-without-reason 422 → reject with reason → rider sees
+  reason → online 403 → PATCH fix resubmits to pending with
+  reason cleared → licence replace → approve → online →
+  offline); approved identity edit resets to pending/offline
+  → re-approve; address-only edit keeps approval. Two earlier
+  attempts hit the global 120/min IP limit from back-to-back
+  runs; the recorded run is the clean one. Smoke riders/admin
+  and documents remain in the dev DB, as in earlier phases.
+- Not verified: on-device rendering/native bundle, real
+  document capture (package absent; staged/upload logic
+  unit-tested, server flow smoke-verified), GPS fix for the
+  online toggle (package absent; manual-pin path is primary),
+  background/foreground polling on a real device (decision
+  logic unit-tested).
