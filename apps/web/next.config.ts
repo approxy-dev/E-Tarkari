@@ -27,6 +27,8 @@ function imageRemotePatterns(): NonNullable<NextConfig['images']>['remotePattern
     }
   };
   add(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000', '/api/v1/uploads/**');
+  // System default images live on the same API origin (docs/default-images.md).
+  add(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000', '/api/v1/default-images/**');
   add(process.env.NEXT_PUBLIC_IMAGE_BASE_URL, '/**');
   return patterns;
 }
