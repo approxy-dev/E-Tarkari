@@ -477,6 +477,116 @@
         "description": "One keyset page of offers (admin view), newest first.",
         "additionalProperties": false
       },
+      "AdminOverviewReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Resolved first day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "to": {
+            "type": "string",
+            "description": "Resolved last day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "timezone": {
+            "type": "string",
+            "enum": [
+              "Asia/Kathmandu"
+            ]
+          },
+          "ordersByStatus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderStatusCount"
+            },
+            "description": "Placed cohort: orders placed in range, by current status."
+          },
+          "totalOrders": {
+            "type": "integer",
+            "description": "Orders placed in the range, all statuses."
+          },
+          "cancellationRatePct": {
+            "type": "string",
+            "description": "(cancelled + rejected) / placed in range, as a percent decimal string with two places (`\"40.00\"`); `\"0.00\"` when nothing was placed."
+          },
+          "deliveredOrders": {
+            "type": "integer",
+            "description": "Orders delivered in the range, whenever placed — the GMV cohort, not the placed cohort’s delivered row."
+          },
+          "gmv": {
+            "type": "string",
+            "description": "Delivered merchandise value: sum of settlement gross (goods after store-funded discount, plus packaging; delivery fee and tax excluded) over orders delivered in range. NPR decimal string."
+          },
+          "averageOrderValue": {
+            "type": "string",
+            "description": "GMV per delivered order, rounded to the paisa; `\"0.00\"` when no order was delivered. NPR decimal string."
+          },
+          "commissionEarned": {
+            "type": "string",
+            "description": "Snapshotted commission over orders delivered in range. NPR decimal string."
+          },
+          "deliveryMargin": {
+            "type": "string",
+            "description": "Delivery fee minus delivery discount minus rider fee over orders delivered in range; signed (free-delivery promotions can make it negative). NPR decimal string."
+          },
+          "refundsProcessed": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "amount": {
+                "type": "string",
+                "description": "Sum of processed refund amounts, NPR decimal string."
+              }
+            },
+            "required": [
+              "count",
+              "amount"
+            ],
+            "description": "Refunds processed in the range, by processed_at.",
+            "additionalProperties": false
+          },
+          "newUsersByRole": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewUsersByRole"
+            }
+          },
+          "newUsersTotal": {
+            "type": "integer",
+            "description": "Accounts created in the range, all roles."
+          },
+          "newStores": {
+            "type": "integer",
+            "description": "Stores created in the range, since-deleted excluded."
+          },
+          "newRiders": {
+            "type": "integer",
+            "description": "Rider profiles created in the range (the same people also count in newUsersByRole under `rider`)."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "ordersByStatus",
+          "totalOrders",
+          "cancellationRatePct",
+          "deliveredOrders",
+          "gmv",
+          "averageOrderValue",
+          "commissionEarned",
+          "deliveryMargin",
+          "refundsProcessed",
+          "newUsersByRole",
+          "newUsersTotal",
+          "newStores",
+          "newRiders"
+        ],
+        "description": "The admin overview report for a Kathmandu date range.",
+        "additionalProperties": false
+      },
       "AdminQueuesResponse": {
         "type": "object",
         "properties": {
@@ -1200,6 +1310,85 @@
           "nextCursor"
         ],
         "description": "One keyset page of payouts, oldest first.",
+        "additionalProperties": false
+      },
+      "AdminRidersReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Resolved first day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "to": {
+            "type": "string",
+            "description": "Resolved last day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "timezone": {
+            "type": "string",
+            "enum": [
+              "Asia/Kathmandu"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "deliveries": {
+                "type": "integer",
+                "description": "Orders delivered in the range."
+              },
+              "earnings": {
+                "type": "string",
+                "description": "Rider earnings those deliveries created. NPR decimal string."
+              },
+              "activeRiders": {
+                "type": "integer",
+                "description": "Riders who delivered at least one order in the range."
+              },
+              "codOutstanding": {
+                "type": "string",
+                "description": "COD cash all riders still hold right now — a current value, not a range value. NPR decimal string."
+              },
+              "ridersWithCodOutstanding": {
+                "type": "integer",
+                "description": "Riders holding COD cash right now."
+              }
+            },
+            "required": [
+              "deliveries",
+              "earnings",
+              "activeRiders",
+              "codOutstanding",
+              "ridersWithCodOutstanding"
+            ],
+            "description": "Headline totals.",
+            "additionalProperties": false
+          },
+          "riders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderReportRow"
+            },
+            "description": "At most 100 rows, deliveries descending."
+          },
+          "ridersTotal": {
+            "type": "integer",
+            "description": "Riders matching the row inclusion, capped list or not."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when `riders` was capped below `ridersTotal`."
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "summary",
+          "riders",
+          "ridersTotal",
+          "truncated"
+        ],
+        "description": "The admin riders report for a Kathmandu date range.",
         "additionalProperties": false
       },
       "AdminRiderSummary": {
@@ -7200,6 +7389,30 @@
         "additionalProperties": false,
         "description": "Near-expiry list query."
       },
+      "NewUsersByRole": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "count"
+        ],
+        "description": "Accounts created in the range for one role, since-deleted excluded. Every role is present, zero-filled.",
+        "additionalProperties": false
+      },
       "NotificationItem": {
         "type": "object",
         "properties": {
@@ -8416,6 +8629,35 @@
           "nextCursor"
         ],
         "description": "One keyset page of the caller’s orders, newest placed first.",
+        "additionalProperties": false
+      },
+      "OrderStatusCount": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ],
+            "description": "The orders’ current status."
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "count"
+        ],
+        "description": "Orders placed in the range now in one status. Every status is present, zero-filled, in lifecycle order.",
         "additionalProperties": false
       },
       "OrderStatusHistoryEntry": {
@@ -11135,6 +11377,25 @@
         "additionalProperties": false,
         "description": "Report a failed delivery after pickup (customer unreachable, refused, wrong address…). The order stays `picked_up` with the report stamped until an admin or the store confirms, which cancels it. Reporting again updates the reason."
       },
+      "ReportRangeQuery": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+            "example": "2026-12-01"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Report date range. Whole Asia/Kathmandu days, inclusive at both ends, at most 366 days."
+      },
       "ReturnCustomer": {
         "type": "object",
         "properties": {
@@ -13320,6 +13581,35 @@
         "description": "The caller’s rider profile. Identity numbers are masked last-4 only.",
         "additionalProperties": false
       },
+      "RiderReportRow": {
+        "type": "object",
+        "properties": {
+          "riderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deliveries": {
+            "type": "integer",
+            "description": "Orders delivered in the range."
+          },
+          "earnings": {
+            "type": "string",
+            "description": "Rider earnings those deliveries created (base fee, bonus, tip, adjustment). NPR decimal string."
+          },
+          "codOutstanding": {
+            "type": "string",
+            "description": "COD cash the rider still holds right now — a current value, not a range value. NPR decimal string."
+          }
+        },
+        "required": [
+          "riderId",
+          "deliveries",
+          "earnings",
+          "codOutstanding"
+        ],
+        "description": "One rider with deliveries in range or COD outstanding now. Id only; no name or phone.",
+        "additionalProperties": false
+      },
       "Settlement": {
         "type": "object",
         "properties": {
@@ -14732,6 +15022,104 @@
         "description": "One keyset page of a store’s public reviews, newest first.",
         "additionalProperties": false
       },
+      "StoreSalesDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The Kathmandu day, `YYYY-MM-DD`."
+          },
+          "ordersPlaced": {
+            "type": "integer",
+            "description": "Orders placed at the store that day."
+          },
+          "deliveredOrders": {
+            "type": "integer",
+            "description": "Orders delivered that day, whenever placed."
+          },
+          "revenue": {
+            "type": "string",
+            "description": "Settlement gross (goods after store-funded discount, plus packaging; delivery fee and tax excluded) of orders delivered that day. NPR decimal string."
+          }
+        },
+        "required": [
+          "date",
+          "ordersPlaced",
+          "deliveredOrders",
+          "revenue"
+        ],
+        "description": "One day of store sales. Every day in the range is present, zero-filled, oldest first.",
+        "additionalProperties": false
+      },
+      "StoreSalesReport": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "from": {
+            "type": "string",
+            "description": "Resolved first day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "to": {
+            "type": "string",
+            "description": "Resolved last day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "timezone": {
+            "type": "string",
+            "enum": [
+              "Asia/Kathmandu"
+            ]
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreSalesDay"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "ordersPlaced": {
+                "type": "integer"
+              },
+              "deliveredOrders": {
+                "type": "integer"
+              },
+              "revenue": {
+                "type": "string",
+                "description": "Settlement gross delivered in range. NPR decimal string."
+              }
+            },
+            "required": [
+              "ordersPlaced",
+              "deliveredOrders",
+              "revenue"
+            ],
+            "description": "Range totals over the daily rows.",
+            "additionalProperties": false
+          },
+          "topProducts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreTopProduct"
+            },
+            "description": "At most 10, by delivered line revenue descending."
+          }
+        },
+        "required": [
+          "storeId",
+          "from",
+          "to",
+          "timezone",
+          "daily",
+          "totals",
+          "topProducts"
+        ],
+        "description": "One store’s sales report for a Kathmandu date range. Owner, manager and plain staff may read it; it carries no commission or settlement-net figures.",
+        "additionalProperties": false
+      },
       "StoreSettlementListQuery": {
         "type": "object",
         "properties": {
@@ -14829,6 +15217,68 @@
           "closed"
         ],
         "description": "Store lifecycle status, decided by admins (T3.10)."
+      },
+      "StoreTopProduct": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameEn": {
+            "type": "string",
+            "description": "Product name snapshot at sale time."
+          },
+          "productNameNe": {
+            "type": "string",
+            "description": "Product name snapshot at sale time."
+          },
+          "variantNameEn": {
+            "type": "string",
+            "description": "Variant name snapshot at sale time."
+          },
+          "variantNameNe": {
+            "type": "string",
+            "description": "Variant name snapshot at sale time."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ]
+          },
+          "orders": {
+            "type": "integer",
+            "description": "Delivered orders containing the variant."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Fulfilled quantity summed over delivered lines, decimal string."
+          },
+          "revenue": {
+            "type": "string",
+            "description": "Sum of delivered line totals. Order-level discount and packaging are not allocated into lines. NPR decimal string."
+          }
+        },
+        "required": [
+          "variantId",
+          "productNameEn",
+          "productNameNe",
+          "variantNameEn",
+          "variantNameNe",
+          "unit",
+          "orders",
+          "quantity",
+          "revenue"
+        ],
+        "description": "One of the store’s top products by delivered line revenue in range.",
+        "additionalProperties": false
       },
       "SuspendStoreBody": {
         "type": "object",
@@ -34714,6 +35164,413 @@
           },
           "403": {
             "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/overview": {
+      "get": {
+        "operationId": "getAdminOverviewReport",
+        "summary": "Platform overview report (admin)",
+        "description": "Admin only. Aggregates for a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): orders placed in range by current status (every status, zero-filled) with the cancellation rate, and the delivered cohort’s money — GMV (settlement gross: goods after store-funded discount plus packaging, delivery fee and tax excluded), average order value, commission earned and delivery margin from `v_order_settlement` — plus refunds processed in range and new users by role, stores and riders created in range. Money is NPR decimal strings; an inverted or over-long range is 422.",
+        "tags": [
+          "admin",
+          "reports"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The admin overview report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/riders": {
+      "get": {
+        "operationId": "getAdminRidersReport",
+        "summary": "Riders report: deliveries, earnings, COD outstanding (admin)",
+        "description": "Admin only. For a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): deliveries and the rider earnings they created, per rider and in total, beside each rider’s COD cash still held — a current value from `v_rider_balance`, not a range value. Rows are riders with deliveries in range or COD outstanding now, at most 100 with the true total; ids only, no names or phones. Money is NPR decimal strings; an inverted or over-long range is 422.",
+        "tags": [
+          "admin",
+          "reports"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The admin riders report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRidersReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/reports/sales": {
+      "get": {
+        "operationId": "getStoreSalesReport",
+        "summary": "Store sales report: daily orders/revenue, top products",
+        "description": "The store’s owner, managers and plain staff (and admins). For a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): one zero-filled row per day with orders placed that day and orders delivered that day with their settlement-gross revenue (goods after store-funded discount plus packaging; delivery fee and tax excluded), range totals, and the top 10 products by delivered line revenue. No commission or settlement-net figures — those stay owner/manager. Another store’s people answer 404. Money is NPR decimal strings; an inverted or over-long range is 422.",
+        "tags": [
+          "stores",
+          "reports"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The store sales report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSalesReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, or the caller has no relationship to it (existence is not confirmed).",
             "content": {
               "application/json": {
                 "schema": {

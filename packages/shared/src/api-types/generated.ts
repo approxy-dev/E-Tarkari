@@ -70,8 +70,14 @@ export interface paths {
   "/api/v1/admin/refunds/{id}/process": {
     post: operations["processAdminRefund"];
   };
+  "/api/v1/admin/reports/overview": {
+    get: operations["getAdminOverviewReport"];
+  };
   "/api/v1/admin/reports/payments": {
     get: operations["getAdminPaymentsReport"];
+  };
+  "/api/v1/admin/reports/riders": {
+    get: operations["getAdminRidersReport"];
   };
   "/api/v1/admin/returns": {
     get: operations["listAdminReturns"];
@@ -506,6 +512,9 @@ export interface paths {
     delete: operations["deleteProductVariant"];
     patch: operations["updateProductVariant"];
   };
+  "/api/v1/stores/{id}/reports/sales": {
+    get: operations["getStoreSalesReport"];
+  };
   "/api/v1/stores/{id}/returns": {
     get: operations["listStoreReturns"];
   };
@@ -687,6 +696,75 @@ export interface components {
     AdminOfferListResponse: {
       items: Array<components["schemas"]["OfferResponse"]>;
       nextCursor: string | null;
+    };
+    /**
+     * The admin overview report for a Kathmandu date range.
+     */
+    AdminOverviewReport: {
+      /**
+       * GMV per delivered order, rounded to the paisa; `"0.00"` when no order was delivered. NPR decimal string.
+       */
+      averageOrderValue: string;
+      /**
+       * (cancelled + rejected) / placed in range, as a percent decimal string with two places (`"40.00"`); `"0.00"` when nothing was placed.
+       */
+      cancellationRatePct: string;
+      /**
+       * Snapshotted commission over orders delivered in range. NPR decimal string.
+       */
+      commissionEarned: string;
+      /**
+       * Orders delivered in the range, whenever placed — the GMV cohort, not the placed cohort’s delivered row.
+       */
+      deliveredOrders: number;
+      /**
+       * Delivery fee minus delivery discount minus rider fee over orders delivered in range; signed (free-delivery promotions can make it negative). NPR decimal string.
+       */
+      deliveryMargin: string;
+      /**
+       * Resolved first day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      from: string;
+      /**
+       * Delivered merchandise value: sum of settlement gross (goods after store-funded discount, plus packaging; delivery fee and tax excluded) over orders delivered in range. NPR decimal string.
+       */
+      gmv: string;
+      /**
+       * Rider profiles created in the range (the same people also count in newUsersByRole under `rider`).
+       */
+      newRiders: number;
+      /**
+       * Stores created in the range, since-deleted excluded.
+       */
+      newStores: number;
+      newUsersByRole: Array<components["schemas"]["NewUsersByRole"]>;
+      /**
+       * Accounts created in the range, all roles.
+       */
+      newUsersTotal: number;
+      /**
+       * Placed cohort: orders placed in range, by current status.
+       */
+      ordersByStatus: Array<components["schemas"]["OrderStatusCount"]>;
+      /**
+       * Refunds processed in the range, by processed_at.
+       */
+      refundsProcessed: {
+        /**
+         * Sum of processed refund amounts, NPR decimal string.
+         */
+        amount: string;
+        count: number;
+      };
+      timezone: "Asia/Kathmandu";
+      /**
+       * Resolved last day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      to: string;
+      /**
+       * Orders placed in the range, all statuses.
+       */
+      totalOrders: number;
     };
     /**
      * One queue: how many wait, and since when the oldest has waited.
@@ -1084,6 +1162,57 @@ export interface components {
        */
       phone: string;
       status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * The admin riders report for a Kathmandu date range.
+     */
+    AdminRidersReport: {
+      /**
+       * Resolved first day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      from: string;
+      /**
+       * At most 100 rows, deliveries descending.
+       */
+      riders: Array<components["schemas"]["RiderReportRow"]>;
+      /**
+       * Riders matching the row inclusion, capped list or not.
+       */
+      ridersTotal: number;
+      /**
+       * Headline totals.
+       */
+      summary: {
+        /**
+         * Riders who delivered at least one order in the range.
+         */
+        activeRiders: number;
+        /**
+         * COD cash all riders still hold right now — a current value, not a range value. NPR decimal string.
+         */
+        codOutstanding: string;
+        /**
+         * Orders delivered in the range.
+         */
+        deliveries: number;
+        /**
+         * Rider earnings those deliveries created. NPR decimal string.
+         */
+        earnings: string;
+        /**
+         * Riders holding COD cash right now.
+         */
+        ridersWithCodOutstanding: number;
+      };
+      timezone: "Asia/Kathmandu";
+      /**
+       * Resolved last day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      to: string;
+      /**
+       * True when `riders` was capped below `ridersTotal`.
+       */
+      truncated: boolean;
     };
     /**
      * Admin settlement list query. Pages are oldest first (`createdAt`, then `id`) — a queue is worked front to back.
@@ -3599,6 +3728,13 @@ export interface components {
       limit?: number | null;
     };
     /**
+     * Accounts created in the range for one role, since-deleted excluded. Every role is present, zero-filled.
+     */
+    NewUsersByRole: {
+      count: number;
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+    };
+    /**
      * One inbox notification (an `in_app` row).
      */
     NotificationItem: {
@@ -4115,6 +4251,16 @@ export interface components {
        */
       returnRequestId: string | null;
       status: "pending" | "processed" | "failed";
+    };
+    /**
+     * Orders placed in the range now in one status. Every status is present, zero-filled, in lifecycle order.
+     */
+    OrderStatusCount: {
+      count: number;
+      /**
+       * The orders’ current status.
+       */
+      status: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
     };
     /**
      * One `order_status_history` transition. The actor is not exposed to the customer; the cancellation/rejection reason rides the detail’s `cancellationReason`.
@@ -5308,6 +5454,19 @@ export interface components {
       reason: string;
     };
     /**
+     * Report date range. Whole Asia/Kathmandu days, inclusive at both ends, at most 366 days.
+     */
+    ReportRangeQuery: {
+      /**
+       * First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.
+       */
+      from?: string;
+      /**
+       * Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.
+       */
+      to?: string;
+    };
+    /**
      * The return’s customer.
      */
     ReturnCustomer: {
@@ -6269,6 +6428,24 @@ export interface components {
       vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
     };
     /**
+     * One rider with deliveries in range or COD outstanding now. Id only; no name or phone.
+     */
+    RiderReportRow: {
+      /**
+       * COD cash the rider still holds right now — a current value, not a range value. NPR decimal string.
+       */
+      codOutstanding: string;
+      /**
+       * Orders delivered in the range.
+       */
+      deliveries: number;
+      /**
+       * Rider earnings those deliveries created (base fee, bonus, tip, adjustment). NPR decimal string.
+       */
+      earnings: string;
+      riderId: string;
+    };
+    /**
      * One store settlement batch.
      */
     Settlement: {
@@ -6909,6 +7086,58 @@ export interface components {
       nextCursor: string | null;
     };
     /**
+     * One day of store sales. Every day in the range is present, zero-filled, oldest first.
+     */
+    StoreSalesDay: {
+      /**
+       * The Kathmandu day, `YYYY-MM-DD`.
+       */
+      date: string;
+      /**
+       * Orders delivered that day, whenever placed.
+       */
+      deliveredOrders: number;
+      /**
+       * Orders placed at the store that day.
+       */
+      ordersPlaced: number;
+      /**
+       * Settlement gross (goods after store-funded discount, plus packaging; delivery fee and tax excluded) of orders delivered that day. NPR decimal string.
+       */
+      revenue: string;
+    };
+    /**
+     * One store’s sales report for a Kathmandu date range. Owner, manager and plain staff may read it; it carries no commission or settlement-net figures.
+     */
+    StoreSalesReport: {
+      daily: Array<components["schemas"]["StoreSalesDay"]>;
+      /**
+       * Resolved first day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      from: string;
+      storeId: string;
+      timezone: "Asia/Kathmandu";
+      /**
+       * Resolved last day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      to: string;
+      /**
+       * At most 10, by delivered line revenue descending.
+       */
+      topProducts: Array<components["schemas"]["StoreTopProduct"]>;
+      /**
+       * Range totals over the daily rows.
+       */
+      totals: {
+        deliveredOrders: number;
+        ordersPlaced: number;
+        /**
+         * Settlement gross delivered in range. NPR decimal string.
+         */
+        revenue: string;
+      };
+    };
+    /**
      * Store settlement list query. Pages are newest first (`createdAt`, then `id`). Owner and manager only; plain staff answer 403.
      */
     StoreSettlementListQuery: {
@@ -6954,6 +7183,41 @@ export interface components {
      * Store lifecycle status, decided by admins (T3.10).
      */
     StoreStatus: "pending" | "approved" | "suspended" | "closed";
+    /**
+     * One of the store’s top products by delivered line revenue in range.
+     */
+    StoreTopProduct: {
+      /**
+       * Delivered orders containing the variant.
+       */
+      orders: number;
+      /**
+       * Product name snapshot at sale time.
+       */
+      productNameEn: string;
+      /**
+       * Product name snapshot at sale time.
+       */
+      productNameNe: string;
+      /**
+       * Fulfilled quantity summed over delivered lines, decimal string.
+       */
+      quantity: string;
+      /**
+       * Sum of delivered line totals. Order-level discount and packaging are not allocated into lines. NPR decimal string.
+       */
+      revenue: string;
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      variantId: string;
+      /**
+       * Variant name snapshot at sale time.
+       */
+      variantNameEn: string;
+      /**
+       * Variant name snapshot at sale time.
+       */
+      variantNameNe: string;
+    };
     /**
      * Suspend an `approved` store, forcing `isOpen` false in the same statement. A suspended store disappears from public discovery, the shelf and delivery quotes. Suspending from any other status is 409 `STORE_STATUS_CONFLICT` (a pending application is closed, not suspended). `reason` is required.
      */
@@ -13865,6 +14129,78 @@ export interface operations {
     };
   };
   /**
+   * Platform overview report (admin)
+   *
+   * Admin only. Aggregates for a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): orders placed in range by current status (every status, zero-filled) with the cancellation rate, and the delivered cohort’s money — GMV (settlement gross: goods after store-funded discount plus packaging, delivery fee and tax excluded), average order value, commission earned and delivery margin from `v_order_settlement` — plus refunds processed in range and new users by role, stores and riders created in range. Money is NPR decimal strings; an inverted or over-long range is 422.
+   */
+  getAdminOverviewReport: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.
+         */
+        from?: string;
+        /**
+         * Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.
+         */
+        to?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The admin overview report.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminOverviewReport"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Payments report + money reconciliation findings (admin)
    *
    * Admin only. Aggregates for a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): payments created in range by method/purpose/status, refunds queued in range by status, wallet ledger movements in range by reason with credits/debits split, and headline totals (collected split order vs wallet top-up, refunds processed in range, net). Beside the range, current values: the pending refund queue, total wallet liability, and the live reconciliation findings — orders whose stored payment status disagrees with their payments/refunds, wallets whose balance disagrees with their ledger, refunds pending over 48 hours — the same checks the nightly money-reconciliation job alerts on, computed in the same read-only snapshot. Report-only: nothing is auto-fixed. Money is NPR decimal strings; an inverted or over-long range is 422.
@@ -14181,6 +14517,78 @@ export interface operations {
        * `NOT_FOUND`: no such payout for this caller.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Riders report: deliveries, earnings, COD outstanding (admin)
+   *
+   * Admin only. For a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): deliveries and the rider earnings they created, per rider and in total, beside each rider’s COD cash still held — a current value from `v_rider_balance`, not a range value. Rows are riders with deliveries in range or COD outstanding now, at most 100 with the true total; ids only, no names or phones. Money is NPR decimal strings; an inverted or over-long range is 422.
+   */
+  getAdminRidersReport: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.
+         */
+        from?: string;
+        /**
+         * Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.
+         */
+        to?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The admin riders report.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRidersReport"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -16270,6 +16678,91 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Store sales report: daily orders/revenue, top products
+   *
+   * The store’s owner, managers and plain staff (and admins). For a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): one zero-filled row per day with orders placed that day and orders delivered that day with their settlement-gross revenue (goods after store-funded discount plus packaging; delivery fee and tax excluded), range totals, and the top 10 products by delivered line revenue. No commission or settlement-net figures — those stay owner/manager. Another store’s people answer 404. Money is NPR decimal strings; an inverted or over-long range is 422.
+   */
+  getStoreSalesReport: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.
+         */
+        from?: string;
+        /**
+         * Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.
+         */
+        to?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The store sales report.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreSalesReport"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or the caller has no relationship to it (existence is not confirmed).
        */
       404: {
         content: {
@@ -24491,11 +24984,13 @@ export const OPERATION_ROUTES = {
   getAdminBanner: { method: "GET", path: "/api/v1/admin/banners/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
+  getAdminOverviewReport: { method: "GET", path: "/api/v1/admin/reports/overview" },
   getAdminPaymentsReport: { method: "GET", path: "/api/v1/admin/reports/payments" },
   getAdminQueues: { method: "GET", path: "/api/v1/admin/queues" },
   getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
   getAdminRider: { method: "GET", path: "/api/v1/admin/riders/{id}" },
   getAdminRiderPayout: { method: "GET", path: "/api/v1/admin/rider-payouts/{id}" },
+  getAdminRidersReport: { method: "GET", path: "/api/v1/admin/reports/riders" },
   getAdminSettings: { method: "GET", path: "/api/v1/admin/settings" },
   getAdminSettlement: { method: "GET", path: "/api/v1/admin/settlements/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
@@ -24529,6 +25024,7 @@ export const OPERATION_ROUTES = {
   getStoreOrder: { method: "GET", path: "/api/v1/stores/{id}/orders/{orderId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getStoreReturn: { method: "GET", path: "/api/v1/stores/{id}/returns/{returnId}" },
+  getStoreSalesReport: { method: "GET", path: "/api/v1/stores/{id}/reports/sales" },
   getStoreSettlement: { method: "GET", path: "/api/v1/stores/{id}/settlements/{settlementId}" },
   getUnreadNotificationCount: { method: "GET", path: "/api/v1/me/notifications/unread-count" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },

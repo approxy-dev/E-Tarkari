@@ -1158,3 +1158,147 @@ the stub requirements lists, log-provider token absence,
 provider selection by config, prod/staging refusal of
 `PUSH_PROVIDER=log`, and the shared SMS budget counter
 across OTP and notification sends.
+
+---
+
+## 8. T7.08 — Reports
+
+Three read-only reports in a new `modules/reports/`:
+`GET /admin/reports/overview`, `GET /admin/reports/riders`
+(admin-only, sharing T5.09's `adminReportReads` bucket — one
+budget for the expensive aggregate reads) and
+`GET /stores/:id/reports/sales` (owner/manager/plain staff +
+admin, own `storeReportReads` 60/min). The payments report
+stays in the payments module; these join it under
+`/admin/reports` without moving it. No new error code (a bad
+range is shape, 422 `VALIDATION_ERROR` as in T5.09), no audit
+action (no writes), OpenAPI regenerated (168 paths, 219
+operations) with the shared client; role matrix gained the
+three allowed-role answers (overview 200, riders 200, dummy
+store sales 404). Range rules are T5.09's verbatim, reused
+from `payments-report.rules.ts`: whole Asia/Kathmandu days,
+inclusive, `to` defaults to today, `from` to 30 days ending
+at `to`, span capped at 366, lone-bound refusals judged after
+defaulting. Each report runs in one read-only repeatable-read
+transaction, so its sections are one snapshot and PostgreSQL
+enforces that a report moves no money. No PII anywhere:
+riders are ids only, no names or phones.
+
+### 8.1 Definitions: one cohort per section, stated on the wire
+
+**GMV is delivered merchandise value**: the sum of
+`store_gross_amount` (goods after store-funded discount, plus
+packaging; delivery fee and tax excluded — the settlement
+snapshot) over orders _delivered_ in range, read from
+`v_order_settlement`. Not placed-order totals: a placed order
+may still cancel, and its customer total mixes in the
+delivery fee the store never sees. The same gross is the
+store sales report's revenue, so store revenues sum to
+platform GMV. Average order value is GMV per delivered order
+(`"0.00"` when none), rounded in SQL. Commission earned and
+delivery margin (`delivery_fee - delivery_discount -
+rider_fee`, signed — free-delivery promotions can make it
+negative) come from the same view over the same cohort.
+
+**Orders by status is the placed cohort**: orders placed in
+range by current status, all nine statuses zero-filled in
+lifecycle order. Cancellation rate is (cancelled + rejected)
+/ placed in that cohort, a percent decimal string rounded
+half-up in BigInt (`"0.00"` when nothing was placed).
+`deliveredOrders` is deliberately a different cohort —
+delivered in range whenever placed — because it is GMV's
+denominator; the two delivered counts differ whenever an
+order crosses the range boundary, and each field's
+description says which it is. Refunds processed is by
+`processed_at` (the cash view, matching the T5.09 summary),
+count and amount. New users by role (all five zero-filled),
+new stores and new riders are rows created in range excluding
+since-deleted accounts/stores — an erased registration is not
+growth the admin still has. Riders count both as accounts
+(`newUsersByRole.rider`) and as profiles (`newRiders`);
+stores are not users.
+
+**Store sales** daily rows carry both cohorts labelled —
+`ordersPlaced` by placed day, `deliveredOrders`/`revenue` by
+delivered day — every day in range present via a
+`generate_series` spine, zero-filled, oldest first; totals
+sum the daily rows (revenue in BigInt paisa). Revenue is
+settlement gross only, never commission or net: plain staff
+may read sales per the roadmap, and settlement money stays
+owner/manager (T6.09) — the report must not become the way
+around that. Top products are the top 10 delivered variants
+in range by line revenue (snapshot names, fulfilled
+quantity, distinct orders); order-level discount and
+packaging are not allocated into lines, so top-product
+revenue need not sum to revenue, and the schema says so.
+Access is `assertStoreAccess` without `ownerOnly` (staff
+included), checked before range resolution so a cross-store
+caller learns only the 404; store existence is rechecked
+inside the snapshot so a dummy/deleted store 404s for admins
+too.
+
+**Riders**: deliveries and earnings are the delivered cohort
+(earnings are the `rider_earnings` rows those deliveries
+created, joined by order). COD outstanding is a _current_
+value from `v_rider_balance`, labelled as such in summary
+and rows — cash still held is a liability now whenever it was
+collected, the T5.09 current-beside-range pattern. Rows are
+riders with deliveries in range **or** COD outstanding now
+(a rider holding cash with no deliveries this period must not
+vanish), sorted deliveries/earnings descending, capped at
+100 with `ridersTotal`/`truncated` (the findings-cap
+pattern); the summary's COD total is uncapped, all riders.
+
+### 8.2 Migration 0020: the range axes get indexes
+
+Every axis the reports range over was unindexed: orders by
+`placed_at` (0007's is partial on pending), delivered orders
+by `delivered_at`, users/stores/riders by `created_at`,
+processed refunds by `processed_at`, and COD payments by
+collecting rider (the `v_rider_balance` collected leg grouped
+by `collected_by_rider` with no index; the remittance leg
+already rode `idx_rider_payouts_rider`). Seven indexes, three
+of them partial on the predicate the query itself carries.
+No grant change — `app_backend` already selects every report
+table and both views. `db/tests/0020_report_indexes.test.sql`
+pins the seven shapes plus the read grants (7 checks).
+
+One fixture trap worth naming: refund `created_at` is
+immutable (0008 guard), so the e2e seeds it at insert and
+rides `processed_at` on the pending → processed update — the
+T5.09 pattern, rediscovered by trying to backdate it.
+
+### 8.3 Verification
+
+Exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 3437 passed / 19 skipped
+(232 files; report schema 6, service 8 and the role-matrix
+growth included), API e2e 1551 passed (62 files,
+`reports.e2e` 5 tests included), shared 85 passed,
+`shared:check-i18n` 90 codes en+ne, `openapi:check` and
+`check:api-types` clean (168 paths, 219 operations),
+`db:verify` green — 20 migrations, SQL 370 passed across 19
+suites (0020 adds 7), hardening 49 checks, concurrency 13
+checks. The test database was recreated
+(`pnpm db:test-create`) before the API and e2e gates. Shared
+was built before `openapi:export` (the T4.04 trap).
+
+The e2e seeds an isolated random historical Kathmandu day
+(1940–1967, a different epoch from the payments report's so
+the suites cannot collide): store A (10%, 50 fee) delivered
+240-gross + cancelled + rejected + pending, store B (20%,
+30 fee) delivered 100-gross, a delivered order and a
+processed refund the day before proving exclusion, a pending
+refund proving the processed basis, registrations backdated
+to the day. Overview asserts exact: statuses 2/1/1/1,
+cancellation `"40.00"`, GMV `"340.00"`, AOV `"170.00"`,
+commission `"44.00"`, margin `"16.00"` (rider at 80% of fee),
+refunds 1/`"25.00"`, new users 2/1/1/1/0, stores 1, riders 1.
+Sales over three days zero-fills the empty day and totals
+5 placed / 2 delivered / `"340.00"` with top products exact;
+riders asserts 2 deliveries, `"64.00"` earnings and the
+rider's current COD `"570.00"` including the day-before
+order's cash. Access: anon 401, customer/owner 403 on the
+admin reports, plain staff/manager/owner/admin 200 on sales,
+cross-store and dummy-store 404. Eight invalid ranges 422;
+the bare route answers the default 30 days.

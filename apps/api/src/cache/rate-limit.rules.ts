@@ -499,12 +499,13 @@ export const RATE_LIMITS = {
    */
   publicReviews: { bucket: 'publicReviews', key: 'ip', limit: 120, windowSeconds: 60 },
   /**
-   * Admin payments report (T5.09): per user, tighter than the
-   * admin queue reads — each call aggregates payments, refunds
-   * and the wallet ledger over up to 366 days plus the full
-   * reconciliation checks, so it is the most expensive read an
-   * admin session can fire. 30/min is still a console refreshing
-   * freely; it bounds a loop scanning ranges.
+   * Admin reports (T5.09 payments, T7.08 overview + riders): per
+   * user, tighter than the admin queue reads — each call
+   * aggregates over up to 366 days (the payments report plus
+   * the full reconciliation checks), so these are the most
+   * expensive reads an admin session can fire, and they share
+   * one budget. 30/min is still a console refreshing freely; it
+   * bounds a loop scanning ranges.
    */
   adminReportReads: { bucket: 'adminReportReads', key: 'user', limit: 30, windowSeconds: 60 },
   /**
@@ -769,6 +770,18 @@ export const RATE_LIMITS = {
    */
   storeSettlementReads: {
     bucket: 'storeSettlementReads',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 60,
+  },
+  /**
+   * Store sales report (T7.08): owner/manager/staff daily
+   * aggregates over up to 366 days, at the settlement-read
+   * bound — a dashboard refresh, not a poll, and each call is
+   * a range scan a loop must not spin.
+   */
+  storeReportReads: {
+    bucket: 'storeReportReads',
     key: 'user',
     limit: 60,
     windowSeconds: 60,

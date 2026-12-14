@@ -240,6 +240,13 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/me/notifications/unread-count': 200,
   'POST /api/v1/me/notifications/read-all': 200,
   'POST /api/v1/me/notifications/{id}/read': 404,
+  // T7.08 reports. No query is the default 30-day range (200)
+  // for the two admin reports; the dummy store does not exist
+  // for the sales report (404), whichever allowed role the
+  // matrix picks.
+  'GET /api/v1/admin/reports/overview': 200,
+  'GET /api/v1/admin/reports/riders': 200,
+  'GET /api/v1/stores/{id}/reports/sales': 404,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session
