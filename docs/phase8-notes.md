@@ -1557,3 +1557,140 @@ Tarkari Dhangadhi — E-Tarkari` / ne `केरा — फ्रेस तर�
   (tool absent, §8.6).
 - API untouched; no API tests run. No commit, no push (per task);
   HEAD remains `2a2e584`.
+
+---
+
+## 9. Phase exit verification
+
+Roadmap exit (ROADMAP §10): _a new customer can go from landing → OTP →
+COD order → delivered status → review, in Nepali, on a phone-sized
+viewport._ Verified at `82213e7` (T8.01–T8.08 + brand, §5.6) on
+2026-12-14, browser-less: production builds (`next start` + API
+`node dist/main.js`, `RUN_JOBS=false`, in-process cache — no Redis in
+this environment) against the seeded dev DB, scripted HTTP with a
+cookie jar, then the full gate suite. No commit/push in this task.
+
+### 9.1 Exit journey (scripted HTTP, Nepali leg is the exit leg)
+
+One clean run, new customer, `preferredLanguage: 'ne'` throughout.
+The orderable store is the T8.05 real-UUID smoke fixture
+(`smoke-store-t805`, temporarily reopened/reactivated, closed again
+after) because the seeded store's non-versioned ids still 422 on
+cart/checkout writes (§5.4 trap, unchanged); the seeded store carries
+the discovery/catalog/SSR evidence.
+
+- **Landing en/ne**: `GET /` with `Accept-Language: ne` → 307 `/ne`;
+  `/en` + `/ne` 200 with matching `<html lang>` and localised titles
+  (नेपाली: `ई-तरकारी — ताजा तरकारी, घरमै डेलिभरी`); `/en/stores` +
+  `/ne/stores` SSR carries the seeded Fresh Tarkari card;
+  `/[locale]/stores/fresh-tarkari-dhangadhi?q=golbheda` SSR-renders
+  the tomato in both locales; `/ne/login` 200
+  (`लगइन गर्नुहोस् वा खाता बनाउनुहोस् — ई-तरकारी`); smoke store
+  `/ne/stores/smoke-store-t805` 200 with Nepali name in SSR.
+- **Discovery**: `GET /stores?latitude=28.687&longitude=80.589` —
+  smoke and seeded stores both `serviceable`, fee Rs 30, distance 0;
+  catalog `query=golbheda` on the seeded store returns Tomato; smoke
+  catalog 1 kg tomato Rs 100, 47–50 units available across runs.
+- **OTP signup (web cookie session)**: request 200
+  (`resendAfterSeconds` 60, dev OTP seam `123456`, log SMS) → web
+  verify 200, `et_at` + `et_csrf` cookies set, **no token in body**,
+  profile language `ne`; `GET /me` 200. Returning-customer web login
+  (purpose `login`) also 200 in the return leg below.
+- **Cart → quote → COD**: add 1 kg (subtotal 100.00) → `GET /me/carts`
+  lists it with store summary → address create 201 (default, Dhangadhi
+  pin) → quote subtotal 100.00, fee 30.00, total **130.00**,
+  `placeable`, no verdicts → place COD **201, order 100081**,
+  `pending`, 4-digit delivery code in the placement body only →
+  idempotent replay 200, same order, code `null`.
+- **Confirmation/orders/account SSR (ne)**: confirmation, orders,
+  order detail, cart, checkout, account, notifications, wallet all
+  200 with Nepali titles. Orders list `status=pending` contains the
+  order; detail 200 (`amountDue` 130.00) with weak ETag, then
+  `If-None-Match` → **304**; tracking 200 (rider `null`
+  pre-assignment) with ETag → **304**. That is the ADR 0022 polling
+  contract the detail page consumes (§6.2).
+- **Notifications/wallet/favorites**: unread 1 after placement, inbox
+  first row `orderPlaced` titled `अर्डर प्राप्त भयो` (Nepali snapshot
+  for a Nepali profile); wallet `0.00`; favorite PUT 200 and listed.
+- **Delivered walk — API transitions only, no SQL this time** (the
+  §6.5 leg was SQL; exit improves on it): seeded owner has no
+  password (Phase 2 seed rule), so console password reset via dev OTP
+  (204) → console login 200 (separate cookie jar) → accept 200 →
+  preparing 200 → ready refused **409 `ORDER_ITEMS_UNWEIGHED`** until
+  weigh 1 kg PATCH 200 → ready 200 `ready_for_pickup`. Rider Two
+  (mobile OTP bearer; Rider One was busy on a prior assignment) →
+  online 200 (KYC approved, pin set) → available-orders contains the
+  order → claim 201 → customer tracking shows `rider_assigned` with
+  rider first name/vehicle/rating and live pin → picked-up 200 →
+  verify-code with the placement code 200 → delivered 200
+  (`paymentStatus: paid`). Customer detail: `delivered`,
+  `amountDue` 0.00, history
+  `pending>accepted>preparing>ready_for_pickup>rider_assigned>picked_up>delivered`.
+- **Review + return**: review 201 (store 5, rider 5, Nepali comment),
+  duplicate **409 `REVIEW_ALREADY_EXISTS`**, listed in `GET
+/me/reviews`. Return 0.5 kg `poor_quality`/`refund` **201
+  `requested`**, listed in `GET /me/returns` (first attempt with
+  reason `quality` correctly 422'd — enum is `poor_quality`; script
+  bug, not product). Unread notifications 7 by delivery, templates
+  `orderPlaced, orderAccepted, orderPreparing, orderReady,
+riderAssigned, orderPickedUp, orderDelivered`.
+- **Committed smokes**: `SMOKE_STORE_SLUG=fresh-tarkari-dhangadhi
+pnpm smoke:web` **20 passed, 0 failed, 0 skipped**;
+  `pnpm smoke:api` with the authenticated leg (login purpose, dev
+  OTP) **16 passed, 0 failed, 1 skipped** (cart read skipped: seed
+  store id is not an RFC 4122 UUID — the §5.4 trap, named by the
+  smoke itself).
+- Residue: orders 100077–100080 from script iterations before the
+  clean run (pending/preparing/ready) plus delivered 100081, its
+  review/return, and the new customers remain in the dev DB —
+  append-only history; the smoke store/product were closed/
+  deactivated again, then `db:verify` (§9.2) rebuilt the dev DB from
+  seed anyway, so none of it survives. The per-IP 120/min rate limit
+  was hit twice by repeated script runs (429 with `Retry-After`) —
+  the limiter working, waited out, not a bug. Booting the API with
+  `.env.example` verbatim 500s OTP requests (example `REDIS_URL`
+  points at a Redis that is not running here; unset it for the
+  in-process store — empty string is refused at boot). Recorded so
+  the next smoke does not rediscover it.
+
+### 9.2 Full gates (exact)
+
+- Root lint + typecheck **forced uncached** (turbo `--force`, 11
+  tasks): green, incl. web hardcoded-string gate (73 tsx files).
+  Root `format:check`: green.
+- Web tests **22 files, 247 passed**; web production build green
+  (checkout 175 kB, order detail 171 kB, shared 103 kB — inside the
+  §8.6 budget).
+- Shared **8 files, 87 passed**; `shared:check-i18n` ok (90 error
+  codes, en+ne); `openapi:check` + `check:api-types` ok
+  (**176 paths / 227 operations**).
+- API unit (`vitest run src`): **160 files, 1794 passed, 19 skipped**
+  (1813 total).
+- API e2e serial on a **fresh** `etarkari_test` (dropped +
+  recreated, schema only): **65 files, 1588 passed**. Serial is the
+  authoritative gate (parallel-timeout precedent, §2.6); no parallel
+  run was used as evidence.
+- `db:verify`: green — 20 migrations, seed, **370 SQL checks across
+  19 suites**, hardening 49, concurrency 13. Note it rebuilds the
+  dev DB from scratch (its documented behaviour): the journey
+  evidence above is from the pre-verify seeded DB, and the dev DB
+  left behind is a fresh seed.
+- No product bug found; no code changed. This section is the only
+  file change.
+
+### 9.3 What HTTP cannot prove — exit caveat
+
+Proven above: every server-side leg of the exit journey in Nepali,
+plus SSR HTML/titles/metadata in both locales and the ETag polling
+contract. **Not proven here, still owed before sign-off**: the
+phone-sized viewport itself and all interaction — drawer focus trap,
+carousel/stepper/star keyboard behaviour, geolocation prompt,
+placement→confirmation in-memory code handoff, polling cadence in a
+live tab, screen-reader announcements, reduced motion, share unfurl.
+That is exactly the §8.5 manual checklist (item 5 is this exit
+journey on a ~375 px viewport in Nepali); it needs a real browser,
+which this environment does not have, and Lighthouse remains
+unrun (§8.6 budget stands). Nepali copy is still machine-written and
+unreviewed (T11.08). Phase 8 is therefore **exit-verified as far as
+browser-less verification can go**; the manual checklist is the
+remaining sign-off step, not a code gap found by this pass.
