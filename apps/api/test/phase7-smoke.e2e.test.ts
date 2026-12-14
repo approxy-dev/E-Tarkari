@@ -453,7 +453,7 @@ describeDb('phase 7 exit smoke (e2e)', () => {
     expect(ownerInbox[0]).toMatchObject({
       templateKey: 'storeNewOrder',
       title: 'New order',
-      body: `Order ${orderNumber} for Rs. 300.00 is waiting for acceptance.`,
+      body: `Order ${orderNumber} for Rs 300.00 is waiting for acceptance.`,
       params: { orderNumber, amount: '300.00' },
       readAt: null,
     });

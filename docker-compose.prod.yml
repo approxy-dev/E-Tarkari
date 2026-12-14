@@ -116,6 +116,7 @@ services:
       dockerfile: apps/admin/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://${API_DOMAIN}
+        NEXT_PUBLIC_WEB_URL: https://${WEB_DOMAIN}
         NEXT_PUBLIC_SENTRY_DSN: ${ADMIN_SENTRY_DSN:-}
         NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
         NEXT_PUBLIC_SENTRY_RELEASE: ${IMAGE_TAG}

@@ -7,6 +7,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { toDevanagariDigits } from '@etarkari/shared/i18n';
 import { AppModule } from '../src/app.module.js';
 import { TokenService } from '../src/auth/token.service.js';
 import { NotificationService } from '../src/common/notifications/notification.service.js';
@@ -330,7 +331,9 @@ describeDb('notification core (e2e)', () => {
     expect(customerRows.map((row) => row.channel).sort()).toEqual(['in_app', 'push']);
     const customerInApp = customerRows.find((row) => row.channel === 'in_app')!;
     expect(customerInApp.title).toBe('अर्डर प्राप्त भयो');
-    expect(customerInApp.body).toBe(`सूचना ताजा पसल ले अर्डर ${orderNumber} प्राप्त गर्‍यो।`);
+    expect(customerInApp.body).toBe(
+      `सूचना ताजा पसल ले अर्डर ${toDevanagariDigits(orderNumber)} प्राप्त गर्‍यो।`,
+    );
     expect(customerInApp.params).toEqual({
       orderNumber,
       storeName: 'सूचना ताजा पसल',
@@ -379,7 +382,7 @@ describeDb('notification core (e2e)', () => {
     const adjusted = byTemplate(customerRows, 'orderWeightAdjusted');
     expect(adjusted.map((row) => row.channel).sort()).toEqual(['in_app', 'push']);
     expect(adjusted[0]!.params).toEqual({ orderNumber, amount: '200.00' });
-    expect(adjusted[0]!.body).toContain('रू 200.00');
+    expect(adjusted[0]!.body).toContain('रु २००.००');
 
     const offers = byTemplate(await notificationsFor(ids.riderUser!), 'offerAvailable');
     expect(offers.map((row) => row.channel).sort()).toEqual(['in_app', 'push', 'sms']);
@@ -411,7 +414,7 @@ describeDb('notification core (e2e)', () => {
     const assigned = byTemplate(customerRows, 'riderAssigned');
     expect(assigned.map((row) => row.channel).sort()).toEqual(['in_app', 'push']);
     // First name only, never the full name.
-    expect(assigned[0]!.body).toBe(`Sita अर्डर ${orderNumber} लिन आउँदै हुनुहुन्छ।`);
+    expect(assigned[0]!.body).toBe(`Sita अर्डर ${toDevanagariDigits(orderNumber)} लिन आउँदै हुनुहुन्छ।`);
     expect(JSON.stringify(assigned)).not.toContain('Sharma');
 
     const picked = await call(
@@ -461,7 +464,9 @@ describeDb('notification core (e2e)', () => {
     const refundRows = byTemplate(await notificationsFor(ids.customer!), 'refundProcessed');
     expect(refundRows.map((row) => row.channel).sort()).toEqual(['in_app', 'push']);
     expect(refundRows[0]!.params).toEqual({ orderNumber, amount: '20.00' });
-    expect(refundRows[0]!.body).toBe(`अर्डर ${orderNumber} का लागि रू 20.00 फिर्ता गरियो।`);
+    expect(refundRows[0]!.body).toBe(
+      `अर्डर ${toDevanagariDigits(orderNumber)} का लागि रु २०.०० फिर्ता गरियो।`,
+    );
   });
 
   it('a rolled-back transaction leaves no notification; replayed enqueue dedupes', async () => {

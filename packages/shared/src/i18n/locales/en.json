@@ -252,11 +252,11 @@
     },
     "orderWeightAdjusted": {
       "title": "Order total updated",
-      "body": "After weighing, order {orderNumber} now totals Rs. {amount}."
+      "body": "After weighing, order {orderNumber} now totals Rs {amount}."
     },
     "storeNewOrder": {
       "title": "New order",
-      "body": "Order {orderNumber} for Rs. {amount} is waiting for acceptance."
+      "body": "Order {orderNumber} for Rs {amount} is waiting for acceptance."
     },
     "storeOrderCancelled": {
       "title": "Order cancelled",
@@ -268,11 +268,11 @@
     },
     "refundProcessed": {
       "title": "Refund processed",
-      "body": "Rs. {amount} was refunded for order {orderNumber}."
+      "body": "Rs {amount} was refunded for order {orderNumber}."
     },
     "refundFailed": {
       "title": "Refund needs attention",
-      "body": "The Rs. {amount} refund for order {orderNumber} could not be processed. Please contact support."
+      "body": "The Rs {amount} refund for order {orderNumber} could not be processed. Please contact support."
     },
     "returnRequested": {
       "title": "Return requested",
@@ -288,7 +288,7 @@
     },
     "returnCompleted": {
       "title": "Return completed",
-      "body": "Your return for order {orderNumber} is complete. Amount: Rs. {amount}."
+      "body": "Your return for order {orderNumber} is complete. Amount: Rs {amount}."
     },
     "kycApproved": {
       "title": "KYC approved",
@@ -308,19 +308,19 @@
     },
     "payoutProcessed": {
       "title": "Payout sent",
-      "body": "Rs. {amount} was paid out to you."
+      "body": "Rs {amount} was paid out to you."
     },
     "payoutRejected": {
       "title": "Payout rejected",
-      "body": "Your payout request for Rs. {amount} was rejected. Your earnings remain available."
+      "body": "Your payout request for Rs {amount} was rejected. Your earnings remain available."
     },
     "settlementProcessed": {
       "title": "Settlement paid",
-      "body": "Rs. {amount} was settled to {storeName}."
+      "body": "Rs {amount} was settled to {storeName}."
     },
     "settlementFailed": {
       "title": "Settlement failed",
-      "body": "The Rs. {amount} settlement for {storeName} could not be paid. The orders were released for a new batch."
+      "body": "The Rs {amount} settlement for {storeName} could not be paid. The orders were released for a new batch."
     },
     "offerApproved": {
       "title": "Offer approved",
@@ -408,6 +408,79 @@
       "supportTitle": "Talk to us",
       "supportBody": "For help with an order, open the order page and report a problem, or call us.",
       "supportPhone": "Call support: {phone}"
+    },
+    "legal": {
+      "lastUpdated": "Last updated: 14 December 2026",
+      "supportLine": "Questions about this page? Open Help, report a problem from your order, or call support:",
+      "supportLineNoPhone": "Questions about this page? Open Help, or report a problem from your order page.",
+      "terms": {
+        "title": "Terms of Service",
+        "description": "The rules for ordering vegetables from local stores through E-Tarkari, paying cash on delivery or by wallet, and how weighed items, cancellation and delivery work.",
+        "s1Title": "What E-Tarkari is",
+        "s1Body": "E-Tarkari is a marketplace that connects you with independent local stores and the riders who deliver for them. The store you order from sells and packs your vegetables; E-Tarkari provides the ordering, payment and delivery platform. Availability depends on your area, each store's opening hours, delivery range and stock, and a store may be closed or stop accepting orders at any time.",
+        "s2Title": "Your account",
+        "s2Body": "You sign in with your mobile number and a one-time code we send by SMS; there is no password. Keep that code, and the 4-digit delivery code shown when you place an order, to yourself — anyone with them can act as you or confirm a delivery. You are responsible for activity on your account and for keeping your name, phone number and delivery addresses accurate. We may suspend an account that is misused, for example for fraud, abuse of riders or stores, or repeated failed deliveries.",
+        "s3Title": "Ordering and prices",
+        "s3Body": "Prices, offers, any minimum order amount and the delivery fee are shown before you place an order, and the fee depends on the store and your distance from it. Some stores offer free delivery above an amount shown on the store page. You may schedule an order from 30 minutes to 7 days ahead. An order is confirmed only when the store accepts it; if the store cannot fulfil it, the order is rejected or cancelled and any amount you prepaid is refunded as described in our Refund and COD Policy. Product photos and descriptions are provided by stores and may differ slightly from what arrives, as fresh produce varies.",
+        "s4Title": "Weighed items",
+        "s4Body": "Items sold by weight are estimates until the store packs them. You pay for the actual packed weight, so the final total can be a little lower or higher than the estimate at checkout. For cash-on-delivery orders, a weighed item may be packed up to 5% above the quantity you ordered, and the total rises accordingly. For prepaid orders (wallet or online payment) the packed quantity never goes above what you ordered, and if it weighs less, the difference is queued as a refund. The final total is shown on your order page once packing is complete.",
+        "s5Title": "Paying",
+        "s5Body": "Cash on delivery: pay the rider the final total when your order arrives, and give the rider your delivery code to confirm the handover. Wallet: you may pay from a wallet balance you have topped up (top-ups are between Rs 10 and Rs 100,000, when online top-up is offered). Online payment through eSewa or Khalti is offered only when it appears at checkout; if a payment result is still being confirmed, do not pay again — check the order or wallet first, or contact support. A wallet balance can be spent on E-Tarkari orders; it is not a bank account and cannot be withdrawn as cash.",
+        "s6Title": "Cancelling an order",
+        "s6Body": "You can cancel an order yourself while it is pending, accepted or being packed. Once it is ready or picked up by a rider, contact support instead. A store or E-Tarkari may cancel an order that cannot be fulfilled, for example when stock runs out, the store closes, or a delivery fails. When a prepaid order is cancelled or rejected, the amount you paid is queued for refund to its original destination, as described in our Refund and COD Policy. Cash-on-delivery orders that are cancelled before delivery owe nothing.",
+        "s7Title": "Delivery",
+        "s7Body": "Please make sure your delivery address, map pin and phone number are correct, and be reachable when the rider arrives. The rider may contact you about the delivery, and your delivery code confirms that the order reached you. If a delivery cannot be completed — for example nobody is available to receive it — the order may be cancelled after the store confirms the failed delivery, and any prepaid amount is refunded as described in our Refund and COD Policy.",
+        "s8Title": "Returns, refunds and reviews",
+        "s8Body": "If something arrives damaged or not fresh, you can request a return from the order page within the return window shown on the product. Approved returns are settled as a refund, store credit or a replacement, depending on the item and what you choose. The full rules are in our Refund and COD Policy. Reviews you write are public, must be honest and about your own order, and cannot be edited after posting.",
+        "s9Title": "Stores and riders",
+        "s9Body": "Stores are responsible for the quality, weight and price of what they pack, and for keeping their catalog and hours up to date. Riders must complete identity verification before delivering, and they see only the information needed for a delivery assigned to them. If something goes wrong with a store or a rider, report it from the order page so we can follow it up.",
+        "s10Title": "Fair use and liability",
+        "s10Body": "Do not misuse the service: no fraud, no fake orders, no harassment of riders, stores or support staff, and no attempts to break or overload the platform. We work to keep E-Tarkari available and accurate, but the service is provided as available and opening hours, stock and delivery times can change. Nothing in these terms limits any liability that cannot be limited under the law of Nepal.",
+        "s11Title": "Changes and contact",
+        "s11Body": "We may update these terms as the service changes; the version on this page is the current one, and continuing to order after an update means you accept it. For help with an order, open the order page and report a problem, or use the support contact on the Help page."
+      },
+      "privacy": {
+        "title": "Privacy Policy",
+        "description": "What E-Tarkari collects — phone number, addresses, orders, location when you set a pin — why, who sees it, and how account deletion works.",
+        "s1Title": "What we collect",
+        "s1Body": "To run your account we collect your mobile number (for one-time-code sign-in), your name, and an email address if you add one. To deliver, we collect the addresses you save, your orders and wallet transactions, and a map pin only when you choose to set one. If you allow notifications, we store a push token for your device, along with basic device information such as platform, app version and language. Return photos are collected only when you attach them to a return request.",
+        "s2Title": "Why we collect it",
+        "s2Body": "We use this information to sign you in, take and fulfil orders, assign riders, take payment and process refunds, send order updates, provide support, prevent fraud and abuse, and keep the accounting records a business must keep. We do not sell your personal information, and the app and website carry no advertising or third-party tracking.",
+        "s3Title": "Who sees your information",
+        "s3Body": "A store sees the orders placed with it and the delivery details needed to fulfil them. The rider assigned to your order sees your first name, the drop address and the order contents, and can contact you about that delivery. Support and admin staff see what they need to resolve problems and run the platform. Nobody else receives your personal information, except a payment provider when you choose to pay online (below) or where the law requires it.",
+        "s4Title": "Location",
+        "s4Body": "As a customer, your location is used only when you tap to set a delivery pin or check which stores deliver to you; we do not track you in the background. Riders share their location while they are online or on a delivery with the app open, so orders can be assigned and you can follow your delivery. The rider position shown to you is only for your own order, while it is being delivered.",
+        "s5Title": "Photos, identity documents and payout details",
+        "s5Body": "Return photos are private: only the store handling the return and support staff can see them. Riders provide identity and driving-licence documents for verification; document images are stored privately, shown only to the review team through expiring links, and document numbers are masked after submission. A rider's payout account reference is stored encrypted and shown masked.",
+        "s6Title": "Payments",
+        "s6Body": "Cash on delivery and wallet payment never involve card details. If you choose eSewa or Khalti at checkout or for a wallet top-up, the amount and a payment reference are sent to that provider so it can take your payment; no card data ever touches E-Tarkari. The provider's own privacy policy applies to what it collects.",
+        "s7Title": "Keeping and deleting your data",
+        "s7Body": "You can delete your account in the app or on the website, under your profile. Deletion removes your name, email and saved addresses, signs you out everywhere and anonymises the account; orders still in progress must finish first, and any wallet balance is lost, so spend it before deleting. Past orders, payments and ledger records are kept without your personal details for accounting and legal reasons. You can register again later with the same phone number as a new account.",
+        "s8Title": "Security",
+        "s8Body": "Traffic between the apps and our servers is encrypted in transit. Sign-in uses one-time codes rather than passwords, phone numbers and document numbers are masked in our screens, private documents are served through expiring links, and access inside the platform is limited by role. No system is perfectly secure, so keep your sign-in and delivery codes to yourself and tell support if you suspect misuse of your account.",
+        "s9Title": "Your choices",
+        "s9Body": "You can edit your name and email, add or delete saved addresses, switch between English and Nepali at any time, and control notification permission in your device settings. You can delete your account as described above. For anything else about your information, contact support from the Help page or by reporting a problem on an order.",
+        "s10Title": "Children and changes",
+        "s10Body": "E-Tarkari is a grocery ordering and delivery service for adults and is not directed at children. We may update this policy as the service changes; the version on this page is the current one. If a change affects how your information is used, we will make that clear in the app or on the website."
+      },
+      "refund": {
+        "title": "Refund and COD Policy",
+        "description": "When E-Tarkari refunds you — cancelled or rejected orders, underweight items, approved returns — where the money goes, and how cash on delivery works.",
+        "s1Title": "Cash on delivery",
+        "s1Body": "With cash on delivery you pay the rider the final total when your order arrives. Because weighed items are charged at their actual packed weight, the final total can differ a little from the checkout estimate: a weighed item on a cash-on-delivery order may be packed up to 5% above the quantity you ordered. The final total is shown on your order page before the rider arrives. Give the rider your 4-digit delivery code only when you have your order; it confirms the handover. If an order is cancelled before delivery, you owe nothing.",
+        "s2Title": "When you are refunded",
+        "s2Body": "You are refunded when: a prepaid order is cancelled or rejected by the store or by us; a prepaid weighed item packs under the quantity you ordered, for the difference; a delivery fails after you prepaid; or a return you requested is approved for a refund. Each refund appears on your order page with its amount and status, so you can follow it without contacting us.",
+        "s3Title": "Where refunds go",
+        "s3Body": "Refunds go back the way you paid. Wallet payments return to your wallet. Cash-on-delivery refunds are credited to your wallet, to spend on your next order, because the cash was already collected at delivery. A return settled as store credit is credited to your wallet as store credit. Payments made through eSewa or Khalti are refunded through that provider to your original account. Wallet credit cannot be withdrawn as cash.",
+        "s4Title": "How long refunds take",
+        "s4Body": "A refund is queued as soon as the cancellation, weighing or return decision creates it, and its status on the order page moves from pending to processed once our team releases it. Wallet credit is available as soon as the refund is processed. A refund through eSewa or Khalti can take additional time on the provider's side before it reaches your account. If a refund stays pending and you are unsure why, contact support from the order page.",
+        "s5Title": "Returns: claiming",
+        "s5Body": "If an item arrives damaged, spoiled or not fresh, open the order and request a return within the return window shown on the product — the window runs from delivery, and each product shows its own. Tell us what is wrong and, if you can, attach photos; photos are private and only the store and support can see them. You can claim up to the quantity that was delivered to you.",
+        "s6Title": "Returns: outcomes",
+        "s6Body": "The store reviews your claim and may approve or reject it; you are notified either way. An approved return is settled the way you chose when claiming, where the item allows it: a refund, store credit, or a replacement order. The refunded amount is the claimed items' share of what you paid for them; delivery fees are not refunded on a return. Spoiled produce verified by photo does not need to be sent back unless the store asks to collect it.",
+        "s7Title": "Problems at the door",
+        "s7Body": "Check your order when it arrives. If items are missing or clearly wrong, tell the rider before giving your delivery code if you can, and report the problem from the order page either way — late delivery, missing items, quality and payment problems can all be reported there, and the report is how support follows up with the store or rider."
+      }
     },
     "languageNames": {
       "en": "English",
@@ -3628,6 +3701,8 @@
     "checkoutDraftExpired": "Your saved order is too old to confirm, so it was discarded. Please review your cart and check out again.",
     "checkoutPendingCartSync": "Cart changes are still syncing. Wait for them to finish, then confirm.",
     "riderLocationQueued": "{count} location update(s) saved on this phone; the latest will send when you reconnect.",
-    "riderCodeNeedsConnection": "You are offline. The delivery code can only be checked with a connection — nothing was sent, so no attempt was used."
+    "riderCodeNeedsConnection": "You are offline. The delivery code can only be checked with a connection — nothing was sent, so no attempt was used.",
+    "legalTitle": "Terms, privacy and refunds",
+    "legalBody": "Read the terms of service, privacy policy and refund and COD policy on our website."
   }
 }

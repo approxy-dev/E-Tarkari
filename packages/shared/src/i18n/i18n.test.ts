@@ -110,4 +110,24 @@ describe('renderNotification', () => {
     });
     expect(renderNotification('orderPlaced', params, 'ne').title).toBe('अर्डर प्राप्त भयो');
   });
+
+  it('renders numeric params with Devanagari digits in Nepali (T11.08)', () => {
+    expect(
+      renderNotification('refundProcessed', { orderNumber: '100001', amount: '20.00' }, 'ne').body,
+    ).toBe('अर्डर १००००१ का लागि रु २०.०० फिर्ता गरियो।');
+    expect(
+      renderNotification('refundProcessed', { orderNumber: '100001', amount: '20.00' }, 'en').body,
+    ).toBe('Rs 20.00 was refunded for order 100001.');
+    // The dispatch distance localises its unit with its digits.
+    expect(renderNotification('offerAvailable', { distance: '1.2 km' }, 'ne').body).toBe(
+      '१.२ किमि टाढा एउटा डेलिभरी उपलब्ध छ।',
+    );
+    expect(renderNotification('offerAvailable', { distance: '500 m' }, 'ne').body).toBe(
+      '५०० मिटर टाढा एउटा डेलिभरी उपलब्ध छ।',
+    );
+    // Names are never rewritten, digits and all.
+    expect(
+      renderNotification('orderPlaced', { orderNumber: '100001', storeName: 'Shop 24' }, 'ne').body,
+    ).toContain('Shop 24');
+  });
 });

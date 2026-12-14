@@ -26,6 +26,20 @@ describe('brand footer', () => {
     expect(html).toContain('logo-primary.png');
     expect(html).toContain('ई-तरकारी — खेतदेखि तपाईंको ढोकासम्म');
   });
+
+  it('links help and the legal pages in the page locale (T11.08)', () => {
+    const en = renderToString(createElement(Footer, { locale: 'en' }));
+    for (const route of ['/en/help', '/en/terms', '/en/privacy', '/en/refund']) {
+      expect(en).toContain(`href="${route}"`);
+    }
+    expect(en).toContain('Terms of Service');
+    expect(en).toContain('Privacy Policy');
+    const ne = renderToString(createElement(Footer, { locale: 'ne' }));
+    for (const route of ['/ne/help', '/ne/terms', '/ne/privacy', '/ne/refund']) {
+      expect(ne).toContain(`href="${route}"`);
+    }
+    expect(ne).toContain('गोपनीयता नीति');
+  });
 });
 
 describe('brand assets', () => {

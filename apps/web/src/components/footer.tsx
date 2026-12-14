@@ -1,8 +1,18 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { localePath, translatorFor, type Locale } from '../lib/i18n';
+import { LEGAL_ROUTES } from '../lib/legal';
+import { FooterSupportPhone } from './footer-support';
 
-/** Site footer (T8.01, brand §5.6): logo lockup + tagline, help link, payment methods, rights line. */
+const linkClass =
+  'font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+
+/**
+ * Site footer (T8.01, brand §5.6): logo lockup + tagline, help and
+ * legal links (T11.08: terms / privacy / refund, bilingual routes),
+ * the published support phone when one is configured, payment
+ * methods, rights line.
+ */
 export function Footer({ locale }: { locale: Locale }) {
   const t = translatorFor(locale);
   const year = new Date().getFullYear();
@@ -20,12 +30,15 @@ export function Footer({ locale }: { locale: Locale }) {
             className="h-12 w-auto"
           />
           <p>{t('web.footer.tagline')}</p>
-          <Link
-            href={localePath(locale, '/help')}
-            className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-          >
+          <Link href={localePath(locale, '/help')} className={linkClass}>
             {t('web.nav.help')}
           </Link>
+          {LEGAL_ROUTES.map((entry) => (
+            <Link key={entry.document} href={localePath(locale, entry.route)} className={linkClass}>
+              {t(`web.legal.${entry.document}.title`)}
+            </Link>
+          ))}
+          <FooterSupportPhone locale={locale} />
         </div>
         <p>
           <span className="font-medium text-ink">{t('web.footer.paymentLabel')}</span>

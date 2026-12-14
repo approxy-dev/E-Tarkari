@@ -36,6 +36,7 @@
     "db:test-create": "node scripts/db.mjs test-create",
     "db:test-drop": "node scripts/db.mjs test-drop",
     "shared:check-i18n": "pnpm --filter @etarkari/shared check:i18n",
+    "shared:audit-i18n": "pnpm --filter @etarkari/shared audit:i18n",
     "docs:error-codes": "node scripts/error-codes-table.mjs",
     "docs:error-codes:check": "node scripts/error-codes-table.mjs --check",
     "smoke:api": "node scripts/smoke-api.mjs",

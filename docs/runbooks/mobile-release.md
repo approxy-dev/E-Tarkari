@@ -39,7 +39,9 @@ internal-track installable build is the owner's first run of §3.
    origins from T11.03 hosting; never localhost outside
    `development`):
    `eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<staging-api-host>`
-   and the same for `production`. Verify with
+   and the same for `production`. Set `EXPO_PUBLIC_WEB_URL` the
+   same way (the web store origin) so the account-screen
+   terms/privacy/refund links render (T11.08); unset hides them. Verify with
    `eas env:list --environment production` before every release
    build — a wrong origin ships silently and the gate screen is
    the only symptom.
@@ -236,7 +238,7 @@ and Play button, lower it, retry, confirm entry.
 ## 9. Release checklist (copy per release)
 
 - [ ] CI green on the release commit; version/versionCode bumped
-- [ ] `EXPO_PUBLIC_API_URL` verified for the target environment
+- [ ] `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL` verified for the target environment
 - [ ] Production AAB built; build id + commit recorded in notes
 - [ ] Submitted to internal; installed from Play on pilot phone
 - [ ] §10.5 device checklist passed (Nepali first); payment smoke

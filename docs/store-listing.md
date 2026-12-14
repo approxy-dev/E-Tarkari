@@ -164,9 +164,12 @@ What the app collects and why — each row is a real flow in
   delete; sessions revoked, account anonymised). OWNER ACTION:
   Play also requires a web deletion-request URL — supply the real
   URL once the production site is live; do not invent one here.
-- **Privacy policy URL:** OWNER ACTION — publish the policy (the
-  table above is its factual basis) and paste the real URL into
-  both listings. The app must not be submitted without it.
+- **Privacy policy URL:** the policy page exists since T11.08 at
+  `/{en,ne}/privacy` on the web store (draft pending sign-off,
+  `policy-signoff.md` §4; the table above is its factual basis).
+  OWNER ACTION — once the production domain exists and the draft
+  is signed off, paste the real URL into both listings. The app
+  must not be submitted without it.
 - **Support contact:** OWNER ACTION — support email (and phone if
   offered) for both listings; the in-app support copy reads the
   number from platform settings, so the listing and the app must be
@@ -179,8 +182,9 @@ What the app collects and why — each row is a real flow in
 
 1. Create/confirm the EAS account + project (`eas init` writes
    `extra.eas.projectId` and the owner slug — phase10-notes §10).
-2. Set `EXPO_PUBLIC_API_URL` in the EAS `preview` and `production`
-   environments to the real API origins.
+2. Set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL` (legal-page
+   links, T11.08) in the EAS `preview` and `production`
+   environments to the real API and web origins.
 3. Google Play developer account + service-account key for
    `eas submit` (key file stays out of the repo); Apple Developer
    account + App Store Connect app for the iOS build when it stops

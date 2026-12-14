@@ -1,4 +1,5 @@
 import type { ErrorCode } from '../constants';
+import { toDevanagariDigits } from './digits';
 import en from './locales/en.json';
 import ne from './locales/ne.json';
 import { DEFAULT_LANGUAGE, type Language } from './language';
@@ -108,16 +109,44 @@ export function hasNotificationTemplate(templateKey: string): boolean {
 }
 
 /**
+ * Params that are numbers the recipient reads, not identifiers they
+ * type or names they recognise. In Nepali they render with
+ * Devanagari digits, like every other number in the clients
+ * (T11.08 audit: notification bodies were the one surface still
+ * showing ASCII digits inside Nepali sentences). Names
+ * (`storeName`, `riderName`, `productName`, `offerTitle`,
+ * `category`) are never rewritten.
+ */
+const NUMERIC_NOTIFICATION_PARAMS = new Set(['amount', 'orderNumber', 'distance', 'quantity']);
+
+/**
  * Re-renders a notification from `template_key + params` (DB stores those so the
  * list re-renders when the user switches language — Table_05 design).
+ * Stored params stay ASCII; digit localisation is display-only, here.
  */
 export function renderNotification(
   templateKey: string,
   params: MessageParams,
   language: Language,
 ): { title: string; body: string } {
-  const title = t(`notifications.${templateKey}.title`, language, params);
-  const body = t(`notifications.${templateKey}.body`, language, params);
+  const displayParams: MessageParams =
+    language === 'ne'
+      ? Object.fromEntries(
+          Object.entries(params).map(([key, value]) => [
+            key,
+            NUMERIC_NOTIFICATION_PARAMS.has(key)
+              ? // The dispatch distance arrives as `500 m` / `1.2 km`;
+                // its unit localises with its digits (किमि is the
+                // store-distance copy's spelling).
+                key === 'distance'
+                ? toDevanagariDigits(String(value)).replace(/\bkm$/, 'किमि').replace(/\bm$/, 'मिटर')
+                : toDevanagariDigits(String(value))
+              : value,
+          ]),
+        )
+      : params;
+  const title = t(`notifications.${templateKey}.title`, language, displayParams);
+  const body = t(`notifications.${templateKey}.body`, language, displayParams);
   return { title, body };
 }
 

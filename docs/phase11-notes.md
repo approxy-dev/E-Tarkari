@@ -1016,3 +1016,152 @@ receive a test alert; create uptime monitors for
 review thresholds at pilot scale. Until then the system runs in
 the designed unrouted mode: alerts are error log lines and the
 admin dashboard states that plainly.
+
+---
+
+## 8. T11.08 — Human review gates
+
+Roadmap acceptance: _signed-off copy merged; legal pages live._
+No native-speaker reviewer and no Boss sign-off were available
+for this task, so **neither half of the acceptance is claimed**:
+the Nepali copy is still machine-written and unreviewed, and
+every pricing/commission/COD default is still an engineering
+default, not approved policy. What landed is everything that
+makes the human gates one sitting each, plus the legal pages
+themselves as drafts. Packets:
+[`nepali-review.md`](./nepali-review.md) (reviewer),
+[`policy-signoff.md`](./policy-signoff.md) (Boss).
+
+### 8.1 Nepali QA — automated audit, objective fixes only
+
+New gate `pnpm shared:audit-i18n`
+(`packages/shared/scripts/audit-i18n.mjs`, wired into CI beside
+`shared:check-i18n`, unit tests in
+`packages/shared/src/i18n/audit-i18n.test.ts`): key parity,
+placeholder sets, empty/double-space, Devanagari coverage with
+a justified allowlist, forbidden glossary variants, and
+notification title/body shape fail the gate; Latin leftovers,
+ASCII-digit strings, glossary variant counts and length
+outliers are reported for the reviewer without failing.
+
+Findings at 3,109 keys (before legal copy): parity exact,
+placeholders exact on every key, **zero untranslated
+leftovers** (3,089 Devanagari + 20 allowlisted brand/format/
+interpolation strings), 34 notification templates complete.
+**19 objective defects, all fixed:** `स्टोर` → `पसल` (the one
+non-`पसल` store in 230), currency `रू {amount}` → `रु {amount}`
+(9 notification bodies — `रू` is the plural suffix; wallet
+copy already used `रु`), English `Rs.` → `Rs` (9, matching
+`formatMoney`). The audit now fails CI if any variant returns.
+One formatting inconsistency fixed in code:
+`renderNotification` rendered numeric params (amount, order
+number, distance, quantity) in ASCII digits inside Nepali
+sentences — the one surface that did — now Devanagari digits
+plus localised distance unit (`किमि`/`मिटर`); stored params
+stay ASCII, names are never rewritten. E2e/unit expectations
+updated to the new rendering (notifications e2e, phase7 smoke,
+web account, API notification service).
+
+Subjective material is in the review packet, not silently
+"fixed": glossary counts (पसल 249, अर्डर 321, डेलिभरी 210,
+राइडर 113, वालेट 42, फिर्ता 169, कमिसन 17 at 3,176 keys),
+open questions (सहयोग 38 vs सहायता 13; डेलिभरीमा नगद in-app vs
+सामान पाएपछि नगद in the store listing; लगइन/साइन इन split
+mirroring English; फिर्ता covering both refund and return),
+Latin leftovers (KYC×33, COD×24, …), the 37 ASCII-digit
+strings (console input examples, deliberate, plus 3
+rider-facing exceptions to confirm), review order
+(OTP/SMS → money → legal → errors → notifications → customer
+→ console → listing), merge procedure and sign-off checklist.
+
+### 8.2 Legal pages — bilingual, drafted from behaviour, DRAFT
+
+`/{en,ne}/terms`, `/privacy`, `/refund` on the web store, copy
+in the dictionaries (`web.legal.*`, 65 keys/language; terms 11
+sections, privacy 10, refund/COD 7), drafted from actual
+behaviour: data collected per the store-listing data-safety
+table, COD + 5% weighing tolerance (prepaid 0%), per-product
+return windows, refund destinations by original method,
+wallet bounds and no-cash-out, account deletion/anonymisation,
+support via order report + published phone. No company
+registration, address, email or phone was invented; the
+missing entity details are a sign-off item
+(`policy-signoff.md` §4). Draft status is in page metadata
+(`etarkari:legal-status: draft-pending-owner-signoff`), code
+comments and the two packets — deliberately no visible banner;
+Boss decides. Linked from the web footer (with the published
+support phone, client-read from `GET /app/support` so it
+updates without a rebuild), mobile customer + rider account
+screens and console auth screens — the latter two only when
+the web origin is configured (`EXPO_PUBLIC_WEB_URL` /
+`NEXT_PUBLIC_WEB_URL`, env examples, compose build arg and
+runbooks wired; unset renders no links, no URL invented).
+Sitemap lists all three routes in both locales; `smoke:web`
+checks them. `legal.test.ts` pins section lists to the
+dictionary in both languages and tripwires the stated 5% /
+Rs 10 / Rs 100,000 defaults against silent drift.
+
+### 8.3 Policy sign-off sheet and support phone
+
+`docs/policy-signoff.md`: all 11 platform settings with
+current defaults (store commission 10%, rider 100% of
+delivery fee + Rs 0 bonus, weight tolerance 5%, COD on,
+accept timeout 30 min, dispatch radius 5 km, stale-ready
+15 min, support phone empty, default language `ne`,
+min version 1.0.0), store/rider/product defaults (min order
+Rs 0, no free-delivery default, **no platform delivery-fee
+tariff** — demo tiers Rs 30/60 need approval as the pilot
+recommendation, return window 24 h), and code-fixed policy
+(wallet Rs 10–100,000, no cash-out/expiry, scheduling window,
+cancellation states, refund destinations, **no refund SLA**
+— ops alert at 48 h, return amount excludes delivery fee,
+OTP 5 min, deletion). Each row: where changed, decision
+needed, recommendation with rationale. Couplings are called
+out (tolerance ↔ legal copy; COD refunds → wallet ↔
+no-cash-out).
+
+Support-phone wiring verified end to end: one
+`support_phone` setting → `GET /app/config` + `/app/support`
+→ web help/footer/legal/order-report, mobile account/
+confirmation/gate screens, all hiding the call action while
+empty. Staffing the number, publishing it, and agreeing the
+lost-code / COD-refusal / refund-target procedures are the
+owner actions (`policy-signoff.md` §5).
+
+### 8.4 Verification (exact)
+
+- `pnpm shared:audit-i18n`: ok — 3,176 en / 3,176 ne keys, 34
+  notification templates, 3,156 Devanagari + 20 allowlisted,
+  37 ASCII-digit strings listed for the reviewer, 0 defects.
+  `pnpm shared:check-i18n`: ok (91 error codes en+ne).
+- Lint **6/6** and typecheck **6/6** (`npx pnpm@9.12.0`),
+  including the hardcoded-string gates (web 81, mobile 49,
+  admin 83 tsx files).
+- Tests: shared **92/92** (9 files, +5: audit 4, notification
+  digits 1), web **272/272** (25, +6 legal/footer), mobile
+  **311/311** (14, +3 legal links), admin **234/234** (17, +3
+  legal links), API notifications+SMS **77/77** (7 files).
+  Full API suite and e2e not re-run (no API behaviour changed
+  beyond notification rendering, covered above; e2e
+  expectations updated but the DB suites were not executed —
+  no API/PG was running in this environment).
+- Web build green (legal routes in both locales); served
+  locally and `smoke:web` **24 passed / 0 failed / 1 skipped**
+  (product metadata, API down) including the 6 new legal
+  checks; `/en/terms`, `/ne/privacy`, `/en/refund` 200 with
+  draft-status metadata and no raw dictionary keys.
+- Prettier clean on changed files; secrets scan: see task
+  report. Nothing committed or pushed.
+
+### 8.5 Owner / human actions (the actual gates)
+
+1. Native-speaker review per `nepali-review.md` §2 order;
+   record reviewer + date; merge per sitting.
+2. Boss policy sign-off per `policy-signoff.md` §6, including
+   legal entity details for the terms and the pilot delivery
+   tariff.
+3. Staff and publish the support phone (§8.3); verify it on
+   web + both mobile account screens.
+4. Set `EXPO_PUBLIC_WEB_URL` / `NEXT_PUBLIC_WEB_URL` with the
+   production web origin so mobile/console legal links render;
+   paste the production privacy URL into the store listings.

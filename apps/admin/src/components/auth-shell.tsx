@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import type { RenderedApiError } from '../lib/errors';
+import { LEGAL_DOCUMENTS, legalUrl } from '../lib/legal-links';
 import { useI18n } from './i18n-provider';
 import { LanguageSwitcher } from './language-switcher';
 
@@ -18,7 +19,9 @@ import { LanguageSwitcher } from './language-switcher';
  * Auth page frame (T9.01): brand header with the primary lockup on a
  * white card over the cream background, language switcher, and the
  * form card. Shared by login / register / reset / enrollment so the
- * pre-session screens look like one product.
+ * pre-session screens look like one product. The footer links the
+ * web store's legal pages (T11.08) when NEXT_PUBLIC_WEB_URL is
+ * configured; unconfigured renders no footer links.
  */
 export function AuthShell({
   title,
@@ -29,7 +32,11 @@ export function AuthShell({
   subtitle?: string;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const legalLinks = LEGAL_DOCUMENTS.map((document) => ({
+    document,
+    url: legalUrl(document, locale),
+  })).filter((link): link is { document: typeof link.document; url: string } => link.url !== null);
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col px-4 py-8">
       <header className="mb-6 flex items-center justify-between gap-4">
@@ -53,6 +60,19 @@ export function AuthShell({
         {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
         <div className="mt-6">{children}</div>
       </main>
+      {legalLinks.length > 0 ? (
+        <footer className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
+          {legalLinks.map((link) => (
+            <a
+              key={link.document}
+              href={link.url}
+              className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            >
+              {t(`web.legal.${link.document}.title`)}
+            </a>
+          ))}
+        </footer>
+      ) : null}
     </div>
   );
 }

@@ -259,7 +259,8 @@ describe('notifications', () => {
     expect(notificationText(notification(), 'en').title).toBe('Delivered');
     const ne = notificationText(notification(), 'ne');
     expect(ne.title).not.toBe('Delivered');
-    expect(ne.body).toContain('100001');
+    // T11.08: numeric params render with Devanagari digits in Nepali.
+    expect(ne.body).toContain('१००००१');
   });
 
   it('falls back to the snapshot for unknown templates or missing params', () => {

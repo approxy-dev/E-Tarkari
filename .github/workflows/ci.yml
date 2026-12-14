@@ -120,6 +120,14 @@ jobs:
       - name: Error-code dictionaries are complete (en + ne)
         run: pnpm shared:check-i18n
 
+      # T11.08: parity, placeholders, untranslated leftovers and
+      # glossary variants across the whole dictionary. Subjective
+      # copy still needs the native-speaker review
+      # (docs/nepali-review.md); this gate keeps the objective
+      # defects from coming back while that review is pending.
+      - name: Nepali copy audit (objective defects)
+        run: pnpm shared:audit-i18n
+
       - name: Error-code table is current
         run: pnpm docs:error-codes:check
 

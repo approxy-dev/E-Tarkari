@@ -3,6 +3,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AccountNavRow } from '../../../src/components/account-ui';
+import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice, SectionTitle } from '../../../src/components/discovery-ui';
 import { RiderProfileSummary } from '../../../src/components/rider-ui';
 import { LanguageToggle, SecondaryButton } from '../../../src/components/ui';
@@ -18,9 +19,10 @@ import { theme } from '../../../src/lib/theme';
  * Rider account tab (T10.06): who is signed in (phone masked),
  * the masked rider profile summary, nav to profile/vehicle edit
  * and documents/KYC status, settings (notifications permission
- * state + enable, language, version, support) and logout — the
- * customer account hub's shape (T10.05) for the rider group.
- * No terms/privacy rows: no such URLs exist in config.
+ * state + enable, language, legal links, version, support) and
+ * logout — the customer account hub's shape (T10.05) for the
+ * rider group. Legal rows open the web legal pages only when
+ * EXPO_PUBLIC_WEB_URL is configured (T11.08).
  */
 export default function RiderAccountScreen() {
   const { t, locale, setLocale, user, config, signOut, pushPromptState, requestPushPermission } =
@@ -142,6 +144,8 @@ export default function RiderAccountScreen() {
           <Text style={styles.cardLine}>{t('mobile.supportUnavailable')}</Text>
         )}
       </View>
+
+      <LegalLinksCard />
 
       <Text style={styles.version}>
         {t('mobile.versionLabel', { version: localizeDigits(appVersion(), locale === 'ne') })}

@@ -133,7 +133,9 @@ describe('NotificationService.enqueue', () => {
 
     const ne = rows.find((row) => row.userId === NE_USER && row.channel === 'in_app')!;
     expect(ne.title).toBe('अर्डर प्राप्त भयो');
-    expect(ne.body).toBe('ताजा पसल ले अर्डर 100001 प्राप्त गर्‍यो।');
+    // T11.08: numeric params render with Devanagari digits in Nepali;
+    // the stored params stay ASCII.
+    expect(ne.body).toBe('ताजा पसल ले अर्डर १००००१ प्राप्त गर्‍यो।');
     expect(ne.params).toEqual({ orderNumber: '100001', storeName: 'ताजा पसल' });
 
     const push = rows.find((row) => row.userId === EN_USER && row.channel === 'push')!;
@@ -165,7 +167,8 @@ describe('NotificationService.enqueue', () => {
     });
     const rows = insertedRows(inserts);
     expect(rows.map((row) => row.channel)).toEqual(['in_app', 'push', 'sms']);
-    expect(rows[0]!.body).toBe('1.2 km टाढा एउटा डेलिभरी उपलब्ध छ।');
+    // T11.08: distance digits + unit localise in Nepali bodies.
+    expect(rows[0]!.body).toBe('१.२ किमि टाढा एउटा डेलिभरी उपलब्ध छ।');
     expect(rows.map((row) => row.status)).toEqual(['sent', 'pending', 'pending']);
   });
 

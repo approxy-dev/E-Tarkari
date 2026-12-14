@@ -13,7 +13,7 @@
  *   SMOKE_WEB_BASE_URL=https://staging.example.com pnpm smoke:web
  *   SMOKE_STORE_SLUG=fresh-tarkari-dhangadhi pnpm smoke:web
  *
- * Checks: locale redirect, home/stores/help in both locales with
+ * Checks: locale redirect, home/stores/help/legal in both locales with
  * canonical + hreflang + OG/Twitter metadata and the skip link,
  * private routes carrying noindex, robots.txt disallowing the private
  * surfaces, sitemap.xml covering static routes in both locales (and
@@ -127,6 +127,19 @@ async function main() {
       expectSeoHead(text, locale, '/help', 'help');
       expectIncludes(text, '<h1', 'help h1');
     });
+
+    // T11.08 legal pages: bilingual, indexable, footer-linked, and
+    // carrying the draft-status metadata until sign-off.
+    for (const route of ['/terms', '/privacy', '/refund']) {
+      await check(`legal /${locale}${route} renders`, async () => {
+        const { status, text } = await request(`/${locale}${route}`);
+        expectStatus(status, 200, `GET /${locale}${route}`);
+        expectSeoHead(text, locale, route, 'legal');
+        expectIncludes(text, '<h1', 'legal h1');
+        expectIncludes(text, 'etarkari:legal-status', 'legal draft-status metadata');
+        expect(!text.includes('web.legal.'), 'legal page must not render raw dictionary keys');
+      });
+    }
   }
 
   for (const route of ['/en/cart', '/en/login', '/en/account', '/ne/checkout', '/ne/orders']) {
@@ -162,7 +175,15 @@ async function main() {
     const { status, text } = await request('/sitemap.xml');
     expectStatus(status, 200, 'GET /sitemap.xml');
     expectIncludes(text, '<urlset', 'sitemap urlset');
-    for (const path of ['/en</loc>', '/ne</loc>', '/en/stores</loc>', '/ne/help</loc>']) {
+    for (const path of [
+      '/en</loc>',
+      '/ne</loc>',
+      '/en/stores</loc>',
+      '/ne/help</loc>',
+      '/en/terms</loc>',
+      '/ne/privacy</loc>',
+      '/en/refund</loc>',
+    ]) {
       expectIncludes(text, path, 'sitemap static route');
     }
     expectIncludes(text, 'hreflang="ne"', 'sitemap hreflang alternates');

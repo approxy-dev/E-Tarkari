@@ -121,6 +121,13 @@ describe('buildSitemapEntries', () => {
       'https://etarkari.example/ne/stores',
       'https://etarkari.example/en/help',
       'https://etarkari.example/ne/help',
+      // T11.08 legal pages are public static routes too.
+      'https://etarkari.example/en/terms',
+      'https://etarkari.example/ne/terms',
+      'https://etarkari.example/en/privacy',
+      'https://etarkari.example/ne/privacy',
+      'https://etarkari.example/en/refund',
+      'https://etarkari.example/ne/refund',
     ]);
     expect(entries[0]?.alternates?.languages).toEqual({
       en: 'https://etarkari.example/en',

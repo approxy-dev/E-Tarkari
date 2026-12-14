@@ -46,6 +46,11 @@ export const SITEMAP_STATIC_ROUTES: ReadonlyArray<{
   { route: '/', changeFrequency: 'daily', priority: 1 },
   { route: '/stores', changeFrequency: 'daily', priority: 0.9 },
   { route: '/help', changeFrequency: 'monthly', priority: 0.5 },
+  // T11.08 legal pages: public, indexable (store listings link the
+  // privacy policy URL directly), low change frequency.
+  { route: '/terms', changeFrequency: 'monthly', priority: 0.4 },
+  { route: '/privacy', changeFrequency: 'monthly', priority: 0.4 },
+  { route: '/refund', changeFrequency: 'monthly', priority: 0.4 },
 ];
 
 /** Normalises the configured site origin; anything unusable → local default. */

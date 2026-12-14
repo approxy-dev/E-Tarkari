@@ -3,6 +3,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AccountNavRow } from '../../../src/components/account-ui';
+import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice, SectionTitle } from '../../../src/components/discovery-ui';
 import { LanguageToggle, SecondaryButton } from '../../../src/components/ui';
 import { badgeLabel, maskPhone } from '../../../src/lib/account';
@@ -17,12 +18,12 @@ import { theme } from '../../../src/lib/theme';
  * Account tab (T10.05): the hub — who is signed in (phone
  * masked), nav rows to profile / addresses / favorites / wallet /
  * notifications (live unread badge) / orders, settings
- * (notifications permission state + enable, language, version,
- * support), and logout. The mobile counterpart of web T8.07's
- * account home; profile/addresses/wallet/inbox are pushed above
- * the tabs. No terms/privacy rows: no such URLs exist in config
- * or the web store, and none are invented here
- * (docs/phase10-notes.md §5).
+ * (notifications permission state + enable, language, legal
+ * links, version, support), and logout. The mobile counterpart
+ * of web T8.07's account home; profile/addresses/wallet/inbox
+ * are pushed above the tabs. Terms/privacy/refund rows open the
+ * web store's legal pages and render only when
+ * EXPO_PUBLIC_WEB_URL is configured (T11.08) — no URL invented.
  */
 export default function CustomerAccountScreen() {
   const {
@@ -203,6 +204,8 @@ export default function CustomerAccountScreen() {
           <Text style={styles.cardLine}>{t('mobile.supportUnavailable')}</Text>
         )}
       </View>
+
+      <LegalLinksCard />
 
       <Text style={styles.version}>
         {t('mobile.versionLabel', { version: localizeDigits(appVersion(), locale === 'ne') })}
