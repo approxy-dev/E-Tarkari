@@ -18,6 +18,7 @@ import {
   registerSessionHooks,
   setAccessToken,
 } from './api';
+import { maskPhone, type Profile } from './account';
 import { performSignOut, signupRoleMismatch, type AuthRole } from './auth-flow';
 import { decideConfigGate, type AppConfig, type ConfigGateDecision } from './config-gate';
 import {
@@ -90,6 +91,19 @@ interface AppState {
   clearExistingAccountNotice: () => void;
   signIn: (auth: ApiSchema<'MobileAuthResponse'>, expectedRole?: AuthRole) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * A saved profile (T10.05): refreshes the signed-in user and
+   * switches the app language to the profile's preference. The
+   * phone stays masked locally even though `GET /me` returns it
+   * full — nothing in the app needs the digits.
+   */
+  applyProfile: (profile: Profile) => void;
+  /**
+   * After `DELETE /me` succeeds the server session is already
+   * revoked and device rows removed: drop the local session
+   * without a logout call (T10.05 danger zone).
+   */
+  clearSessionAfterDeletion: () => Promise<void>;
   /** Deferred push-permission state (push.ts); never prompts at login. */
   pushPromptState: PushPromptState;
   /**
@@ -312,6 +326,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [endSession, pushCoordinator]);
 
+  const applyProfile = useCallback(
+    (profile: Profile) => {
+      setUser((current) =>
+        current === null
+          ? current
+          : {
+              ...current,
+              fullName: profile.fullName,
+              phone: maskPhone(profile.phone),
+              preferredLanguage: profile.preferredLanguage,
+            },
+      );
+      if (sessionRef.current !== null) {
+        sessionRef.current = {
+          ...sessionRef.current,
+          user: {
+            ...sessionRef.current.user,
+            fullName: profile.fullName,
+            phone: maskPhone(profile.phone),
+            preferredLanguage: profile.preferredLanguage,
+          },
+        };
+        void tokenStore.save(sessionRef.current).catch(() => undefined);
+      }
+      setLocale(profile.preferredLanguage);
+    },
+    [setLocale],
+  );
+
+  const clearSessionAfterDeletion = useCallback(() => endSession(false), [endSession]);
+
   const requestPushPermission = useCallback(
     async (trigger: PushPromptTrigger): Promise<RegistrationOutcome> => {
       const outcome = await pushCoordinator.promptAndRegister(trigger);
@@ -343,6 +388,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       clearExistingAccountNotice: () => setExistingAccountNotice(false),
       signIn,
       signOut,
+      applyProfile,
+      clearSessionAfterDeletion,
       pushPromptState,
       requestPushPermission,
     }),
@@ -359,6 +406,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       existingAccountNotice,
       signIn,
       signOut,
+      applyProfile,
+      clearSessionAfterDeletion,
       pushPromptState,
       requestPushPermission,
     ],

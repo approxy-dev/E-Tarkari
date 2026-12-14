@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { NOTIFICATION_POLL_MS, unreadAfterMarkRead } from './account';
 import { getApiClient } from './api';
 import {
   cartBadgeCount,
@@ -69,6 +70,12 @@ import type { PhotoPicker } from './photo-picker';
  * - Photo picker: the guarded-require expo-image-picker seam
  *   (photo-picker.ts); unavailable in this build, return without
  *   photos still works.
+ * - Unread notifications (T10.05): one count shared by the
+ *   account tab badge, the hub row and the inbox, so marking
+ *   read moves every badge immediately. Refresh triggers mirror
+ *   web T8.07: mount, a 60s poll while foregrounded, and return
+ *   to foreground — the cheap `unread-count` read, never the
+ *   inbox list. Failures keep the last known count.
  */
 
 export type CartsStatus = 'loading' | 'ready' | 'error';
@@ -100,6 +107,12 @@ interface CustomerState {
   lastPlacement: PlaceOrderResponse | null;
   setLastPlacement: (order: PlaceOrderResponse | null) => void;
   photoPicker: PhotoPicker;
+  /** Unread inbox count; null while unknown (first fetch in flight). */
+  unreadCount: number | null;
+  refreshUnreadCount: () => Promise<void>;
+  /** Local badge adjustment after the inbox marks one/all read. */
+  noteNotificationRead: (wasUnread: boolean) => void;
+  noteAllNotificationsRead: () => void;
 }
 
 const CustomerContext = createContext<CustomerState | null>(null);
@@ -148,6 +161,8 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     parseAttempt(webSessionStorage()?.getItem(CHECKOUT_ATTEMPT_KEY)),
   );
   const [lastPlacement, setLastPlacement] = useState<PlaceOrderResponse | null>(null);
+  const [unreadCount, setUnreadCount] = useState<number | null>(null);
+  const unreadSeq = useRef(0);
   const favoritesRef = useRef(favorites);
   favoritesRef.current = favorites;
   const cartsRef = useRef(carts);
@@ -226,6 +241,40 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [refreshCarts]);
+
+  const refreshUnreadCount = useCallback(async (): Promise<void> => {
+    const mine = ++unreadSeq.current;
+    try {
+      const result = await getApiClient().operations.getUnreadNotificationCount();
+      if (mine === unreadSeq.current) setUnreadCount(result.unreadCount);
+    } catch {
+      // Keep the last known count; the next poll/foreground retries.
+    }
+  }, []);
+
+  const noteNotificationRead = useCallback((wasUnread: boolean) => {
+    setUnreadCount((current) => unreadAfterMarkRead(current, wasUnread));
+  }, []);
+
+  const noteAllNotificationsRead = useCallback(() => {
+    setUnreadCount((current) => (current === null ? null : 0));
+  }, []);
+
+  // Badge refresh: mount, 60s poll while foregrounded, and on
+  // return to foreground (a push may have landed meanwhile).
+  useEffect(() => {
+    void refreshUnreadCount();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void refreshUnreadCount();
+    }, NOTIFICATION_POLL_MS);
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void refreshUnreadCount();
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [refreshUnreadCount]);
 
   const toggleFavorite = useCallback(async (productId: string): Promise<boolean> => {
     const before = favoritesRef.current;
@@ -308,6 +357,10 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       lastPlacement,
       setLastPlacement,
       photoPicker,
+      unreadCount,
+      refreshUnreadCount,
+      noteNotificationRead,
+      noteAllNotificationsRead,
     }),
     [
       location,
@@ -329,6 +382,10 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       setCheckoutAttempt,
       lastPlacement,
       photoPicker,
+      unreadCount,
+      refreshUnreadCount,
+      noteNotificationRead,
+      noteAllNotificationsRead,
     ],
   );
 

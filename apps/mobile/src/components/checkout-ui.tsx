@@ -56,6 +56,7 @@ export function TextField({
   autoCapitalize,
   multiline,
   maxLength,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -66,6 +67,8 @@ export function TextField({
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   multiline?: boolean;
   maxLength?: number;
+  /** Read-only rendering (e.g. the disabled wallet top-up, T10.05). */
+  disabled?: boolean;
 }) {
   return (
     <View style={styles.field}>
@@ -81,7 +84,13 @@ export function TextField({
         autoCorrect={false}
         multiline={multiline}
         maxLength={maxLength}
-        style={[styles.input, multiline === true && styles.inputMultiline]}
+        editable={disabled !== true}
+        accessibilityState={{ disabled: disabled === true }}
+        style={[
+          styles.input,
+          multiline === true && styles.inputMultiline,
+          disabled === true && styles.inputDisabled,
+        ]}
       />
       {error !== undefined ? (
         <Text style={styles.fieldError} accessibilityRole="alert">
@@ -565,6 +574,7 @@ const styles = StyleSheet.create({
     color: theme.ink,
   },
   inputMultiline: { minHeight: 72, textAlignVertical: 'top' },
+  inputDisabled: { opacity: 0.55, backgroundColor: theme.cream },
   form: { gap: 12 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pinRow: { flexDirection: 'row', gap: 12 },

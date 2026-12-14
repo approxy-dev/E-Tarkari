@@ -6,11 +6,12 @@ import { theme } from '../../../src/lib/theme';
 /**
  * Customer tabs: home, store search, favorites, cart, orders,
  * account (T10.03/T10.04). Labels are text (no icon dependency);
- * the cart line count badges the cart tab.
+ * the cart line count badges the cart tab and the unread inbox
+ * count badges the account tab (T10.05).
  */
 export default function CustomerTabsLayout() {
   const { t } = useApp();
-  const { cartTotal } = useCustomer();
+  const { cartTotal, unreadCount } = useCustomer();
   return (
     <Tabs
       screenOptions={{
@@ -35,7 +36,19 @@ export default function CustomerTabsLayout() {
         }}
       />
       <Tabs.Screen name="orders" options={{ title: t('web.nav.orders') }} />
-      <Tabs.Screen name="account" options={{ title: t('web.nav.account') }} />
+      <Tabs.Screen
+        name="account"
+        options={{
+          title: t('web.nav.account'),
+          tabBarBadge:
+            unreadCount !== null && unreadCount > 0
+              ? unreadCount > 99
+                ? '99+'
+                : unreadCount
+              : undefined,
+          tabBarBadgeStyle: { backgroundColor: theme.orange, color: theme.onPrimary },
+        }}
+      />
     </Tabs>
   );
 }

@@ -6,9 +6,10 @@ import { theme } from '../../src/lib/theme';
 /**
  * Customer group: tabs (home / stores / favorites / cart /
  * orders / account) with store, product, offer, location,
- * checkout, confirmation and order detail pushed above them
- * (T10.03/T10.04). Customer state (pin, favorites, carts,
- * checkout draft) mounts here.
+ * checkout, confirmation, order detail and the account screens
+ * (profile / addresses / wallet / notifications) pushed above
+ * them (T10.03–T10.05). Customer state (pin, favorites, carts,
+ * checkout draft, unread badge) mounts here.
  */
 export default function CustomerLayout() {
   const { t } = useApp();
@@ -36,6 +37,13 @@ export default function CustomerLayout() {
           options={{ title: t('web.checkout.confirmationTitle') }}
         />
         <Stack.Screen name="order/[id]" options={{ title: t('web.orders.title') }} />
+        <Stack.Screen name="profile" options={{ title: t('web.account.profile.title') }} />
+        <Stack.Screen name="addresses" options={{ title: t('web.account.addresses.title') }} />
+        <Stack.Screen name="wallet" options={{ title: t('web.account.wallet.title') }} />
+        <Stack.Screen
+          name="notifications"
+          options={{ title: t('web.account.notifications.title') }}
+        />
       </Stack>
     </CustomerProvider>
   );

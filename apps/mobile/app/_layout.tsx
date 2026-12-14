@@ -1,13 +1,18 @@
 import { Stack, useRouter, useSegments, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../src/components/error-boundary';
 import { GateScreen } from '../src/components/gate-screen';
 import { LanguagePickScreen } from '../src/components/language-pick';
+import { notificationRoute, type PushTap } from '../src/lib/account';
 import { AppProvider, useApp } from '../src/lib/app-provider';
+import {
+  loadExpoNotificationsModule,
+  subscribeNotificationTaps,
+} from '../src/lib/expo-push-provider';
 import { GROUP_HOME, requiredGroup } from '../src/lib/routing';
 import { theme } from '../src/lib/theme';
 
@@ -16,6 +21,15 @@ import { theme } from '../src/lib/theme';
  * run) → role-guarded route groups. The guard decision is pure
  * (lib/routing.ts); this layout only applies it, so deep links and
  * back-stack state can never park a user in the wrong group.
+ *
+ * Push taps (T10.05) subscribe here, behind the guarded
+ * expo-notifications seam: the response listener plus the
+ * cold-start last response feed one pending tap, routed by the
+ * same `notificationRoute` decision as the inbox. The tap is
+ * held until the gate passes and a session sits in its correct
+ * group — a cold start lands on login while tokens are
+ * memory-only, and the destination applies after sign-in rather
+ * than being dropped or forcing a route the guard would undo.
  */
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -41,6 +55,29 @@ function RootNavigator() {
       router.replace(GROUP_HOME[required] as Href);
     }
   }, [gate.kind, required, currentGroup, languageChosen, sessionStatus, router]);
+
+  // Push taps: subscribe once for the app's lifetime. With
+  // expo-notifications absent this is a no-op (phase10-notes §5);
+  // when the package lands, taps start arriving unchanged.
+  const [pendingTap, setPendingTap] = useState<PushTap | null>(null);
+  useEffect(
+    () =>
+      subscribeNotificationTaps(loadExpoNotificationsModule(), (tap) => {
+        setPendingTap(tap);
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (pendingTap === null) return;
+    if (gate.kind !== 'proceed' || sessionStatus !== 'signed-in' || user === null) return;
+    if (required === 'wait' || currentGroup !== required) return;
+    const route = notificationRoute({ data: pendingTap.data, role: user.role });
+    setPendingTap(null);
+    // navigate (not push): a second tap for the same order pops
+    // back to the open detail instead of stacking a duplicate.
+    router.navigate(route.href as Href);
+  }, [pendingTap, gate.kind, sessionStatus, user, required, currentGroup, router]);
 
   if (gate.kind !== 'proceed') return <GateScreen />;
 

@@ -3152,7 +3152,7 @@
     "configErrorBody": "आफ्नो इन्टरनेट जडान जाँचेर फेरि प्रयास गर्नुहोस्।",
     "supportCall": "सहायताका लागि फोन गर्नुहोस्: {phone}",
     "customerHomeTitle": "ताजा तरकारी, तपाईं नजिकै",
-    "customerHomeBody": "प्रोफाइल, ठेगाना, वालेट र सूचनाहरू पछिको अपडेटमा आउँछन्।",
+    "customerHomeBody": "तपाईंको प्रोफाइल, ठेगाना, वालेट र सूचनाहरू।",
     "riderHomeTitle": "राइडर गृह",
     "riderHomeBody": "दर्ता, डेलिभरी र आम्दानी मोबाइल एपका अर्का चरणमा आउँदैछन्। तपाईं लगइन हुनुहुन्छ र तयार हुनुहुन्छ।",
     "signedInAs": "{name} का रूपमा लगइन हुनुहुन्छ",
@@ -3205,6 +3205,17 @@
     "returnPhotoDenied": "फोटो पहुँच अस्वीकृत भयो। फोन सेटिङमा अनुमति दिन सक्नुहुन्छ, वा फोटो बिना अनुरोध पठाउनुहोस्।",
     "returnPhotoAttached": "{count} फोटो संलग्न छन्",
     "returnPhotoRemove": "फोटो {name} हटाउनुहोस्",
-    "returnPhotoName": "फोटो {index}"
+    "returnPhotoName": "फोटो {index}",
+    "settingsTitle": "सेटिङहरू",
+    "languageSettingsHint": "एप अहिले नै बदलिन्छ र तपाईंको प्रोफाइलमा सुरक्षित हुन्छ।",
+    "supportUnavailable": "अहिलेसम्म सहायता फोन तोकिएको छैन। अर्डरमा सहयोग चाहियो भने अर्डर खोलेर समस्या रिपोर्ट गर्नुहोस्।",
+    "openNamed": "{title} खोल्नुहोस्",
+    "addressAdded": "ठेगाना थपियो।",
+    "notificationsToday": "आज",
+    "notificationsYesterday": "हिजो",
+    "notificationsEarlier": "अघिल्ला",
+    "walletCredit": "जम्मा",
+    "walletDebit": "कटौती",
+    "topupMethodUnavailable": "{method} बाट पैसा थप्ने सुविधा छिट्टै आउँदैछ।"
   }
 }

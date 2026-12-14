@@ -3152,7 +3152,7 @@
     "configErrorBody": "Check your internet connection and try again.",
     "supportCall": "Call support: {phone}",
     "customerHomeTitle": "Fresh vegetables, near you",
-    "customerHomeBody": "Profile, addresses, wallet and notifications arrive in a later update.",
+    "customerHomeBody": "Your profile, addresses, wallet and notifications.",
     "riderHomeTitle": "Rider home",
     "riderHomeBody": "Onboarding, deliveries and earnings arrive in the next steps of the mobile app. You are signed in and ready.",
     "signedInAs": "Signed in as {name}",
@@ -3205,6 +3205,17 @@
     "returnPhotoDenied": "Photo access was denied. You can allow it in your phone settings, or send the request without photos.",
     "returnPhotoAttached": "{count} photos attached",
     "returnPhotoRemove": "Remove photo {name}",
-    "returnPhotoName": "Photo {index}"
+    "returnPhotoName": "Photo {index}",
+    "settingsTitle": "Settings",
+    "languageSettingsHint": "Switches the app now and saves to your profile.",
+    "supportUnavailable": "No support phone is configured yet. For help with an order, open the order and report a problem.",
+    "openNamed": "Open {title}",
+    "addressAdded": "Address added.",
+    "notificationsToday": "Today",
+    "notificationsYesterday": "Yesterday",
+    "notificationsEarlier": "Earlier",
+    "walletCredit": "Credit",
+    "walletDebit": "Debit",
+    "topupMethodUnavailable": "{method} top-ups are coming soon."
   }
 }

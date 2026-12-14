@@ -630,3 +630,171 @@ can photograph items for a return request." }` — permissions
   (package absent; hook wired and state machine unit-tested in
   T10.02), background/foreground polling on a real device
   (decision logic unit-tested; ETag behaviour smoke-verified).
+
+---
+
+## 5. T10.05 — Customer account
+
+Profile, addresses, wallet/ledger, notifications inbox + push
+deep links — the mobile counterpart of web T8.07, same rules.
+No API change: `getProfile`/`updateProfile`/`deleteAccount`,
+addresses CRUD, `getWallet` (keyset ledger), `initiateWalletTopup`
+(501 stub), notifications list/unread-count/mark-read/mark-all
+and `reportOrderIssue` already carry everything. The account
+tab is now the hub (profile summary, nav rows with the live
+unread badge, settings, logout); profile/addresses/wallet/inbox
+are pushed above the tabs.
+
+### 5.1 Decisions where the roadmap was silent
+
+- **Account deletion is customer self-service** — checked, not
+  assumed: `DELETE /me` anonymises, scrubs addresses, removes
+  device tokens and revokes every session, answering 409
+  `ACCOUNT_HAS_ACTIVE_ORDERS` while an order is in progress. The
+  danger zone mirrors web (consequences, acknowledge checkbox,
+  local session dropped with no logout call). No support-contact
+  workaround was needed; support is the settings row below.
+- **Phone masked read-only even though `GET /me` returns it
+  full** (web's rule): the account screen is the screenshot
+  surface, and nothing needs the digits. `applyProfile` also
+  keeps only the masked form in the stored session user.
+- **Deep-link routing is one pure decision**
+  (`notificationRoute`, `src/lib/account.ts`) shared by the
+  inbox tap and the push tap. Known wallet types
+  (refund/payout) land on the wallet even though a refund
+  payload carries its order id (the ledger row links back);
+  known order/return types land on order detail; unknown types
+  and push payloads route from the `data` ids alone — order
+  first (an order event also carries its store), then
+  refund/payout entity → wallet, product, offer, store. Every
+  id is UUID-checked and every href is built in the decision,
+  so payload data can never mint a path; anything unusable is
+  the safe home fallback (the inbox then only marks the row
+  read instead of yanking the customer home). Riders land on
+  rider home until T10.07/T10.08 give them offer/earnings
+  screens.
+- **Push payloads carry no type.** The Phase 7 dispatcher sends
+  `data` (allowlisted ids) only — no `templateKey` — so the
+  push half of the decision is data-driven by necessity, and
+  the inbox half adds the type. Recorded because it is the
+  kind of asymmetry a future "just switch on type" would break.
+- **Push-tap handling rides the existing guarded seam.**
+  `subscribeNotificationTaps` (expo-push-provider.ts) wires
+  `addNotificationResponseReceivedListener` plus the cold-start
+  `getLastNotificationResponseAsync`, parses the response
+  defensively (`parsePushTap`), and dedupes the overlap by
+  notification identifier (`NotificationTapGate`) so the launch
+  tap cannot push the order screen twice. The root layout holds
+  the tap until the config gate passes and a session sits in
+  its correct role group — a cold start lands on login while
+  tokens are memory-only (§1.1), and the destination applies
+  after sign-in. Navigation is `router.navigate`, so a second
+  tap for the same order pops back to the open detail. With
+  `expo-notifications` absent the subscription is a no-op and
+  no tap is invented; it activates unchanged when the package
+  lands (§2.1 config still applies).
+- **Unread badge state lives in the customer provider** (web's
+  notifications-provider shape): account-tab badge + hub row +
+  inbox share one count; marking read adjusts it immediately;
+  refresh on mount, 60 s poll while foregrounded, and return to
+  foreground; failures keep the last known count.
+- **Inbox grouping is Nepal calendar days** (Today / Yesterday
+  / Earlier, UTC+5:45 arithmetic, API order preserved inside
+  groups). Title/body re-render in the current locale from
+  `templateKey + params`, snapshot fallback (web's rule).
+  Tapping a row marks it read on open, then navigates.
+- **Wallet top-up disabled with explanation**, never
+  submittable: amount field, eSewa/Khalti options and button
+  all disabled coming-soon (initiation is 501 until T11.05,
+  smoke-verified for both methods, balance untouched). The
+  amount judgement (Rs 10–100,000, Devanagari digits) is pinned
+  in pure logic for the enabled form later. Ledger rows show
+  reason label, signed decimal-string amount, balance-after and
+  a view-order link when the entry names an order.
+- **Addresses reuse T10.04 wholesale**: the checkout
+  `AddressForm` + `judgeAddressForm` (pin from delivery
+  location, city preset or typed coordinates; Nepal box;
+  Devanagari ward/phone), list merging/sorting and the 10-cap
+  from web's account logic. Deleting or un-defaulting refetches
+  (server-side promotion is never guessed).
+- **Settings rows**: notifications permission state + enable
+  via the T10.02 `requestPushPermission('settings')` hook;
+  language switch (immediate + saved to profile best-effort, a
+  failed save keeps the local switch and says so); app version;
+  support phone from `GET /app/config` `supportPhone` with a
+  tel: link, or honest copy when none is configured (the dev
+  seed configures none). **No terms/privacy rows**: no such
+  URLs exist in app config, the API config, or the web store —
+  checked; none invented. If T11 adds legal pages, the rows
+  belong here with config-carried URLs. Report-issue is
+  order-scoped (`POST /me/orders/{id}/report-issue`); it was
+  not in the mobile app yet, so T10.05 adds the report panel to
+  order detail (category + description, deduplicated answer
+  quotes the original reference). There is no general
+  support-ticket endpoint, so the settings support row is the
+  phone/report path, recorded rather than faked.
+- **Strings:** 11 new `mobile.*` keys en+ne (settings, support
+  unavailable, grouping, ledger credit/debit, top-up method,
+  open/address-added); everything else reuses `web.account.*` /
+  `web.help.*` / `common.*` so mobile and web say the same
+  thing. `mobile.customerHomeBody` no longer promises a later
+  update. Nepali machine-written (T11.08).
+
+### 5.2 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **169 passed** (139 prior + 30 new in
+  `src/lib/account.test.ts` — profile judgement incl.
+  changed-fields-only/email-clear/masking, address upsert/
+  default-demotion/cap + T10.04 form-validation reuse incl.
+  Devanagari pin/ward, wallet ledger direction/sign formatting
+  en+ne/page merge, top-up amount rules + 501 recognition,
+  notification re-render/snapshot fallback, badge/unread
+  arithmetic, Nepal-day grouping, the full deep-link routing
+  table (order types, wallet types overriding order id, push
+  data-only routing, unknown-type and malformed-id fallback,
+  rider home, inbox templateKey/type), push-response parsing,
+  tap-gate dedupe, and the guarded response seam against a fake
+  module incl. absent module, cold-start+listener dedupe,
+  missing response surface, throwing cold-start lookup,
+  report-description bounds).
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all routes incl. profile, addresses,
+  wallet and notifications, with the guarded
+  `expo-notifications` require. Native bundle not attempted.
+- HTTP smoke of the exact calls the app makes, fresh customer,
+  dev API on :4000: **55/55** — signup (masked auth phone);
+  profile get (full phone, masked by the app), patch
+  name/email/language, email clear + re-set, short-name/bad-
+  email 422, email-taken 409; addresses empty → first auto-
+  default + E.164 recipient, second non-default, default-first
+  list, make-default (exactly one), edit, outside-Nepal 422,
+  delete default → promotion; wallet empty 0.00, eSewa + Khalti
+  top-up **501** with balance untouched, marked fixture credits
+  (500.00 adjustment + 25.50 store_credit) → ledger keyset walk
+  at limit=1 exact (25.50/balanceAfter 525.50 → 500.00/500.00,
+  cursor ends); notifications seeded by order lifecycle against
+  the T10.03 fixture store: unread 0 → COD order 130.00 →
+  unread 1, inbox `orderPlaced` with payload
+  `data.orderId` = the order (the routing acceptance), unread
+  filter, mark-read → 0, idempotent re-mark, unknown id 404;
+  second order + cancel → unread 2, inbox paging newest-first
+  exact, mark-all `markedRead=2` then 0; report-issue 201 with
+  reference; delete blocked **409** with the active order,
+  cancel, delete **204**, profile 401 after, rejoin with the
+  same phone as a new account. Smoke orders/notifications
+  remain in the dev DB (append-only history); the smoke
+  customer was deleted by the flow itself.
+- Acceptance proxy: push tap → order detail is unit-tested
+  end to end except the OS delivery (routing decision +
+  response parsing + seam dedupe), the inbox tap navigates the
+  same decision, and the scripted payload assertion proves
+  `data.orderId` names the placed order. A real push tap needs
+  the package + credentials (§2.1/T11.05).
+- Not verified: on-device rendering/native bundle, real push
+  delivery/tap (package absent, server provider stub), badge
+  polling on a real device (decision logic unit-tested; counts
+  smoke-verified).

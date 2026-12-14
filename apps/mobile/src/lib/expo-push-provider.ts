@@ -1,3 +1,4 @@
+import { NotificationTapGate, parsePushTap, type PushTap } from './account';
 import {
   isRegisterableToken,
   type DevicePlatform,
@@ -40,6 +41,16 @@ export interface NotificationsModuleLike {
     channel: { name: string; importance: number },
   ): Promise<unknown>;
   AndroidImportance?: { MAX: number };
+  /**
+   * Push-tap surface (T10.05), optional in this local shape so a
+   * module without it still registers tokens; the real package
+   * ships both. Responses are `unknown` here and parsed by
+   * `parsePushTap` (account.ts) — never trusted structurally.
+   */
+  addNotificationResponseReceivedListener?(listener: (response: unknown) => void): {
+    remove(): void;
+  };
+  getLastNotificationResponseAsync?(): Promise<unknown>;
 }
 
 declare const require: (id: string) => unknown;
@@ -165,4 +176,59 @@ export class ExpoPushTokenProvider implements PushTokenProvider {
       // Display concern only; registration proceeds.
     }
   }
+}
+
+/**
+ * Push-tap subscription (T10.05): the response listener for taps
+ * while the app runs, plus the cold-start last response for the
+ * tap that launched it. Both feed the same `onTap` with the
+ * parsed `data` record; `NotificationTapGate` dedupes the
+ * overlap (the launch response can arrive through both paths, and
+ * handling it twice would push the target screen twice).
+ *
+ * Behind the same guarded-require seam as token registration:
+ * with the package absent this is a no-op subscription and no tap
+ * is ever invented. The caller owns routing (`notificationRoute`,
+ * account.ts) and must hold the tap until a session exists — a
+ * cold start lands on login while tokens are memory-only, and the
+ * tap's destination applies after sign-in.
+ */
+export function subscribeNotificationTaps(
+  notifications: NotificationsModuleLike | null,
+  onTap: (tap: PushTap) => void,
+  gate: NotificationTapGate = new NotificationTapGate(),
+): () => void {
+  if (notifications === null) return () => undefined;
+  let active = true;
+  const handle = (response: unknown) => {
+    if (!active) return;
+    const tap = parsePushTap(response);
+    if (tap === null || !gate.claim(tap.identifier)) return;
+    onTap(tap);
+  };
+
+  let subscription: { remove(): void } | null = null;
+  try {
+    subscription = notifications.addNotificationResponseReceivedListener?.(handle) ?? null;
+  } catch {
+    subscription = null;
+  }
+
+  // Cold start: the response that launched the app, if any. A
+  // failure here must never break startup.
+  try {
+    void notifications
+      .getLastNotificationResponseAsync?.()
+      .then((response) => {
+        if (response !== null && response !== undefined) handle(response);
+      })
+      .catch(() => undefined);
+  } catch {
+    // Synchronous throw from a partial module: listener still armed.
+  }
+
+  return () => {
+    active = false;
+    subscription?.remove();
+  };
 }

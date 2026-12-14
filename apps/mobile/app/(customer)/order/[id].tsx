@@ -15,6 +15,7 @@ import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
 import {
   CancelPanel,
   ReorderPanel,
+  ReportIssuePanel,
   ReturnPanel,
   ReturnsList,
   ReviewPanel,
@@ -520,6 +521,7 @@ export default function OrderDetailScreen() {
         order={order}
         onViewCart={() => router.push('/(customer)/(tabs)/cart' as Href)}
       />
+      <ReportIssuePanel order={order} />
       {order.status === 'delivered' ? (
         <>
           <ReviewPanel

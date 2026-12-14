@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { localizeDigits } from '@etarkari/shared/i18n';
+import { judgeReportDescription, REPORT_CATEGORIES, type ReportCategory } from '../lib/account';
 import { apiBaseUrl, getAccessToken, getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
@@ -981,6 +982,99 @@ export function ReturnPanel({
           />
         </>
       ) : null}
+    </Card>
+  );
+}
+
+/**
+ * Report a problem with this order (T10.05, API T7.09): category
+ * + description to support, deduplicated per order+category per
+ * Nepal day server-side — the duplicate answer quotes the
+ * original reference instead of pretending a second report
+ * landed. The description is never logged client-side, and the
+ * form warns against codes/identity numbers (the API stores it
+ * in the admin audit trail).
+ */
+export function ReportIssuePanel({ order }: { order: OrderDetail }) {
+  const { t, locale } = useApp();
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState<ReportCategory>('other');
+  const [description, setDescription] = useState('');
+  const [descriptionError, setDescriptionError] = useState<string | undefined>(undefined);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
+
+  const submit = async () => {
+    if (sending) return;
+    const judged = judgeReportDescription(description);
+    if (judged === null) {
+      setDescriptionError(t('web.orders.reportDescriptionRequired'));
+      return;
+    }
+    setDescriptionError(undefined);
+    setSending(true);
+    setNotice(null);
+    try {
+      const response = await getApiClient().operations.reportOrderIssue({
+        path: { id: order.id },
+        body: { category, description: judged },
+      });
+      setNotice({
+        message: t(response.deduplicated ? 'web.orders.reportDuplicate' : 'web.orders.reportSent', {
+          referenceId: response.referenceId,
+        }),
+        isError: false,
+      });
+      setDescription('');
+      setOpen(false);
+    } catch (error) {
+      setNotice({ message: renderApiError(error, locale).message, isError: true });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardTitle title={t('web.orders.reportTitle')} />
+      <Text style={styles.cardLine}>{t('web.orders.reportHint')}</Text>
+      <Notice notice={notice} />
+      {!open ? (
+        <SecondaryButton label={t('web.orders.reportButton')} onPress={() => setOpen(true)} />
+      ) : (
+        <>
+          <Text style={styles.fieldLabel}>{t('web.orders.reportCategoryLabel')}</Text>
+          {REPORT_CATEGORIES.map((candidate) => (
+            <OptionRow
+              key={candidate}
+              label={t(`support.issueCategory.${candidate}`)}
+              selected={category === candidate}
+              disabled={sending}
+              onPress={() => setCategory(candidate)}
+            />
+          ))}
+          <TextField
+            label={t('web.orders.reportDescriptionLabel')}
+            value={description}
+            onChangeText={setDescription}
+            placeholder={t('web.orders.reportDescriptionPlaceholder')}
+            error={descriptionError}
+            multiline
+            maxLength={1000}
+          />
+          <Text style={styles.cardLine}>{t('web.orders.reportWarning')}</Text>
+          <PrimaryButton
+            label={sending ? t('web.orders.reportSubmitting') : t('web.orders.reportSubmit')}
+            onPress={() => void submit()}
+            busy={sending}
+          />
+          <SecondaryButton
+            label={t('common.cancel')}
+            disabled={sending}
+            onPress={() => setOpen(false)}
+          />
+        </>
+      )}
     </Card>
   );
 }

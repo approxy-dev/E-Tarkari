@@ -97,9 +97,14 @@ export function InfoBanner({ message }: { message: string }) {
   );
 }
 
-/** en/ne toggle; labels are the languages' own names in both locales. */
-export function LanguageToggle() {
+/**
+ * en/ne toggle; labels are the languages' own names in both
+ * locales. `onSelect` overrides the plain locale switch (the
+ * account hub saves the choice to the profile as well, T10.05).
+ */
+export function LanguageToggle({ onSelect }: { onSelect?: (locale: 'en' | 'ne') => void } = {}) {
   const { locale, setLocale, t } = useApp();
+  const select = onSelect ?? setLocale;
   return (
     <View style={styles.toggleRow} accessibilityLabel={t('common.language')}>
       {(['en', 'ne'] as const).map((option) => {
@@ -111,7 +116,7 @@ export function LanguageToggle() {
             accessibilityRole="button"
             accessibilityLabel={label}
             accessibilityState={{ selected }}
-            onPress={() => setLocale(option)}
+            onPress={() => select(option)}
             style={[styles.toggle, selected && styles.toggleSelected]}
           >
             <Text style={[styles.toggleText, selected && styles.toggleTextSelected]}>{label}</Text>
