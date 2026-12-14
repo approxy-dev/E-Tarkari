@@ -435,6 +435,19 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // the list and the claim answer the not-onboarded 404.
   'GET /api/v1/me/rider/available-orders': 404,
   'POST /api/v1/me/rider/available-orders/{orderId}/claim': 404,
+  // T6.06 delivery execution. The matrix rider has not
+  // onboarded: current/picked-up/delivered/drop answer the
+  // not-onboarded 404 (drop's empty body is valid); verify-code
+  // and failed require bodies, so validation refuses first
+  // (422). The confirm's empty body is valid and the dummy
+  // store is nobody's (404).
+  'GET /api/v1/me/rider/orders/current': 404,
+  'POST /api/v1/me/rider/orders/{id}/picked-up': 404,
+  'POST /api/v1/me/rider/orders/{id}/verify-code': 422,
+  'POST /api/v1/me/rider/orders/{id}/delivered': 404,
+  'POST /api/v1/me/rider/orders/{id}/drop': 404,
+  'POST /api/v1/me/rider/orders/{id}/failed': 422,
+  'POST /api/v1/stores/{id}/orders/{orderId}/failed-delivery/confirm': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

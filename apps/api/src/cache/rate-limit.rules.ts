@@ -628,6 +628,66 @@ export const RATE_LIMITS = {
     limit: 60,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Current-order reads (T6.06): per user at the offer-read
+   * bound. The rider client polls its active delivery while
+   * riding; 120/min caps a stuck poll loop. The answer is the
+   * caller's own delivery only, phone masked until pickup.
+   */
+  riderCurrentOrderReads: {
+    bucket: 'riderCurrentOrderReads',
+    key: 'user',
+    limit: 120,
+    windowSeconds: 60,
+  },
+  /**
+   * Delivery mutations (T6.06): picked-up, delivered, drop and
+   * failed-delivery report share one per-user bucket, the
+   * accept/reject bound. A rider finishes a handful of
+   * deliveries an hour; 60/15 min absorbs double-taps and
+   * flaky-network retries while bounding drop churn (each drop
+   * also re-dispatches, writing fresh offers).
+   */
+  riderDeliveryMutations: {
+    bucket: 'riderDeliveryMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Delivery-code verification, route bucket (T6.06): per user
+   * across orders. The code is 4 digits, so this is a guessing
+   * bound, not a usage bound: a rider verifies a handful of
+   * codes an hour and a typo or two per door is already inside
+   * 20/15 min. The tighter per-order bound is
+   * `deliveryCodeVerifyAttempts` below, enforced in the service
+   * where the order id is known, and the database attempt
+   * counter (0013) locks verification outright — this bucket is
+   * the outer wall, not the only one.
+   */
+  riderDeliveryCodeVerify: {
+    bucket: 'riderDeliveryCodeVerify',
+    key: 'user',
+    limit: 20,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Delivery-code verification, per order + rider (T6.06),
+   * service-enforced like `consolePasswordChange` because the
+   * route guard cannot key on the order id. Five tries per
+   * 15 minutes against a 10,000-code space, on top of the
+   * database counter that locks the order's verification after
+   * the policy bound of wrong codes in its life
+   * (`MAX_DELIVERY_CODE_ATTEMPTS`): the bucket slows probing,
+   * the counter ends it. `key: 'user'` records the identity
+   * half; the service key adds the order id.
+   */
+  deliveryCodeVerifyAttempts: {
+    bucket: 'deliveryCodeVerifyAttempts',
+    key: 'user',
+    limit: 5,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

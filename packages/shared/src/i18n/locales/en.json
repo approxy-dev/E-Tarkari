@@ -143,7 +143,9 @@
     "RIDER_BUSY": "You cannot change availability while a delivery is in progress. Finish or drop the delivery first.",
     "LOCATION_REQUIRED": "A current location is required to go online. Turn on location and try again.",
     "ASSIGNMENT_NOT_AVAILABLE": "This delivery offer is no longer available. It may have expired or another rider took it.",
-    "RIDER_OFFLINE": "That rider is offline and cannot be assigned. Ask them to go online first."
+    "RIDER_OFFLINE": "That rider is offline and cannot be assigned. Ask them to go online first.",
+    "DELIVERY_CODE_NOT_VERIFIED": "Ask the customer for the delivery code and verify it before completing this delivery.",
+    "DELIVERY_CODE_LOCKED": "Too many incorrect delivery codes for this order. Verification is locked; contact the store for help."
   },
   "units": {
     "kg": "kg",

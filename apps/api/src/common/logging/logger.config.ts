@@ -76,6 +76,11 @@ const REDACT_PATHS = [
   '*.latitude',
   '*.longitude',
   '*.phone',
+  // The rider current-order answer (T6.06) carries the customer
+  // phone (masked until pickup, full after); a service logging
+  // that shape must not put the full number in a log line.
+  '*.customerPhone',
+  '*.recipientPhone',
   // Signed private-document URLs are bearer capabilities (T6.02):
   // a service logging a response shape must not mint a log line
   // that can fetch a KYC document for five minutes.

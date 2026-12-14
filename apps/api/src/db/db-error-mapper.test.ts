@@ -199,7 +199,9 @@ describe('mapDbError', () => {
       ['order items are locked once the order is ready_for_pickup', 'INVALID_ORDER_STATE'],
       ['delivered orders are financially frozen', 'INVALID_ORDER_STATE'],
       ['online payment is not confirmed yet', 'ORDER_NOT_PAYABLE'],
-      ['handover code has not been verified', 'DELIVERY_CODE_INVALID'],
+      // T6.06 renamed the answer: unverified is its own code,
+      // distinct from a wrong code (DELIVERY_CODE_INVALID).
+      ['handover code has not been verified', 'DELIVERY_CODE_NOT_VERIFIED'],
       [
         'confirm/weigh every item (quantity_fulfilled) before marking the order ready',
         'ORDER_ITEMS_UNWEIGHED',
@@ -461,6 +463,23 @@ describe('mapDbError', () => {
       expect(mapDbError({ code: '23505', constraint }).code, constraint).toBe(
         'ASSIGNMENT_NOT_AVAILABLE',
       );
+    }
+  });
+
+  it('maps delivery-execution CHECKs (T6.06)', () => {
+    // The order CHECKs behind the transitions are state
+    // conflicts; the 0013 CHECKs are validation backstops.
+    for (const constraint of ['chk_rider_present', 'chk_delivered_stamp', 'chk_reason_present']) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe(
+        'INVALID_ORDER_STATE',
+      );
+    }
+    for (const constraint of [
+      'chk_assignment_cancel_reason',
+      'chk_delivery_failure_report',
+      'chk_delivery_code_attempts',
+    ]) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('VALIDATION_ERROR');
     }
   });
 

@@ -166,7 +166,9 @@
     "RIDER_BUSY": 409,
     "LOCATION_REQUIRED": 422,
     "ASSIGNMENT_NOT_AVAILABLE": 409,
-    "RIDER_OFFLINE": 409
+    "RIDER_OFFLINE": 409,
+    "DELIVERY_CODE_NOT_VERIFIED": 409,
+    "DELIVERY_CODE_LOCKED": 429
   },
   "components": {
     "securitySchemes": {
@@ -2600,6 +2602,19 @@
         "additionalProperties": false,
         "description": "Close a `pending` (rejected application), `approved` or `suspended` store, forcing `isOpen` false in the same statement. Closing is not deletion: the row, catalog and history remain, and an admin may reopen with approve. Closing a `closed` store is 409 `STORE_STATUS_CONFLICT`. `reason` is required."
       },
+      "ConfirmDeliveryFailureBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The cancellation reason shown to the customer, 1–500 characters. Stored on the order/audit record."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Confirm a rider-reported failed delivery, cancelling the order. The body may be empty: the rider’s report reason becomes the cancellation reason unless one is sent here. Prepaid money is queued as a refund by the database; the rider is freed."
+      },
       "ConfirmUploadResponse": {
         "type": "object",
         "properties": {
@@ -4503,6 +4518,19 @@
         "description": "The registered device. The push token itself is deliberately not echoed back: the caller already holds it, and a secret that never travels in a response cannot leak from one.",
         "additionalProperties": false
       },
+      "DropOrderBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the rider is dropping the order, 1–500 characters. Stored on the order/audit record."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Drop an assigned order before pickup; the body may be empty. The order returns to `ready_for_pickup` and is re-dispatched to other riders — the dropper is never re-offered it and cannot claim it from the pull listing. After pickup there is no drop: report a failed delivery instead."
+      },
       "ErrorEnvelope": {
         "type": "object",
         "properties": {
@@ -4512,7 +4540,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED."
           },
           "messageKey": {
             "type": "string",
@@ -4550,6 +4578,82 @@
           "requestId"
         ],
         "description": "The single error shape, used by every non-2xx response. The status code is always derived from the code, so the two cannot disagree.",
+        "additionalProperties": false
+      },
+      "FailedDeliveryConfirmation": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "cancelled"
+            ]
+          },
+          "cancellationReason": {
+            "type": "string"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "orderTotal": {
+            "type": "string"
+          },
+          "refundQueuedAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Prepaid money the database queued as a pending refund, NPR decimal string, or null when nothing was prepaid (COD)."
+          },
+          "riderStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "offline",
+              "online",
+              "busy",
+              null
+            ],
+            "description": "The rider’s availability after being freed, or null with no rider row."
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "status",
+          "cancellationReason",
+          "paymentMethod",
+          "paymentStatus",
+          "orderTotal",
+          "refundQueuedAmount",
+          "riderStatus"
+        ],
+        "description": "A confirmed failed delivery: the order is cancelled, prepaid money queued for refund, and the rider freed. Repeating the confirm answers the same cancellation.",
         "additionalProperties": false
       },
       "FailRefundBody": {
@@ -8658,6 +8762,22 @@
         "additionalProperties": false,
         "description": "Replace the whole week. Exactly seven day entries, each `dayOfWeek` once; a day with no intervals is closed that day. At least one interval in the week is required — an empty grid would mean \"no hours configured\", which the store reads as open around the clock; to close entirely, close the store instead."
       },
+      "ReportDeliveryFailureBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the delivery failed, 1–500 characters. Stored on the order/audit record."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Report a failed delivery after pickup (customer unreachable, refused, wrong address…). The order stays `picked_up` with the report stamped until an admin or the store confirms, which cancels it. Reporting again updates the reason."
+      },
       "ReturnCustomer": {
         "type": "object",
         "properties": {
@@ -9672,6 +9792,336 @@
         "description": "Orders the rider may claim right now.",
         "additionalProperties": false
       },
+      "RiderCurrentOrder": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "rider_assigned",
+              "picked_up"
+            ],
+            "description": "The active delivery state; a delivered/dropped order leaves this read."
+          },
+          "store": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nameEn": {
+                "type": "string"
+              },
+              "nameNe": {
+                "type": "string"
+              },
+              "addressText": {
+                "type": "string",
+                "description": "The pickup address."
+              },
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              },
+              "phone": {
+                "type": "string",
+                "description": "The store phone, for pickup coordination."
+              }
+            },
+            "required": [
+              "id",
+              "nameEn",
+              "nameNe",
+              "addressText",
+              "latitude",
+              "longitude",
+              "phone"
+            ],
+            "additionalProperties": false
+          },
+          "dropOff": {
+            "type": "object",
+            "properties": {
+              "customerFirstName": {
+                "type": "string",
+                "description": "The recipient’s first name only; the full name stays private."
+              },
+              "customerPhone": {
+                "type": "string",
+                "description": "Masked (`+977********678`) until pickup, the full number after — see `customerPhoneMasked`."
+              },
+              "customerPhoneMasked": {
+                "type": "boolean",
+                "description": "True while `customerPhone` is masked (before pickup)."
+              },
+              "addressText": {
+                "type": "string"
+              },
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              },
+              "instructions": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "distanceM": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Store-to-customer metres from the order snapshot, or null."
+              }
+            },
+            "required": [
+              "customerFirstName",
+              "customerPhone",
+              "customerPhoneMasked",
+              "addressText",
+              "latitude",
+              "longitude",
+              "instructions",
+              "distanceM"
+            ],
+            "additionalProperties": false
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productNameEn": {
+                  "type": "string"
+                },
+                "productNameNe": {
+                  "type": "string"
+                },
+                "variantNameEn": {
+                  "type": "string"
+                },
+                "variantNameNe": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "kg",
+                    "g",
+                    "piece",
+                    "dozen",
+                    "bunch",
+                    "litre",
+                    "pack"
+                  ]
+                },
+                "quantity": {
+                  "type": "string",
+                  "description": "Ordered quantity, decimal string."
+                },
+                "quantityFulfilled": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Weighed/packed quantity, decimal string, or null."
+                }
+              },
+              "required": [
+                "productNameEn",
+                "productNameNe",
+                "variantNameEn",
+                "variantNameNe",
+                "unit",
+                "quantity",
+                "quantityFulfilled"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "itemCount": {
+            "type": "integer"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "orderTotal": {
+            "type": "string",
+            "description": "The order total, NPR decimal string."
+          },
+          "codAmountToCollect": {
+            "type": "string",
+            "description": "Cash to collect at the door, NPR decimal string: the total for COD, `\"0.00\"` for prepaid."
+          },
+          "riderFeeEstimate": {
+            "type": "string",
+            "description": "What the rider earns for this delivery, NPR decimal string — the same formula the DB snapshots as `rider_fee` at delivery."
+          },
+          "readyAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pickedUpAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deliveryVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the handover code was verified, or null. Never the code itself."
+          },
+          "deliveryFailure": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "reportedAt": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reportedAt",
+              "reason"
+            ],
+            "description": "The rider’s pending failed-delivery report, awaiting admin/store confirm, or null.",
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "status",
+          "store",
+          "dropOff",
+          "items",
+          "itemCount",
+          "paymentMethod",
+          "paymentStatus",
+          "orderTotal",
+          "codAmountToCollect",
+          "riderFeeEstimate",
+          "readyAt",
+          "pickedUpAt",
+          "deliveryVerifiedAt",
+          "deliveryFailure"
+        ],
+        "description": "The rider’s active delivery: pickup store, drop-off, items, payment and COD amount. No delivery code, no full customer name, and the customer phone is masked until pickup.",
+        "additionalProperties": false
+      },
+      "RiderDeliveryCompletion": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "delivered"
+            ]
+          },
+          "deliveredAt": {
+            "type": "string"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "orderTotal": {
+            "type": "string"
+          },
+          "codCollectedAmount": {
+            "type": "string",
+            "description": "COD cash recorded as collected by the rider, NPR decimal string; `\"0.00\"` for prepaid."
+          },
+          "riderFee": {
+            "type": "string",
+            "description": "The earning the database recorded for this delivery, NPR decimal string."
+          },
+          "riderStatus": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "online",
+              "busy"
+            ],
+            "description": "Availability after delivery: `online` again unless the rider was forced offline mid-delivery (KYC/licence), which delivery does not undo."
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "status",
+          "deliveredAt",
+          "paymentMethod",
+          "paymentStatus",
+          "orderTotal",
+          "codCollectedAmount",
+          "riderFee",
+          "riderStatus"
+        ],
+        "description": "A completed delivery. The database wrote the earning and, for COD, the paid payment collected by the rider; repeating the call answers the same completion.",
+        "additionalProperties": false
+      },
       "RiderDocument": {
         "type": "object",
         "properties": {
@@ -9872,6 +10322,46 @@
         },
         "additionalProperties": false,
         "description": "Go online. The body may be empty when a location ping landed within the last 5 minutes; otherwise send the current `latitude`/`longitude` pair with the call (recorded like a location ping) or ping first. Without a fresh location the answer is 422 `LOCATION_REQUIRED`; without approved KYC it is 403 `KYC_REQUIRED`; mid-delivery (`busy`) it is 409 `RIDER_BUSY`. Already online is an idempotent success."
+      },
+      "RiderOrderDropResult": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready_for_pickup"
+            ]
+          },
+          "riderStatus": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "online",
+              "busy"
+            ],
+            "description": "Availability after the drop (`online` unless forced offline mid-delivery)."
+          },
+          "reofferedCount": {
+            "type": "integer",
+            "description": "How many other riders the re-dispatch offered the order to."
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "status",
+          "riderStatus",
+          "reofferedCount"
+        ],
+        "description": "A dropped order, back to waiting for a rider and re-dispatched.",
+        "additionalProperties": false
       },
       "RiderProfile": {
         "type": "object",
@@ -12417,6 +12907,22 @@
         ],
         "description": "One sellable variant. Money and quantities are decimal strings, never JSON numbers.",
         "additionalProperties": false
+      },
+      "VerifyDeliveryCodeBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{4}$",
+            "description": "The 4-digit handover code the customer reads out at the door. Compared against the stored HMAC; never stored, returned or logged.",
+            "example": "1234"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "description": "Verify the delivery code. Only after pickup. A wrong code is 422 `DELIVERY_CODE_INVALID` and spends one of the order’s attempts; exhausting them locks verification (429 `DELIVERY_CODE_LOCKED`). Re-verifying an already-verified order is an idempotent success."
       },
       "WalletBalanceMismatch": {
         "type": "object",
@@ -33428,6 +33934,856 @@
           },
           "409": {
             "description": "`INVALID_ORDER_STATE` when the order is not waiting for a rider; `RIDER_OFFLINE` / `RIDER_BUSY` when the rider cannot take it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/orders/current": {
+      "get": {
+        "operationId": "getRiderCurrentOrder",
+        "summary": "Get my active delivery",
+        "description": "Rider role only; 404 before onboarding and when no delivery is active. The assigned/picked-up order with pickup store, drop-off, items, payment method and the COD amount to collect. The customer is named by first name only and the phone is masked until pickup, full after. The delivery code is never returned — only its hash exists server-side.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderCurrentOrder"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: not onboarded, or no active delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/orders/{id}/picked-up": {
+      "post": {
+        "operationId": "pickUpRiderOrder",
+        "summary": "Mark my assigned order picked up",
+        "description": "Rider role only, own assigned order only (another rider’s is 404). Moves `rider_assigned` to `picked_up` and unmasks the customer phone in the answer. Repeating while picked up is an idempotent success. No body. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assigned order id."
+            },
+            "required": true,
+            "description": "The assigned order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Picked up; phone unmasked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderCurrentOrder"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not `rider_assigned`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/orders/{id}/verify-code": {
+      "post": {
+        "operationId": "verifyRiderDeliveryCode",
+        "summary": "Verify the customer delivery code",
+        "description": "Rider role only, own picked-up order only. Judges the 4-digit code against the stored HMAC and stamps `deliveryVerifiedAt`, which delivery requires. A wrong code is 422 `DELIVERY_CODE_INVALID` and spends one of the order’s attempts (rate-limited per order and rider); exhausting them locks verification with 429 `DELIVERY_CODE_LOCKED`, even for the correct code. Verifying before pickup is 409; re-verifying is an idempotent success. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assigned order id."
+            },
+            "required": true,
+            "description": "The assigned order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyDeliveryCodeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified; the order may be delivered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderCurrentOrder"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: not picked up yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`DELIVERY_CODE_INVALID` for a wrong code (params carry `attemptsRemaining`), or `VALIDATION_ERROR` for a malformed code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`DELIVERY_CODE_LOCKED` when the attempts are spent, or `RATE_LIMITED` for trying too fast.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/orders/{id}/delivered": {
+      "post": {
+        "operationId": "deliverRiderOrder",
+        "summary": "Complete my delivery",
+        "description": "Rider role only, own picked-up order only. Requires the code verified first (409 `DELIVERY_CODE_NOT_VERIFIED`). The database records the rider earning, the paid COD payment collected by the rider, and frees the rider back to online (unless forced offline mid-delivery). Repeating answers the same completion. No body. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assigned order id."
+            },
+            "required": true,
+            "description": "The assigned order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivered; earning and COD recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryCompletion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`DELIVERY_CODE_NOT_VERIFIED` before verification, or `INVALID_ORDER_STATE` when not picked up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/orders/{id}/drop": {
+      "post": {
+        "operationId": "dropRiderOrder",
+        "summary": "Drop my assigned order before pickup",
+        "description": "Rider role only, own assigned order only, before pickup only — after pickup, report a failed delivery instead. The order returns to `ready_for_pickup`, the rider is freed, and the order is immediately re-offered to other riders; the dropper is never re-offered it and cannot claim it from the pull listing. The optional reason is audited. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assigned order id."
+            },
+            "required": true,
+            "description": "The assigned order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DropOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dropped and re-dispatched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderOrderDropResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: not assigned, or already picked up (report a failed delivery instead).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/orders/{id}/failed": {
+      "post": {
+        "operationId": "reportRiderDeliveryFailure",
+        "summary": "Report a failed delivery",
+        "description": "Rider role only, own picked-up order only, with a required reason (customer unreachable, refused, wrong address…). The order stays `picked_up` with the report stamped until an admin or the store confirms, which cancels it; reporting again updates the reason. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assigned order id."
+            },
+            "required": true,
+            "description": "The assigned order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportDeliveryFailureBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reported; awaiting admin/store confirm.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderCurrentOrder"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not picked up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/orders/{orderId}/failed-delivery/confirm": {
+      "post": {
+        "operationId": "confirmFailedDelivery",
+        "summary": "Confirm a reported failed delivery",
+        "description": "Admin, store owner or store manager (plain staff 403; a cross-store order is 404). Confirms the rider’s failed-delivery report and cancels the order from `picked_up`: prepaid money is queued as a refund, the coupon released and the rider freed, all by the database. The optional reason replaces the report reason as the cancellation reason shown to the customer. Confirming an order with no report is 409; repeating a confirm answers the same cancellation. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The reported order id."
+            },
+            "required": true,
+            "description": "The reported order id.",
+            "name": "orderId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmDeliveryFailureBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled; refund queued for prepaid money.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailedDeliveryConfirmation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: plain staff may not confirm a cancellation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store/order for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: not picked up, or no failed-delivery report to confirm.",
             "content": {
               "application/json": {
                 "schema": {

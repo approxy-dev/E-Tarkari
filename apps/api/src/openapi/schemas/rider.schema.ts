@@ -4,6 +4,8 @@ import {
   KYC_STATUSES,
   ORDER_STATUSES,
   PAYMENT_METHODS,
+  PAYMENT_STATUSES,
+  PRODUCT_UNITS,
   RIDER_DOC_TYPES,
   RIDER_STATUSES,
   VEHICLE_TYPES,
@@ -1003,3 +1005,300 @@ export const RiderAvailableOrdersSchema = registry.register(
     }),
 );
 export type RiderAvailableOrders = z.infer<typeof RiderAvailableOrdersSchema>;
+
+/**
+ * Delivery execution schemas (T6.06), recorded in
+ * `docs/phase6-notes.md` §6.
+ *
+ * Privacy is the shape, again: the current order names the
+ * customer by first name only, and `customerPhone` is masked
+ * (`+977********678`, `customerPhoneMasked: true`) until the
+ * rider has picked the order up — the full number is for the
+ * doorstep call, not for browsing assigned work. The delivery
+ * code is absent from every shape: only its HMAC is stored
+ * (phase4-notes §7.2) and no read can return it. Money is
+ * decimal strings; `codAmountToCollect` is the order total for
+ * COD and `"0.00"` for prepaid, so the client never derives
+ * what to collect from the payment method itself.
+ */
+
+const reasonSchema = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .openapi({ description: `${label}, 1–500 characters. Stored on the order/audit record.` });
+
+export const VerifyDeliveryCodeBodySchema = registry.register(
+  'VerifyDeliveryCodeBody',
+  z
+    .object({
+      code: z
+        .string()
+        .regex(/^\d{4}$/)
+        .openapi({
+          description:
+            'The 4-digit handover code the customer reads out at the door. ' +
+            'Compared against the stored HMAC; never stored, returned or logged.',
+          example: '1234',
+        }),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Verify the delivery code. Only after pickup. A wrong code is 422 ' +
+        '`DELIVERY_CODE_INVALID` and spends one of the order’s attempts; ' +
+        'exhausting them locks verification (429 `DELIVERY_CODE_LOCKED`). ' +
+        'Re-verifying an already-verified order is an idempotent success.',
+      additionalProperties: false,
+    }),
+);
+export type VerifyDeliveryCodeBody = z.infer<typeof VerifyDeliveryCodeBodySchema>;
+
+export const DropOrderBodySchema = registry.register(
+  'DropOrderBody',
+  z
+    .object({ reason: reasonSchema('Why the rider is dropping the order').optional() })
+    .strict()
+    .openapi({
+      description:
+        'Drop an assigned order before pickup; the body may be empty. The ' +
+        'order returns to `ready_for_pickup` and is re-dispatched to other ' +
+        'riders — the dropper is never re-offered it and cannot claim it ' +
+        'from the pull listing. After pickup there is no drop: report a ' +
+        'failed delivery instead.',
+      additionalProperties: false,
+    }),
+);
+export type DropOrderBody = z.infer<typeof DropOrderBodySchema>;
+
+export const ReportDeliveryFailureBodySchema = registry.register(
+  'ReportDeliveryFailureBody',
+  z
+    .object({ reason: reasonSchema('Why the delivery failed') })
+    .strict()
+    .openapi({
+      description:
+        'Report a failed delivery after pickup (customer unreachable, ' +
+        'refused, wrong address…). The order stays `picked_up` with the ' +
+        'report stamped until an admin or the store confirms, which ' +
+        'cancels it. Reporting again updates the reason.',
+      additionalProperties: false,
+    }),
+);
+export type ReportDeliveryFailureBody = z.infer<typeof ReportDeliveryFailureBodySchema>;
+
+export const ConfirmDeliveryFailureBodySchema = registry.register(
+  'ConfirmDeliveryFailureBody',
+  z
+    .object({
+      reason: reasonSchema('The cancellation reason shown to the customer').optional(),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Confirm a rider-reported failed delivery, cancelling the order. ' +
+        'The body may be empty: the rider’s report reason becomes the ' +
+        'cancellation reason unless one is sent here. Prepaid money is ' +
+        'queued as a refund by the database; the rider is freed.',
+      additionalProperties: false,
+    }),
+);
+export type ConfirmDeliveryFailureBody = z.infer<typeof ConfirmDeliveryFailureBodySchema>;
+
+export const RiderCurrentOrderSchema = registry.register(
+  'RiderCurrentOrder',
+  z
+    .object({
+      orderId: z.string().uuid(),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      status: z
+        .enum(['rider_assigned', 'picked_up'])
+        .describe('The active delivery state; a delivered/dropped order leaves this read.'),
+      store: z
+        .object({
+          id: z.string().uuid(),
+          nameEn: z.string(),
+          nameNe: z.string(),
+          addressText: z.string().describe('The pickup address.'),
+          latitude: z.number(),
+          longitude: z.number(),
+          phone: z.string().describe('The store phone, for pickup coordination.'),
+        })
+        .openapi({ additionalProperties: false }),
+      dropOff: z
+        .object({
+          customerFirstName: z
+            .string()
+            .describe('The recipient’s first name only; the full name stays private.'),
+          customerPhone: z
+            .string()
+            .describe(
+              'Masked (`+977********678`) until pickup, the full number after — ' +
+                'see `customerPhoneMasked`.',
+            ),
+          customerPhoneMasked: z
+            .boolean()
+            .describe('True while `customerPhone` is masked (before pickup).'),
+          addressText: z.string(),
+          latitude: z.number(),
+          longitude: z.number(),
+          instructions: z.string().nullable(),
+          distanceM: z
+            .number()
+            .int()
+            .nullable()
+            .describe('Store-to-customer metres from the order snapshot, or null.'),
+        })
+        .openapi({ additionalProperties: false }),
+      items: z.array(
+        z
+          .object({
+            productNameEn: z.string(),
+            productNameNe: z.string(),
+            variantNameEn: z.string(),
+            variantNameNe: z.string(),
+            unit: z.enum(PRODUCT_UNITS),
+            quantity: z.string().describe('Ordered quantity, decimal string.'),
+            quantityFulfilled: z
+              .string()
+              .nullable()
+              .describe('Weighed/packed quantity, decimal string, or null.'),
+          })
+          .openapi({ additionalProperties: false }),
+      ),
+      itemCount: z.number().int(),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentStatus: z.enum(PAYMENT_STATUSES),
+      orderTotal: z.string().describe('The order total, NPR decimal string.'),
+      codAmountToCollect: z
+        .string()
+        .describe(
+          'Cash to collect at the door, NPR decimal string: the total for ' +
+            'COD, `"0.00"` for prepaid.',
+        ),
+      riderFeeEstimate: z
+        .string()
+        .describe(
+          'What the rider earns for this delivery, NPR decimal string — ' +
+            'the same formula the DB snapshots as `rider_fee` at delivery.',
+        ),
+      readyAt: z.string().nullable(),
+      pickedUpAt: z.string().nullable(),
+      deliveryVerifiedAt: z
+        .string()
+        .nullable()
+        .describe('When the handover code was verified, or null. Never the code itself.'),
+      deliveryFailure: z
+        .object({
+          reportedAt: z.string(),
+          reason: z.string(),
+        })
+        .nullable()
+        .describe(
+          'The rider’s pending failed-delivery report, awaiting admin/store ' + 'confirm, or null.',
+        )
+        .openapi({ additionalProperties: false }),
+    })
+    .openapi({
+      description:
+        'The rider’s active delivery: pickup store, drop-off, items, ' +
+        'payment and COD amount. No delivery code, no full customer name, ' +
+        'and the customer phone is masked until pickup.',
+      additionalProperties: false,
+    }),
+);
+export type RiderCurrentOrder = z.infer<typeof RiderCurrentOrderSchema>;
+
+export const RiderDeliveryCompletionSchema = registry.register(
+  'RiderDeliveryCompletion',
+  z
+    .object({
+      orderId: z.string().uuid(),
+      orderNumber: z.string(),
+      status: z.enum(['delivered']),
+      deliveredAt: z.string(),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentStatus: z.enum(PAYMENT_STATUSES),
+      orderTotal: z.string(),
+      codCollectedAmount: z
+        .string()
+        .describe(
+          'COD cash recorded as collected by the rider, NPR decimal string; ' +
+            '`"0.00"` for prepaid.',
+        ),
+      riderFee: z
+        .string()
+        .describe('The earning the database recorded for this delivery, NPR decimal string.'),
+      riderStatus: z
+        .enum(RIDER_STATUSES)
+        .describe(
+          'Availability after delivery: `online` again unless the rider was ' +
+            'forced offline mid-delivery (KYC/licence), which delivery does not undo.',
+        ),
+    })
+    .openapi({
+      description:
+        'A completed delivery. The database wrote the earning and, for ' +
+        'COD, the paid payment collected by the rider; repeating the call ' +
+        'answers the same completion.',
+      additionalProperties: false,
+    }),
+);
+export type RiderDeliveryCompletion = z.infer<typeof RiderDeliveryCompletionSchema>;
+
+export const RiderOrderDropResultSchema = registry.register(
+  'RiderOrderDropResult',
+  z
+    .object({
+      orderId: z.string().uuid(),
+      orderNumber: z.string(),
+      status: z.enum(['ready_for_pickup']),
+      riderStatus: z
+        .enum(RIDER_STATUSES)
+        .describe('Availability after the drop (`online` unless forced offline mid-delivery).'),
+      reofferedCount: z
+        .number()
+        .int()
+        .describe('How many other riders the re-dispatch offered the order to.'),
+    })
+    .openapi({
+      description: 'A dropped order, back to waiting for a rider and re-dispatched.',
+      additionalProperties: false,
+    }),
+);
+export type RiderOrderDropResult = z.infer<typeof RiderOrderDropResultSchema>;
+
+export const FailedDeliveryConfirmationSchema = registry.register(
+  'FailedDeliveryConfirmation',
+  z
+    .object({
+      orderId: z.string().uuid(),
+      orderNumber: z.string(),
+      status: z.enum(['cancelled']),
+      cancellationReason: z.string(),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      paymentStatus: z.enum(PAYMENT_STATUSES),
+      orderTotal: z.string(),
+      refundQueuedAmount: z
+        .string()
+        .nullable()
+        .describe(
+          'Prepaid money the database queued as a pending refund, NPR ' +
+            'decimal string, or null when nothing was prepaid (COD).',
+        ),
+      riderStatus: z
+        .enum(RIDER_STATUSES)
+        .nullable()
+        .describe('The rider’s availability after being freed, or null with no rider row.'),
+    })
+    .openapi({
+      description:
+        'A confirmed failed delivery: the order is cancelled, prepaid ' +
+        'money queued for refund, and the rider freed. Repeating the ' +
+        'confirm answers the same cancellation.',
+      additionalProperties: false,
+    }),
+);
+export type FailedDeliveryConfirmation = z.infer<typeof FailedDeliveryConfirmationSchema>;

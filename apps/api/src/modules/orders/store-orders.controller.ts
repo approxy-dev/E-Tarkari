@@ -32,6 +32,12 @@ import {
   type StoreOrdersQuery,
   type WeighOrderItemRequest,
 } from '../../openapi/schemas/orders.schema.js';
+import {
+  ConfirmDeliveryFailureBodySchema,
+  type ConfirmDeliveryFailureBody,
+  type FailedDeliveryConfirmation,
+} from '../../openapi/schemas/rider.schema.js';
+import { DeliveryService } from '../riders/delivery.service.js';
 import { StoreOrdersService } from './store-orders.service.js';
 
 /**
@@ -43,11 +49,16 @@ import { StoreOrdersService } from './store-orders.service.js';
  * answers 403 for plain staff (manager/owner/admin decide) and
  * the ownership 404 for a cross-store probe. Unsafe methods
  * carry `CsrfGuard` for cookie-authenticated console callers.
- * Every operation answers the order detail as decided.
+ * Every operation answers the order detail as decided, except
+ * the failed-delivery confirm (T6.06), which answers the
+ * cancellation summary.
  */
 @Controller('stores')
 export class StoreOrdersController {
-  constructor(private readonly storeOrders: StoreOrdersService) {}
+  constructor(
+    private readonly storeOrders: StoreOrdersService,
+    private readonly delivery: DeliveryService,
+  ) {}
 
   @Get(':id/orders')
   @Roles('admin', 'store_owner', 'store_staff')
@@ -149,6 +160,24 @@ export class StoreOrdersController {
     @Req() request: Request,
   ): Promise<StoreOrderDetail> {
     return this.storeOrders.weigh(caller, id, orderId, itemId, body, {
+      ip: clientIp(request),
+    });
+  }
+
+  @Post(':id/orders/:orderId/failed-delivery/confirm')
+  @Roles('admin', 'store_owner', 'store_staff')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.storeOrderMutations)
+  confirmFailedDelivery(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('orderId') orderId: string,
+    @Body(new ZodValidationPipe(ConfirmDeliveryFailureBodySchema))
+    body: ConfirmDeliveryFailureBody,
+    @Req() request: Request,
+  ): Promise<FailedDeliveryConfirmation> {
+    return this.delivery.confirmFailure(caller, id, orderId, body, {
       ip: clientIp(request),
     });
   }

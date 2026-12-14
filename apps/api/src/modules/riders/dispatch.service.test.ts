@@ -96,6 +96,7 @@ interface HarnessOptions {
   available?: AvailableOrderRow[];
   ownLive?: AssignmentRow | null;
   activeDelivery?: boolean;
+  droppedOrder?: boolean;
   pickupDistanceM?: number | null;
   staleOrderIds?: string[];
   flippedByOrder?: Record<string, unknown[]>;
@@ -147,6 +148,7 @@ function harness(options: HarnessOptions = {}) {
     listAvailableOrders: vi.fn(async () => options.available ?? []),
     lockOwnLiveAssignmentForOrder: vi.fn(async () => options.ownLive ?? null),
     hasActiveDelivery: vi.fn(async () => options.activeDelivery ?? false),
+    hasDroppedOrder: vi.fn(async () => options.droppedOrder ?? false),
     pickupDistanceM: vi.fn(async () =>
       options.pickupDistanceM === undefined ? 250 : options.pickupDistanceM,
     ),
@@ -655,5 +657,14 @@ describe('claim', () => {
     expect((await codeOf(malformed.service.claim(RIDER_USER, 'not-a-uuid'))).code).toBe(
       'NOT_FOUND',
     );
+  });
+
+  it('an order the caller dropped is not claimable back (T6.06)', async () => {
+    const { service, repo, auditEvents } = harness({ droppedOrder: true });
+    const error = await codeOf(service.claim(RIDER_USER, ORDER_ID));
+    expect(error.code).toBe('ASSIGNMENT_NOT_AVAILABLE');
+    expect(error.params).toMatchObject({ reason: 'previously_dropped' });
+    expect(repo.insertAccepted).not.toHaveBeenCalled();
+    expect(auditEvents).toHaveLength(0);
   });
 });

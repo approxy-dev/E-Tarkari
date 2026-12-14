@@ -557,6 +557,65 @@ export const AUDIT_ACTIONS = {
    * store id, the expiry that passed.
    */
   assignmentExpire: 'assignment.expire',
+  /**
+   * The assigned rider picked the order up (T6.06),
+   * `rider_assigned -> picked_up`. No audit trigger exists on
+   * `orders`; `order_status_history` records the transition and
+   * actor, and this row is the decision record beside it (the
+   * `order.ready` pairing). Data: order id/number, store id,
+   * rider id, from/to status — never the customer phone the
+   * pickup unmasks.
+   */
+  orderPickup: 'order.pickup',
+  /**
+   * The rider verified the customer's handover code (T6.06),
+   * stamping `delivery_verified_at`. No status changes, so no
+   * history row exists — this row is the only actor record. A
+   * failed attempt writes the same action with
+   * `outcome: 'invalid'` and the attempt count, in the
+   * transaction that increments the counter, so brute-force
+   * probing leaves a trail. Data: order id/number, store id,
+   * rider id, outcome, attempts — never the code, right or
+   * wrong.
+   */
+  orderDeliveryCodeVerify: 'order.delivery_code_verify',
+  /**
+   * The rider delivered the order (T6.06), `picked_up ->
+   * delivered`. The DB wrote the earning, the paid COD payment
+   * and the rider-free flip; beside history, this row carries
+   * the money facts judged at the door. Data: order id/number,
+   * store id, rider id, payment method/status, total, COD
+   * amount collected, rider fee — never the code or phone.
+   */
+  orderDeliver: 'order.deliver',
+  /**
+   * The rider dropped an assigned order before pickup (T6.06),
+   * `rider_assigned -> ready_for_pickup`; the assignment is
+   * cancelled with `cancel_reason = 'rider_drop'` and the order
+   * re-dispatched in the same transaction (the offers audit
+   * their own `assignment.offer` rows, `via: 'drop_redispatch'`).
+   * Data: order id/number, store id, rider id, the optional
+   * reason, how many riders were re-offered.
+   */
+  orderDrop: 'order.drop',
+  /**
+   * The rider reported a failed delivery after pickup (T6.06):
+   * the order stays `picked_up` with the report triple stamped
+   * (0013) until an admin/store confirm cancels it. No status
+   * changes, so this row is the actor record beside the report
+   * columns. Data: order id/number, store id, rider id, reason.
+   */
+  orderDeliveryFailureReport: 'order.delivery_failure_report',
+  /**
+   * An admin or store manager/owner confirmed a reported failed
+   * delivery (T6.06), cancelling the order from `picked_up`;
+   * the DB queued the prepaid refund and freed the rider. Beside
+   * history, carrying what it cannot: who reported, the report
+   * and confirm reasons, and the refund queued. Data: order
+   * id/number, store id, rider id, reported-by user id, reasons,
+   * payment method, total, refund queued.
+   */
+  orderDeliveryFailureConfirm: 'order.delivery_failure_confirm',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

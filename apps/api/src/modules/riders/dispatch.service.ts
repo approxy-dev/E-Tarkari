@@ -101,11 +101,15 @@ import {
  *      `via: 'rider_claim'`, so pull, push and admin accepts
  *      are one event told apart by cause. Prior rejection does
  *      not bar a claim: push never re-asks (the loop bound),
- *      pull is the rider changing their mind.
+ *      pull is the rider changing their mind. Prior **dropping**
+ *      does bar it (T6.06, `cancel_reason = 'rider_drop'`):
+ *      the rider accepted and handed the job back, and neither
+ *      surface hands it straight back; an admin assign is the
+ *      human override.
  */
 
 /** How an offer round arose; carried on every `assignment.offer` audit row. */
-export type DispatchVia = 'ready' | 'reject_redispatch' | 'expiry_redispatch';
+export type DispatchVia = 'ready' | 'reject_redispatch' | 'expiry_redispatch' | 'drop_redispatch';
 
 /** Orders one expiry run re-judges; the 15-second cadence drains any backlog. */
 export const ASSIGNMENT_EXPIRY_BATCH_LIMIT = 100;
@@ -266,6 +270,14 @@ export class DispatchService {
         }
         if (order.status !== 'ready_for_pickup' || order.rider_id !== null) {
           throw notAvailable({ orderStatus: order.status });
+        }
+        // An order the caller dropped is not claimable back
+        // (T6.06): the listing excludes it, and a learned order
+        // id must not bypass that. An admin assign may still
+        // put them back on it — that override is the fallback's
+        // point, and it is a human's decision, not a loop.
+        if (await this.repo.hasDroppedOrder(client, orderId, callerRider.id)) {
+          throw notAvailable({ reason: 'previously_dropped' });
         }
         const rider = (await this.repo.riderById(client, callerRider.id, true)) ?? callerRider;
         await this.requirePullEligible(client, rider);

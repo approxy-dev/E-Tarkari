@@ -437,7 +437,12 @@ export class DispatchRepository {
    * here too would present one job as two. A prior rejected/
    * expired/cancelled assignment does **not** exclude — pull
    * is rider-initiated, so a change of mind is claimable even
-   * though push never re-asks (the loop bound is push's).
+   * though push never re-asks (the loop bound is push's). The
+   * one exception is an order this rider **dropped** (T6.06,
+   * `cancel_reason = 'rider_drop'`, 0013): they accepted the
+   * job and handed it back, and pull must not hand it straight
+   * back — the exclusion lasts the order's life, and only an
+   * admin assign overrides it.
    */
   async listAvailableOrders(
     client: TxClient,
@@ -469,8 +474,8 @@ export class DispatchRepository {
                 SELECT 1 FROM rider_assignments mine
                  WHERE mine.order_id = a.order_id
                    AND mine.rider_id = $1
-                   AND mine.status = 'offered'
-                   AND mine.expires_at > now()
+                   AND ((mine.status = 'offered' AND mine.expires_at > now())
+                        OR mine.cancel_reason = 'rider_drop')
               )
         ORDER BY a.pickup_distance_m, a.order_id
         LIMIT $3`,
@@ -504,6 +509,25 @@ export class DispatchRepository {
       [orderId, riderId],
     );
     return rows[0] ?? null;
+  }
+
+  /**
+   * Whether this rider previously dropped this order (T6.06):
+   * an accepted assignment cancelled with
+   * `cancel_reason = 'rider_drop'` (0013). The claim refuses it
+   * with the listing's exclusion, so a learned order id cannot
+   * bypass the pull listing's judgement.
+   */
+  async hasDroppedOrder(client: TxClient, orderId: string, riderId: string): Promise<boolean> {
+    const { rows } = await client.query<{ dropped: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM rider_assignments
+          WHERE order_id = $1 AND rider_id = $2
+            AND cancel_reason = 'rider_drop'
+       ) AS dropped`,
+      [orderId, riderId],
+    );
+    return rows[0]?.dropped ?? false;
   }
 
   /** Whether the rider already carries an order (the busy belt, §3.2). */

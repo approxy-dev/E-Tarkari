@@ -4,6 +4,8 @@ import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { CartModule } from '../cart/cart.module.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
 import { OffersModule } from '../offers/offers.module.js';
+import { DeliveryRepository } from '../riders/delivery.repository.js';
+import { DeliveryService } from '../riders/delivery.service.js';
 import { DispatchRepository } from '../riders/dispatch.repository.js';
 import { DispatchService } from '../riders/dispatch.service.js';
 import { OrdersController } from './orders.controller.js';
@@ -27,7 +29,9 @@ import { StoreOrdersService } from './store-orders.service.js';
  * (replace/abandon, envelope rendering) inside the reorder
  * transaction. The stateless `DispatchService` (T6.04) is
  * provided here directly so the store `ready` transition can
- * dispatch synchronously inside its transaction.
+ * dispatch synchronously inside its transaction, and the
+ * stateless `DeliveryService` (T6.06) for the store's
+ * failed-delivery confirm route.
  */
 @Module({
   imports: [CartModule, CheckoutModule, OffersModule, SessionModule],
@@ -39,6 +43,8 @@ import { StoreOrdersService } from './store-orders.service.js';
     StoreOrdersService,
     DispatchRepository,
     DispatchService,
+    DeliveryRepository,
+    DeliveryService,
     CsrfGuard,
   ],
   exports: [OrdersService],

@@ -934,3 +934,253 @@ skipped (190 files), API e2e 1199 passed (48 files), shared
 operations). No migration, so no `db:verify`. The test
 database was recreated (`pnpm db:test-create`) before the
 API and e2e gates, as in T6.02–T6.04.
+
+---
+
+## 6. T6.06 — Delivery execution
+
+Migration `0013_delivery_execution.sql` (the §5.3 revisit made
+it necessary, §6.4): `rider_assignments.cancel_reason`,
+`orders.delivery_code_attempts` and the failed-delivery report
+triple on `orders`. Seven operations:
+`GET /me/rider/orders/current`,
+`POST /me/rider/orders/:id/picked-up|verify-code|delivered|drop|failed`
+(rider only) and
+`POST /stores/:id/orders/:orderId/failed-delivery/confirm`
+(admin/owner/staff, manager-level in the service). Two new
+error codes (83 codes): `DELIVERY_CODE_NOT_VERIFIED` (409) and
+`DELIVERY_CODE_LOCKED` (429), en+ne; `DELIVERY_CODE_INVALID`
+(422) already existed and is now spent. OpenAPI regenerated
+(133 paths, 178 operations) with the shared client; role
+matrix gained the seven answers (not-onboarded
+current/picked-up/delivered/drop 404, empty verify/failed
+bodies 422, dummy-store confirm 404). Rate limits
+`riderCurrentOrderReads` 120/min, `riderDeliveryMutations`
+60/15 min, `riderDeliveryCodeVerify` 20/15 min per user plus
+the service-enforced per-order+rider bucket (§6.2); the
+confirm reuses `storeOrderMutations`. CSRF on every mutation.
+
+Schema ground truth first: there is **no `delivery_failed`
+status** — `picked_up -> cancelled` is the failed delivery
+(the transition table's own comment), and no status was
+invented. `enforce_order_transition` already judges
+`rider_assigned -> picked_up -> delivered`, the drop back to
+`ready_for_pickup` (clearing `rider_id`), refuses delivery
+before `delivery_verified_at` when a code hash exists, and
+stamps `picked_up_at`/`delivered_at`; `order_status_effects`
+writes the earning (`base_fee = rider_fee`, unique per order),
+the paid COD payment (`collected_by_rider`, only when total
+
+> 0 and no paid COD row exists), `total_deliveries`, the
+> prepaid refund + coupon release on cancel, and frees a `busy`
+> rider back to `online` on delivered/cancelled/drop — but only
+> from `busy`, so a rider forced offline mid-delivery (KYC
+> revoked, licence expired) stays offline after finishing, which
+> is the decision: finishing a delivery does not undo a
+> revocation. The drop trigger cancels the accepted assignment;
+> the cancel trigger does not, so the confirm cancels it itself.
+> Stock is not restored by a post-pickup cancel: the reservation
+> became a sale at `ready`, and packed perishables with the
+> rider are the store's manual reconciliation, not a ledger
+> fiction. `v_rider_cod_daily` reads the COD payment the trigger
+> wrote; nothing here duplicates a DB effect.
+
+### 6.1 Current order, pickup, ownership
+
+`GET …/current` answers the one active delivery
+(`rider_assigned`/`picked_up`, oldest first — the busy
+invariant admits one) or 404: not-onboarded and no-active are
+the same `NOT_FOUND` family the profile read uses, with
+`entity: 'current order'` in params. The shape is the privacy
+policy: pickup store (phone included — public in discovery),
+drop address/pin/instructions and the customer's **first name
+only** from assignment, phone **masked**
+(`+977********678`, `customerPhoneMasked: true`) until pickup
+and full after, items summary (snapshot names both languages,
+ordered + fulfilled quantities), payment method/status, total,
+`codAmountToCollect` (the total for COD, `"0.00"` prepaid —
+the client never derives it), and the fee estimate in the
+snapshot formula. The delivery code is in no shape; only its
+HMAC exists. Every rider verb judges ownership under the
+order row lock (order -> assignment -> rider, the dispatch
+lock order): another rider's order is the missing-order 404.
+No KYC/online gate on any delivery verb — a rider forced
+offline mid-delivery must still finish, drop or report the
+order in hand (the T6.03 ping exception's reasoning). Pickup
+is idempotent while `picked_up`; delivered is idempotent once
+delivered; both answer the same shape with no second audit
+row. Logger redaction gained `*.customerPhone` /
+`*.recipientPhone`; `req.body.code` was already redacted.
+
+### 6.2 Verify-code: after pickup, DB attempts, lockout
+
+Verify is **only after pickup** (`rider_assigned` is 409
+`INVALID_ORDER_STATE`): the code is judged at the door, and
+letting a rider verify from the store would spend attempts —
+and prove possession of the code — before the goods move.
+Re-verifying an already-verified order is an idempotent
+success that spends no bucket and checks no code: the state
+is already achieved, and erroring a retrying client for a
+mistyped repeat would be noise. A codeless legacy/seed order
+(`delivery_code_hash IS NULL`) refuses verify with
+`reason: 'no_delivery_code'` and delivers without
+verification, exactly as the DB guard judges it.
+
+The comparison recomputes phase4-notes §7.2 verbatim —
+`HMAC(HMAC_KEY, "delivery-code|<orderId>|<code>")` hex via the
+placement `deliveryCodeHash` helper — constant-time
+(`timingSafeEqualHex`). Threat model: 4 digits is 10,000
+values, and the guessing surface is narrow (own order, picked
+up), but the rate bucket is cache-backed and deliberately
+fail-open, so the lockout authority is the database:
+`delivery_code_attempts` (0013) increments in the transaction
+that audits the failed attempt, and that transaction **commits
+before** `DELIVERY_CODE_INVALID` answers (params carry
+`attemptsRemaining`) — a rolled-back counter would be no
+counter. Ten wrong codes lock verification for the order's
+life (`DELIVERY_CODE_LOCKED`, even for the correct code; a
+0.1% guessing bound per order), with the per-order+rider
+bucket (5 per 15 minutes, service-enforced where the order id
+is known, the `consolePasswordChange` pattern) and the route
+bucket (20/15 min per user) slowing tries in front of it.
+There is no unlock verb a guessed session could call: the
+exit is the failed-delivery report + confirm, where a human
+decides. Delivering unverified is the new 409
+`DELIVERY_CODE_NOT_VERIFIED`, and the trigger's `handover code
+has not been verified` prose was remapped from
+`DELIVERY_CODE_INVALID` to the same code (the mapper test
+pins the rename).
+
+### 6.3 Drop, failed report, confirm
+
+Drop is **before pickup only** (after pickup:
+`INVALID_ORDER_STATE` with `reason: 'drop_after_pickup'` — the
+goods are with the rider, so the exit is the failed-delivery
+path). The transition's trigger cancels the accepted
+assignment and frees the rider; the service then stamps
+`cancel_reason = 'rider_drop'` on that cancelled row (after
+the flip, so the 0013 CHECK — reason only on cancelled rows —
+holds at every instant) and re-dispatches synchronously via
+`offerReadyOrder` with `via: 'drop_redispatch'`. The dropper
+is excluded by the never-re-ask rule; the offer caps still
+apply (the accepted row counts toward the fifteen), so a
+much-offered order may wait for pull/admin instead of
+re-offering — the loop bound working as designed. A drop
+retry while the order still waits is idempotent
+(`reofferedCount: 0`); once another rider holds it, it is the
+ownership 404. The optional drop reason is audit-only.
+
+Failed delivery is report + confirm, per the roadmap's
+admin/store confirm policy. The rider reports after pickup
+with a required reason; the order **stays `picked_up`** with
+the report triple stamped (0013, all-or-none CHECK, partial
+index for the pending-confirm scan) and the current-order
+read carries the pending report. Reporting again updates the
+reason and re-audits. The confirm sits on the store-orders
+surface (`/stores/:id/orders/:orderId/failed-delivery/confirm`)
+so admin, owner and manager share one route and the
+store-access judgement is the existing one: plain staff are
+the reject-level 403 (cancelling revenue is a decision, like
+reject), a cross-store probe is the ownership 404, and an
+admin uses the store id they already have from the order.
+Confirming with no report is 409
+(`reason: 'delivery_failure_not_reported'`); the optional
+confirm reason replaces the report reason as the
+customer-visible `cancellation_reason`. The cancel's DB
+effects queue the prepaid refund (read back as
+`refundQueuedAmount`, null for COD) and free the rider; the
+service cancels the accepted assignment with
+`cancel_reason = 'delivery_failed'`. A repeat confirm answers
+the same cancellation, one refund, no second audit row.
+
+### 6.4 The T6.05 revisit: dropped orders stay dropped
+
+§5.3 owed this: a dropped order's cancelled accepted row was
+indistinguishable from a cancelled offer, so pull could hand
+it straight back. `cancel_reason` (0013) is the distinction —
+`'rider_drop'` / `'delivery_failed'` for the two API-driven
+cancellations of an accepted assignment, NULL for every
+trigger-side cancellation (winner accepted, rider went
+offline). The pull listing now excludes orders the caller
+dropped, and the claim refuses them with
+`ASSIGNMENT_NOT_AVAILABLE` / `reason: 'previously_dropped'`,
+so a learned order id cannot bypass the listing. The
+exclusion lasts the order's life; an admin assign still
+overrides it — a human putting the rider back on the job is
+the fallback working, not a loop. Rejected/expired offers
+remain reclaimable (§5.3 unchanged): a change of mind about
+an offer never taken is not a dropped job.
+
+### 6.5 Audit ownership, error mapping (G3)
+
+`orders` has no audit trigger; `order_status_history` records
+each transition with the `withTx` actor, and the API rows sit
+beside it (the `order.ready` pairing): `order.pickup`,
+`order.deliver` (money facts: payment method/status, total,
+COD collected, rider fee), `order.drop` (reason, re-offered
+count; the offers audit their own `assignment.offer` rows),
+`order.delivery_code_verify` (success **and** failure —
+`outcome` + attempt count, no history row exists for a
+non-transition, so this is the only actor record and the
+brute-force trail), `order.delivery_failure_report` and
+`order.delivery_failure_confirm` (reporter, both reasons,
+refund queued). Never the code (right or wrong), never the
+phone; e2e asserts both absences. Idempotent retries write
+nothing. `db-error-mapper.ts`: the handover prose remapped
+(§6.2), the order CHECKs (`chk_rider_present`,
+`chk_delivered_stamp`, `chk_reason_present`) →
+`INVALID_ORDER_STATE`, and the 0013 CHECKs
+(`chk_assignment_cancel_reason`, `chk_delivery_failure_report`,
+`chk_delivery_code_attempts`) → `VALIDATION_ERROR`, one unit
+test for the group.
+
+### 6.6 Tests and verification
+
+New: `delivery.rules.test.ts` (4: mask line, lockout bound,
+first name, COD amount), `delivery.service.test.ts` (18:
+masked/unmasked current + first-name/no-code shape, 404/403
+gates, pickup + audit + idempotent repeat + foreign 404,
+verify HMAC/audit-without-code, wrong-code attempt +
+remaining, before-pickup/locked/rate-limited refusals,
+idempotent re-verify, delivered money facts, unverified
+refusal + idempotent repeat, codeless delivery, drop +
+cancel-reason + re-dispatch + audit, drop-after-pickup +
+idempotent retry, report, owner confirm + refund, admin
+override reason, staff 403, cross-store 404, unreported
+confirm, idempotent re-confirm), a dispatch claim test
+(dropped order refused), mapper CHECK group, audit catalog
+entries, role-matrix entries, shared dispatch count 171 →
+178, `db/tests/0013_delivery_execution.test.sql` (7: columns,
+CHECKs validated, partial index, triggers armed), and
+`test/delivery-execution.e2e.test.ts` (4 tests, Butwal
+fixtures: the full COD walk — masked current with no
+phone/code leak, other-rider 404s on every verb, early
+verify/deliver 409, pickup unmasking, unverified deliver 409
+`DELIVERY_CODE_NOT_VERIFIED`, wrong code 422 with the DB
+attempt counted, verify + idempotent re-verify, delivered
+with paid COD payment collected by the rider, earning row,
+`v_rider_cod_daily`, rider online, repeat delivered writing
+no second payment/earning, audit actions with code/phone
+absent; drop re-offering to the next rider with
+`cancel_reason = 'rider_drop'`, pull exclusion and
+`previously_dropped` claim refusal, next rider accepting;
+wallet failed delivery — drop-after-pickup refusal,
+unreported confirm 409, report staying `picked_up`, staff
+confirm 403, owner confirm cancelling with the pending
+refund, assignment `delivery_failed`, idempotent re-confirm;
+wallet delivery with no COD payment duplicate, five wrong
+codes then the bucket's 429, a spent attempt bound locking
+the correct code, and the admin-confirm exit). One bug found
+by the e2e and fixed: `cod_collected` rendered `"0"` for
+prepaid (`COALESCE(SUM,0)::text`); the cast is now
+`numeric(12,2)` so money is always two-decimal.
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2906 passed / 19
+skipped (193 files; the Redis contract), API e2e 1245 passed
+(49 files), shared 85 passed, `shared:check-i18n` 83 codes
+en+ne, `openapi:check` and `check:api-types` clean (133
+paths, 178 operations), `db:verify` clean (13 migrations, SQL
+suites 307 passed / 0 failed, hardening 44, concurrency 13).
+The test database was recreated (`pnpm db:test-create`)
+before the API and e2e gates, as in T6.02–T6.05.

@@ -88,7 +88,11 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/delivered orders are financially frozen/i, 'INVALID_ORDER_STATE'],
   // enforce_order_transition guards.
   [/online payment is not confirmed yet/i, 'ORDER_NOT_PAYABLE'],
-  [/handover code has not been verified/i, 'DELIVERY_CODE_INVALID'],
+  // Delivering before verification (T6.06): the service
+  // pre-checks and answers DELIVERY_CODE_NOT_VERIFIED; this
+  // trigger sentence is the backstop and answers the same code
+  // (a wrong code is DELIVERY_CODE_INVALID, the service's own).
+  [/handover code has not been verified/i, 'DELIVERY_CODE_NOT_VERIFIED'],
   // Ready with an unweighed line (T4.09): the service pre-checks and
   // answers ORDER_ITEMS_UNWEIGHED with the count; this is the race
   // backstop and must answer the same code, not a generic 422.
@@ -368,6 +372,18 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/chk_online_has_location/i, 'LOCATION_REQUIRED'],
   [/riders_.*_check/i, 'VALIDATION_ERROR'],
   [/rider_documents_rider_id_doc_type_key/i, 'VALIDATION_ERROR'],
+  // Delivery execution (T6.06): the order CHECKs behind the
+  // transitions the service pre-checks — rider present once
+  // assigned, delivered stamped, cancellation reason present —
+  // are state conflicts, not 500s. The 0013 CHECKs (cancel
+  // reason only on a cancelled assignment, the failure-report
+  // triple moving together, a sane attempt count) are
+  // validation backstops behind the service's own writes.
+  [/chk_rider_present|chk_delivered_stamp|chk_reason_present/i, 'INVALID_ORDER_STATE'],
+  [
+    /chk_assignment_cancel_reason|chk_delivery_failure_report|chk_delivery_code_attempts/i,
+    'VALIDATION_ERROR',
+  ],
 ];
 
 /**

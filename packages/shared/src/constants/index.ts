@@ -148,6 +148,14 @@ export const ERROR_CODES = [
   // rider must go online; busy keeps RIDER_BUSY above).
   'ASSIGNMENT_NOT_AVAILABLE',
   'RIDER_OFFLINE',
+  // Delivery execution (T6.06): delivering before the handover
+  // code was verified is its own conflict (the client must ask
+  // for the code, not re-read state — DELIVERY_CODE_INVALID
+  // already existed for a wrong code), and exhausting the
+  // wrong-code attempts locks verification for the order (429,
+  // like OTP_LOCKED; the failed-delivery path is the exit).
+  'DELIVERY_CODE_NOT_VERIFIED',
+  'DELIVERY_CODE_LOCKED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -323,6 +331,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // T6.04: both conflicts with current state, like RIDER_BUSY.
   ASSIGNMENT_NOT_AVAILABLE: 409,
   RIDER_OFFLINE: 409,
+  // T6.06: unverified delivery conflicts with current state
+  // (409); the attempt lockout is a rate refusal (429).
+  DELIVERY_CODE_NOT_VERIFIED: 409,
+  DELIVERY_CODE_LOCKED: 429,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

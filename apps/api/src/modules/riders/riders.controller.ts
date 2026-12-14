@@ -26,31 +26,44 @@ import {
   AttachRiderDocumentBodySchema,
   AvailableOrdersQuerySchema,
   CreateRiderBodySchema,
+  DropOrderBodySchema,
+  ReportDeliveryFailureBodySchema,
   RiderLocationBodySchema,
   RiderOnlineBodySchema,
   UpdateRiderBodySchema,
+  VerifyDeliveryCodeBodySchema,
   type AttachRiderDocumentBody,
   type AvailableOrdersQuery,
   type CreateRiderBody,
+  type DropOrderBody,
+  type ReportDeliveryFailureBody,
   type RiderAvailability,
+  type RiderCurrentOrder,
+  type RiderDeliveryCompletion,
   type RiderLocationBody,
   type RiderLocationResponse,
   type RiderAssignment,
   type RiderAssignmentOffers,
   type RiderAvailableOrders,
   type RiderOnlineBody,
+  type RiderOrderDropResult,
   type RiderProfile,
   type UpdateRiderBody,
+  type VerifyDeliveryCodeBody,
 } from '../../openapi/schemas/rider.schema.js';
+import { DeliveryService } from './delivery.service.js';
 import { DispatchService } from './dispatch.service.js';
 import { RidersService } from './riders.service.js';
 
 /**
  * `/me/rider` (T6.01, availability + location T6.03, dispatch
- * offers T6.04, pull listing T6.05): rider onboarding, the
- * caller's own KYC profile, going online/offline with location
- * pings, the open dispatch offers made to the caller, and the
- * ready orders near the caller they may claim. Rider-only at the class level — the role is chosen at
+ * offers T6.04, pull listing T6.05, delivery execution T6.06):
+ * rider onboarding, the caller's own KYC profile, going
+ * online/offline with location pings, the open dispatch offers
+ * made to the caller, the ready orders near the caller they
+ * may claim, and the active delivery they are executing
+ * (current/picked-up/verify-code/delivered/drop/failed).
+ * Rider-only at the class level — the role is chosen at
  * OTP signup (T2.12) and onboarding does not grant it, so a
  * customer/store/admin caller is 403 here. Unsafe methods carry
  * `CsrfGuard` for cookie-authenticated callers; bearer callers are
@@ -63,6 +76,7 @@ export class RidersController {
   constructor(
     private readonly riders: RidersService,
     private readonly dispatch: DispatchService,
+    private readonly delivery: DeliveryService,
   ) {}
 
   @Post()
@@ -189,5 +203,75 @@ export class RidersController {
     @Req() request: Request,
   ): Promise<RiderAssignment> {
     return this.dispatch.reject(caller, id, { ip: clientIp(request) });
+  }
+
+  @Get('orders/current')
+  @RateLimit(RATE_LIMITS.riderCurrentOrderReads)
+  currentOrder(@CurrentUser() caller: AuthenticatedUser): Promise<RiderCurrentOrder> {
+    return this.delivery.current(caller);
+  }
+
+  @Post('orders/:id/picked-up')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderDeliveryMutations)
+  pickedUp(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Req() request: Request,
+  ): Promise<RiderCurrentOrder> {
+    return this.delivery.pickedUp(caller, id, { ip: clientIp(request) });
+  }
+
+  @Post('orders/:id/verify-code')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderDeliveryCodeVerify)
+  verifyCode(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(VerifyDeliveryCodeBodySchema)) body: VerifyDeliveryCodeBody,
+    @Req() request: Request,
+  ): Promise<RiderCurrentOrder> {
+    return this.delivery.verifyCode(caller, id, body, { ip: clientIp(request) });
+  }
+
+  @Post('orders/:id/delivered')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderDeliveryMutations)
+  delivered(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Req() request: Request,
+  ): Promise<RiderDeliveryCompletion> {
+    return this.delivery.delivered(caller, id, { ip: clientIp(request) });
+  }
+
+  @Post('orders/:id/drop')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderDeliveryMutations)
+  dropOrder(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(DropOrderBodySchema)) body: DropOrderBody,
+    @Req() request: Request,
+  ): Promise<RiderOrderDropResult> {
+    return this.delivery.drop(caller, id, body, { ip: clientIp(request) });
+  }
+
+  @Post('orders/:id/failed')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderDeliveryMutations)
+  reportFailedDelivery(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(ReportDeliveryFailureBodySchema))
+    body: ReportDeliveryFailureBody,
+    @Req() request: Request,
+  ): Promise<RiderCurrentOrder> {
+    return this.delivery.reportFailure(caller, id, body, { ip: clientIp(request) });
   }
 }
