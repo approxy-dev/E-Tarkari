@@ -365,6 +365,9 @@
       "title": "E-Tarkari — Fresh vegetables, delivered",
       "description": "Order fresh vegetables from nearby stores in Nepal, in English or Nepali, with cash on delivery."
     },
+    "brand": {
+      "logoAlt": "E-Tarkari — From Farm to Your Door"
+    },
     "a11y": {
       "skipToContent": "Skip to main content",
       "primaryNavigation": "Primary navigation",

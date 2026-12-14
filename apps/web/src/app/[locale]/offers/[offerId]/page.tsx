@@ -83,7 +83,7 @@ export default async function OfferPage({
 
       <section
         aria-labelledby="offer-terms"
-        className="mt-8 rounded-xl border border-amber-200 bg-amber-50 p-5"
+        className="mt-8 rounded-xl border border-accent-200 bg-accent-50 p-5 shadow-card"
       >
         <h2 id="offer-terms" className="font-semibold text-ink">
           {t('web.offer.termsTitle')}

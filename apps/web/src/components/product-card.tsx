@@ -38,7 +38,7 @@ export function ProductCard({
   const [firstOffer, ...moreOffers] = product.offers;
 
   return (
-    <article className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-sm">
+    <article className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-card">
       <div className="relative overflow-hidden rounded-lg bg-brand-50">
         <Link
           href={href}
@@ -65,7 +65,7 @@ export function ProductCard({
           </span>
         </Link>
         {product.isOrganic ? (
-          <span className="absolute left-2 top-2 rounded-full bg-brand-700 px-2 py-0.5 text-xs font-semibold text-white">
+          <span className="absolute left-2 top-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-semibold text-brand-deep">
             {t('web.catalog.organic')}
           </span>
         ) : null}

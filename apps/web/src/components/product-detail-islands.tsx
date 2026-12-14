@@ -47,7 +47,7 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
           </span>
         )}
         {product.isOrganic ? (
-          <span className="absolute left-3 top-3 rounded-full bg-brand-700 px-2.5 py-0.5 text-sm font-semibold text-white">
+          <span className="absolute left-3 top-3 rounded-full bg-brand-lime px-2.5 py-0.5 text-sm font-semibold text-brand-deep">
             {t('web.catalog.organic')}
           </span>
         ) : null}

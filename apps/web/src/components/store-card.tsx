@@ -35,7 +35,7 @@ export function StoreCard({
 
   return (
     <article
-      className={`relative flex gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition hover:shadow focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+      className={`relative flex gap-4 rounded-xl border border-line bg-surface p-4 shadow-card transition hover:shadow-card focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
         muted ? 'opacity-90' : ''
       }`}
     >
@@ -77,7 +77,7 @@ export function StoreCard({
         </div>
         {place !== '' ? <p className="mt-0.5 truncate text-sm text-ink-muted">{place}</p> : null}
         <p className="mt-1 text-sm text-ink-muted">
-          <span aria-hidden="true" className="text-amber-600">
+          <span aria-hidden="true" className="text-brand-orange">
             ★{' '}
           </span>
           {meta.ratingShort !== null ? (

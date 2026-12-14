@@ -35,7 +35,7 @@ export function CategoryTiles({
           <li key={category.id}>
             <Link
               href={`${localePath(locale, '/stores')}?category=${category.id}`}
-              className="group block overflow-hidden rounded-xl border border-line bg-surface shadow-sm transition hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="group block overflow-hidden rounded-xl border border-line bg-surface shadow-card transition hover:shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               <span className="relative block aspect-[4/3] bg-brand-50">
                 {imageUrl !== null ? (

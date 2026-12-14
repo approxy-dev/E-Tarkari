@@ -71,7 +71,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
           ) : null}
           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-muted">
             <span>
-              <span aria-hidden="true" className="text-amber-600">
+              <span aria-hidden="true" className="text-brand-orange">
                 ★{' '}
               </span>
               {store.ratingCount > 0

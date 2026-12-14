@@ -64,7 +64,7 @@ export function CartPage() {
             <section
               key={cart.storeId}
               aria-label={localizedName(cart.store.nameEn, cart.store.nameNe, locale)}
-              className="rounded-xl border border-line bg-surface p-5 shadow-sm"
+              className="rounded-xl border border-line bg-surface p-5 shadow-card"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-lg font-bold text-ink">

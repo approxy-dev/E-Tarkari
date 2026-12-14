@@ -154,7 +154,7 @@ export default async function ProductPage({
                 {product.offers.map((offer) => (
                   <li
                     key={offer.id}
-                    className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm"
+                    className="rounded-xl border border-accent-200 bg-accent-50 p-3 text-sm"
                   >
                     <p className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-ink">

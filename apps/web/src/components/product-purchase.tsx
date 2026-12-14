@@ -125,7 +125,7 @@ export function ProductPurchase({
             <span className="text-sm text-ink-muted line-through">
               {t('web.catalog.mrpLabel', { price: formatCardMoney(variant.mrp, locale) })}
             </span>
-            <span className="text-sm font-semibold text-brand-800">
+            <span className="text-sm font-semibold text-accent-700">
               {t('web.catalog.savePercent', {
                 percent: localizeDigits(String(saving), locale === 'ne'),
               })}

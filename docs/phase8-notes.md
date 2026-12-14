@@ -846,3 +846,76 @@ here so the next smoke does not rediscover it.
   and the product deactivated so discovery is unpolluted.
 - Root `format:check`: green (all files).
 - No commit, no push (per task); HEAD remains `9d55250`.
+
+### 5.6 Brand integration (Boss's logo + palette, web only)
+
+Not a roadmap task: Boss's real logo (pin + leaf + e-swirl, dark-green
+wordmark, orange tagline "From Farm to Your Door") and the `BRAND.md`
+palette landed on the customer web store between T8.05 and T8.06, so it
+is recorded here rather than renumbering §6+. Visual changes + assets
+only; no API, behaviour, or dependency change. Admin (Phase 9) and
+mobile (Phase 10) get the same assets in their phases — the dark
+stacked lockup (`etarkari-logo-dark.png`) was deliberately not copied
+yet, and the 1.3–1.5 MB `logo*-original.jpg` references stay out of the
+repo.
+
+- **Assets** (`apps/web/public/brand/`, derived with PIL from the two
+  rebuilt PNGs — the sources are mostly white padding, content box
+  1679×503 of 2112×1168, so they were trimmed before resizing or the
+  header logo would render as a speck): `logo-primary.png` 720×230,
+  83 KB (header display height 40 px, footer 48 px — 720w is ~3×
+  retina headroom); `logo-mark.png` 256×256, 38 KB (mark only, small
+  screens); `favicon-32/48.png` (1.7/3.0 KB), `apple-touch-icon.png`
+  180×180 (20 KB), `icon-192/512.png` (22/86 KB) from the app icon;
+  `og-image.png` 1200×630, 122 KB (lockup on a white card over cream).
+  Total shipped: ~380 KB. `public/manifest.webmanifest` (theme
+  `#0B5D2E`, background cream, 192/512 any+maskable).
+- **Header/footer**: white header (the primary lockup ships on white;
+  the dark-header option waits for the dark lockup in a later phase)
+  with a 4 px primary→fresh→lime gradient strip, lockup at `h-10`,
+  mark-only below `sm` so nav/account controls keep their room; footer
+  lockup at `h-12` beside the existing localised tagline. Alt text is
+  the new `web.brand.logoAlt` dictionary key (en + ne), so the
+  hardcoded-string gate stays green.
+- **Metadata** (`[locale]/layout.tsx`): favicon 32/48/192,
+  apple-touch-icon 180, manifest link, `themeColor #0B5D2E`, OG +
+  Twitter `summary_large_image` defaulting to `og-image.png` with the
+  localised alt.
+- **Theme tokens** (`globals.css`): Tailwind v4 `@theme` remapped to
+  the palette — brand scale anchors on it (300 lime `#9ACD32`, 500
+  fresh `#1E9E4A`, 600/800 primary `#0B5D2E`, 900 deep `#073F1F`;
+  50/100/200 tints, 400/700 steps), named `--color-brand-*` tokens,
+  `--brand-*` `:root` variables verbatim from `BRAND.md`, cream
+  `#FAF7F0` page (`surface-muted`), white cards, ink `#14261A`, muted
+  `#5A6B5E`, border `#E3E8DF`, radius 12/16 px, soft green
+  `shadow-card` on cards, deep-green headings (base layer; utilities
+  still win), Devanagari font stack untouched. Because components
+  already used the semantic/scale tokens, the palette swap needed only
+  targeted class changes: offer surfaces amber→accent orange, organic
+  badge→lime with deep text, saving-%→accent-700, rating star→brand
+  orange, card shadows→`shadow-card`. Amber remains for warnings
+  (price-changed, low stock) — that is semantics, not branding.
+- **Contrast (WCAG AA, computed)**: white/primary **8.02**, white/deep
+  **12.07**, primary/cream **7.49**, deep/cream **11.28**, ink/cream
+  **14.85**, muted/cream **5.31**, muted/white **5.68**, deep/lime
+  **6.41**, accent-700 (`#9A540E`)/accent-100 **4.64**,
+  accent-700/white **5.76** — all pass AA normal text. Palette colours
+  that fail are usage-restricted, not changed: orange `#D97A16`/white
+  **3.11** and fresh `#1E9E4A`/white **3.47** are large/bold or
+  decorative only (offer badge text and saving-% use the darker
+  accent-700 shade instead; prices stay ink), lime/white **1.88**
+  never carries text — it is a badge background under deep text.
+- **Verification (exact)**: web **15 files, 161 passed** (new
+  `brand.test.ts` 4: footer lockup + localised alt en/ne, every
+  referenced asset ships non-empty, manifest colours/icons resolve);
+  shared **8 files, 85 passed** (rebuilt so the new dictionary key
+  reaches `dist`), `shared:check-i18n` ok (90 codes); web lint
+  (eslint + hardcoded-string gate, 54 tsx files), typecheck, and
+  `next build` green. Live `next start` + curl: `/en` and `/ne` both
+  200 carrying the logo/mark `<img>`s with localised alt, favicon
+  32/48/192 + apple-touch + manifest + `og:image` + `theme-color`
+  links; all 8 brand assets and the manifest served 200 with correct
+  content types/sizes. Root `format:check` green. No browser in this
+  environment, so the small-screen mark swap is class-verified, not
+  click/viewport-tested. No commit, no push (per task); HEAD remains
+  `c0e4347`.

@@ -141,7 +141,7 @@ export default async function StorePage({
                   id={`offer-${offer.id}`}
                   className={
                     offer.id === highlightOfferId
-                      ? 'rounded-xl ring-2 ring-amber-500 ring-offset-2'
+                      ? 'rounded-xl ring-2 ring-accent-500 ring-offset-2'
                       : undefined
                   }
                 >

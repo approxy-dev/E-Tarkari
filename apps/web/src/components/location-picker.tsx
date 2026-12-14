@@ -64,7 +64,7 @@ export function LocationPicker({ variant }: { variant: 'full' | 'compact' }) {
   return (
     <section
       aria-labelledby="location-picker-title"
-      className="rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-5"
+      className="rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5"
     >
       <h2 id="location-picker-title" className="text-lg font-semibold text-ink">
         {t('web.location.pickerTitle')}

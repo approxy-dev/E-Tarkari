@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { localePath, translatorFor, type Locale } from '../lib/i18n';
 import { AccountNav } from './account-nav';
@@ -6,10 +7,13 @@ import { LanguageSwitcher } from './language-switcher';
 import { LocationIndicator } from './location-indicator';
 
 /**
- * Site header (T8.01, account state T8.02): brand, location indicator,
- * primary nav (home / stores), account state, language switcher.
- * Server component; the switcher, location label and account state are
- * client islands.
+ * Site header (T8.01, account state T8.02, brand §5.6): logo lockup on
+ * white (the primary lockup ships on a white background), location
+ * indicator, primary nav (home / stores), account state, language
+ * switcher. Server component; the switcher, location label and account
+ * state are client islands. On small screens the lockup gives way to
+ * the mark alone so nav/account controls keep their room; both images
+ * share the localised alt, and only one is ever displayed.
  */
 export function Header({ locale }: { locale: Locale }) {
   const t = translatorFor(locale);
@@ -20,12 +24,28 @@ export function Header({ locale }: { locale: Locale }) {
 
   return (
     <header className="border-b border-line bg-surface">
+      <div aria-hidden="true" className="h-1 bg-brand-gradient" />
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <Link
           href={localePath(locale, '/')}
-          className="text-xl font-bold tracking-tight text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
-          {t('common.appName')}
+          <Image
+            src="/brand/logo-mark.png"
+            alt={t('web.brand.logoAlt')}
+            width={256}
+            height={256}
+            priority
+            className="h-10 w-10 sm:hidden"
+          />
+          <Image
+            src="/brand/logo-primary.png"
+            alt={t('web.brand.logoAlt')}
+            width={720}
+            height={230}
+            priority
+            className="hidden h-10 w-auto sm:block"
+          />
         </Link>
         <LocationIndicator />
         <nav
@@ -37,7 +57,7 @@ export function Header({ locale }: { locale: Locale }) {
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="rounded-md px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                  className="rounded-md px-3 py-2 text-sm font-medium text-ink hover:bg-brand-50 hover:text-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                 >
                   {item.label}
                 </Link>

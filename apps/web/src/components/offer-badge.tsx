@@ -21,7 +21,7 @@ import { translatorFor, type Locale } from '../lib/i18n';
 export function OfferBadge({ offer, locale }: { offer: OfferSummary; locale: Locale }) {
   const t = translatorFor(locale);
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+    <span className="inline-flex flex-wrap items-center gap-x-1 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-semibold text-accent-700">
       <span>{offerDiscountLabel(offer, locale, t)}</span>
       {offer.code !== null ? (
         <span className="font-medium">{t('web.catalog.offerCode', { code: offer.code })}</span>
@@ -68,7 +68,7 @@ export function OfferCard({ offer, locale }: { offer: PublicOffer; locale: Local
   const t = translatorFor(locale);
   const description = localizedNullable(offer.descriptionEn, offer.descriptionNe, locale);
   return (
-    <article className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+    <article className="rounded-xl border border-accent-200 bg-accent-50 p-4 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold text-ink">
           {localizedName(offer.titleEn, offer.titleNe, locale)}

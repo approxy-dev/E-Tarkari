@@ -338,7 +338,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
     );
   }
 
-  const sectionClass = 'rounded-xl border border-line bg-surface p-5 shadow-sm';
+  const sectionClass = 'rounded-xl border border-line bg-surface p-5 shadow-card';
   const headingClass = 'text-lg font-bold text-ink';
   const walletShort =
     quote?.total != null && walletBalance !== null

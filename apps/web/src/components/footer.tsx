@@ -1,16 +1,24 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { localePath, translatorFor, type Locale } from '../lib/i18n';
 
-/** Site footer (T8.01): tagline, help link, payment methods, rights line. */
+/** Site footer (T8.01, brand §5.6): logo lockup + tagline, help link, payment methods, rights line. */
 export function Footer({ locale }: { locale: Locale }) {
   const t = translatorFor(locale);
   const year = new Date().getFullYear();
 
   return (
     <footer className="border-t border-line bg-surface">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-neutral-600">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-          <p className="text-base font-bold text-brand-800">{t('common.appName')}</p>
+      <div aria-hidden="true" className="h-1 bg-brand-gradient" />
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-ink-muted">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Image
+            src="/brand/logo-primary.png"
+            alt={t('web.brand.logoAlt')}
+            width={720}
+            height={230}
+            className="h-12 w-auto"
+          />
           <p>{t('web.footer.tagline')}</p>
           <Link
             href={localePath(locale, '/help')}
@@ -20,7 +28,7 @@ export function Footer({ locale }: { locale: Locale }) {
           </Link>
         </div>
         <p>
-          <span className="font-medium text-neutral-700">{t('web.footer.paymentLabel')}</span>
+          <span className="font-medium text-ink">{t('web.footer.paymentLabel')}</span>
           {': '}
           {t('order.cod')}
           {' · '}
