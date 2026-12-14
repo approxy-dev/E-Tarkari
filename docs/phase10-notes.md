@@ -1667,3 +1667,214 @@ than passing silently.
   "installable preview build passes smoke checklist" is therefore
   **proxied, not met** — config, bundles, tests and the checklist
   are ready; §10.6 is the remaining path.
+
+---
+
+## 11. Phase exit verification
+
+Roadmap exit (ROADMAP §12): _customer and rider complete the seeded
+COD lifecycle on a real Android device in Nepali._ Verified at
+`57817d9` (T10.01–T10.10) on 2026-12-14. **No real Android device,
+emulator, or EAS credentials exist in this environment, so the
+literal criterion cannot be met here.** The accepted proxy, stated
+honestly: scripted HTTP making the exact calls the app makes
+(bearer tokens, `preferredLanguage: 'ne'`, `deviceInfo` android ·
+1.0.0 · ne) plus the console calls for the store/admin legs,
+against the running API (:4000) on the seeded dev DB, with Nepali
+locale assertions throughout and the Android JS bundle exported
+offline. On-device rendering, GPS, push, camera, and install/launch
+are not proven here — §10.5 is that checklist, and §11.4 lists what
+unblocks it. No commit/push in this task; this section and a README
+status correction are the only file changes, left uncommitted for
+the coordinator.
+
+### 11.1 Nepali COD lifecycle smoke (one continuous scenario, 70/70)
+
+One clean recorded run, **70 passed, 0 failed**, fresh phones,
+sessions reused per actor, paced under the global 120/min IP
+bucket. The store is the T10.03 real-UUID fixture clone of the
+seeded store (seeded demo ids are not versioned UUIDs and cart
+writes 422 on them, §3.3) with ownership pointed at a fresh console
+owner for the store leg and restored after. Money is exact to the
+paisa throughout. Two earlier attempts failed on smoke-script bugs
+only (a `/me/profile` path that does not exist — the app calls
+`GET /me`; and the rider coming online after `ready`, which yields
+the claim path instead of a dispatch offer, so the recorded run
+brings the rider online before the store marks ready) — fixed in
+the script, no product change.
+
+- **Nepali surface first**: i18n dictionaries at key parity
+  (3,049 keys en = ne), 406 `mobile.*` keys in both languages, all
+  but one placeholder string in Devanagari; spot keys
+  (`common.offline`, `errors.OTP_INVALID`, `order.status.delivered`,
+  `mobile.chooseLanguage`) render Nepali. Config gate:
+  maintenance off, `minAppVersion` android 1.0.0,
+  `defaultLanguage: 'ne'`, COD enabled.
+- **Admin morning**: CLI-created admin (`create-admin`) → login
+  answers `mfaEnrollmentRequired` → TOTP enroll start/confirm →
+  session + CSRF. **Owner**: console register → fixture store
+  ownership for the leg.
+- **Customer in Nepali**: OTP signup with
+  `preferredLanguage: 'ne'` → role customer, locale `ne` on the
+  auth answer and on `GET /me`; notifications unread 0. Discovery
+  at the Dhangadhi pin: fixture store serviceable + open with a
+  Devanagari `nameNe`; catalog tomato Rs 100.00 with Nepali name.
+  Cart 1 kg (100.00) → step 1.5 kg (150.00); address at the store
+  pin; quote 150.00 + 30.00 fee = **180.00** placeable; COD place
+  **201 total = quote**, delivery code present once (4 digits),
+  replay same key **200** same order with `deliveryCode: null`,
+  detail pending with no code field and amount due 180.00.
+- **Store leg (console)**: accept → preparing → weigh **1.400 kg**
+  → customer total follows to **170.00** exactly (140.00 + 30.00).
+- **Rider in Nepali**: OTP signup `preferredLanguage: 'ne'` →
+  onboard `pending` → `nid_front` + `license` grant→PUT→confirm→
+  attach → online while pending refused **403 `KYC_REQUIRED`** →
+  **admin approves KYC** → online at the manual pin → location
+  ping. Store marks ready with the rider online, so dispatch
+  creates the offer: present with fee/total and no customer phone
+  → **offer accepted** → current delivery COD to collect
+  **170.00** → picked up → wrong code **422** → correct code
+  verified → delivered, COD collected **170.00** exact, rider fee
+  **30.00**.
+- **Customer close-out**: delivered, amount due 0.00; review
+  **201** (store 5, rider 5); return photo grant→PUT→confirm →
+  return **201 amount 50.00** (140 × 0.5/1.4) with photo,
+  `requested`.
+- **Rider money**: balance exact — earnings unpaid 30.00, COD
+  collected/outstanding 170.00, net/available **−140.00**,
+  `codToday` 170.00 / 1 order; earnings one exact 30.00 `pending`
+  row; payout request refused **422 `cod_cash_held`** with exact
+  params (bundle 30.00, outstanding 170.00).
+- **Admin money**: remittance 170.00 recorded as a −170.00 `paid`
+  row → rider net/available **30.00** → eSewa payout request
+  **201 amount 30.00**, account masked `****4567`, replay same key
+  **200** same payout → admin queue shows it masked → process paid
+  with reference → rider history paid exact with the earning
+  flipped `paid`; final balance all-zero with paid-out **30.00**,
+  collected = remitted = 170.00. Rider offline.
+- **Notifications inbox**: customer unread > 0 after the
+  lifecycle; inbox contains the `orderPlaced` row for this order,
+  unread, with the snapshot title rendered in Nepali (Devanagari);
+  mark-one-read decrements unread by exactly 1; mark-all
+  `markedRead` equals the remaining unread exactly; unread **0**
+  after.
+- Residue: the smoke customer/rider/owner/admin/order/return/
+  payout remain in the dev DB as fixtures until `db:verify`
+  (§11.2) rebuilt it from seed, so none of it survives.
+
+### 11.2 Full gates (exact)
+
+- Root lint + typecheck **forced uncached** (turbo `--force`, 11
+  tasks, 0 cached; root `eslint scripts` included): green, incl.
+  hardcoded-string gates — mobile 47 tsx, web 73 tsx, admin 82
+  tsx, all clean. Root `format:check`: green.
+- Mobile tests: **10 files, 283 passed**. Web tests (regression):
+  **22 files, 247 passed**. Admin tests (regression): **14 files,
+  225 passed**. Shared: **8 files, 87 passed**;
+  `shared:check-i18n` ok (90 error codes, en+ne).
+- API unit (`vitest run src`): **160 files, 1794 passed, 19
+  skipped** (1813 total).
+- API e2e **serial** (the config's `fileParallelism: false`, the
+  authoritative gate) on a **fresh** `etarkari_test`
+  (`db:test-create`, schema only): **65 files, 1588 passed**.
+- `db:verify`: green — 20 migrations, seed, **370 SQL checks
+  across 19 suites**, hardening 49, concurrency 13. It rebuilds
+  the dev DB from scratch (documented behaviour): the lifecycle
+  evidence above is from the pre-verify seeded DB, and the dev DB
+  left behind is a fresh seed. API (:4000) and console (:3001)
+  stayed healthy across the rebuild.
+- Builds: `pnpm build` (turbo, 5/5 tasks, 1 cached — shared from
+  the lint/typecheck dependency) green: shared, api, admin, web,
+  mobile (web export).
+- OpenAPI: **176 paths / 227 operations**, unchanged from the
+  Phase 8/9 exits — Phase 10 added no API surface, as every task
+  recorded. `openapi:check` and shared `check:api-types` both up
+  to date.
+- Expo: `expo config --type public` validates (E-Tarkari,
+  `np.etarkari.app` both platforms, version 1.0.0, versionCode 1,
+  buildNumber "1", plugins `expo-router` + `expo-splash-screen`
+  only). `expo export --platform android` succeeds offline:
+  1,214 modules to a **3,451,683-byte** Hermes bundle + 26 assets.
+  The first export attempt failed with `ENOSPC` on the full
+  `/tmp` tmpfs — environment, not code; caches were cleared and
+  the recorded export ran with workspace scratch, removed after.
+- No product bug found; no code changed, no test weakened.
+
+### 11.3 Acceptance verdict and what the proxy cannot prove
+
+Against the roadmap exit criterion: **proxied, not literally
+met** — the same standing T10.10 recorded for its acceptance
+(§10.7). The seeded COD lifecycle itself is proven end to end in
+Nepali at the exact-call level both roles' screens use, with the
+role boundaries (KYC gate on the online toggle, offer privacy,
+delivery-code once-only, payout blocked while COD cash is held)
+and money exactness asserted, and the full gate suite is green at
+the counts above. What remains unproven is everything that needs
+hardware or credentials:
+
+- The §10.5 real-device checklist in full: install/launch,
+  splash/icon as rendered, Nepali UI on screen, Devanagari input,
+  GPS permission/fix, return/rider document capture, push
+  permission timing and tap-to-order, airplane-mode behaviour,
+  vibration/announce on an offer, background/foreground polling
+  and streaming.
+- The installable preview APK itself: native compile/sign needs
+  the EAS account (§10.6); only the JS/Hermes half is proven.
+- Seeded-store orderability literally: the demo seed ids are
+  still not versioned UUIDs, so the lifecycle ran on the fixture
+  clone (§3.3); fixing seed ids is a seed-data change for whoever
+  next reseeds.
+
+### 11.4 Remaining gaps and Phase 11 handoff
+
+Carried forward, recorded rather than faked:
+
+- **Eight absent native packages** (installs forbidden here,
+  §1.1; versions from the installed SDK's
+  `bundledNativeModules.json`, re-verified at exit). T11.01
+  installs; every guarded seam activates unchanged, and each
+  plugin entry lands **with** its package (§10.2):
+  `expo-secure-store ~58.0.4` (token persistence — cold start
+  currently lands on login), `expo-notifications ~58.1.11` +
+  `expo-device ~58.0.5` (push registration/taps; also needs
+  `extra.eas.projectId` and FCM/APNs credentials, §2.1),
+  `expo-location ~58.0.24` (GPS; manual pin is primary today),
+  `expo-image-picker ~58.0.10` (return/rider-document capture;
+  photo-less return and pending-without-documents are the honest
+  interim), `expo-crypto ~58.0.9` (optional; platform CSPRNG +
+  fallback today), `@react-native-community/netinfo 12.0.1` and
+  `@react-native-async-storage/async-storage 2.2.0` (connectivity
+  source + native persistence of pin/language/cache/queue/draft;
+  web localStorage + process-lifetime native today, §9.1).
+  Background rider location additionally needs the
+  `expo-location` task API + `expo-task-manager ~58.0.15` (§7.1);
+  OTA would need `expo-updates ~58.0.23` (channels already named,
+  §10.1); component tests need the testing stack
+  (`@testing-library/react-native`, `jest-expo`, §10.3).
+- **EAS owner actions** (§10.6, unchanged): confirm
+  `np.etarkari.app` as the permanent id; create the EAS
+  account/project and `eas init`; T11.01 installs + plugin
+  entries + prebuild sanity (managed vs bare decision);
+  `EXPO_PUBLIC_API_URL` in EAS preview/production environments;
+  `eas build --profile preview --platform android`; store
+  accounts/credentials, privacy-policy + deletion URLs, support
+  contact, screenshots/feature graphic (`store-listing.md`),
+  FCM/APNs credentials. Then run §10.5 on the pilot phone — its
+  package-dependent steps are exit blockers until the installs
+  land, as the checklist itself states.
+- **Nepali copy is machine-written and unreviewed** across the
+  mobile app (406 `mobile.*` keys), web, and console, as recorded
+  every task — native-speaker review is T11.08. iOS usage strings
+  are English-only until localized plugin config lands (§10.2).
+- **Server-side stubs the app already handles honestly** wait on
+  T11.05 credentials: push sending (device rows register, nothing
+  delivers), SMS, eSewa/Khalti payments and wallet top-up (501,
+  UI disabled with explanation); object storage is local-disk
+  dev only until T11.04.
+- Phase 11 (hardening/deployment/launch) starts from a complete
+  backend + web + console + mobile: the Nepali COD lifecycle the
+  pilot must walk on a real Android device already runs end to
+  end here at the API boundary, and the remaining path to the
+  literal exit is installs + EAS + the §10.5 checklist, in that
+  order. The dev API's raised OTP cap lives only in its
+  `/tmp/api.env`; fresh phones per smoke remain the rule.
