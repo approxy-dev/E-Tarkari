@@ -195,6 +195,8 @@ export interface StoreDraft {
   avgPrepMinutes: string;
   logoFileKey: string | null;
   bannerFileKey: string | null;
+  logoDefaultImage: string | null;
+  bannerDefaultImage: string | null;
 }
 
 export function emptyStoreDraft(): StoreDraft {
@@ -221,6 +223,8 @@ export function emptyStoreDraft(): StoreDraft {
     avgPrepMinutes: '20',
     logoFileKey: null,
     bannerFileKey: null,
+    logoDefaultImage: null,
+    bannerDefaultImage: null,
   };
 }
 
@@ -247,6 +251,8 @@ export function storeDraftFrom(store: Store): StoreDraft {
     avgPrepMinutes: String(store.avgPrepMinutes),
     logoFileKey: store.logoFileKey,
     bannerFileKey: store.bannerFileKey,
+    logoDefaultImage: store.logoDefaultImage,
+    bannerDefaultImage: store.bannerDefaultImage,
   };
 }
 
@@ -359,6 +365,8 @@ function storeFieldsFromDraft(draft: StoreDraft) {
     longitude: parseCoordinate(draft.longitude) as number,
     logoFileKey: draft.logoFileKey,
     bannerFileKey: draft.bannerFileKey,
+    logoDefaultImage: draft.logoDefaultImage,
+    bannerDefaultImage: draft.bannerDefaultImage,
     registrationNumber: optionalOrNull(draft.registrationNumber),
     minOrderAmount:
       draft.minOrderAmount.trim() === ''

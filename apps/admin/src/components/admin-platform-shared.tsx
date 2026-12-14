@@ -2,6 +2,7 @@
 
 import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
+import { resolveImageUrl } from '../lib/default-images';
 import { isAcceptableStoreImage, uploadPutTarget } from '../lib/store';
 import { Field, secondaryButtonClassName } from './auth-shell';
 import { useI18n } from './i18n-provider';
@@ -87,7 +88,7 @@ export function PlatformImageField({
         {preview !== null ? (
           // Plain img: uploaded image on an unknown host (preview or API URL).
           <img
-            src={preview}
+            src={resolveImageUrl(preview) ?? undefined}
             alt={label}
             className="h-16 w-24 rounded-lg border border-line object-cover"
           />
@@ -105,6 +106,21 @@ export function PlatformImageField({
           }}
           className="text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-brand-50"
         />
+        <label className={`${secondaryButtonClassName} cursor-pointer`}>
+          {t('console.defaultImages.takePhoto')}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            disabled={uploading}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file !== undefined) onPick(file);
+            }}
+          />
+        </label>
         {preview !== null && removable ? (
           <button type="button" onClick={onRemove} className={secondaryButtonClassName}>
             {t('console.platform.common.imageRemove')}

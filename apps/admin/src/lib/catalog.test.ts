@@ -56,6 +56,7 @@ const product: Product = {
   searchKeywords: 'golbheda',
   imageFileKey: 'uploads/tomato.jpg',
   imageUrl: 'https://example.test/tomato.jpg',
+  defaultImage: null,
   extraImages: [{ fileKey: 'uploads/tomato-2.jpg', url: 'https://example.test/tomato-2.jpg' }],
   baseUnit: 'kg',
   isOrganic: false,

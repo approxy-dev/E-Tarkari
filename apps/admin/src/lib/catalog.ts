@@ -148,7 +148,10 @@ export function flattenCategories(nodes: readonly CategoryTreeNode[], depth = 0)
 // ---- products ------------------------------------------------------------------
 
 export interface ProductImageDraft {
-  fileKey: string;
+  /** Own uploaded photo key, or null when a system default is chosen. */
+  fileKey: string | null;
+  /** System default-image slug, or null when an own photo is chosen. */
+  defaultImage?: string | null;
   /** Preview URL (local object URL after upload, API URL when loaded). */
   url: string | null;
 }
@@ -229,9 +232,11 @@ export function productDraftFrom(product: Product): ProductDraft {
     sortOrder: String(product.sortOrder),
     isActive: product.isActive,
     image:
-      product.imageFileKey === null
-        ? null
-        : { fileKey: product.imageFileKey, url: product.imageUrl },
+      product.defaultImage !== null
+        ? { fileKey: null, defaultImage: product.defaultImage, url: product.imageUrl }
+        : product.imageFileKey === null
+          ? null
+          : { fileKey: product.imageFileKey, url: product.imageUrl },
     extraImages: product.extraImages
       .filter((image) => image.fileKey !== null)
       .map((image) => ({ fileKey: image.fileKey as string, url: image.url })),
@@ -300,7 +305,10 @@ function productBodyFields(draft: ProductDraft) {
     descriptionNe: optionalTrimmed(draft.descriptionNe),
     searchKeywords: optionalTrimmed(draft.searchKeywords),
     imageFileKey: draft.image?.fileKey ?? null,
-    extraImageFileKeys: draft.extraImages.map((image) => image.fileKey),
+    defaultImage: draft.image?.defaultImage ?? null,
+    extraImageFileKeys: draft.extraImages
+      .map((image) => image.fileKey)
+      .filter((key): key is string => key !== null),
     isOrganic: draft.isOrganic,
     origin: optionalTrimmed(draft.origin),
     isPerishable: draft.isPerishable,
@@ -820,6 +828,8 @@ export const CATALOG_SERVER_RULE_KEYS: Record<string, string> = {
   too_big: 'tooLong',
   too_small: 'required',
   duplicate_image: 'duplicateImage',
+  unknown_default_image: 'unknownDefaultImage',
+  conflicting_image: 'conflictingImage',
   too_many_attributes: 'tooLong',
   category_not_found: 'required',
   category_inactive: 'required',

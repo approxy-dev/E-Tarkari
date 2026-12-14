@@ -210,6 +210,8 @@ export interface CategoryDraft {
   isActive: boolean;
   /** Attached image fileKey, or null for none. */
   imageFileKey: string | null;
+  /** System default-image slug, or null when an own photo/none. */
+  defaultImage: string | null;
   /** Preview URL for the attached image (local object URL or API URL). */
   imagePreview: string | null;
 }
@@ -223,6 +225,7 @@ export function emptyCategoryDraft(parentId: string | null = null): CategoryDraf
     sortOrder: '',
     isActive: true,
     imageFileKey: null,
+    defaultImage: null,
     imagePreview: null,
   };
 }
@@ -236,6 +239,7 @@ export function categoryDraftFrom(category: Category): CategoryDraft {
     sortOrder: String(category.sortOrder),
     isActive: category.isActive,
     imageFileKey: category.imageFileKey,
+    defaultImage: category.defaultImage,
     imagePreview: category.imageUrl,
   };
 }
@@ -276,6 +280,7 @@ export function buildCreateCategoryBody(draft: CategoryDraft): CreateCategoryBod
     parentId: draft.parentId,
     isActive: draft.isActive,
     imageFileKey: draft.imageFileKey,
+    defaultImage: draft.defaultImage,
   };
   const slug = draft.slug.trim();
   if (slug !== '') body.slug = slug;
@@ -299,6 +304,7 @@ export function buildUpdateCategoryBody(
   if (sort !== '' && Number(sort) !== category.sortOrder) body.sortOrder = Number(sort);
   if (draft.isActive !== category.isActive) body.isActive = draft.isActive;
   if (draft.imageFileKey !== category.imageFileKey) body.imageFileKey = draft.imageFileKey;
+  if (draft.defaultImage !== category.defaultImage) body.defaultImage = draft.defaultImage;
   return body;
 }
 

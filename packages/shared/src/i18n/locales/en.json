@@ -1772,7 +1772,9 @@
         "wholeOnly": "Whole units only unless fractional quantities are allowed.",
         "minNotMultipleOfStep": "Minimum must be a multiple of the order step.",
         "codeFormat": "Use letters, digits and . _ / - only, starting with a letter or digit.",
-        "weightRange": "Weight must be 1 to 1,000,000 grams."
+        "weightRange": "Weight must be 1 to 1,000,000 grams.",
+        "unknownDefaultImage": "That system image is not available. Pick another.",
+        "conflictingImage": "Choose either your own photo or a system image, not both."
       }
     },
     "inventory": {
@@ -3284,6 +3286,19 @@
           "truncated": "List capped; the count above is the true total."
         }
       }
+    },
+    "defaultImages": {
+      "title": "System images",
+      "hint": "No photo of your own? Pick a ready-made system image by item name — or upload / take a real photo instead.",
+      "searchPlaceholder": "Search by item name, e.g. tomato or golbheda",
+      "searchLabel": "Search system images",
+      "loading": "Loading system images…",
+      "loadError": "System images could not be loaded. You can still upload your own photo.",
+      "noResults": "No system image matches that name.",
+      "selected": "Selected system image",
+      "useOwnPhoto": "Upload / take photo",
+      "takePhoto": "Take photo",
+      "clear": "Remove image"
     }
   },
   "mobile": {

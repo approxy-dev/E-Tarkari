@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
+import { resolveImageUrl } from '../lib/default-images';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
   CITY_PRESETS,
@@ -20,6 +21,7 @@ import {
   primaryButtonClassName,
   secondaryButtonClassName,
 } from './auth-shell';
+import { DefaultImagePicker } from './default-image-picker';
 import { useI18n } from './i18n-provider';
 
 /**
@@ -148,9 +150,11 @@ export function StoreForm({
       const preview = URL.createObjectURL(file);
       if (purpose === 'store_logo') {
         set('logoFileKey', fileKey);
+        set('logoDefaultImage', null);
         setPreviews((current) => ({ ...current, logo: preview }));
       } else {
         set('bannerFileKey', fileKey);
+        set('bannerDefaultImage', null);
         setPreviews((current) => ({ ...current, banner: preview }));
       }
     } catch (caught) {
@@ -235,7 +239,7 @@ export function StoreForm({
           {preview !== null ? (
             // Plain img: uploaded image on an unknown host (local preview or API URL).
             <img
-              src={preview}
+              src={resolveImageUrl(preview) ?? undefined}
               alt={t(`console.store.fields.${labelKey}Alt`)}
               className="h-14 w-14 rounded-lg border border-line bg-white object-contain"
             />
@@ -255,12 +259,25 @@ export function StoreForm({
               onChange={(event) => void pickImage(purpose, event.target.files?.[0])}
             />
           </label>
-          {draft[field] !== null ? (
+          <label className={`${secondaryButtonClassName} cursor-pointer`}>
+            {t('console.defaultImages.takePhoto')}
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              disabled={uploading !== null}
+              onChange={(event) => void pickImage(purpose, event.target.files?.[0])}
+            />
+          </label>
+          {draft[field] !== null ||
+          draft[purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage'] !== null ? (
             <button
               type="button"
               className="text-sm font-medium text-danger-700 underline"
               onClick={() => {
                 set(field, null);
+                set(purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage', null);
                 setPreviews((current) => ({
                   ...current,
                   [purpose === 'store_logo' ? 'logo' : 'banner']: null,
@@ -271,6 +288,18 @@ export function StoreForm({
             </button>
           ) : null}
         </div>
+        <DefaultImagePicker
+          kind="store"
+          selectedSlug={draft[purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage']}
+          onSelect={(image) => {
+            set(field, null);
+            set(purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage', image.slug);
+            setPreviews((current) => ({
+              ...current,
+              [purpose === 'store_logo' ? 'logo' : 'banner']: image.url,
+            }));
+          }}
+        />
       </Field>
     );
   };

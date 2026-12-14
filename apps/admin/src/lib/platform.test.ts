@@ -68,6 +68,7 @@ function category(partial: Partial<Category> & { id: string }): Category {
     isActive: true,
     imageFileKey: null,
     imageUrl: null,
+    defaultImage: null,
     ...partial,
   };
 }
@@ -169,6 +170,7 @@ describe('category drafts', () => {
       parentId: ROOT,
       isActive: true,
       imageFileKey: null,
+      defaultImage: null,
     });
     const explicit = buildCreateCategoryBody({
       ...emptyCategoryDraft(),

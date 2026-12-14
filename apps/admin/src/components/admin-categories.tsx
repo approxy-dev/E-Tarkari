@@ -3,6 +3,7 @@
 import { pickLocalized } from '@etarkari/shared/i18n';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getApiClient } from '../lib/api';
+import { resolveImageUrl } from '../lib/default-images';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
   buildCategoryTree,
@@ -25,6 +26,7 @@ import {
   isAcceptablePlatformImage,
   uploadPlatformImage,
 } from './admin-platform-shared';
+import { DefaultImagePicker } from './default-image-picker';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { SavedNote, StatusBadge } from './store-section';
@@ -149,7 +151,7 @@ export function AdminCategories() {
                   {category.imageUrl !== null ? (
                     // Plain img: uploaded image on an unknown host.
                     <img
-                      src={category.imageUrl}
+                      src={resolveImageUrl(category.imageUrl) ?? undefined}
                       alt={name}
                       className="h-10 w-14 rounded-lg border border-line object-cover"
                     />
@@ -305,6 +307,7 @@ function CategoryForm({
       setDraft((current) => ({
         ...current,
         imageFileKey: uploaded.fileKey,
+        defaultImage: null,
         imagePreview: uploaded.publicUrl ?? URL.createObjectURL(file),
       }));
     } catch (caught) {
@@ -489,7 +492,24 @@ function CategoryForm({
         removable
         onPick={(file) => void pickImage(file)}
         onRemove={() =>
-          setDraft((current) => ({ ...current, imageFileKey: null, imagePreview: null }))
+          setDraft((current) => ({
+            ...current,
+            imageFileKey: null,
+            defaultImage: null,
+            imagePreview: null,
+          }))
+        }
+      />
+      <DefaultImagePicker
+        kind="categories"
+        selectedSlug={draft.defaultImage}
+        onSelect={(image) =>
+          setDraft((current) => ({
+            ...current,
+            imageFileKey: null,
+            defaultImage: image.slug,
+            imagePreview: image.url,
+          }))
         }
       />
       <div className="flex flex-wrap gap-2">

@@ -34,7 +34,9 @@ import {
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import type { StoreMembershipRole } from '../lib/nav';
 import { isAcceptableStoreImage, uploadPutTarget, type Store } from '../lib/store';
+import { resolveImageUrl } from '../lib/default-images';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { DefaultImagePicker } from './default-image-picker';
 import { ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
@@ -353,7 +355,7 @@ function ProductForm({
               {draft.image?.url ? (
                 // Plain img: uploaded image on an unknown host (preview or API URL).
                 <img
-                  src={draft.image.url}
+                  src={resolveImageUrl(draft.image.url) ?? undefined}
                   alt={t('console.catalog.productForm.imageAlt')}
                   className="h-14 w-14 rounded-lg border border-line bg-white object-cover"
                 />
@@ -373,6 +375,17 @@ function ProductForm({
                   onChange={(event) => void pickImage('main', event.target.files?.[0])}
                 />
               </label>
+              <label className={`${secondaryButtonClassName} cursor-pointer`}>
+                {t('console.defaultImages.takePhoto')}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  disabled={uploading !== null}
+                  onChange={(event) => void pickImage('main', event.target.files?.[0])}
+                />
+              </label>
               {draft.image !== null ? (
                 <button
                   type="button"
@@ -383,6 +396,13 @@ function ProductForm({
                 </button>
               ) : null}
             </div>
+            <DefaultImagePicker
+              kind="products"
+              selectedSlug={draft.image?.defaultImage ?? null}
+              onSelect={(image) =>
+                set('image', { fileKey: null, defaultImage: image.slug, url: image.url })
+              }
+            />
           </Field>
           <Field
             id="product-extraImages"
@@ -392,10 +412,10 @@ function ProductForm({
           >
             <div className="flex flex-wrap items-center gap-3">
               {draft.extraImages.map((image, index) => (
-                <span key={image.fileKey} className="flex items-center gap-1">
+                <span key={image.fileKey ?? index} className="flex items-center gap-1">
                   {image.url ? (
                     <img
-                      src={image.url}
+                      src={resolveImageUrl(image.url) ?? undefined}
                       alt={t('console.catalog.productForm.imageAlt')}
                       className="h-14 w-14 rounded-lg border border-line bg-white object-cover"
                     />
