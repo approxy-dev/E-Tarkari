@@ -119,6 +119,10 @@ const PUBLIC_ALLOWLIST = [
   // there is no session — expired/tampered/absent are one 404 and
   // a successful fetch is audited under the minting admin.
   'GET /api/v1/uploads/signed/{purpose}/{fileName}',
+  // System default-image library: manifest + allowlisted files,
+  // public like catalog imagery (docs/default-images.md).
+  'GET /api/v1/default-images',
+  'GET /api/v1/default-images/{kind}/{file}',
   // T3.04: anonymous shoppers quote approved stores before login;
   // pending/suspended/closed/missing stores answer the same 404.
   'GET /api/v1/stores/{id}/delivery-quote',
