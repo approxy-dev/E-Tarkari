@@ -14,7 +14,7 @@ import {
 
 /**
  * `GET /admin/queues` (T7.04): every back-office queue's count
- * and oldest wait in ONE statement, so all nine queues describe
+ * and oldest wait in ONE statement, so all ten queues describe
  * the same snapshot — a decision landing mid-read cannot make
  * the badges disagree with each other. Read-only; counts and
  * timestamps only, never PII. Definitions live in
@@ -129,7 +129,20 @@ export class AdminQueuesService {
                 WHERE a.order_id = o.id AND a.status = 'accepted'))
            AS stale_ready_oldest_at,
          (SELECT threshold_minutes FROM cfg)
-           AS stale_ready_threshold_minutes`,
+           AS stale_ready_threshold_minutes,
+         (SELECT count(*)::int FROM audit_logs
+           WHERE action = 'order.report_issue'
+             AND created_at >=
+                 date_trunc('day', now() AT TIME ZONE 'Asia/Kathmandu')
+                   AT TIME ZONE 'Asia/Kathmandu')
+           AS support_issues_count,
+         (SELECT to_char(min(created_at) AT TIME ZONE 'UTC', ${ISO_UTC})
+            FROM audit_logs
+           WHERE action = 'order.report_issue'
+             AND created_at >=
+                 date_trunc('day', now() AT TIME ZONE 'Asia/Kathmandu')
+                   AT TIME ZONE 'Asia/Kathmandu')
+           AS support_issues_oldest_at`,
       [
         REFUND_STALE_AFTER_HOURS,
         STALE_READY_ORDER_ALERT_DEFAULT_MINUTES,

@@ -29,6 +29,11 @@
  * assignment offer, money decisions, KYC/store status. Console
  * workflow outcomes (offer approval, settlement) are in-app only —
  * the owner works that surface anyway and push would be noise.
+ * The one admin event (a customer order-issue report, T7.09) is
+ * likewise in-app only, to every live admin: admins work the
+ * console queues, and the customer's free-text description is
+ * never a param — it lives in the audit row the admin opens
+ * from the queue (phase7-notes §9).
  * `sms` costs money per message and is queued for exactly one
  * event in the pilot: the rider assignment offer, where a missed
  * push is a missed delivery and the offer expires in seconds.
@@ -94,6 +99,10 @@ export const NOTIFICATION_TEMPLATES = {
   storeApproved: { params: ['storeName'], channels: PUSH },
   storeSuspended: { params: ['storeName'], channels: PUSH },
   storeClosed: { params: ['storeName'], channels: PUSH },
+  // Admin support (T7.09): the bounded admin alert T7.06 left
+  // room for. `category` rides as an en/ne label pair, collapsed
+  // to the admin's language; the description never does.
+  orderIssueReported: { params: ['orderNumber', 'category'], channels: IN_APP },
 } as const satisfies Record<string, NotificationTemplate>;
 
 export type NotificationTemplateKey = keyof typeof NOTIFICATION_TEMPLATES;

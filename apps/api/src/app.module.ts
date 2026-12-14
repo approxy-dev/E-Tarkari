@@ -41,6 +41,7 @@ import { ReturnsModule } from './modules/returns/returns.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { RidersModule } from './modules/riders/riders.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { SupportModule } from './modules/support/support.module.js';
 
 @Module({
   imports: [
@@ -137,6 +138,9 @@ import { ReportsModule } from './modules/reports/reports.module.js';
     // T7.08. Reports: admin overview + riders, store sales,
     // read-only Kathmandu-day aggregates.
     ReportsModule,
+    // T7.09. Support basics: public support phone + customer
+    // order-issue reports (audit record + admin notifications).
+    SupportModule,
     HealthModule,
     PublicConfigModule,
   ],

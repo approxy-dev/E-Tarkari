@@ -25,6 +25,8 @@ describe('admin queues rules (T7.04)', () => {
       stale_ready_count: 1,
       stale_ready_oldest_at: '2026-12-14T03:45:00.000Z',
       stale_ready_threshold_minutes: 15,
+      support_issues_count: 2,
+      support_issues_oldest_at: '2026-12-14T01:15:00.000Z',
     });
     expect(response.generatedAt).toBe('2026-12-14T04:30:00.000Z');
     expect(response.queues.stores).toEqual({
@@ -35,6 +37,10 @@ describe('admin queues rules (T7.04)', () => {
     expect(response.queues.offers).toEqual({ count: 0, oldestAt: null });
     expect(response.queues.refunds.staleCount).toBe(1);
     expect(response.queues.staleReadyOrders.thresholdMinutes).toBe(15);
+    expect(response.queues.supportIssues).toEqual({
+      count: 2,
+      oldestAt: '2026-12-14T01:15:00.000Z',
+    });
     expect(Object.keys(response.queues)).toEqual([
       'stores',
       'offers',
@@ -45,6 +51,7 @@ describe('admin queues rules (T7.04)', () => {
       'settlements',
       'failedDeliveries',
       'staleReadyOrders',
+      'supportIssues',
     ]);
   });
 

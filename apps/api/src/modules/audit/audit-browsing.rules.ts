@@ -84,10 +84,10 @@ export const AUDIT_FILTER_ENTITY_TYPES: readonly [string, ...string[]] = [
  * whose entity row belongs to a store (the repository's scope
  * predicate is this list made SQL; keep the two in step).
  * Everything else (users, sessions, uploads, categories,
- * riders, rider payouts, settings, banners) is platform
- * history an owner has no claim on, and filtering the store
- * read by one of those types answers an empty page, not an
- * error: the filter is valid, the scope simply contains none.
+ * riders, rider payouts, settings, banners, support reports)
+ * is platform history an owner has no claim on, and filtering
+ * the store read by one of those types answers an empty page,
+ * not an error: the filter is valid, the scope contains none.
  */
 export const STORE_AUDIT_ENTITY_TYPES = [
   'store',

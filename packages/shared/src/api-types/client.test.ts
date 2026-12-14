@@ -89,8 +89,9 @@ describe('createApiClient', () => {
     // at T7.05 (admin trail + store trail), +4 notification-inbox
     // operations at T7.07 (list, unread-count, read, read-all),
     // +3 report operations at T7.08 (admin overview, admin
-    // riders, store sales).
-    expect(calls).toHaveLength(219);
+    // riders, store sales), +2 support operations at T7.09
+    // (public support info, order issue report).
+    expect(calls).toHaveLength(221);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

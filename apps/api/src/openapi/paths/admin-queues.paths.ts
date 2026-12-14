@@ -23,7 +23,8 @@ export function registerAdminQueuesPaths(registry: OpenAPIRegistry): void {
       'stores, pending offers, pending rider KYC, pending refunds (with ' +
       'the >48h stale subset), requested returns, requested rider ' +
       'payouts, pending settlements, unconfirmed failed-delivery ' +
-      'reports and stale ready orders — each as a count plus the ' +
+      'reports, stale ready orders and today’s customer support ' +
+      'issue reports — each as a count plus the ' +
       'oldest waiting item’s queue-entry instant (`oldestAt`, null ' +
       'when empty). All counts are read in one statement against ' +
       '`generatedAt`, and each matches its underlying list’s queue ' +

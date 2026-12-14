@@ -168,6 +168,9 @@ export interface paths {
   "/api/v1/app/config": {
     get: operations["getAppConfig"];
   };
+  "/api/v1/app/support": {
+    get: operations["getAppSupport"];
+  };
   "/api/v1/auth/console/login": {
     post: operations["consoleLogin"];
   };
@@ -283,6 +286,9 @@ export interface paths {
   };
   "/api/v1/me/orders/{id}/reorder": {
     post: operations["reorderOrder"];
+  };
+  "/api/v1/me/orders/{id}/report-issue": {
+    post: operations["reportOrderIssue"];
   };
   "/api/v1/me/orders/{id}/returns": {
     post: operations["createReturn"];
@@ -800,6 +806,7 @@ export interface components {
         settlements: components["schemas"]["AdminQueueSummary"];
         staleReadyOrders: components["schemas"]["AdminStaleReadyQueueSummary"];
         stores: components["schemas"]["AdminQueueSummary"];
+        supportIssues: components["schemas"]["AdminQueueSummary"];
       };
     };
     /**
@@ -1581,7 +1588,7 @@ export interface components {
       /**
        * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
        */
-      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
       /**
        * Only rows this user acted in. System rows have no actor and never match.
        */
@@ -1597,7 +1604,7 @@ export interface components {
       /**
        * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
        */
-      entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "upload" | "user" | "users" | "variant";
+      entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
       /**
        * Only rows at or after this instant (ISO 8601). Inclusive.
        */
@@ -5454,6 +5461,44 @@ export interface components {
       reason: string;
     };
     /**
+     * One issue report on one of the caller’s orders.
+     */
+    ReportOrderIssueBody: {
+      /**
+       * What went wrong. Labels are the shared `support.issueCategory.*` strings (en+ne); the value is stored on the report and shown to admins in their language.
+       */
+      category: "missing_items" | "quality" | "late_delivery" | "rider_behaviour" | "payment" | "other";
+      /**
+       * What happened, in the customer’s words (1–1000 characters). Stored in the admin audit trail for support to read; never logged, never pushed. Warn the customer not to include passwords, delivery codes or identity numbers.
+       */
+      description: string;
+    };
+    /**
+     * The filed (or deduplicated) order issue report.
+     */
+    ReportOrderIssueResponse: {
+      /**
+       * The category as filed.
+       */
+      category: "missing_items" | "quality" | "late_delivery" | "rider_behaviour" | "payment" | "other";
+      /**
+       * True when this order + category was already reported today (Asia/Kathmandu): nothing new was written, `referenceId` and `reportedAt` are the original report’s, and the description just sent was discarded.
+       */
+      deduplicated: boolean;
+      /**
+       * The order the report is about.
+       */
+      orderId: string;
+      /**
+       * The report’s reference id — quote it to support. It is the audit-row id of the durable record admins read.
+       */
+      referenceId: string;
+      /**
+       * When the (original) report was filed, ISO 8601 UTC.
+       */
+      reportedAt: string;
+    };
+    /**
      * Report date range. Whole Asia/Kathmandu days, inclusive at both ends, at most 366 days.
      */
     ReportRangeQuery: {
@@ -7217,6 +7262,15 @@ export interface components {
        * Variant name snapshot at sale time.
        */
       variantNameNe: string;
+    };
+    /**
+     * How to reach support, readable before authenticating.
+     */
+    SupportInfo: {
+      /**
+       * Published support number (E.164) from the `support_phone` platform setting, or "" when none is configured — clients hide the call action then. The same value `GET /app/config` publishes.
+       */
+      supportPhone: string;
     };
     /**
      * Suspend an `approved` store, forcing `isOpen` false in the same statement. A suspended store disappears from public discovery, the shelf and delivery quotes. Suspending from any other status is 409 `STORE_STATUS_CONFLICT` (a pending application is closed, not suspended). `reason` is required.
@@ -14275,7 +14329,7 @@ export interface operations {
   /**
    * Approval-queue summary (admin)
    *
-   * Admin only. One snapshot of every back-office queue — pending stores, pending offers, pending rider KYC, pending refunds (with the >48h stale subset), requested returns, requested rider payouts, pending settlements, unconfirmed failed-delivery reports and stale ready orders — each as a count plus the oldest waiting item’s queue-entry instant (`oldestAt`, null when empty). All counts are read in one statement against `generatedAt`, and each matches its underlying list’s queue filter (e.g. `stores` is `GET /admin/stores?status=pending`). Counts and timestamps only: no PII, ids or amounts.
+   * Admin only. One snapshot of every back-office queue — pending stores, pending offers, pending rider KYC, pending refunds (with the >48h stale subset), requested returns, requested rider payouts, pending settlements, unconfirmed failed-delivery reports, stale ready orders and today’s customer support issue reports — each as a count plus the oldest waiting item’s queue-entry instant (`oldestAt`, null when empty). All counts are read in one statement against `generatedAt`, and each matches its underlying list’s queue filter (e.g. `stores` is `GET /admin/stores?status=pending`). Counts and timestamps only: no PII, ids or amounts.
    */
   getAdminQueues: {
     parameters: {
@@ -14821,6 +14875,48 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["AppConfig"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Support contact information
+   *
+   * The published support phone from the `support_phone` platform setting ("" when none is configured; hide the call action). Public, like `GET /app/config`: a customer who cannot sign in is exactly who needs it. No support email or hours exist in settings, so none are published. Briefly cacheable (`Cache-Control: public, max-age=30`); the origin reads the setting per request.
+   */
+  getAppSupport: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The current support contact information.
+       */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["SupportInfo"];
         };
       };
       /**
@@ -17483,7 +17579,7 @@ export interface operations {
         /**
          * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
          */
-        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
         /**
          * Only rows this user acted in. System rows have no actor and never match.
          */
@@ -17499,7 +17595,7 @@ export interface operations {
         /**
          * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
          */
-        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "upload" | "user" | "users" | "variant";
+        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
         /**
          * Only rows at or after this instant (ISO 8601). Inclusive.
          */
@@ -19675,7 +19771,7 @@ export interface operations {
         /**
          * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
          */
-        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
         /**
          * Only rows this user acted in. System rows have no actor and never match.
          */
@@ -19691,7 +19787,7 @@ export interface operations {
         /**
          * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
          */
-        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "upload" | "user" | "users" | "variant";
+        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
         /**
          * Only rows at or after this instant (ISO 8601). Inclusive.
          */
@@ -22743,6 +22839,95 @@ export interface operations {
     };
   };
   /**
+   * Report an issue with one of my orders
+   *
+   * Files a support issue on the caller’s own order, in any status (in-flight, delivered, cancelled): the report is recorded on the admin audit trail and every live admin gets an in-app notification (order number + category only — the description is read by admins on the trail, never pushed). One report per order + category per Asia/Kathmandu day: a repeat the same day answers 200 with the original reference and `deduplicated: true`, writing nothing (the new description is discarded — call support to add detail). A different category, or the same category on a later day, is a new report. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   */
+  reportOrderIssue: {
+    parameters: {
+      path: {
+        /**
+         * The order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReportOrderIssueBody"];
+      };
+    };
+    responses: {
+      /**
+       * Already reported today for this order + category: the original report replays with `deduplicated: true`.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReportOrderIssueResponse"];
+        };
+      };
+      /**
+       * The report was filed; `referenceId` quotes it to support.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["ReportOrderIssueResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Report a failed delivery
    *
    * Rider role only, own picked-up order only, with a required reason (customer unreachable, refused, wrong address…). The order stays `picked_up` with the report stamped until an admin or the store confirms, which cancels it; reporting again updates the reason. Cookie-authenticated callers must send the CSRF header.
@@ -24995,6 +25180,7 @@ export const OPERATION_ROUTES = {
   getAdminSettlement: { method: "GET", path: "/api/v1/admin/settlements/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
+  getAppSupport: { method: "GET", path: "/api/v1/app/support" },
   getCart: { method: "GET", path: "/api/v1/me/cart" },
   getCategoryTree: { method: "GET", path: "/api/v1/categories" },
   getDeliveryQuote: { method: "GET", path: "/api/v1/stores/{id}/delivery-quote" },
@@ -25101,6 +25287,7 @@ export const OPERATION_ROUTES = {
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
   reorderOrder: { method: "POST", path: "/api/v1/me/orders/{id}/reorder" },
   replaceStoreHours: { method: "PUT", path: "/api/v1/stores/{id}/hours" },
+  reportOrderIssue: { method: "POST", path: "/api/v1/me/orders/{id}/report-issue" },
   reportRiderDeliveryFailure: { method: "POST", path: "/api/v1/me/rider/orders/{id}/failed" },
   requestMyRiderPayout: { method: "POST", path: "/api/v1/me/rider/payouts" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },

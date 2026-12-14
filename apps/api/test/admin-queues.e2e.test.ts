@@ -26,7 +26,7 @@ import {
 /**
  * T7.04 acceptance over real HTTP against real PostgreSQL:
  *
- *   - seed exactly one waiting item per queue (nine queues,
+ *   - seed exactly one waiting item per queue (ten queues,
  *     the refund aged past the 48h stale horizon) and the
  *     summary counts each increment by exactly one over the
  *     baseline read taken immediately before seeding, with a
@@ -73,6 +73,7 @@ interface QueuesBody {
     settlements: QueueBody;
     failedDeliveries: QueueBody;
     staleReadyOrders: QueueBody & { thresholdMinutes: number };
+    supportIssues: QueueBody;
   };
 }
 
@@ -86,6 +87,7 @@ const QUEUE_NAMES = [
   'settlements',
   'failedDeliveries',
   'staleReadyOrders',
+  'supportIssues',
 ] as const;
 
 describeDb('admin approval queues (e2e)', () => {
@@ -412,6 +414,20 @@ describeDb('admin approval queues (e2e)', () => {
     await ownerPool.query(`UPDATE orders SET ready_at = now() - interval '5 hours' WHERE id = $1`, [
       staleOrder,
     ]);
+
+    // supportIssues (T7.09): one report filed today — the audit
+    // row is the record the queue counts. Append-only, so it
+    // cannot be cleaned up; the queue is today's intake, so it
+    // ages out of the count at Kathmandu midnight by itself.
+    await ownerPool.query(
+      `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, new_data)
+       VALUES ($1, 'order.report_issue', 'support', $2, $3::jsonb)`,
+      [
+        customer.id,
+        moneyOrder,
+        JSON.stringify({ orderId: moneyOrder, category: 'other', description: 'queue fixture' }),
+      ],
+    );
 
     const after = await queues();
     expect(Date.parse(after.generatedAt)).toBeGreaterThanOrEqual(Date.parse(baseline.generatedAt));

@@ -45,7 +45,9 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * `rider.document_review` is the only record a document review
  * has, `rider_documents` carrying no trigger) and the T7.01
  * `user.anonymise` action (the admin erasure decision record
- * beside the trigger's redacted `users.update` snapshot).
+ * beside the trigger's redacted `users.update` snapshot) and
+ * the T7.09 `order.report_issue` action (the support report's
+ * only durable record — no ticket table in the pilot).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -115,6 +117,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'order.drop',
         'order.delivery_failure_report',
         'order.delivery_failure_confirm',
+        'order.report_issue',
         'payout.request',
         'payout.process',
         'payout.reject',

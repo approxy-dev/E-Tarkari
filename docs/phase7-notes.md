@@ -1302,3 +1302,206 @@ order's cash. Access: anon 401, customer/owner 403 on the
 admin reports, plain staff/manager/owner/admin 200 on sales,
 cross-store and dummy-store 404. Eight invalid ranges 422;
 the bare route answers the default 30 days.
+
+---
+
+## 9. T7.09 — Support basics
+
+`GET /app/support` (public) and
+`POST /me/orders/:id/report-issue` (customer), in a new
+`modules/support/`, plus the `supportIssues` admin queue.
+No migration, no new error code (90 codes stand): refusals
+are the guard's 401/403, the ownership 404 and
+`VALIDATION_ERROR`. Audit `order.report_issue` joins the
+catalog with a new entity type `support`; the notification
+catalog gains its 34th template, `orderIssueReported`, the
+bounded admin alert T7.06 left room for ("admins get no
+notifications in the pilot" ends here, for exactly one
+event). OpenAPI regenerated (170 paths, 221 operations)
+with the shared client; the role matrix gained the public
+allowlist entry and the allowed-role answer (empty body
+422). CSRF on the POST; reads `publicSupport` 60/min per
+IP (the app-config bound), reports `supportIssueReports`
+10/hour per user (§9.3).
+
+Ground truth first: `support_phone` is the only support
+contact in the settings catalog (T7.02) — there is no
+support email or hours setting to publish, and none was
+invented. `notifications` params are an allowlist with no
+free-text key (T7.06), so the customer's description has
+exactly one possible home. There is no ticket table and
+the roadmap keeps it that way in the pilot (§14 backlog:
+support tickets/chat), so the audit row is the report.
+
+### 9.1 Public support info
+
+Public like `GET /app/config`: a customer who cannot sign
+in is exactly who needs the number. The answer is
+`{supportPhone}` and nothing else — the same value config
+publishes, `''` when unconfigured (clients hide the call
+action), absent/malformed rows falling back to `''`. The
+origin reads the setting per request, so an admin PATCH
+is visible immediately; the wire carries the discovery
+cache bound (`public, max-age=30,
+stale-while-revalidate=60`, the banners precedent), so a
+shared cache may lag half a minute — acceptable for a
+phone number, unlike the maintenance switch on config,
+which deliberately has no cache header.
+
+### 9.2 The report: audit row as ticket, admins notified
+
+Any status may be reported — in-flight (late delivery),
+delivered (missing items, quality, rider behaviour),
+cancelled/rejected (payment taken, behaviour before the
+cancel). The flag is not a lifecycle transition and gates
+nothing; a status allowlist would only teach customers
+to file under `other` or call instead. Ownership is the
+`/me/orders` rule: foreign, missing and malformed ids are
+the one 404, judged under the order row lock.
+
+One transaction, actor = customer: lock the owned order,
+dedupe check (§9.3), write the audit row, enqueue one
+in-app notification per live admin. Live means not
+deleted; a suspended admin still gets the row (the T7.06
+inbox rule). In-app only — admins work the console, and
+push to every admin for every complaint is the unbounded
+noise T7.06 refused; the queue count (§9.4) and the unread
+inbox are the surfaces. No admins is not the customer's
+failure: the report still lands on the trail and in the
+queue for the next admin hired.
+
+The description (required, 1–1000 chars, trimmed,
+control-stripped, newlines kept) lives ONLY in the audit
+payload (`orderId`, `orderNumber`, `storeId`, `category`,
+`orderStatus`, `description`). It is never logged and
+never a notification param: the template carries order
+number + category, the category as an en/ne label pair
+from the shared `support.issueCategory.*` strings
+collapsed to each admin's `preferred_language`, with
+deep-link ids in `data`. Categories are the shared
+`ORDER_ISSUE_CATEGORIES` constant (`missing_items`,
+`quality`, `late_delivery`, `rider_behaviour`, `payment`,
+`other`) — no DB enum backs them, so the constant is what
+keeps the client picker, the schema and the stored
+spelling one vocabulary; labels land in both locales.
+
+Entity type is `support` with the order id as entity id,
+deliberately not `order`: the store-scoped audit trail
+(T7.05) includes `order` rows, which would hand the
+customer's description to the store owner/manager. A
+support report is customer-to-platform; admins read it
+via `GET /admin/audit?action=order.report_issue` (or
+`entityType=support`), and the e2e proves the store trail
+contains none of it. The schema copy warns clients to
+tell customers not to include passwords, delivery codes
+or identity numbers — free text is free text, and the
+read-side redaction (T7.05) is key-name matching, not
+content scanning.
+
+Because the audit row is the only durable form of the
+report, its write must not be swallowed: `AuditService`
+gains `recordOrThrow` beside the savepoint-wrapped
+`record` — same INSERT (now `RETURNING id, created_at`),
+throwing on failure so the whole transaction, notification
+included, rolls back and the customer retries instead of
+holding a reference to nothing. That is the T7.06
+enqueue-atomicity decision applied to the trail. The
+response is 201 `{referenceId, orderId, category,
+deduplicated: false, reportedAt}` where `referenceId` is
+the audit row id — the thing support quotes back and the
+admin opens.
+
+### 9.3 Dedupe and rate limit
+
+One report per order + category per Asia/Kathmandu
+calendar day. "Open report" cannot be the rule — with no
+ticket table there is no resolved state to reopen from —
+so the day is the window, judged in SQL
+(`date_trunc('day', now() AT TIME ZONE 'Asia/Kathmandu')`)
+so the dedupe check, the notification dedupe key
+(`order.issue:<orderId>:<category>:<day>`, user+channel
+appended by the service) and the queue's "today" are the
+same day by construction. The check reads the trail
+itself under the order row lock, so a double-tap
+serialises: the second transaction replays the first
+report — 200, original `referenceId`/`reportedAt`,
+`deduplicated: true`, nothing written, the repeat's
+description discarded (clients should say "already
+reported today — call support to add detail"; the
+placement idempotency answer shape). A different category
+the same day, or the same category tomorrow, files fresh.
+
+The rate bucket is strict because each report notifies
+every admin — the bound is on admin attention, not load:
+10/hour per user covers a genuinely bad day across orders
+and categories, and deduplicated replays spend budget
+(the guard runs before the dedupe judgement; a retry
+storm is still a storm). The e2e files one and replays
+nine, then the eleventh is 429 with exactly one audit
+row behind it.
+
+### 9.4 Queue count: today's intake
+
+The roadmap acceptance is "issue appears in admin queue
+counts", and §4 deferred the queue to this task. With no
+resolved state, an "open" count would grow forever and
+mean nothing, so `supportIssues` counts reports filed
+today (Asia/Kathmandu) off the trail — today's intake,
+`oldestAt` the first report of the day, drill-down the
+audit list under the action filter. Yesterday's reports
+age out of the badge at midnight; they do not vanish —
+each admin's unread inbox notification is the persistent
+copy, and the trail keeps every report. The count rides
+the same one-statement snapshot as the other nine queues
+and the T7.05 action index.
+
+### 9.5 Verification
+
+Exact results (the T7.01–T7.08 gate set): lint 6/6
+packages, typecheck 6/6, `format:check` clean, API e2e
+1564 passed (63 files, `support.e2e` 7 tests included;
+the admin-queues suite now seeds a support report and
+counts ten queues), shared 85 passed,
+`shared:check-i18n` 90 codes en+ne, `openapi:check` and
+`check:api-types` clean (170 paths, 221 operations). No
+migration or seed change, so no `db:verify`. The test
+database was recreated (`pnpm db:test-create`) before the
+API and e2e gates. Pinned lists that moved: the
+audit-action catalog (`order.report_issue`), the shared
+client's operation count (219 → 221), the role matrix
+(public allowlist + allowed-role answer), the queue-name
+list (`supportIssues`) and the store-audit platform list
+(`support`).
+
+The e2e flips `support_phone` through the admin PATCH and
+restores it in-test and in `afterAll`; files a report and
+proves the 201 reference is the audit row, the description
+is on the trail and nowhere in either admin's notification
+(English and Nepali labels), the queue moves by exactly
+one, the admin audit list finds the words and the store
+trail does not; replays the same category (200, same
+reference, nothing new, repeat words discarded), files a
+second category and a cancelled-order report; foreign /
+missing / malformed 404, invalid category and empty /
+overlong description 422, owner/admin 403, anonymous 401;
+and exhausts the rate bucket (1 file + 9 replays, the
+eleventh 429, one audit row behind it). Unit tests pin
+description normalisation, the dedupe key, both-locale
+labels for every category against the dictionaries, and
+the schema bounds.
+
+One honest flake note, the T7.02/T7.05 precedent grown
+louder: the parallel API run (e2e files included, shared
+database) failed three tests in each of two runs, a
+different set each time — payments-report 422s once,
+admin-queues list agreement and payment-webhook replays
+the next, a maintenance-window 503 in a third — all
+global-state interference between parallel suites (the
+512 MB `/tmp` tmpfs also filled mid-run once, Postgres
+root and data living there; the serial rerun is
+authoritative). Best parallel count: 3453 passed / 19
+skipped (235 files; support rules 3 + schema 3 included),
+the three failures in each run all in suites this task
+did not touch and all green serially. The serial e2e
+gate above is the exact-count authority, as with the
+global-flip precedents.

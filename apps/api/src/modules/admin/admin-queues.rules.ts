@@ -12,8 +12,9 @@ import type { AdminQueuesResponse } from '../../openapi/schemas/admin-queues.sch
  * and stale ready orders are operational work an admin must
  * rescue (confirm / manual assign) that previously had no
  * surface at all — the stale-ready job alerted, but nothing
- * counted. Support issues (T7.09) will join when they exist;
- * they have no table yet, so there is nothing to count.
+ * counted. Support issues joined at T7.09: still no ticket
+ * table (roadmap §14), so the queue counts today's reports
+ * off the audit trail — the report's durable record.
  *
  * Every count is defined to match its underlying list's queue
  * filter on the same data — no extra predicate the list does
@@ -53,6 +54,14 @@ import type { AdminQueuesResponse } from '../../openapi/schemas/admin-queues.sch
  *                   threshold is the stored
  *                   `stale_ready_order_alert_minutes` judged by
  *                   the job's parser (bounds + default)
+ *   supportIssues   audit_logs.action='order.report_issue'
+ *                   filed today (Asia/Kathmandu). No ticket
+ *                   table and no resolved state exist, so this
+ *                   is today's intake, not an open count; the
+ *                   drill-down is the audit list under that
+ *                   action filter, and each admin's unread
+ *                   inbox notification is the persistent copy
+ *                   (`GET /admin/audit?action=order.report_issue`)
  *
  * `oldestAt` is the queue-entry instant of the oldest waiting
  * item — `created_at` except payouts (`requested_at`, the
@@ -87,6 +96,8 @@ export interface AdminQueuesRow extends Row {
   stale_ready_count: number;
   stale_ready_oldest_at: string | null;
   stale_ready_threshold_minutes: number;
+  support_issues_count: number;
+  support_issues_oldest_at: string | null;
 }
 
 /** The snapshot row as the wire shape. Pure; unit-tested. */
@@ -116,6 +127,10 @@ export function toAdminQueuesResponse(row: AdminQueuesRow): AdminQueuesResponse 
         count: row.stale_ready_count,
         oldestAt: row.stale_ready_oldest_at,
         thresholdMinutes: row.stale_ready_threshold_minutes,
+      },
+      supportIssues: {
+        count: row.support_issues_count,
+        oldestAt: row.support_issues_oldest_at,
       },
     },
   };

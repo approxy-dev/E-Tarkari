@@ -6,7 +6,7 @@ import { registry, z } from '../registry.js';
  * One snapshot of every back-office work queue: how many items
  * wait and since when the oldest has waited (`oldestAt`, null
  * when the queue is empty), so the console can badge and triage
- * without nine list calls. Counts and timestamps only — no PII,
+ * without ten list calls. Counts and timestamps only — no PII,
  * no ids, no amounts.
  *
  * Each count is defined to match its underlying list's queue
@@ -107,6 +107,13 @@ export const AdminQueuesResponseSchema = registry.register(
           staleReadyOrders: AdminStaleReadyQueueSummarySchema.describe(
             'Orders ready past the stale threshold with no rider assigned ' +
               '(no admin list; rescued by manual assign).',
+          ),
+          supportIssues: AdminQueueSummarySchema.describe(
+            'Customer order-issue reports filed today (Asia/Kathmandu; ' +
+              'T7.09). There is no ticket table or resolved state in the ' +
+              'pilot, so the queue is today’s intake, not an open count: ' +
+              'drill down with `GET /admin/audit?action=order.report_issue`, ' +
+              'and each admin’s unread inbox holds their persistent copy.',
           ),
         })
         .openapi({ description: 'Every back-office queue, by name.', additionalProperties: false }),

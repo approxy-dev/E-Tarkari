@@ -684,6 +684,22 @@ export const AUDIT_ACTIONS = {
    * was in `old_data`, is the record that it existed.
    */
   bannerDelete: 'banner.delete',
+  /**
+   * A customer reported an issue on their own order (T7.09).
+   * There is no ticket table in the pilot (roadmap §14), so this
+   * row IS the support record: the reference id the customer is
+   * handed, the dedupe source (one report per order + category
+   * per Kathmandu day) and the admin queue's count. Entity type
+   * `support` with the order id as entity id — deliberately not
+   * `order`, which would put the customer's description inside
+   * the store-scoped audit trail (T7.05) for the owner/manager
+   * to read; a support report is customer-to-platform. Data:
+   * order id/number, store id, category, order status, and the
+   * customer's description (schema-bounded, control-stripped) —
+   * the one free-text payload an admin must read to act, never
+   * logged, never in the notification params.
+   */
+  orderReportIssue: 'order.report_issue',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -696,7 +712,9 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
  * `review` at T5.08, `rider` at T6.01,
  * `assignment` at T6.04, `payout` at T6.08, `settlement` at
- * T6.09, `settings` at T7.02, `banner` at T7.03). Note the DB triggers write entity_type
+ * T6.09, `settings` at T7.02, `banner` at T7.03, `support` at
+ * T7.09 — a customer support report about an order, kept out of
+ * the store audit scope on purpose). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -722,6 +740,7 @@ export const AUDIT_ENTITY_TYPES = [
   'settlement',
   'settings',
   'banner',
+  'support',
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

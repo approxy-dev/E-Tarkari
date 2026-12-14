@@ -491,3 +491,23 @@ export type OtpPurpose = (typeof OTP_PURPOSES)[number];
  */
 export const PUBLIC_OTP_PURPOSES = ['signup', 'login', 'reset_password'] as const;
 export type PublicOtpPurpose = (typeof PUBLIC_OTP_PURPOSES)[number];
+
+/**
+ * Order issue categories a customer may report (T7.09,
+ * `POST /me/orders/:id/report-issue`). No DB enum backs this —
+ * there is no ticket table in the pilot (roadmap §14 backlog);
+ * the value lands in the `order.report_issue` audit payload and
+ * the admin notification, so the list is shared to keep the
+ * client picker, the API schema and the stored spelling one
+ * vocabulary. Labels live in `support.issueCategory.*` (en+ne).
+ * Renaming a value orphans the audit rows already carrying it.
+ */
+export const ORDER_ISSUE_CATEGORIES = [
+  'missing_items',
+  'quality',
+  'late_delivery',
+  'rider_behaviour',
+  'payment',
+  'other',
+] as const;
+export type OrderIssueCategory = (typeof ORDER_ISSUE_CATEGORIES)[number];

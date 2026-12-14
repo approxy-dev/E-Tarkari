@@ -108,6 +108,9 @@ const NON_PUBLIC_OPS = OPS.filter((op) => !op.roles.includes('public'));
  */
 const PUBLIC_ALLOWLIST = [
   'GET /api/v1/app/config',
+  // T7.09: the support phone, readable before login like config
+  // — a locked-out customer is who needs it.
+  'GET /api/v1/app/support',
   // T3.02: confirmed public-purpose imagery for anonymous shoppers.
   // Private purposes answer the same 404 as absent keys on this route.
   'GET /api/v1/uploads/{purpose}/{fileName}',
@@ -247,6 +250,9 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/admin/reports/overview': 200,
   'GET /api/v1/admin/reports/riders': 200,
   'GET /api/v1/stores/{id}/reports/sales': 404,
+  // T7.09 support: empty body, validation refuses first (422)
+  // before the dummy order's ownership 404.
+  'POST /api/v1/me/orders/{id}/report-issue': 422,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

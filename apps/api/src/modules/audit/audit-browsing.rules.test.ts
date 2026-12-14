@@ -55,6 +55,9 @@ describe('audit filter vocabulary', () => {
       'settings',
       'platform_settings',
       'banner',
+      // T7.09: a support report is customer-to-platform; its
+      // description must not reach the store trail.
+      'support',
     ]) {
       expect(STORE_AUDIT_ENTITY_TYPES).not.toContain(platform);
     }

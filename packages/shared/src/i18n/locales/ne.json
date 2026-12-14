@@ -344,6 +344,20 @@
     "lowStock": {
       "title": "स्टक कम भयो",
       "body": "{productName} को स्टक कम छ: हातमा {quantity} बाँकी छ।"
+    },
+    "orderIssueReported": {
+      "title": "अर्डर समस्या रिपोर्ट भयो",
+      "body": "ग्राहकले अर्डर {orderNumber} मा {category} समस्या रिपोर्ट गर्नुभयो।"
+    }
+  },
+  "support": {
+    "issueCategory": {
+      "missing_items": "सामान छुटेको",
+      "quality": "गुणस्तर समस्या",
+      "late_delivery": "ढिलो डेलिभरी",
+      "rider_behaviour": "राइडरको व्यवहार",
+      "payment": "भुक्तानी समस्या",
+      "other": "अन्य समस्या"
     }
   }
 }

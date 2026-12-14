@@ -686,6 +686,16 @@
                     "description": "Orders ready past the stale threshold with no rider assigned (no admin list; rescued by manual assign)."
                   }
                 ]
+              },
+              "supportIssues": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/AdminQueueSummary"
+                  },
+                  {
+                    "description": "Customer order-issue reports filed today (Asia/Kathmandu; T7.09). There is no ticket table or resolved state in the pilot, so the queue is today’s intake, not an open count: drill down with `GET /admin/audit?action=order.report_issue`, and each admin’s unread inbox holds their persistent copy."
+                  }
+                ]
               }
             },
             "required": [
@@ -697,7 +707,8 @@
               "riderPayouts",
               "settlements",
               "failedDeliveries",
-              "staleReadyOrders"
+              "staleReadyOrders",
+              "supportIssues"
             ],
             "description": "Every back-office queue, by name.",
             "additionalProperties": false
@@ -2522,6 +2533,7 @@
               "store",
               "store_payouts",
               "stores",
+              "support",
               "upload",
               "user",
               "users",
@@ -2588,6 +2600,7 @@
               "order.ready",
               "order.reject",
               "order.reorder",
+              "order.report_issue",
               "order.weigh",
               "payment.initiate",
               "payment.webhook",
@@ -11377,6 +11390,80 @@
         "additionalProperties": false,
         "description": "Report a failed delivery after pickup (customer unreachable, refused, wrong address…). The order stays `picked_up` with the report stamped until an admin or the store confirms, which cancels it. Reporting again updates the reason."
       },
+      "ReportOrderIssueBody": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "missing_items",
+              "quality",
+              "late_delivery",
+              "rider_behaviour",
+              "payment",
+              "other"
+            ],
+            "description": "What went wrong. Labels are the shared `support.issueCategory.*` strings (en+ne); the value is stored on the report and shown to admins in their language.",
+            "example": "missing_items"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What happened, in the customer’s words (1–1000 characters). Stored in the admin audit trail for support to read; never logged, never pushed. Warn the customer not to include passwords, delivery codes or identity numbers.",
+            "example": "The spinach bunch was missing from the bag."
+          }
+        },
+        "required": [
+          "category",
+          "description"
+        ],
+        "additionalProperties": false,
+        "description": "One issue report on one of the caller’s orders."
+      },
+      "ReportOrderIssueResponse": {
+        "type": "object",
+        "properties": {
+          "referenceId": {
+            "type": "string",
+            "description": "The report’s reference id — quote it to support. It is the audit-row id of the durable record admins read."
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The order the report is about."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "missing_items",
+              "quality",
+              "late_delivery",
+              "rider_behaviour",
+              "payment",
+              "other"
+            ],
+            "description": "The category as filed."
+          },
+          "deduplicated": {
+            "type": "boolean",
+            "description": "True when this order + category was already reported today (Asia/Kathmandu): nothing new was written, `referenceId` and `reportedAt` are the original report’s, and the description just sent was discarded."
+          },
+          "reportedAt": {
+            "type": "string",
+            "description": "When the (original) report was filed, ISO 8601 UTC."
+          }
+        },
+        "required": [
+          "referenceId",
+          "orderId",
+          "category",
+          "deduplicated",
+          "reportedAt"
+        ],
+        "description": "The filed (or deduplicated) order issue report.",
+        "additionalProperties": false
+      },
       "ReportRangeQuery": {
         "type": "object",
         "properties": {
@@ -15278,6 +15365,20 @@
           "revenue"
         ],
         "description": "One of the store’s top products by delivered line revenue in range.",
+        "additionalProperties": false
+      },
+      "SupportInfo": {
+        "type": "object",
+        "properties": {
+          "supportPhone": {
+            "type": "string",
+            "description": "Published support number (E.164) from the `support_phone` platform setting, or \"\" when none is configured — clients hide the call action then. The same value `GET /app/config` publishes."
+          }
+        },
+        "required": [
+          "supportPhone"
+        ],
+        "description": "How to reach support, readable before authenticating.",
         "additionalProperties": false
       },
       "SuspendStoreBody": {
@@ -42486,7 +42587,7 @@
       "get": {
         "operationId": "getAdminQueues",
         "summary": "Approval-queue summary (admin)",
-        "description": "Admin only. One snapshot of every back-office queue — pending stores, pending offers, pending rider KYC, pending refunds (with the >48h stale subset), requested returns, requested rider payouts, pending settlements, unconfirmed failed-delivery reports and stale ready orders — each as a count plus the oldest waiting item’s queue-entry instant (`oldestAt`, null when empty). All counts are read in one statement against `generatedAt`, and each matches its underlying list’s queue filter (e.g. `stores` is `GET /admin/stores?status=pending`). Counts and timestamps only: no PII, ids or amounts.",
+        "description": "Admin only. One snapshot of every back-office queue — pending stores, pending offers, pending rider KYC, pending refunds (with the >48h stale subset), requested returns, requested rider payouts, pending settlements, unconfirmed failed-delivery reports, stale ready orders and today’s customer support issue reports — each as a count plus the oldest waiting item’s queue-entry instant (`oldestAt`, null when empty). All counts are read in one statement against `generatedAt`, and each matches its underlying list’s queue filter (e.g. `stores` is `GET /admin/stores?status=pending`). Counts and timestamps only: no PII, ids or amounts.",
         "tags": [
           "admin"
         ],
@@ -43233,6 +43334,7 @@
                 "store",
                 "store_payouts",
                 "stores",
+                "support",
                 "upload",
                 "user",
                 "users",
@@ -43317,6 +43419,7 @@
                 "order.ready",
                 "order.reject",
                 "order.reorder",
+                "order.report_issue",
                 "order.weigh",
                 "payment.initiate",
                 "payment.webhook",
@@ -43585,6 +43688,7 @@
                 "store",
                 "store_payouts",
                 "stores",
+                "support",
                 "upload",
                 "user",
                 "users",
@@ -43669,6 +43773,7 @@
                 "order.ready",
                 "order.reject",
                 "order.reorder",
+                "order.report_issue",
                 "order.weigh",
                 "payment.initiate",
                 "payment.webhook",
@@ -44218,6 +44323,203 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/support": {
+      "get": {
+        "operationId": "getAppSupport",
+        "summary": "Support contact information",
+        "description": "The published support phone from the `support_phone` platform setting (\"\" when none is configured; hide the call action). Public, like `GET /app/config`: a customer who cannot sign in is exactly who needs it. No support email or hours exist in settings, so none are published. Briefly cacheable (`Cache-Control: public, max-age=30`); the origin reads the setting per request.",
+        "tags": [
+          "app"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "responses": {
+          "200": {
+            "description": "The current support contact information.",
+            "headers": {
+              "Cache-Control": {
+                "description": "`public, max-age=30, stale-while-revalidate=60`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportInfo"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders/{id}/report-issue": {
+      "post": {
+        "operationId": "reportOrderIssue",
+        "summary": "Report an issue with one of my orders",
+        "description": "Files a support issue on the caller’s own order, in any status (in-flight, delivered, cancelled): the report is recorded on the admin audit trail and every live admin gets an in-app notification (order number + category only — the description is read by admins on the trail, never pushed). One report per order + category per Asia/Kathmandu day: a repeat the same day answers 200 with the original reference and `deduplicated: true`, writing nothing (the new description is discarded — call support to add detail). A different category, or the same category on a later day, is a new report. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The order id."
+            },
+            "required": true,
+            "description": "The order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportOrderIssueBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already reported today for this order + category: the original report replays with `deduplicated: true`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOrderIssueResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The report was filed; `referenceId` quotes it to support.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOrderIssueResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order of the caller’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

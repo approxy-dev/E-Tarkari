@@ -895,6 +895,28 @@ export const RATE_LIMITS = {
     limit: 60,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Public support info (T7.09): `GET /app/support` per IP at
+   * the app-config bound — read on a help screen, not polled,
+   * and briefly cacheable besides.
+   */
+  publicSupport: { bucket: 'publicSupport', key: 'ip', limit: 60, windowSeconds: 60 },
+  /**
+   * Order issue reports (T7.09): strict per user. Each report
+   * notifies every admin, so the bound is on admin attention,
+   * not database load: 10 per hour covers a genuinely bad day
+   * (several orders, several categories — the per-order +
+   * category + Kathmandu-day dedupe already collapses repeats)
+   * while a loop cannot flood every admin inbox. Deduplicated
+   * replays spend budget too: the guard runs before the dedupe
+   * judgement, and a retry storm is still a storm.
+   */
+  supportIssueReports: {
+    bucket: 'supportIssueReports',
+    key: 'user',
+    limit: 10,
+    windowSeconds: 60 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

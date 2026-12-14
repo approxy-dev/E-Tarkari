@@ -344,6 +344,20 @@
     "lowStock": {
       "title": "Low stock",
       "body": "{productName} is low: {quantity} left on hand."
+    },
+    "orderIssueReported": {
+      "title": "Order issue reported",
+      "body": "A customer reported an issue ({category}) on order {orderNumber}."
+    }
+  },
+  "support": {
+    "issueCategory": {
+      "missing_items": "Missing items",
+      "quality": "Quality problem",
+      "late_delivery": "Late delivery",
+      "rider_behaviour": "Rider behaviour",
+      "payment": "Payment problem",
+      "other": "Something else"
     }
   }
 }

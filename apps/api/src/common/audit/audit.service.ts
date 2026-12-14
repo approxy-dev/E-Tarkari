@@ -83,20 +83,7 @@ export class AuditService {
   async record(client: TxClient, event: AuditEvent): Promise<boolean> {
     await client.query('SAVEPOINT audit_log');
     try {
-      await client.query(
-        `INSERT INTO audit_logs
-           (actor_user_id, action, entity_type, entity_id, old_data, new_data, ip_address)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::inet)`,
-        [
-          event.actorUserId,
-          event.action,
-          event.entityType,
-          event.entityId ?? null,
-          event.oldData ? JSON.stringify(event.oldData) : null,
-          event.data ? JSON.stringify(event.data) : null,
-          event.ip ?? null,
-        ],
-      );
+      await this.insert(client, event);
       await client.query('RELEASE SAVEPOINT audit_log');
       return true;
     } catch (error) {
@@ -110,5 +97,50 @@ export class AuditService {
       );
       return false;
     }
+  }
+
+  /**
+   * Writes one audit row and returns its id, THROWING on failure
+   * (T7.09). For the rare event where the audit row is not a
+   * record beside the work but the work's only durable form —
+   * a support report has no ticket table, so a swallowed audit
+   * failure would hand the customer a reference to nothing and
+   * lose the report while answering success. The failure rolls
+   * the caller's transaction back whole, notification included,
+   * and the customer retries: the notification-enqueue
+   * atomicity decision (T7.06) applied to the trail. No
+   * savepoint: there is nothing to recover into.
+   */
+  async recordOrThrow(
+    client: TxClient,
+    event: AuditEvent,
+  ): Promise<{ id: string; createdAt: string }> {
+    return this.insert(client, event);
+  }
+
+  /** The one INSERT both writers share; answers the BIGSERIAL id as a string. */
+  private async insert(
+    client: TxClient,
+    event: AuditEvent,
+  ): Promise<{ id: string; createdAt: string }> {
+    const { rows } = await client.query<{ id: string; created_at: string }>(
+      `INSERT INTO audit_logs
+         (actor_user_id, action, entity_type, entity_id, old_data, new_data, ip_address)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::inet)
+       RETURNING id::text AS id,
+                 to_char(created_at AT TIME ZONE 'UTC',
+                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at`,
+      [
+        event.actorUserId,
+        event.action,
+        event.entityType,
+        event.entityId ?? null,
+        event.oldData ? JSON.stringify(event.oldData) : null,
+        event.data ? JSON.stringify(event.data) : null,
+        event.ip ?? null,
+      ],
+    );
+    const row = rows[0] as { id: string; created_at: string };
+    return { id: row.id, createdAt: row.created_at };
   }
 }
