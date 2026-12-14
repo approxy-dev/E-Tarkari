@@ -14,7 +14,13 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "np.etarkari.app"
+      "bundleIdentifier": "np.etarkari.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Allow E-Tarkari to use your location to show stores that deliver to you and, for riders, to share your position while you are online or on a delivery.",
+        "NSCameraUsageDescription": "Allow E-Tarkari to use the camera so you can photograph items for a return request or capture rider verification documents.",
+        "NSPhotoLibraryUsageDescription": "Allow E-Tarkari to access your photos so you can attach evidence to a return request or upload rider verification documents."
+      }
     },
     "android": {
       "package": "np.etarkari.app",
@@ -22,7 +28,8 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FAF7F0"
       },
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+      "versionCode": 1
     },
     "plugins": ["expo-router", "expo-splash-screen"],
     "experiments": {

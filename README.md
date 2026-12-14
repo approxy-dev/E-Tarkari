@@ -13,23 +13,27 @@ orders, payments, offers, delivery, rider operations, settlements,
 refunds, notifications, audit and reports (176 paths / 227 operations
 in `apps/api/openapi.json`); the customer web store (Phase 8) and the
 admin + store console (Phase 9, owner/staff/admin by role, console
-cookie + MFA auth) are built on it. The mobile app is Phase 10, in progress (T10.01 foundation landed).
+cookie + MFA auth) are built on it. The mobile app is Phase 10 (T10.01–T10.10 built; real-device exit pending — see below).
 Verification records: `docs/phase8-notes.md` §9 (web exit),
 `docs/phase9-notes.md` §10 (console exit), `docs/phase10-notes.md`.
 
-| Package           | What it is                                                                                        | Status                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 9; 160 unit files, 1794 passed, 19 skipped (Redis contract, no Redis here); e2e 1588 passed             |
-| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete (T9.01–T9.09); 225 tests passed; notifications/profile still placeholder sections                                     |
-| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete (Phase 8); 247 tests passed                                                                                           |
-| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | T10.01 foundation (config gate, OTP login, role groups, refresh-on-401); 30 tests; secure-store dep pending (phase10-notes §1) |
-| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | 87 tests passed                                                                                                                |
-| `db/`             | PostGIS schema (migrations `0001`–`0020`), seeds, SQL test suite                                  | 370 SQL checks, 49 hardening, 13 concurrency (see `pnpm db:verify`)                                                            |
+| Package           | What it is                                                                                        | Status                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 9; 160 unit files, 1794 passed, 19 skipped (Redis contract, no Redis here); e2e 1588 passed                                              |
+| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete (T9.01–T9.09); 225 tests passed; notifications/profile still placeholder sections                                                                      |
+| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete (Phase 8); 247 tests passed                                                                                                                            |
+| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | T10.01–T10.10 built (customer + rider flows, offline, EAS profiles, store-listing draft); 283 tests; native deps + real-device exit pending (phase10-notes §10) |
+| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | 87 tests passed                                                                                                                                                 |
+| `db/`             | PostGIS schema (migrations `0001`–`0020`), seeds, SQL test suite                                  | 370 SQL checks, 49 hardening, 13 concurrency (see `pnpm db:verify`)                                                                                             |
 
 What does **not** exist yet, so nobody goes looking for it:
 
-- Mobile product screens beyond the T10.01 foundation (T10.02–T10.10)
-  and no deployment/hardening pass
+- A real-device mobile sign-off or installable EAS preview build
+  yet (no EAS account/device in the build environment; the smoke
+  checklist and owner actions are phase10-notes §10), several native
+  packages still to install (secure store, notifications, location,
+  image picker, NetInfo, AsyncStorage — exact versions in
+  phase10-notes), and no deployment/hardening pass
   yet (Phase 11): Nepali copy is machine-written and unreviewed
   (T11.08), and no real-browser sign-off pass has run.
 - No real object storage: `STORAGE_PROVIDER=local` writes to disk in

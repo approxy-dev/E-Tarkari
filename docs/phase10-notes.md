@@ -1419,3 +1419,251 @@ plugin). Until then, honestly:
   proxy), NetInfo/AsyncStorage behaviour (packages absent; seams
   unit-shaped and bundle-verified), native draft survival across
   a cold start (process-lifetime until AsyncStorage lands, §9.1).
+
+---
+
+## 10. T10.10 — Mobile quality, EAS profiles, store listing
+
+Component/logic tests, EAS preview profile for the Android pilot,
+iOS build config, store-listing assets drafted
+([`store-listing.md`](./store-listing.md)). Acceptance is "installable
+preview build passes smoke checklist" — **that cannot be literally
+met in this environment**: no EAS account or credentials, no device
+or emulator, and package installs remain forbidden (EPERM, §1.1).
+Everything that does not need credentials is delivered and verified
+below; the checklist in §10.5 is the exact script the Phase 10 exit
+runs on a real Android device, and §10.6 lists the owner actions
+that unblock the build. Nothing was faked: no invented account,
+project id, URL or credential anywhere in the new config (a unit
+test asserts their absence).
+
+### 10.1 EAS profiles (`apps/mobile/eas.json`, new)
+
+- **development**: development client, internal distribution, APK,
+  iOS simulator, channel/environment `development`,
+  `EXPO_PUBLIC_API_URL=http://localhost:4000` pinned (physical-device
+  use still needs the LAN IP override, `.env.example`).
+- **preview** (the pilot): internal distribution, **Android APK**,
+  iOS device build, channel/environment `preview`.
+- **production**: store distribution, **Android app-bundle (AAB)**,
+  iOS device build, channel/environment `production`.
+- **API URL wiring:** preview/production deliberately carry no
+  `env.EXPO_PUBLIC_API_URL` — the value comes from the EAS
+  environment of the same name, set by the owner to the real API
+  origin (`eas env:create --environment preview …`). Baking a
+  guessed production URL into the repo would ship a broken or wrong
+  backend; the app already normalizes the origin (§1.2).
+- **Versioning:** `cli.appVersionSource: "local"` — `app.json` is
+  the source of truth until an EAS account exists. Scheme:
+  `expo.version` is the user-facing semver (bump minor for features,
+  patch for fixes; the force-update gate compares it, §1.2);
+  `android.versionCode` (now `1`) and `ios.buildNumber` (now `"1"`)
+  increase by 1 on **every** store/preview submission, never reused.
+  After `eas init` the owner may switch to `"remote"` +
+  `autoIncrement` (T11.06); doing it before the account exists
+  would strand version state.
+- **Submit config** is a placeholder with intent only:
+  `submit.production.android.track: "internal"`, empty iOS block.
+  No `appleId`/`ascAppId`/`appleTeamId`/`serviceAccountKeyPath` —
+  those are owner credentials (§10.6), and the service-account key
+  file must never enter the repo.
+- Channels are named per profile so a future `expo-updates` install
+  (not present, not added) has stable update channels; no OTA is
+  configured or claimed today.
+
+### 10.2 app.json audit
+
+- **Ids were already set and are unchanged:** Android package and
+  iOS bundle id both `np.etarkari.app` (sensible Nepal-domain form;
+  changing a published id later is impossible, so this is now the
+  permanent id — owner to confirm before first submission, §10.6).
+  Scheme `etarkari`, slug `etarkari`, name `E-Tarkari`, version
+  `1.0.0`. Added: `android.versionCode: 1`, `ios.buildNumber: "1"`.
+- **Permissions are minimal:** Android declares only
+  `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION` (foreground;
+  customer pin + rider streaming while online with the app open).
+  No background location, storage, microphone, contacts or
+  `POST_NOTIFICATIONS` is hand-declared — notifications, camera and
+  photos arrive via their config plugins when those packages land
+  (§2.1/§4.1), scoped to the flows that ask. iOS now carries the
+  three usage strings (`NSLocationWhenInUse…`, `NSCamera…`,
+  `NSPhotoLibrary…`) worded for both flows that use them (return
+  evidence + rider documents; this supersedes the return-only
+  wording recorded in §4.1 for the eventual image-picker plugin
+  props). No `NSLocationAlways…` string: background location is
+  still the §7 gap (`expo-location` task API + `expo-task-manager`),
+  and declaring it before it exists would fail review honesty.
+  Usage strings are English-only until localized plugin config
+  lands with the packages (recorded, T11.08 reviews copy).
+- **Plugins list only installed packages:** `expo-router`,
+  `expo-splash-screen`. Guarded/absent packages and the config that
+  must land **with** each install (adding a plugin entry first
+  breaks `expo config`): `expo-secure-store ~58.0.4` (§1.1),
+  `expo-notifications ~58.1.11` + `expo-device ~58.0.5` (§2.1,
+  plugin + `extra.eas.projectId` + FCM/APNs credentials),
+  `expo-location ~58.0.24` (§3.1, foreground-only plugin props),
+  `expo-image-picker ~58.0.10` (§4.1, scoped permission props),
+  `expo-crypto ~58.0.9` (optional, §4.1),
+  `@react-native-community/netinfo 12.0.1` and
+  `@react-native-async-storage/async-storage 2.2.0` (§9.1, no plugin
+  needed). T11.01 installs; every guarded seam activates unchanged.
+- **Assets verified by dimension:** `icon.png` 1024×1024,
+  `adaptive-icon.png` 1024×1024 on cream `#FAF7F0`,
+  `splash-icon.png` 512×512 contain on cream, `favicon.png`
+  196×196. `userInterfaceStyle: light`, portrait, tablet off —
+  unchanged (§1.2).
+
+### 10.3 Tests, string gate, accessibility
+
+- **New logic tests** (`src/lib/quality.test.ts`, 14): the two
+  untested pure seams (connectivity bus subscribe/unsubscribe/
+  independence; theme contrast — every text colour ≥ WCAG AA 4.5:1
+  on cream and white, white-on-primary included, 48dp touch target)
+  plus build-config invariants read from the real files (matching
+  ids, semver + integer build numbers, location-only Android
+  permissions, iOS usage strings present and no Always-location,
+  plugins ⊆ installed dependencies, icon/splash/adaptive wiring,
+  EAS profile shapes, and no invented URL/account/credential in
+  preview/production). The remaining untested modules are wiring
+  (providers, `api.ts`, hooks) whose logic already lives in tested
+  pure modules; `persistent-store`/`i18n` import React Native and
+  are covered through the offline/foundation suites' seams.
+- **Component tests: not possible honestly.** No renderer is
+  installed (`@testing-library/react-native`, `jest-expo` absent)
+  and installs are forbidden; adding a hand-rolled renderer would
+  test the mock. Recorded for T11.01 alongside the native packages:
+  install the testing stack, then render-test the gate, login,
+  checkout-confirm and rider-offer screens first.
+- **Hardcoded-string gate for mobile** (`apps/mobile/scripts/
+check-hardcoded-strings.mjs`, wired into mobile `lint` +
+  `check:strings`): the web/admin checker adapted — JSX text,
+  literal `placeholder`/`accessibilityLabel`/`accessibilityHint`/
+  `title`/`label`/`headerTitle` props, string-literal children;
+  generic type annotations (`ReturnType<…>['t']`) are not JSX text.
+  Result: **47 tsx files, zero violations** — the bilingual rule
+  held through T10.01–T10.09 and is now enforced, with planted-
+  string tests proving the gate bites.
+- **Accessibility sweep:** every `Pressable` carries role + label
+  and every `TextInput` a label (scripted audit, zero misses — the
+  two apparent misses were `=>` truncation in the audit regex and
+  are labelled); no `allowFontScaling={false}`, no sub-48dp
+  heights, live regions on banners/alerts already present. No
+  code change was needed; the contrast/touch-target tests lock the
+  palette rules in.
+
+### 10.4 Store listing
+
+[`store-listing.md`](./store-listing.md): bilingual (en/ne) app
+name, short/full descriptions within store limits, keywords,
+Shopping category, screenshot checklist (8 screens, Nepali set
+first, no real customer data, delivery code never real), and
+data-safety/privacy answers drafted from actual behaviour (phone,
+name, addresses, foreground location, orders/wallet, return photos,
+rider KYC documents + masked numbers, encrypted payout reference,
+push token; no ads/analytics/sale; in-app account deletion exists).
+Privacy-policy URL, support contact, deletion-request URL and
+feature graphic are explicit owner actions — no URL or contact was
+invented.
+
+### 10.5 Real-device smoke checklist (Phase 10 exit script)
+
+Run on a physical Android phone with the preview APK, API on a
+reachable origin, seeded store + admin available, **app language
+Nepali throughout**. Record device model/Android version, build
+versionCode, and pass/fail per step; any fail blocks exit.
+
+Setup: install preview APK → splash (cream, mark) → config gate
+passes → language pick shows, choose नेपाली → login screen in
+Nepali, cold-start note visible (until secure store lands).
+
+Customer leg:
+
+1. Signup with a fresh Nepali number (Devanagari digits accepted),
+   OTP arrives/logs, role customer; wrong OTP rejected in Nepali.
+2. Location: deny GPS first — manual pin (Dhangadhi preset) still
+   shows the seeded store serviceable; then allow GPS and confirm
+   the pin updates. (GPS step needs `expo-location` installed,
+   §10.2; until then the honest unavailable copy is the expected
+   result and exit waits for T11.01.)
+3. Home banners/categories/nearby render; store catalog, search,
+   product detail, weight stepper, favourite toggle.
+4. Add to cart, cart warnings, address create, quote with fee,
+   COD checkout → confirmation shows the delivery code once.
+5. Orders list/detail tracking updates as the rider leg progresses;
+   cancel/reorder/review/return paths reachable (return photo step
+   needs `expo-image-picker`, §10.2 — without it the honest
+   unavailable copy + photo-less return is expected).
+6. Airplane mode: offline banner, cached catalog browsable, cart
+   mutation queues, checkout queues a draft and places nothing;
+   reconnect → confirm with the same key → exactly one order.
+7. Push permission is asked only after the first order (needs
+   `expo-notifications` + project id, §10.2); notification tap
+   opens the order. Wallet, addresses, notifications inbox,
+   profile, language switch to English and back, logout
+   (device row removed), cold start lands on login.
+
+Rider leg (second account, same or second phone): 8. Signup as rider → onboarding form, document capture/upload
+(needs image picker), pending state; admin approves in the
+console → online toggle unlocks. 9. Go online (location sharing indicator honest), receive the
+customer leg's assignment offer with countdown; let one offer
+expire → recover to available list; accept the next. 10. Pickup → navigate via external maps link → at drop, enter the
+customer's delivery code (wrong code refused, correct code
+completes) → collect the exact COD amount shown. 11. Earnings/COD-due figures match the console; payout request
+with masked account reference; go offline; logout.
+
+Exit criteria: both legs complete in Nepali on the real device,
+COD amount collected equals the order total, exactly one order
+exists for the airplane-mode attempt, and figures match the
+console. Steps marked as needing a package are exit blockers until
+T11.01 installs land — the checklist says so at each step rather
+than passing silently.
+
+### 10.6 Owner actions to an installable preview build
+
+1. Confirm `np.etarkari.app` as the permanent package/bundle id.
+2. Create the EAS account/project and run `eas init` (writes
+   `extra.eas.projectId` + owner; also unblocks push tokens, §2.1).
+3. T11.01 installs (exact versions §10.2) + their plugin entries,
+   then `expo prebuild` sanity on a machine that may generate
+   `android/`/`ios/` (not committed here; `.gitignore` has no
+   native-dir convention yet — decide managed vs bare at T11.06).
+4. Set `EXPO_PUBLIC_API_URL` in EAS `preview`/`production`
+   environments to the real API origins.
+5. `eas build --profile preview --platform android` → install the
+   APK on the pilot phone → run §10.5.
+6. Store accounts/credentials, privacy-policy + deletion URLs,
+   support contact, screenshots/feature graphic
+   (`store-listing.md`), FCM/APNs push credentials.
+
+### 10.7 Verification (2026-12-14, no device/emulator/EAS account)
+
+- Mobile unit tests: **283 passed** (269 prior + 14 quality).
+  Shared tests **87 passed**; `shared:check-i18n` ok.
+- Repo-wide `pnpm lint` **6/6 tasks** (mobile lint now includes the
+  hardcoded-string gate: 47 tsx files clean), `pnpm typecheck`
+  **6/6 tasks**; prettier clean on changed files.
+- `expo config --type public` validates (ids, versionCode 1,
+  buildNumber "1", usage strings, location-only permissions);
+  `expo config --type prebuild` resolves the full mod config
+  without generating `android/`/`ios/` (none committed).
+- `expo export --platform web` bundles all routes (dist-web
+  2.4 MB; entry 1.1 MB + common 0.94 MB before gzip).
+- `expo export --platform android` **succeeds offline**: Metro
+  bundles 1214 modules to a 3.5 MB Hermes bytecode bundle
+  (`entry-*.hbc`, 3,451,657 bytes) + 26 assets — the JS half of
+  the preview build is proven; the native compile/sign half is
+  exactly what EAS credentials (§10.6) unblock. iOS export also
+  succeeds (3.5 MB Hermes bundle), so the iOS config is more than
+  present-on-paper at bundle level. Export dirs were removed after
+  measuring; no native dirs generated.
+- Bundle-size note: 3.5 MB Hermes is the whole app (both roles,
+  both languages, shared dictionaries) before native libraries;
+  no code-splitting exists on native (web splits per route).
+  Nothing anomalous to trim pre-pilot; revisit if the APK/AAB
+  download size matters on pilot connections.
+- Not verified, by construction: EAS build/submit (no account),
+  install/launch on a device, §10.5 checklist, push/GPS/camera on
+  hardware (packages absent), store review. The acceptance
+  "installable preview build passes smoke checklist" is therefore
+  **proxied, not met** — config, bundles, tests and the checklist
+  are ready; §10.6 is the remaining path.

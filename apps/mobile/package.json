@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "build": "expo export --platform web --output-dir dist-web",
-    "lint": "eslint app src --max-warnings=0",
+    "lint": "eslint app src scripts --max-warnings=0 && node scripts/check-hardcoded-strings.mjs",
+    "check:strings": "node scripts/check-hardcoded-strings.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "clean": "rimraf .expo .turbo dist-web"
