@@ -180,3 +180,105 @@ refuses to boot without it.
    packages (install EPERM); repo gates pass without them because
    every seam is guarded, but the next environment that can install
    should, so local and CI package sets match.
+
+---
+
+## 2. T11.02 — Live Redis verification
+
+Roadmap acceptance: _jobs fire once, on schedule, in staging logs._
+No staging exists yet (hosting is T11.03), so the proof ran against a
+real Redis 7.0.15 (the T11.01 deb-extract scratch, :16379, persistence
+off) and three real API processes on the seeded dev database:
+A :4101 and B :4102 both `RUN_JOBS=true` (the misconfiguration the
+runbook forbids, started deliberately to measure it), C :4103
+`RUN_JOBS=false`, plus a brief D with a different `REDIS_KEY_PREFIX`.
+The environment had rotated since T11.01 (no PostgreSQL, no
+`/tmp/api.env`): PostgreSQL 16.16 + PostGIS 3.4.2 was restored from
+the apt-cache debs (extract to `/tmp/pgroot`, `postgis.control`
+symlinks for the Ubuntu `-3` suffix, cluster `/tmp/pgdata` as a new
+`postgres` user, :5432), migrated (20) and seeded. The staging
+checklist mirroring this proof is in
+[`runbooks/redis-jobs.md`](./runbooks/redis-jobs.md) §6.
+
+### 2.1 Evidence (exact)
+
+| Check                  | Result                                                                                                                                                                                                   |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedulers             | Exactly 13 after A **and** B registered (upsert, no stacking); intervals exact (`assignment-expiry` 15000, `drift-check` 900000, `otp-cleanup` 86400000, …)                                              |
+| First iteration        | All 13 jobs finished once within ~1 min of boot (BullMQ fires a new scheduler immediately), split across A/B, each exactly once; C ran 0                                                                 |
+| Cadence                | 15 s jobs once per tick across A+B (4 each in the first ~51 s incl. first iteration; 7 assignment-expiry by ~100 s); 60 s jobs 2 in the same window; zero `failed`                                       |
+| Manual/delayed enqueue | `drift-check` enqueue executed exactly once (A); `upload-cleanup` delayed 4 s did not fire early, fired once                                                                                             |
+| `RUN_JOBS=false`       | No queue/worker/timers, 0 job logs; still served traffic and enforced the shared deny-list                                                                                                               |
+| Cache store            | Production `RedisCacheStore`: set/get/TTL (30→≤30), raw key `etarkari:t1102:k`, `incrWithTtl` 1,2 with TTL, 1 s expiry, `mget`, `del`, `ping`; contract suites 37/37 live (35 + 2 BullMQ)                |
+| OTP verify limit       | 10×401 then 429, requests split A/B; `rl:route:otpVerify:phone:…` = 12, service counter `rl:otp:verify:…` = 10                                                                                           |
+| Console login limit    | 10×401 then 429 split A/B; `rl:login:ip:…` = 12, `rl:login:id:<sha256>` = 12                                                                                                                             |
+| OTP IP daily cap       | Cap 30 (env default, preserved): 28 allowed after 2 prior, then 429; `rl:otp:ip:127.0.0.1:2026-12-14` = 31                                                                                               |
+| Deny-list              | Login A → logout A → `etarkari:deny:sid:<family>` TTL 900; access token 401 on B **and** C; refresh after logout 401                                                                                     |
+| Refresh reuse          | Rotate on B, replay old on A → 401 `REFRESH_REUSED`; family access token 401 on B; current refresh also revoked; 2 deny keys                                                                             |
+| Prefix isolation       | D (`etarkari-t1102:`) got its own 13 schedulers + 13 first runs; main prefix untouched at 13; D's keys cleaned after                                                                                     |
+| `FLUSHALL`             | API served, `/ready` 200; deny-list gone (revoked token 200, bounded by 900 s access TTL); rate counters reset (429→401); **schedulers deleted — 0 job runs in 35 s, no recovery** (bug, §2.2)           |
+| Redis shutdown         | `/health` 200, `/ready` 503 `redis: down`; deny fail-open (200, 14 ms); rate limits fail open; public routes 200; **OTP request 500** (bug, §2.2); BullMQ error logs ~102 lines/min/instance (bug, §2.2) |
+| Redis return (empty)   | `/ready` 200 immediately, cache reconnected, schedulers back to 13 within 5 s (queued upserts) / ≤60 s (re-registration tick); deny entry lost with the data                                             |
+| Keyspace size          | ~1.8 MB, 46–111 keys, 10 clients for 3 instances + probes                                                                                                                                                |
+
+### 2.2 Bugs found live, fixed with tests
+
+1. **Scheduler loss on Redis data loss was permanent.** The
+   schedulers live in Redis; a flush/failover deletes them while
+   every process stays healthy and no error is logged — jobs simply
+   never fire again until an API restart. Fix: `BullMqJobRunner`
+   re-asserts registration every 60 s (`REREGISTER_INTERVAL_MS`,
+   unref'd, cleared on stop, recovery logged once). Re-upsert was
+   verified cadence-neutral live (existing `next` unchanged), so the
+   tick is pure self-heal. Proof: unit tests (fake timers:
+   re-register ticks, stop halts, failure→recovery logged once), a
+   new live test (wipe the run's keys, scheduler re-registers and
+   runs), and the real API healing ~52 s after `FLUSHALL` with no
+   restart. CI Redis count assertion updated 36→37.
+2. **OTP request/verify failed closed.** The cooldown cache calls in
+   `OtpService` were unguarded: Redis down → OTP request 500, and a
+   correct verify 500'd _after_ consuming the code. Every other
+   cache consumer (limiter, deny-list, SMS budget) fails open with
+   the database as backstop. Cooldown read/set/clear are now
+   best-effort and logged; OTP login works end-to-end with Redis
+   down (measured 200/200 after the fix). Two unit tests with a
+   throwing cache.
+3. **BullMQ error-log flood.** Queue/worker `error` events were
+   logged unthrottled: 34 + 68 lines in ~1 minute per instance
+   during the shutdown drill (cache store already throttles to
+   1/min). Now one line a minute per object; measured 1 + 1 after
+   the fix. Unit test with captured handlers + fake timers.
+
+No other subsystem changed posture: rate limits, deny-list and SMS
+budget fail open by documented design, bounded by PostgreSQL caps
+and the 900 s access TTL; `/ready` fails closed (503) so a load
+balancer drains the instance. That table is now the runbook §4.
+
+### 2.3 Runbook
+
+[`runbooks/redis-jobs.md`](./runbooks/redis-jobs.md): `RUN_JOBS`
+single-instance rule (with the measured two-instance safety net and
+its limits), Redis config (`noeviction` required with rationale —
+eviction would silently delete schedulers/deny entries; AOF
+everysec; prefix isolation; sizing), monitoring keys and alerts
+(scheduler count = 13, 15 s job heartbeat), per-subsystem Redis-down
+symptoms, incident steps, and the 9-step staging checklist.
+
+### 2.4 Verification and environment state
+
+- Gates: lint 6/6, typecheck 6/6, prettier clean (see task report
+  for exact commands); API unit suites for jobs/auth/cache green
+  including 5 new tests (2 re-registration, 1 throttle, 2 OTP
+  cache-down) and the new live heal test; Redis suites **37/37**
+  live against Redis 7.0.15.
+- Final state: proof instances A/B/C/D stopped; a single dev API
+  restored on :4000 **without** `REDIS_URL` (timer-mode jobs,
+  memory cache — the pre-existing dev shape, so later smokes are
+  unchanged), `/tmp/api.env` recreated from `.env.example` with dev
+  placeholders and default OTP caps (10/phone, 30/IP); Redis left
+  running on :16379 (persistence off, scratch) and PostgreSQL on
+  :5432 with the seeded dev database, both documented here for
+  T11.03.
+- Owner actions: none for this task. Staging repetition of the
+  checklist (§6 of the runbook) happens when T11.03 provides
+  hosting; the first hosted CI run (T11.01) now asserts 37.

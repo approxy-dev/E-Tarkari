@@ -143,10 +143,13 @@ interface Harness {
   db: { account: { status: string } | null };
 }
 
-function build(overrides: Partial<Record<string, unknown>> = {}): Harness {
+function build(
+  overrides: Partial<Record<string, unknown>> = {},
+  cacheOverride?: MemoryCacheStore,
+): Harness {
   const repo = new FakeOtpRepository();
   const sms = new FakeSms();
-  const cache = new MemoryCacheStore();
+  const cache = cacheOverride ?? new MemoryCacheStore();
   const db = { account: null as { status: string } | null };
   const config = configStub(overrides);
 
@@ -579,5 +582,46 @@ describe('OtpService.verify', () => {
     await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
     await h.service.verify({ phone: PHONE, purpose: 'login', code: '123456' });
     expect(await h.cache.get(`otp:cd:login:${PHONE}`)).toBeNull();
+  });
+});
+
+describe('OtpService with the cache down (T11.02)', () => {
+  // Measured live: unguarded cooldown calls turned a Redis outage into
+  // a 500 on every OTP request, and on a correct verify after the code
+  // was consumed. Every other cache consumer fails open; so does this.
+  function failingCache(): MemoryCacheStore {
+    const cache = new MemoryCacheStore();
+    const down = async (): Promise<never> => {
+      throw new Error('connect ECONNREFUSED');
+    };
+    cache.get = down;
+    cache.set = down;
+    cache.del = down;
+    cache.incrWithTtl = down;
+    return cache;
+  }
+
+  it('request still sends a code (database cap remains the bound)', async () => {
+    const h = build({}, failingCache());
+    const result = await h.service.request({
+      phone: PHONE,
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(result).toEqual({ ok: true, resendAfterSeconds: 60 });
+    expect(h.sms.sent).toHaveLength(1);
+  });
+
+  it('a correct verify still succeeds (cooldown clear is best-effort)', async () => {
+    const cache = new MemoryCacheStore();
+    const h = build({}, cache);
+    await h.service.request({ phone: PHONE, purpose: 'signup', ip: '1.2.3.4', language: 'en' });
+    cache.del = async () => {
+      throw new Error('connect ECONNREFUSED');
+    };
+    await expect(
+      h.service.verify({ phone: PHONE, purpose: 'signup', code: '123456' }),
+    ).resolves.toEqual({ ok: true });
   });
 });

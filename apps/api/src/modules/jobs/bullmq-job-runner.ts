@@ -39,6 +39,15 @@ import {
  * and failures are logged at `error`, not thrown — the worker keeps
  * reconnecting, and queued upsert commands land when Redis returns. Jobs
  * simply do not run until then, which the error log says out loud.
+ *
+ * Registration is also re-asserted periodically (T11.02, measured live):
+ * the schedulers themselves live in Redis, so a flush, a failover to an
+ * empty replica, or a restore from before they existed deletes the
+ * schedule while every process stays healthy — jobs then never fire
+ * again until an API restart, with no error anywhere. Re-upserting is
+ * cadence-neutral (verified live: an existing scheduler's `next` does not
+ * move), so a one-minute re-registration bounds that outage to about a
+ * minute at the cost of thirteen idempotent upserts a minute.
  */
 
 /** Queue name. Part of the operational contract; dashboards key on it. */
@@ -48,6 +57,13 @@ export const MAINTENANCE_QUEUE = 'maintenance';
 const START_TIMEOUT_MS = 10_000;
 /** How long shutdown waits for the worker/queue to close. */
 const STOP_TIMEOUT_MS = 10_000;
+
+/**
+ * How often scheduler registration is re-asserted (see the file header).
+ * One minute: short against the fastest job cadence (15 s, so at most a
+ * few missed ticks after Redis data loss), negligible load.
+ */
+export const REREGISTER_INTERVAL_MS = 60_000;
 
 /**
  * Retry policy for one job execution. Maintenance work is idempotent, so
@@ -102,13 +118,24 @@ export class BullMqJobRunner implements JobRunner {
   readonly mode = 'bullmq' as const;
   private readonly logger: JobLogger;
   private readonly factory: BullMqFactory;
+  private readonly reregisterIntervalMs: number;
   private queue: MaintenanceQueue | null = null;
   private worker: MaintenanceWorker | null = null;
   private definitions = new Map<string, JobDefinition>();
+  private reregisterTimer: NodeJS.Timeout | null = null;
+  /** Last error-log time per BullMQ object, for the one-a-minute throttle. */
+  private lastErrorLogAt = new Map<string, number>();
+  /** Last registration outcome, so recovery is logged once, not every tick. */
+  private registrationOk: boolean | null = null;
 
-  constructor(factory: BullMqFactory, logger: JobLogger = new Logger('Jobs')) {
+  constructor(
+    factory: BullMqFactory,
+    logger: JobLogger = new Logger('Jobs'),
+    options: { reregisterIntervalMs?: number } = {},
+  ) {
     this.factory = factory;
     this.logger = logger;
+    this.reregisterIntervalMs = options.reregisterIntervalMs ?? REREGISTER_INTERVAL_MS;
   }
 
   /** True between `start` and `stop`. */
@@ -126,11 +153,15 @@ export class BullMqJobRunner implements JobRunner {
 
     // An unhandled 'error' event on either object terminates the process.
     // Redis being down is an operational state to log, not a crash.
+    // Throttled to one line a minute per object (T11.02, measured live:
+    // an unthrottled outage wrote ~100 error lines a minute per instance
+    // from BullMQ's reconnect loop — the cache store already throttles
+    // for exactly this reason, and an outage must not fill the disk).
     queue.on('error', (error) => {
-      this.logger.error(`maintenance queue error: ${error.message}`);
+      this.logThrottled('queue', `maintenance queue error: ${error.message}`);
     });
     worker.on('error', ((error: Error) => {
-      this.logger.error(`maintenance worker error: ${error.message}`);
+      this.logThrottled('worker', `maintenance worker error: ${error.message}`);
     }) as (...args: never[]) => void);
     worker.on('failed', ((job: MaintenanceJob | undefined, error: Error) => {
       // executeJob already logged the failure with duration; this line ties
@@ -140,6 +171,35 @@ export class BullMqJobRunner implements JobRunner {
       );
     }) as (...args: never[]) => void);
 
+    const registered = await this.registerSchedulers(definitions);
+    if (registered) {
+      this.logger.log(
+        `job runner started (bullmq, queue=${MAINTENANCE_QUEUE}): ` +
+          definitions.map((d) => d.name).join(', '),
+      );
+    }
+    // Re-assert registration for the life of the process (file header):
+    // a Redis flush/failover deletes the schedulers, and without this
+    // the jobs silently never fire again. `unref` so the timer alone
+    // never keeps a shutting-down process alive.
+    if (this.reregisterIntervalMs > 0) {
+      this.reregisterTimer = setInterval(() => {
+        void this.registerSchedulers(definitions);
+      }, this.reregisterIntervalMs);
+      this.reregisterTimer.unref();
+    }
+  }
+
+  /**
+   * Upserts every scheduler once. Returns whether Redis accepted them.
+   * Never throws: a down Redis is an operational state to log, and the
+   * next re-registration tick (or the queued upserts landing) is the
+   * retry. Recovery after a failure is logged; steady-state success is
+   * silent so the tick does not spam a line a minute.
+   */
+  private async registerSchedulers(definitions: readonly JobDefinition[]): Promise<boolean> {
+    const queue = this.queue;
+    if (!queue) return false;
     try {
       await withTimeout(
         Promise.all(
@@ -153,10 +213,11 @@ export class BullMqJobRunner implements JobRunner {
         ),
         START_TIMEOUT_MS,
       );
-      this.logger.log(
-        `job runner started (bullmq, queue=${MAINTENANCE_QUEUE}): ` +
-          definitions.map((d) => d.name).join(', '),
-      );
+      if (this.registrationOk === false) {
+        this.logger.log('maintenance schedulers re-registered after Redis failure');
+      }
+      this.registrationOk = true;
+      return true;
     } catch (error) {
       // Not fatal: see the file header. The upserts stay queued in ioredis
       // and land when Redis returns; until then no maintenance job runs.
@@ -164,17 +225,25 @@ export class BullMqJobRunner implements JobRunner {
       this.logger.error(
         `job runner could not register maintenance schedulers: ${message}. ` +
           'The API will serve, but maintenance jobs will not run until Redis ' +
-          'is reachable and the process restarts or the queued registration lands.',
+          'is reachable and registration lands (retried every ' +
+          `${Math.round(this.reregisterIntervalMs / 1000)}s).`,
       );
+      this.registrationOk = false;
+      return false;
     }
   }
 
   async stop(): Promise<void> {
+    if (this.reregisterTimer) {
+      clearInterval(this.reregisterTimer);
+      this.reregisterTimer = null;
+    }
     const worker = this.worker;
     const queue = this.queue;
     this.worker = null;
     this.queue = null;
     this.definitions.clear();
+    this.registrationOk = null;
     if (!worker && !queue) return;
     // Worker first: it stops taking new jobs and waits for the active one,
     // so a cleanup is not cut in half by the queue closing under it.
@@ -197,6 +266,14 @@ export class BullMqJobRunner implements JobRunner {
     if (!this.queue) throw new Error('job runner is not started');
     if (!this.definitions.has(name)) throw new Error(`unknown job: ${name}`);
     await this.queue.add(name, {}, JOB_OPTIONS);
+  }
+
+  /** One error line a minute per source; the outage stays visible, bounded. */
+  private logThrottled(source: string, message: string): void {
+    const now = Date.now();
+    if (now - (this.lastErrorLogAt.get(source) ?? 0) < 60_000) return;
+    this.lastErrorLogAt.set(source, now);
+    this.logger.error(message);
   }
 
   private async process(job: MaintenanceJob): Promise<JobResult | null> {

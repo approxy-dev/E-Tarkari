@@ -35,19 +35,30 @@ interface Fakes {
   adds: Array<{ name: string; data: unknown; opts: unknown }>;
   closeOrder: string[];
   processor: () => MaintenanceProcessor;
+  emitQueueError: (message: string) => void;
+  emitWorkerError: (message: string) => void;
 }
 
-function build(options: { upsertFails?: boolean; workerCloseFails?: boolean } = {}): Fakes {
+function build(
+  options: {
+    upsertFails?: boolean;
+    workerCloseFails?: boolean;
+    reregisterIntervalMs?: number;
+  } = {},
+): Fakes & { setUpsertFails: (fails: boolean) => void } {
   const logger = fakeLogger();
   const upserts: Fakes['upserts'] = [];
   const adds: Fakes['adds'] = [];
   const closeOrder: string[] = [];
   let processor: MaintenanceProcessor | undefined;
+  let upsertFails = options.upsertFails ?? false;
+  let queueErrorListener: ((error: Error) => void) | undefined;
+  let workerErrorListener: ((error: Error) => void) | undefined;
 
   const queue: MaintenanceQueue = {
     upsertJobScheduler: async (id, repeat, template) => {
       upserts.push({ id, repeat, template });
-      if (options.upsertFails) throw new Error('redis unreachable');
+      if (upsertFails) throw new Error('redis unreachable');
       return {};
     },
     add: async (name, data, opts) => {
@@ -57,14 +68,20 @@ function build(options: { upsertFails?: boolean; workerCloseFails?: boolean } = 
     close: async () => {
       closeOrder.push('queue');
     },
-    on: () => undefined,
+    on: (_event, listener) => {
+      queueErrorListener = listener;
+      return undefined;
+    },
   };
   const worker: MaintenanceWorker = {
     close: async () => {
       closeOrder.push('worker');
       if (options.workerCloseFails) throw new Error('close failed');
     },
-    on: () => undefined,
+    on: (event, listener) => {
+      if (event === 'error') workerErrorListener = listener as (error: Error) => void;
+      return undefined;
+    },
   };
   const factory: BullMqFactory = (p) => {
     processor = p;
@@ -72,11 +89,18 @@ function build(options: { upsertFails?: boolean; workerCloseFails?: boolean } = 
   };
 
   return {
-    runner: new BullMqJobRunner(factory, logger),
+    runner: new BullMqJobRunner(factory, logger, {
+      reregisterIntervalMs: options.reregisterIntervalMs,
+    }),
     logger,
     upserts,
     adds,
     closeOrder,
+    setUpsertFails: (fails: boolean) => {
+      upsertFails = fails;
+    },
+    emitQueueError: (message: string) => queueErrorListener?.(new Error(message)),
+    emitWorkerError: (message: string) => workerErrorListener?.(new Error(message)),
     processor: () => {
       if (!processor) throw new Error('factory was not called');
       return processor;
@@ -189,6 +213,69 @@ describe('BullMqJobRunner', () => {
     expect(fakes.runner.isStarted).toBe(false);
     await fakes.runner.stop();
     expect(fakes.closeOrder).toEqual(['worker', 'queue']);
+  });
+
+  it('re-registers schedulers periodically and stops with the runner (T11.02)', async () => {
+    // The schedulers live in Redis: a flush/failover deletes them while
+    // the process stays healthy, and without re-registration the jobs
+    // silently never fire again (measured live). Re-upsert is
+    // cadence-neutral, so the tick is pure self-heal.
+    vi.useFakeTimers();
+    try {
+      const fakes = build({ reregisterIntervalMs: 1_000 });
+      await fakes.runner.start(definitions());
+      expect(fakes.upserts).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(fakes.upserts).toHaveLength(8);
+      // Steady-state success is silent: no log line per tick.
+      expect(fakes.logger.lines.filter((l) => l.includes('re-registered'))).toHaveLength(0);
+      await fakes.runner.stop();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(fakes.upserts).toHaveLength(8);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failed re-registration logs, and recovery is logged once (T11.02)', async () => {
+    vi.useFakeTimers();
+    try {
+      const fakes = build({ reregisterIntervalMs: 1_000 });
+      await fakes.runner.start(definitions());
+      fakes.setUpsertFails(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fakes.logger.errors.some((l) => l.includes('could not register'))).toBe(true);
+      fakes.setUpsertFails(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(
+        fakes.logger.lines.filter((l) => l.includes('re-registered after Redis failure')),
+      ).toHaveLength(1);
+      await fakes.runner.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('throttles queue/worker error logs to one a minute each (T11.02)', async () => {
+    // Measured live: BullMQ's reconnect loop emitted ~100 error lines
+    // a minute per instance while Redis was down.
+    vi.useFakeTimers();
+    try {
+      const fakes = build();
+      await fakes.runner.start(definitions());
+      for (let i = 0; i < 20; i++) {
+        fakes.emitQueueError('connect ECONNREFUSED');
+        fakes.emitWorkerError('connect ECONNREFUSED');
+      }
+      expect(fakes.logger.errors.filter((l) => l.includes('queue error'))).toHaveLength(1);
+      expect(fakes.logger.errors.filter((l) => l.includes('worker error'))).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(61_000);
+      fakes.emitQueueError('connect ECONNREFUSED');
+      expect(fakes.logger.errors.filter((l) => l.includes('queue error'))).toHaveLength(2);
+      await fakes.runner.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a close failure is logged and the other close still happens', async () => {

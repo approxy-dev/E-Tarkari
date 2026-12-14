@@ -114,4 +114,62 @@ describe.skipIf(!redisAvailable)('BullMqJobRunner (live Redis)', () => {
       }
     }
   }, 30_000);
+
+  it('re-registers its scheduler after the Redis keys are wiped (T11.02)', async () => {
+    // Measured live against the real API: FLUSHALL deletes the
+    // schedulers, every process stays healthy, and no job ever fires
+    // again until an API restart. The runner re-asserts registration
+    // periodically; deleting this run's keys simulates the flush
+    // without touching a shared server's other data.
+    const run = Math.random().toString(36).slice(2, 10);
+    const prefix = `test:${run}:`;
+    let runs = 0;
+    const runner = new BullMqJobRunner(createBullMqFactory(REDIS_URL, prefix), silentLogger, {
+      reregisterIntervalMs: 500,
+    });
+    const admin = new Redis(REDIS_URL, { maxRetriesPerRequest: 1 });
+    admin.on('error', () => undefined);
+    try {
+      await runner.start([
+        {
+          name: 'live-heal-probe',
+          intervalMs: 3_600_000,
+          initialDelayMs: 3_600_000,
+          run: () => {
+            runs += 1;
+            return Promise.resolve({ rowsAffected: 1 });
+          },
+        },
+      ]);
+      const waitForRuns = async (target: number): Promise<void> => {
+        const deadline = Date.now() + 15_000;
+        while (runs < target && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      };
+      await waitForRuns(1);
+      expect(runs).toBeGreaterThanOrEqual(1);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const baseline = runs;
+
+      const keys = await admin.keys(`${prefix}*`);
+      expect(keys.length).toBeGreaterThan(0);
+      await admin.del(...keys);
+
+      // Within a few re-registration ticks the scheduler exists again
+      // and its first iteration runs the job.
+      await waitForRuns(baseline + 1);
+      expect(runs).toBeGreaterThanOrEqual(baseline + 1);
+      const healed = await admin.keys(`${prefix}bull:maintenance:repeat:*`);
+      expect(healed.length).toBeGreaterThan(0);
+    } finally {
+      await runner.stop();
+      try {
+        const keys = await admin.keys(`${prefix}*`);
+        if (keys.length > 0) await admin.del(...keys);
+      } finally {
+        admin.disconnect();
+      }
+    }
+  }, 30_000);
 });

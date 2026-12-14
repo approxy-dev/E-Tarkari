@@ -83,8 +83,8 @@ jobs:
         run: pnpm typecheck
 
       # Named explicitly, before the full unit run, so the log shows
-      # the count: 35 = 16 memory-adapter + 19 Redis-adapter contract
-      # tests, plus the live BullMQ suite. Update the count when the
+      # the count: 37 = 16 memory-adapter + 19 Redis-adapter contract
+      # tests, plus 2 live BullMQ tests. Update the count when the
       # contract grows; a silent drop back to skipping fails here.
       - name: Redis contract + live BullMQ (must not skip)
         run: |
@@ -93,7 +93,7 @@ jobs:
             src/cache/cache-store.contract.test.ts \
             src/modules/jobs/bullmq-job-runner.live.test.ts \
             2>&1 | tee /tmp/redis-suites.log
-          grep -q "36 passed (36)" /tmp/redis-suites.log
+          grep -q "37 passed (37)" /tmp/redis-suites.log
 
       - name: Unit tests (all packages)
         run: pnpm test

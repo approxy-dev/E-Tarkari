@@ -104,8 +104,13 @@ export class OtpService {
 
     // 1. Cooldown. Checked first because it is the cheapest and the one a
     //    double-tapping user hits. A hit returns success without sending.
+    //    A cache failure reads as "not on cooldown" (T11.02, measured
+    //    live: unguarded, a Redis outage turned every OTP request into a
+    //    500 — the one subsystem that failed closed, against the
+    //    fail-open posture of the limiter, deny-list and SMS budget).
+    //    The database per-phone cap below is the authoritative bound.
     const cooldownKey = `${COOLDOWN_PREFIX}${input.purpose}:${phone}`;
-    const onCooldown = await this.cache.get(cooldownKey);
+    const onCooldown = await this.readCooldown(cooldownKey);
     if (onCooldown !== null) {
       this.logger.log(`OTP resend inside cooldown for ${redact(phone)} purpose=${input.purpose}`);
       return { ok: true, resendAfterSeconds };
@@ -237,8 +242,14 @@ export class OtpService {
     }
 
     // Clear the cooldown on success so the next request for a fresh action is
-    // not blocked by the code that was just used.
-    await this.cache.del(`${COOLDOWN_PREFIX}${input.purpose}:${phone}`);
+    // not blocked by the code that was just used. Best-effort: the code is
+    // already consumed, so a cache failure here must not turn a correct
+    // verification into a 500 with the code burned (T11.02).
+    try {
+      await this.cache.del(`${COOLDOWN_PREFIX}${input.purpose}:${phone}`);
+    } catch (error) {
+      this.logger.warn(`Could not clear OTP cooldown: ${(error as Error).message}`);
+    }
 
     return { ok: true };
   }
@@ -296,9 +307,25 @@ export class OtpService {
     return row ? { status: row.status } : null;
   }
 
+  /** Cooldown read, fail-open: a down cache must not block OTP requests. */
+  private async readCooldown(key: string): Promise<string | null> {
+    try {
+      return await this.cache.get(key);
+    } catch (error) {
+      this.logger.warn(`OTP cooldown unreadable, allowing request: ${(error as Error).message}`);
+      return null;
+    }
+  }
+
   private async setCooldown(key: string, seconds: number): Promise<void> {
     if (seconds <= 0) return;
-    await this.cache.set(key, '1', seconds);
+    // Best-effort, like the read: without the entry a resend simply
+    // issues a fresh code, still bounded by the database daily cap.
+    try {
+      await this.cache.set(key, '1', seconds);
+    } catch (error) {
+      this.logger.warn(`Could not set OTP cooldown: ${(error as Error).message}`);
+    }
   }
 }
 
