@@ -151,7 +151,8 @@
     "PAYMENT_STATUS_CONFLICT": 409,
     "REFUND_STATUS_CONFLICT": 409,
     "RETURN_NOT_ELIGIBLE": 422,
-    "RETURN_STATUS_CONFLICT": 409
+    "RETURN_STATUS_CONFLICT": 409,
+    "REVIEW_ALREADY_EXISTS": 409
   },
   "components": {
     "securitySchemes": {
@@ -3222,6 +3223,41 @@
         "additionalProperties": false,
         "description": "Claim a return against a delivered order, inside each item’s claim window (hours from delivery, frozen at sale time)."
       },
+      "CreateReviewBody": {
+        "type": "object",
+        "properties": {
+          "storeRating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Stars for the store, an integer 1–5.",
+            "example": 5
+          },
+          "riderRating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Stars for the rider who delivered, an integer 1–5. Omit (or null) to rate only the store.",
+            "example": 5
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000,
+            "description": "Free-text review, at most 1000 characters, shown publicly on the store’s review list. Blank is stored as no comment."
+          }
+        },
+        "required": [
+          "storeRating"
+        ],
+        "additionalProperties": false,
+        "description": "Review a delivered order. One review per order; a second is 409 `REVIEW_ALREADY_EXISTS`, never an edit."
+      },
       "CreateStoreBody": {
         "type": "object",
         "properties": {
@@ -3960,7 +3996,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS."
           },
           "messageKey": {
             "type": "string",
@@ -4640,6 +4676,30 @@
           "createdAt"
         ],
         "description": "One append-only inventory movement.",
+        "additionalProperties": false
+      },
+      "MyReviewsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the caller’s reviews, newest first.",
         "additionalProperties": false
       },
       "NearExpiryItemResponse": {
@@ -6899,6 +6959,43 @@
         "description": "One active product of an approved store with variants, offers and store summary. Anything else is the same 404 as missing.",
         "additionalProperties": false
       },
+      "PublicReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeRating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customerDisplayName": {
+            "type": "string",
+            "description": "Masked reviewer name: first name plus last initial (“Asha S.”), or “Customer” when no name may be shown."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "storeRating",
+          "comment",
+          "customerDisplayName",
+          "createdAt"
+        ],
+        "description": "One public review of a store, reviewer masked.",
+        "additionalProperties": false
+      },
       "PublicStoreDetail": {
         "type": "object",
         "properties": {
@@ -8144,6 +8241,118 @@
         "description": "One return claim, summarised.",
         "additionalProperties": false
       },
+      "Review": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The order’s human number, as a string (BIGINT on the wire)."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeNameEn": {
+            "type": "string"
+          },
+          "storeNameNe": {
+            "type": "string"
+          },
+          "storeRating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "riderRating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "storeRatingAvg": {
+            "type": "string",
+            "description": "Decimal string, 0–5, two places."
+          },
+          "storeRatingCount": {
+            "type": "integer"
+          },
+          "riderRatingAvg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal string, 0–5, two places; null when the order had no rider."
+          },
+          "riderRatingCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "storeId",
+          "storeNameEn",
+          "storeNameNe",
+          "storeRating",
+          "riderRating",
+          "comment",
+          "storeRatingAvg",
+          "storeRatingCount",
+          "riderRatingAvg",
+          "riderRatingCount",
+          "createdAt"
+        ],
+        "description": "One review of a delivered order, with the maintained store and rider rating aggregates as they stand after it.",
+        "additionalProperties": false
+      },
+      "ReviewListQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Review list query: newest first."
+      },
       "StoreDiscoveryQuery": {
         "type": "object",
         "properties": {
@@ -9016,6 +9225,30 @@
           "updatedAt"
         ],
         "description": "One store as its owner, staff or an admin sees it. The public store profile is discovery by slug (T4.01); this shape is not public.",
+        "additionalProperties": false
+      },
+      "StoreReviewsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicReview"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of a store’s public reviews, newest first.",
         "additionalProperties": false
       },
       "StoreStaffListResponse": {
@@ -28432,6 +28665,403 @@
           },
           "409": {
             "description": "`RETURN_STATUS_CONFLICT` (wrong status for completion), `PAYMENT_AMOUNT_MISMATCH` (the refund would exceed the amount paid), or `OUT_OF_STOCK` (the replacement cannot be stocked). The return is unchanged and uncompleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders/{id}/review": {
+      "post": {
+        "operationId": "createReview",
+        "summary": "Review a delivered order",
+        "description": "Customer only, own delivered order only, once: `storeRating` (integer 1–5) is required, `riderRating` and `comment` (at most 1000 characters, shown publicly) are optional. The answer carries the store and rider rating aggregates as maintained after this review — averages are decimal strings (`\"4.50\"`), as on discovery. There is no edit or delete: a second review is 409 `REVIEW_ALREADY_EXISTS`. An undelivered order is 409 `INVALID_ORDER_STATE` naming its status. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "reviews"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The delivered order id."
+            },
+            "required": true,
+            "description": "The delivered order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The review, with the maintained rating aggregates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order for this customer (another customer’s order is the same answer).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE`: the order is not delivered (params carry `status`), or `REVIEW_ALREADY_EXISTS`: this order already carries its one review. Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/reviews": {
+      "get": {
+        "operationId": "listMyReviews",
+        "summary": "List my reviews (newest first)",
+        "description": "Customer only. Keyset pages newest first, each row with the store’s and rider’s current maintained aggregates.",
+        "tags": [
+          "reviews"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of reviews, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyReviewsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/reviews": {
+      "get": {
+        "operationId": "listStoreReviews",
+        "summary": "List a store’s public reviews (newest first)",
+        "description": "Public. Approved, live stores only; pending, suspended, closed, deleted and missing stores answer the same 404, with no management widening for the owner. Reviewers are masked to first name plus last initial — no customer id, order reference or rider rating crosses. Keyset pagination; briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "reviews"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of public reviews, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReviewsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no public store with that id (pending, suspended, closed and deleted stores included).",
             "content": {
               "application/json": {
                 "schema": {

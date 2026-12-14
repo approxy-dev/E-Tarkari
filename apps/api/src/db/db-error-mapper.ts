@@ -203,6 +203,19 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // construction); these are backstops, never 500s.
   [/replacement order does not match an approved return/i, 'RETURN_STATUS_CONFLICT'],
   [/replacement order must total zero/i, 'VALIDATION_ERROR'],
+
+  // ---- Phase 5: review prose (T5.08) ------------------------------------
+  // guard_review (0001) sentences, verbatim: the service pre-checks
+  // ownership (404), delivered state and rider presence and answers
+  // first; these rows are the race backstops. A foreign customer is
+  // the same NOT_FOUND the service answers, so the backstop cannot
+  // become an existence oracle the pre-check refused to be. The
+  // 0011 rating guards refuse a direct rating write the reviews do
+  // not justify — a validation refusal, never a 500.
+  [/only delivered orders can be reviewed/i, 'INVALID_ORDER_STATE'],
+  [/order had no rider to rate/i, 'VALIDATION_ERROR'],
+  [/review must be written by the order's customer/i, 'NOT_FOUND'],
+  [/(?:store|rider) rating is maintained by reviews/i, 'VALIDATION_ERROR'],
 ];
 
 /**
@@ -296,6 +309,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // answers the same code (T4.05).
   [/wallets_.*_check/i, 'INSUFFICIENT_WALLET_BALANCE'],
   [/wallet/i, 'VALIDATION_ERROR'],
+  // Reviews (T5.08): one review per order is the column unique
+  // (reviews_order_id_key) and answers its own 409; the rating
+  // bound CHECKs are validation backstops behind the schema.
+  [/reviews_order_id_key/i, 'REVIEW_ALREADY_EXISTS'],
+  [/reviews_.*_check/i, 'VALIDATION_ERROR'],
 ];
 
 /**

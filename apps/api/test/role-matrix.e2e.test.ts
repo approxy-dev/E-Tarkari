@@ -155,6 +155,10 @@ const PUBLIC_ALLOWLIST = [
   // signature verification is the authentication (stub refuses
   // 501 until T11.05).
   'POST /api/v1/webhooks/payments/{provider}',
+  // T5.08: anonymous shoppers read a public store's reviews
+  // before login, reviewer masked; non-approved stores are the
+  // same 404, with no management widening for anyone.
+  'GET /api/v1/stores/{id}/reviews',
 ] as const;
 
 /**
@@ -380,6 +384,11 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // T5.07 reorder (customer only). No body is the whole request;
   // the dummy order is nobody's (404).
   'POST /api/v1/me/orders/{id}/reorder': 404,
+  // T5.08 reviews (customer only). Empty body: storeRating is
+  // required, so validation refuses first (422); the list is a
+  // valid first page (200).
+  'POST /api/v1/me/orders/{id}/review': 422,
+  'GET /api/v1/me/reviews': 200,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

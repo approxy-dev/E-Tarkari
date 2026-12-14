@@ -107,6 +107,11 @@ export const ERROR_CODES = [
   // current status forbids, like the other status conflicts.
   'RETURN_NOT_ELIGIBLE',
   'RETURN_STATUS_CONFLICT',
+  // Reviews (T5.08): the order already carries its one review
+  // (UNIQUE(order_id)). Distinct from INVALID_ORDER_STATE (the
+  // order is not delivered yet) so the client can show the
+  // existing review instead of a state error.
+  'REVIEW_ALREADY_EXISTS',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -262,6 +267,9 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // with current state, like REFUND_STATUS_CONFLICT.
   RETURN_NOT_ELIGIBLE: 422,
   RETURN_STATUS_CONFLICT: 409,
+  // T5.08: a second review of one order collides with the review
+  // already there — 409 like the other *_TAKEN collisions.
+  REVIEW_ALREADY_EXISTS: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

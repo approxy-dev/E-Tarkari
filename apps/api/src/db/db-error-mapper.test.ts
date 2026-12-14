@@ -383,6 +383,27 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps review prose and constraints (T5.08)', () => {
+    // guard_review (0001) sentences, verbatim, plus the 0011
+    // rating-guard refusal.
+    const prose: Array<[string, string]> = [
+      ['only delivered orders can be reviewed', 'INVALID_ORDER_STATE'],
+      ['order had no rider to rate', 'VALIDATION_ERROR'],
+      ["review must be written by the order's customer", 'NOT_FOUND'],
+      ['store rating is maintained by reviews', 'VALIDATION_ERROR'],
+      ['rider rating is maintained by reviews', 'VALIDATION_ERROR'],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    expect(mapDbError({ code: '23505', constraint: 'reviews_order_id_key' }).code).toBe(
+      'REVIEW_ALREADY_EXISTS',
+    );
+    expect(mapDbError({ code: '23514', constraint: 'reviews_store_rating_check' }).code).toBe(
+      'VALIDATION_ERROR',
+    );
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

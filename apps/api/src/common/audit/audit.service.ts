@@ -435,6 +435,17 @@ export const AUDIT_ACTIONS = {
    * nothing.
    */
   orderReorder: 'order.reorder',
+  /**
+   * A customer reviewed a delivered order (T5.08), moving the
+   * store's and rider's public rating aggregates (0011 trigger;
+   * the stores/riders DB audit triggers do not fire on rating
+   * columns, so this row is the actor record). The roadmap called
+   * audit "not required"; §3 rule 8 wins for a write that changes
+   * what every shopper sees. Data: order id/number, store id,
+   * rider id, both ratings, whether a comment was left — never
+   * the comment text itself.
+   */
+  reviewCreate: 'review.create',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -444,7 +455,8 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * An audited entity (spec §7.3; `upload` joined at T3.02, `store` at
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
- * `payment` at T5.02, `refund` at T5.05, `return` at T5.06). Note the DB triggers write entity_type
+ * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
+ * `review` at T5.08). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -462,7 +474,8 @@ export type AuditEntityType =
   | 'order'
   | 'payment'
   | 'refund'
-  | 'return';
+  | 'return'
+  | 'review';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

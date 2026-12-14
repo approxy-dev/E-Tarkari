@@ -180,11 +180,17 @@ export interface paths {
   "/api/v1/me/orders/{id}/returns": {
     post: operations["createReturn"];
   };
+  "/api/v1/me/orders/{id}/review": {
+    post: operations["createReview"];
+  };
   "/api/v1/me/returns": {
     get: operations["listMyReturns"];
   };
   "/api/v1/me/returns/{id}": {
     get: operations["getMyReturn"];
+  };
+  "/api/v1/me/reviews": {
+    get: operations["listMyReviews"];
   };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
@@ -347,6 +353,9 @@ export interface paths {
   };
   "/api/v1/stores/{id}/returns/{returnId}/schedule-pickup": {
     post: operations["scheduleStoreReturnPickup"];
+  };
+  "/api/v1/stores/{id}/reviews": {
+    get: operations["listStoreReviews"];
   };
   "/api/v1/stores/{id}/staff": {
     get: operations["listStoreStaff"];
@@ -1746,6 +1755,23 @@ export interface components {
       resolution: "refund" | "replacement" | "store_credit";
     };
     /**
+     * Review a delivered order. One review per order; a second is 409 `REVIEW_ALREADY_EXISTS`, never an edit.
+     */
+    CreateReviewBody: {
+      /**
+       * Free-text review, at most 1000 characters, shown publicly on the store’s review list. Blank is stored as no comment.
+       */
+      comment?: string | null;
+      /**
+       * Stars for the rider who delivered, an integer 1–5. Omit (or null) to rate only the store.
+       */
+      riderRating?: number | null;
+      /**
+       * Stars for the store, an integer 1–5.
+       */
+      storeRating: number;
+    };
+    /**
      * Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default.
      */
     CreateStoreBody: {
@@ -2069,7 +2095,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS.
        */
       code: string;
       /**
@@ -2379,6 +2405,16 @@ export interface components {
        */
       quantity: string;
       reason: "restock" | "sale" | "reservation" | "reservation_release" | "spoilage" | "return" | "adjustment";
+    };
+    /**
+     * One keyset page of the caller’s reviews, newest first.
+     */
+    MyReviewsResponse: {
+      items: Array<components["schemas"]["Review"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
     };
     /**
      * One `available` batch near (or past) expiry, with its product’s names and base unit so the console list needs no second call.
@@ -3317,6 +3353,19 @@ export interface components {
       store: components["schemas"]["CatalogStoreSummary"];
     });
     /**
+     * One public review of a store, reviewer masked.
+     */
+    PublicReview: {
+      comment: string | null;
+      createdAt: string;
+      /**
+       * Masked reviewer name: first name plus last initial (“Asha S.”), or “Customer” when no name may be shown.
+       */
+      customerDisplayName: string;
+      id: string;
+      storeRating: number;
+    };
+    /**
      * One approved store as shoppers see it. Pending, suspended, closed, deleted and missing slugs answer the same 404.
      */
     PublicStoreDetail: {
@@ -3843,6 +3892,47 @@ export interface components {
       updatedAt: string;
     };
     /**
+     * One review of a delivered order, with the maintained store and rider rating aggregates as they stand after it.
+     */
+    Review: {
+      comment: string | null;
+      createdAt: string;
+      id: string;
+      orderId: string;
+      /**
+       * The order’s human number, as a string (BIGINT on the wire).
+       */
+      orderNumber: string;
+      riderRating: number | null;
+      /**
+       * Decimal string, 0–5, two places; null when the order had no rider.
+       */
+      riderRatingAvg: string | null;
+      riderRatingCount: number | null;
+      storeId: string;
+      storeNameEn: string;
+      storeNameNe: string;
+      storeRating: number | null;
+      /**
+       * Decimal string, 0–5, two places.
+       */
+      storeRatingAvg: string;
+      storeRatingCount: number;
+    };
+    /**
+     * Review list query: newest first.
+     */
+    ReviewListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+    };
+    /**
      * Store discovery query. With a point, approved stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable, each by distance. Without a point, every approved store is listed by rating.
      */
     StoreDiscoveryQuery: {
@@ -4201,6 +4291,16 @@ export interface components {
        */
       updatedAt: string;
       wardNo: number | null;
+    };
+    /**
+     * One keyset page of a store’s public reviews, newest first.
+     */
+    StoreReviewsResponse: {
+      items: Array<components["schemas"]["PublicReview"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
     };
     /**
      * Staff of the store, oldest first.
@@ -7474,6 +7574,95 @@ export interface operations {
       };
       /**
        * `RETURN_NOT_ELIGIBLE`: the claim is refused — order not delivered, an item’s claim window closed, the item’s frozen policy does not admit the resolution, or cumulative claims exceed the fulfilled quantity. Params carry `reason` and, per item, `orderItemId`. Also `VALIDATION_ERROR` for a malformed body, duplicate lines, or a photo upload id that is not the caller’s own confirmed `return_photo` upload.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Review a delivered order
+   *
+   * Customer only, own delivered order only, once: `storeRating` (integer 1–5) is required, `riderRating` and `comment` (at most 1000 characters, shown publicly) are optional. The answer carries the store and rider rating aggregates as maintained after this review — averages are decimal strings (`"4.50"`), as on discovery. There is no edit or delete: a second review is 409 `REVIEW_ALREADY_EXISTS`. An undelivered order is 409 `INVALID_ORDER_STATE` naming its status. Cookie-authenticated callers must send the CSRF header.
+   */
+  createReview: {
+    parameters: {
+      path: {
+        /**
+         * The delivered order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateReviewBody"];
+      };
+    };
+    responses: {
+      /**
+       * The review, with the maintained rating aggregates.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["Review"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order for this customer (another customer’s order is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `INVALID_ORDER_STATE`: the order is not delivered (params carry `status`), or `REVIEW_ALREADY_EXISTS`: this order already carries its one review. Nothing changed.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
         content: {
@@ -11712,6 +11901,78 @@ export interface operations {
     };
   };
   /**
+   * List my reviews (newest first)
+   *
+   * Customer only. Keyset pages newest first, each row with the store’s and rider’s current maintained aggregates.
+   */
+  listMyReviews: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of reviews, newest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["MyReviewsResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List stores the caller owns or staffs
    *
    * Newest first; each row carries `myRole` (owner, manager or staff).
@@ -12586,6 +12847,75 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such return in this scope (another customer’s or another store’s return is the same answer).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List a store’s public reviews (newest first)
+   *
+   * Public. Approved, live stores only; pending, suspended, closed, deleted and missing stores answer the same 404, with no management widening for the owner. Reviewers are masked to first name plus last initial — no customer id, order reference or rider rating crosses. Keyset pagination; briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  listStoreReviews: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of public reviews, newest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["StoreReviewsResponse"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no public store with that id (pending, suspended, closed and deleted stores included).
        */
       404: {
         content: {
@@ -16169,6 +16499,7 @@ export const OPERATION_ROUTES = {
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
   createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   createReturn: { method: "POST", path: "/api/v1/me/orders/{id}/returns" },
+  createReview: { method: "POST", path: "/api/v1/me/orders/{id}/review" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createStoreBatch: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   createStoreOffer: { method: "POST", path: "/api/v1/stores/{id}/offers" },
@@ -16229,6 +16560,7 @@ export const OPERATION_ROUTES = {
   listFavorites: { method: "GET", path: "/api/v1/me/favorites" },
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyReturns: { method: "GET", path: "/api/v1/me/returns" },
+  listMyReviews: { method: "GET", path: "/api/v1/me/reviews" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
   listOrderPayments: { method: "GET", path: "/api/v1/me/orders/{id}/payments" },
@@ -16240,6 +16572,7 @@ export const OPERATION_ROUTES = {
   listStoreOrders: { method: "GET", path: "/api/v1/stores/{id}/orders" },
   listStoreProducts: { method: "GET", path: "/api/v1/stores/{id}/products" },
   listStoreReturns: { method: "GET", path: "/api/v1/stores/{id}/returns" },
+  listStoreReviews: { method: "GET", path: "/api/v1/stores/{id}/reviews" },
   listStores: { method: "GET", path: "/api/v1/stores" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },

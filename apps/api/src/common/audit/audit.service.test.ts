@@ -34,7 +34,8 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * admin decision record; no audit trigger on `refunds`) and the
  * T5.06 `return.*` actions (claim, review, pickup/receive walk,
  * completion settlement; no audit trigger or status history on
- * `return_requests`).
+ * `return_requests`) and the T5.08 `review.create` action (the
+ * stores/riders DB triggers do not fire on rating columns).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -83,6 +84,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'return.receive',
         'return.complete',
         'order.reorder',
+        'review.create',
         'category.deactivate',
         'category.update',
         'product.create',

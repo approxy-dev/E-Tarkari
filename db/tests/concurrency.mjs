@@ -307,6 +307,81 @@ COMMIT;
       await q('SELECT count(*) FROM v_inventory_drift'),
       '0',
     );
+
+    // ---- C8: two reviews of one store at once (T5.08) ---------------------
+    // The rating trigger locks the store row before aggregating, so
+    // the second review waits, then aggregates over both rows. Without
+    // lock-first, each snapshot misses the other's uncommitted review
+    // and the last writer leaves rating_count one short.
+    for (const [oid, cust] of [
+      ['00000000-0000-0000-0000-00000000e101', C1],
+      ['00000000-0000-0000-0000-00000000e102', C2],
+    ]) {
+      await q(`BEGIN;
+INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location)
+ VALUES ('${oid}','${STORE}','${cust}','R','+9779810000011','x',${PT});
+INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('${oid}','00000000-0000-0000-0000-000000003003',1);
+COMMIT;
+UPDATE orders SET status='accepted' WHERE id='${oid}';
+UPDATE orders SET status='preparing' WHERE id='${oid}';
+UPDATE order_items SET quantity_fulfilled=quantity WHERE order_id='${oid}';
+UPDATE orders SET status='ready_for_pickup' WHERE id='${oid}';
+UPDATE orders SET rider_id='00000000-0000-0000-0000-000000000121', status='rider_assigned' WHERE id='${oid}';
+UPDATE orders SET status='picked_up' WHERE id='${oid}';
+UPDATE orders SET delivery_verified_at=now() WHERE id='${oid}';
+UPDATE orders SET status='delivered' WHERE id='${oid}';`);
+    }
+    const ratingCountBefore = Number(
+      await q(`SELECT rating_count FROM stores WHERE id='${STORE}'`),
+    );
+    const reviewFile = path.join(dir, 'review.sql');
+    await writeFile(
+      reviewFile,
+      `BEGIN;
+INSERT INTO reviews(order_id,customer_id,store_rating,rider_rating)
+ VALUES (:'oid',:'cust',:'stars',:'stars');
+SELECT pg_sleep(2);
+COMMIT;
+`,
+      'utf8',
+    );
+    const c8a = run([
+      '-v',
+      'oid=00000000-0000-0000-0000-00000000e101',
+      '-v',
+      `cust=${C1}`,
+      '-v',
+      'stars=5',
+      '-f',
+      reviewFile,
+    ]);
+    await sleep(700);
+    const c8b = run([
+      '-v',
+      'oid=00000000-0000-0000-0000-00000000e102',
+      '-v',
+      `cust=${C2}`,
+      '-v',
+      'stars=3',
+      '-f',
+      reviewFile,
+    ]);
+    await Promise.all([c8a, c8b]);
+
+    say(
+      'C8 concurrent reviews both land in the store rating count',
+      await q(`SELECT rating_count FROM stores WHERE id='${STORE}'`),
+      String(ratingCountBefore + 2),
+    );
+    say(
+      'C8 store rating_avg equals the aggregate over all its reviews',
+      await q(
+        `SELECT (s.rating_avg = COALESCE((SELECT round(avg(r.store_rating),2) FROM reviews r ` +
+          `JOIN orders o ON o.id=r.order_id WHERE o.store_id=s.id),0))::text ` +
+          `FROM stores s WHERE s.id='${STORE}'`,
+      ),
+      'true',
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

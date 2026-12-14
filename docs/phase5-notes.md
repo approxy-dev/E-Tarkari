@@ -1188,3 +1188,179 @@ is a cart-replacing action — a client should confirm before
 discarding a non-empty cart it can see, or render
 `replacedExistingCart`/`skippedItems` after the fact; the API
 deliberately does not refuse.
+
+---
+
+## 8. T5.08 — Reviews
+
+Migration `0011_review_ratings.sql` (the roadmap's `0008`;
+numbering shifted again, see §1), `src/modules/reviews/`
+(customer + public store controllers, service, repository,
+rules), three operations: `POST /me/orders/:id/review` (201),
+`GET /me/reviews`, `GET /stores/:id/reviews` (public). One new
+error code (71 codes): `REVIEW_ALREADY_EXISTS` (409). OpenAPI
+regenerated (107 paths, 150 operations) with the shared client;
+role matrix gained the public allowlist entry and the two
+allowed-role answers (empty body 422, list 200). Audit
+`review.create` (entity `review`) — §8.3. Rate limits
+`reviewCreate` 30/15 min and `reviewReads` 120/min per user,
+`publicReviews` 120/min per IP. CSRF on the write.
+
+Schema ground truth first: `reviews` has no `store_id`/`rider_id`
+(the order carries both), no status and no `updated_at`;
+`store_rating`/`rider_rating` are nullable SMALLINT 1–5;
+`guard_review` (0001) already enforces the order's customer,
+delivered-only, rider-rating-only-with-a-rider, and
+`UNIQUE(order_id)` one review per order. Delivered orders always
+carry a rider (`chk_rider_present`), so the rider-rating guard is
+a backstop, not a reachable branch. Nothing needed inventing.
+
+### 8.1 The trigger: recompute, lock-first, guards
+
+`maintain_review_ratings()` is an AFTER trigger on insert,
+rating/order update and delete that **recomputes** the affected
+store's and rider's `rating_avg`/`rating_count` from the reviews
+table (`round(avg, 2)` over non-null ratings, non-null count,
+zero reviews = `0.00`/0) — never an increment, so an edit or
+delete by any writer lands on the same truth an insert does, and
+a store-only review dilutes neither rider number. It locks the
+affected store rows, then rider rows, in id order **before**
+aggregating: without that, two concurrent reviews of one store
+each aggregate over a snapshot missing the other's uncommitted
+row and the last writer wins with a count of one (concurrency
+C8 proves both land). Store-before-rider in id order is the one
+lock order review writes take.
+
+`app_backend` holds table-level UPDATE on `stores`/`riders` (it
+runs both consoles) and a column REVOKE cannot subtract from a
+table grant, so `guard_store_rating()`/`guard_rider_rating()`
+(BEFORE UPDATE OF the rating columns) refuse any value the
+reviews do not justify — the 0008 transition-guard pattern, not
+a GUC flag app code could set. The trigger's own writes pass by
+construction. Insert-time values are unguarded (fixtures seed a
+plausible rating on a new store); the migration backfill
+recomputes every store/rider from existing reviews, so a seeded
+or hand-set rating with no reviews behind it resets to
+`0.00`/0 rather than surviving as fact, and the first real
+review replaces a fixture rating the same way. All three
+functions are `SECURITY DEFINER` with pinned `search_path`,
+EXECUTE revoked from PUBLIC and `app_backend` (0004 pattern).
+`guard_review` was widened from INSERT to
+INSERT/UPDATE OF order/customer/rider-rating, so an owner-role
+correction re-clears the 0001 rules instead of only inserts
+being judged. Two list indexes (`customer_id, created_at DESC,
+id DESC` and the global newest-first walk); the store scope
+rides `idx_orders_store_status` + the `order_id` unique.
+
+### 8.2 The write: judged here, guarded there
+
+Creation locks the customer row, then the order row scoped by
+`customer_id` (the returns/payment order), and judges with
+params: another customer's/missing/malformed order is the one
+404; undelivered is 409 `INVALID_ORDER_STATE` with `status`
+(checked before the existing-review check, so the answer names
+the first thing wrong); a second review is 409
+`REVIEW_ALREADY_EXISTS` — its own code, not a status conflict,
+so a client can show the existing review; a rider rating with
+no rider is a 422 field error. `guard_review` prose and
+`reviews_order_id_key` map to the same codes in
+`db-error-mapper` as race backstops (foreign customer maps to
+`NOT_FOUND`, so the backstop is not an oracle the pre-check
+refused to be); the rating-guard prose maps to
+`VALIDATION_ERROR`. `storeRating` is required (integer 1–5),
+`riderRating` optional/nullable, `comment` optional, trimmed,
+blank stored as null, capped at 1000 characters at the schema
+(the returns-description precedent; no DB CHECK, so no legacy
+row can fail a future migration). Individual ratings cross as
+JSON integers; aggregates as decimal strings (`"4.50"`), exactly
+as discovery/catalog already render `rating_avg` — one wire
+format per fact. The 201 answer and `/me/reviews` rows carry
+both aggregates as maintained after the review, read back in
+the write transaction; the service never writes a rating column
+and never recomputes an average. No review window: a delivered
+order is reviewable whenever (returns have windows because
+goods perish; reputation does not), a suspended customer may
+review (the favorites/reorder rule — placement is where
+suspension bites), and a store suspended or deleted after
+delivery still takes the review (the order was delivered; its
+public list 404s while it is not public). A delivered
+replacement order reviews like any delivered order.
+
+### 8.3 Public list, masking, and what was deferred
+
+`GET /stores/:id/reviews` is public like discovery and the
+catalog: approved, live stores only, pending/suspended/closed/
+deleted/missing/malformed the one 404, **no management widening**
+(an owner previewing a pending store gets the public 404),
+briefly cacheable (`public, max-age=30,
+stale-while-revalidate=60`, the discovery window), keyset
+newest-first with microsecond cursors. Only reviews that rated
+the store render (a rider-only legacy row is not a store
+review). The item is the smallest card shape — id, stars,
+comment, masked name, date: `customerDisplayName` is first name
+plus last initial ("Asha S."), a single-token name whole, and
+"Customer" for a missing/blank/deleted account. The repository
+does not even select phone/email for this list, and no customer
+id, order reference or rider rating crosses (asserted on the
+whole payload in e2e, not just the keys). The store predicate
+is repeated in the list statement, so a store suspended between
+the existence check and the read answers an empty page, never
+its reviews. The aggregate summary is deliberately not repeated
+on the list envelope — it lives on the store profile, and
+`{items, nextCursor}` stays the one list shape.
+
+Deferred, documented rather than invented: **edit/delete own
+review and admin moderation** — the roadmap lists none and the
+table has no status/`updated_at` to carry them, so a second
+POST is the 409, not an update. The trigger already maintains
+aggregates across owner-role edits/deletes, so a future
+moderation task (which would add the status column in its own
+migration) inherits correct numbers. Audit was roadmap-"not
+required" but §3 rule 8 wins for a write that moves public
+aggregates while the stores/riders DB audit triggers do not
+fire on rating columns: `review.create` records order, store,
+rider, both ratings and `hasComment` — never the comment text.
+
+### 8.4 Tests and verification
+
+New: `db/tests/0011_review_ratings.test.sql` (16 assertions:
+first/second averaging exactly, null ratings counting for
+neither side, update/delete recompute, rounding to 3.67, fake
+store/rider rating writes refused, true-value write passes,
+one-per-order, undelivered, foreign customer, repoint refused
+with aggregates unmoved, EXECUTE lockdown, indexes), hardening
+H41–H44 (as `app_backend`: review insert maintains the store
+rating, direct store/rider rating writes and direct trigger
+calls refused), concurrency C8 (two simultaneous reviews both
+land in count and average), reviews rules (7: mask incl.
+deleted/single-token, comment normalisation, id shape, cursor),
+reviews schema (6: bounds, cap, decimal-string aggregates,
+masked identifier-free item), reviews service (10:
+lock-then-judge order, audit without comment text, refusals
+with codes, pagination cursor, public mask/404), mapper prose/
+constraint cases, audit catalog entry, role-matrix entries,
+shared dispatch count 147 → 150, and `test/reviews.e2e.test.ts`
+(3: delivered reviews maintain both aggregates exactly across
+two customers with the audit row and second-review 409, public
+list anonymous/masked/paginated exact-once with no PII in the
+payload; undelivered 409 with status, foreign/missing/malformed
+404, validation 422s, anon 401, rider 403, cookie CSRF;
+non-public store 404s and bad cursor 422). Applied to dev
+(`db:migrate`) and test (`db:test-create`, 11 migrations).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2593 passed / 19 skipped (174
+files; the Redis contract), API e2e 1045 passed (41 files),
+shared 85 passed, `shared:check-i18n` 71 codes en+ne,
+`openapi:check` and `check:api-types` clean (107 paths, 150
+operations), `db:verify` green — SQL 295 passed across 10
+suites (0011: 16, `sql_tests_v5`: 135), hardening 44 checks,
+concurrency 13 checks. Shared was built before `openapi:export`
+(the T4.04 trap).
+
+T5.09 inherits nothing from reviews. Phase 6 inherits: rider
+aggregates are already maintained and guarded, so the rider
+profile/queue reads can surface `ratingAvg`/`ratingCount` as
+decimal string + int without new write paths; Phase 8 inherits
+the public list and mask as the store page's review card, and
+the 409-not-edit rule for the review form.

@@ -208,5 +208,31 @@ SELECT CASE WHEN (SELECT status = 'processed' FROM refunds
              AND (SELECT status = 'partially_refunded' FROM payments
                    WHERE order_id = '00000000-0000-0000-0000-00000000e001')
             THEN 'PASS' ELSE 'FAIL' END || ' H40 refund processing syncs the payment status once';
+-- Phase 5 T5.08 (0011): rating columns are trigger-owned. app_backend
+-- may insert the review (the delivered order above, its customer)
+-- and the definer trigger maintains both aggregates; writing a
+-- rating directly, or calling the trigger functions, is refused.
+SELECT rating_count AS store_rating_count_before FROM stores
+ WHERE id = '00000000-0000-0000-0000-000000001001' \gset
+INSERT INTO reviews(order_id, customer_id, store_rating, rider_rating)
+VALUES ('00000000-0000-0000-0000-00000000e001',
+        '00000000-0000-0000-0000-000000000011', 5, 4);
+SELECT CASE WHEN (SELECT rating_count FROM stores
+                   WHERE id = '00000000-0000-0000-0000-000000001001')
+                  = :store_rating_count_before + 1
+             AND (SELECT rating_avg FROM stores
+                   WHERE id = '00000000-0000-0000-0000-000000001001')
+                  = (SELECT COALESCE(round(avg(r.store_rating), 2), 0)
+                       FROM reviews r JOIN orders o ON o.id = r.order_id
+                      WHERE o.store_id = '00000000-0000-0000-0000-000000001001')
+            THEN 'PASS' ELSE 'FAIL' END || ' H41 review insert maintains the store rating as app_backend';
+SELECT public.hc_denied('H42 store rating cannot be set directly',
+  $q$UPDATE stores SET rating_avg = 5.00, rating_count = 99
+      WHERE id = '00000000-0000-0000-0000-000000001001'$q$);
+SELECT public.hc_denied('H43 rider rating cannot be set directly',
+  $q$UPDATE riders SET rating_avg = 5.00
+      WHERE id = '00000000-0000-0000-0000-000000000121'$q$);
+SELECT public.hc_denied('H44 rating trigger functions are not directly callable',
+  $q$SELECT maintain_review_ratings()$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

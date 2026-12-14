@@ -468,6 +468,26 @@ export const RATE_LIMITS = {
    * reorder never spends the placement or cart-mutation budget.
    */
   orderReorder: { bucket: 'orderReorder', key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * Review creation (T5.08): per user, sized like order placement
+   * — a customer reviews a handful of delivered orders, and the
+   * bound caps a loop probing order ids or churning the public
+   * rating aggregates from one account across many IPs.
+   */
+  reviewCreate: { bucket: 'reviewCreate', key: 'user', limit: 30, windowSeconds: 15 * 60 },
+  /**
+   * My-reviews list (T5.08): per user at the order-read bound.
+   * Separate bucket so paging reviews never spends the order or
+   * return budget.
+   */
+  reviewReads: { bucket: 'reviewReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Public store reviews (T5.08): per IP at the global bound, like
+   * `publicStores` — anonymous shoppers read reviews before login,
+   * beside the store profile. Separate bucket so review paging
+   * cannot spend the discovery budget, or the reverse.
+   */
+  publicReviews: { bucket: 'publicReviews', key: 'ip', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */
