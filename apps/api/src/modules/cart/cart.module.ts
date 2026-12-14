@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { StorageModule } from '../../storage/storage.module.js';
-import { CartController } from './cart.controller.js';
+import { CartController, CartsController } from './cart.controller.js';
 import { CartRepository } from './cart.repository.js';
 import { CartService } from './cart.service.js';
 
@@ -11,7 +11,7 @@ import { CartService } from './cart.service.js';
  */
 @Module({
   imports: [StorageModule],
-  controllers: [CartController],
+  controllers: [CartController, CartsController],
   providers: [CartRepository, CartService, CsrfGuard],
   exports: [CartService],
 })

@@ -62,6 +62,13 @@ export interface CartViewRow extends Row {
   created_at: Date;
   updated_at: Date;
   items: CartItemRow[];
+  /** Store summary fields (T8.05 list read; the per-store envelope ignores them). */
+  store_slug: string;
+  store_name_en: string;
+  store_name_ne: string;
+  store_logo_url: string | null;
+  store_status: string;
+  store_open_now: boolean;
 }
 
 /** A variant as admission judges it: liveness, store, price, qty rules, stock. */
@@ -104,6 +111,9 @@ export interface OwnedCartItemRow extends Row {
  */
 const CART_VIEW_SELECT = `
   SELECT c.id AS cart_id, c.store_id, c.status, c.created_at, c.updated_at,
+         st.slug AS store_slug, st.name_en AS store_name_en,
+         st.name_ne AS store_name_ne, st.logo_url AS store_logo_url,
+         st.status AS store_status, store_is_open_now(st.id) AS store_open_now,
          COALESCE((
            SELECT jsonb_agg(line.item ORDER BY line.added_at ASC, line.item_id ASC)
              FROM (
@@ -148,6 +158,7 @@ const CART_VIEW_SELECT = `
              ) line
          ), '[]'::jsonb) AS items
     FROM carts c
+    JOIN stores st ON st.id = c.store_id
    WHERE c.status = 'active'`;
 
 const VARIANT_SELECT = `
@@ -204,6 +215,23 @@ export class CartRepository {
       [customerId, storeId],
     );
     return rows[0] ?? null;
+  }
+
+  /**
+   * Every active cart the customer holds, most recently active
+   * first (T8.05). One statement, same view shape as the per-store
+   * read, so a listed cart and a read cart can never disagree.
+   * Empty active carts are included — deleting the last line keeps
+   * the cart, and the list is the complete answer; clients decide
+   * what an empty cart means in their UI.
+   */
+  async findViewsByCustomer(customerId: string): Promise<CartViewRow[]> {
+    return this.query<CartViewRow>(
+      null,
+      `${CART_VIEW_SELECT} AND c.customer_id = $1
+        ORDER BY c.updated_at DESC, c.id ASC`,
+      [customerId],
+    );
   }
 
   /** The cart by id with its lines, inside a mutation transaction. */

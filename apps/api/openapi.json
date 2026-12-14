@@ -3236,6 +3236,53 @@
         "description": "One cart line with live price/stock. Lines whose product, variant or store stopped being live stay visible (so the customer can remove them) with `availableUnits: \"0\"`.",
         "additionalProperties": false
       },
+      "CartListItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CartResponse"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cart": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/CartSummary"
+                  },
+                  {
+                    "description": "The active cart; listed carts always exist."
+                  }
+                ]
+              },
+              "store": {
+                "$ref": "#/components/schemas/CartStoreSummary"
+              }
+            },
+            "required": [
+              "store"
+            ]
+          }
+        ],
+        "description": "One of the caller’s active carts (possibly empty — deleting the last line keeps the cart) with the store it belongs to.",
+        "additionalProperties": false
+      },
+      "CartListResponse": {
+        "type": "object",
+        "properties": {
+          "carts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartListItem"
+            },
+            "description": "Active carts, most recently active first. Empty when the caller holds none."
+          }
+        },
+        "required": [
+          "carts"
+        ],
+        "description": "All of the caller’s active carts, one per store.",
+        "additionalProperties": false
+      },
       "CartQuery": {
         "type": "object",
         "properties": {
@@ -3297,6 +3344,57 @@
           "itemCount"
         ],
         "description": "The caller’s active cart at one store, or the empty shape (`cart: null`, no items, zero subtotal) when there is none.",
+        "additionalProperties": false
+      },
+      "CartStoreSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Canonical storefront slug; the store page may 404 when not approved."
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the logo, when one is set."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "suspended",
+              "closed"
+            ],
+            "description": "The store’s approval status. A cart at a since-suspended store stays listed and clearable; checkout refuses it."
+          },
+          "openNow": {
+            "type": "boolean",
+            "description": "Open at this moment: approved, switched on and inside today’s hours."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "nameEn",
+          "nameNe",
+          "logoUrl",
+          "status",
+          "openNow"
+        ],
+        "description": "The store summary beside a listed cart.",
         "additionalProperties": false
       },
       "CartSummary": {
@@ -41494,6 +41592,177 @@
                       "statusCode": 404,
                       "code": "NOT_FOUND",
                       "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/carts": {
+      "get": {
+        "operationId": "listCarts",
+        "summary": "List every active cart",
+        "description": "All of the caller’s active carts — one per store — most recently active first, each in the per-store envelope shape plus a store summary (slug, bilingual name, logo, status, open-now). This is the discovery read the per-store cart cannot provide: `GET /me/cart` needs a `storeId`, so carts built on another surface or in an earlier session were unfindable. Empty active carts are included; converted and abandoned carts are not. Never writes.",
+        "tags": [
+          "cart"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every active cart the caller holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartListResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "carts": [
+                        {
+                          "cart": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "storeId": "00000000-0000-4000-8000-000000000000",
+                            "status": "active",
+                            "createdAt": "2026-12-14T00:00:00.000Z",
+                            "updatedAt": "2026-12-14T00:00:00.000Z"
+                          },
+                          "storeId": "00000000-0000-4000-8000-000000000000",
+                          "items": [
+                            {
+                              "id": "00000000-0000-4000-8000-000000000000",
+                              "variantId": "00000000-0000-4000-8000-000000000000",
+                              "productId": "00000000-0000-4000-8000-000000000000",
+                              "productNameEn": "Example",
+                              "productNameNe": "उदाहरण",
+                              "variantNameEn": "Example",
+                              "variantNameNe": "उदाहरण",
+                              "unit": "kg",
+                              "imageUrl": "https://example.com/example",
+                              "quantity": "1.000",
+                              "unitPriceAtAdd": "100.00",
+                              "currentUnitPrice": "100.00",
+                              "currentMrp": "100.00",
+                              "priceChanged": true,
+                              "lineTotal": "100.00",
+                              "availableUnits": "1.000",
+                              "inStock": true,
+                              "stockSufficient": true,
+                              "allowFractional": true,
+                              "minOrderQty": "1.000",
+                              "qtyStep": "1.000",
+                              "maxOrderQty": "1.000",
+                              "addedAt": "2026-12-14T00:00:00.000Z"
+                            }
+                          ],
+                          "subtotal": "100.00",
+                          "itemCount": 1,
+                          "store": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "slug": "example-store",
+                            "nameEn": "Example",
+                            "nameNe": "उदाहरण",
+                            "logoUrl": "https://example.com/example",
+                            "status": "pending",
+                            "openNow": true
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
                       "requestId": "00000000-0000-4000-8000-000000000000"
                     }
                   }

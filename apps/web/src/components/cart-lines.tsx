@@ -1,0 +1,230 @@
+'use client';
+
+import Image from 'next/image';
+import { useState } from 'react';
+import { localizeDigits } from '@etarkari/shared/i18n';
+import { apiBaseUrl, getApiClient } from '../lib/api';
+import {
+  cartLineStep,
+  priceChangedLines,
+  priceChangePending,
+  type CartLine,
+  type CartListItem,
+} from '../lib/cart';
+import { formatQuantityLabel, localizedName } from '../lib/catalog';
+import { formatCardMoney, resolveImageUrl } from '../lib/discovery';
+import { useCart } from './cart-provider';
+import { useI18n } from './i18n-provider';
+import { useToast } from './toast-provider';
+
+/**
+ * Cart line editing (T8.05), shared by the drawer, the cart page
+ * and (read-only) the checkout summary.
+ *
+ * Every edit goes to the API and syncs from its whole-cart
+ * envelope — no optimistic quantities, so the stepper can never
+ * show a quantity the server refused (stock drained, cap hit).
+ * Targets come from `cartLineStep`, which picks PATCH-acceptable
+ * quantities even for lines whose stock drained after adding.
+ * Failures toast the localised error and refetch, resyncing the
+ * list with the server's truth.
+ */
+export function CartLines({ cart, readOnly = false }: { cart: CartListItem; readOnly?: boolean }) {
+  const { locale, t } = useI18n();
+  const { applyCart, refresh } = useCart();
+  const toast = useToast();
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+
+  const mutate = async (itemId: string, run: () => Promise<unknown>, done?: () => void) => {
+    if (busyItemId !== null) return;
+    setBusyItemId(itemId);
+    try {
+      const response = (await run()) as Parameters<typeof applyCart>[0];
+      await applyCart(response);
+      done?.();
+    } catch (error) {
+      toast.pushError(error);
+      await refresh();
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const setQuantity = (line: CartLine, quantity: string | null) => {
+    if (quantity === null) return;
+    void mutate(line.id, () =>
+      getApiClient().operations.patchCartItem({ path: { id: line.id }, body: { quantity } }),
+    );
+  };
+
+  const remove = (line: CartLine) => {
+    const name = localizedName(line.productNameEn, line.productNameNe, locale);
+    void mutate(
+      line.id,
+      () => getApiClient().operations.removeCartItem({ path: { id: line.id } }),
+      () => toast.push(t('web.cart.removedItem', { name }), 'success'),
+    );
+  };
+
+  const stepButtonClass =
+    'flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+
+  return (
+    <ul className="divide-y divide-line">
+      {cart.items.map((line) => {
+        const name = localizedName(line.productNameEn, line.productNameNe, locale);
+        const variantName = localizedName(line.variantNameEn, line.variantNameNe, locale);
+        const image = resolveImageUrl(line.imageUrl, apiBaseUrl());
+        const step = cartLineStep(line);
+        const busy = busyItemId === line.id;
+        return (
+          <li key={line.id} className="flex gap-3 py-3">
+            {image !== null ? (
+              <Image
+                src={image}
+                alt={t('web.product.imageAlt', { name })}
+                width={56}
+                height={56}
+                className="h-14 w-14 shrink-0 rounded-lg object-cover"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-lg font-bold text-brand-800"
+              >
+                {name.slice(0, 1)}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-ink">{name}</p>
+              <p className="text-sm text-ink-muted">
+                {variantName}
+                {' · '}
+                {formatCardMoney(line.currentUnitPrice, locale)}{' '}
+                {t('web.catalog.perUnit', { unit: t(`units.${line.unit}`) })}
+              </p>
+              {line.priceChanged ? (
+                <p className="mt-1 text-sm font-medium text-amber-800">
+                  {t('web.cart.priceChangedLine', {
+                    name,
+                    was: formatCardMoney(line.unitPriceAtAdd, locale),
+                    now: formatCardMoney(line.currentUnitPrice, locale),
+                  })}
+                </p>
+              ) : null}
+              {!line.inStock ? (
+                <p className="mt-1 text-sm font-medium text-danger-700">
+                  {t('web.cart.unavailableLine')}
+                </p>
+              ) : !line.stockSufficient ? (
+                <p className="mt-1 text-sm font-medium text-danger-700">
+                  {t('web.cart.stockInsufficient', {
+                    quantity: formatQuantityLabel(line.availableUnits, line.unit, locale, t),
+                  })}
+                </p>
+              ) : null}
+              {!readOnly ? (
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <div
+                    role="group"
+                    aria-label={t('web.catalog.quantityLabel', { name })}
+                    className="flex items-center gap-2"
+                  >
+                    <button
+                      type="button"
+                      aria-label={t('web.catalog.decreaseQty', { name })}
+                      disabled={busy || step.decreaseTo === null}
+                      onClick={() => setQuantity(line, step.decreaseTo)}
+                      className={stepButtonClass}
+                    >
+                      <span aria-hidden="true">−</span>
+                    </button>
+                    <output
+                      aria-live="polite"
+                      className="min-w-16 text-center font-medium text-ink"
+                    >
+                      {formatQuantityLabel(line.quantity, line.unit, locale, t)}
+                    </output>
+                    <button
+                      type="button"
+                      aria-label={t('web.catalog.increaseQty', { name })}
+                      disabled={busy || step.increaseTo === null}
+                      onClick={() => setQuantity(line, step.increaseTo)}
+                      className={stepButtonClass}
+                    >
+                      <span aria-hidden="true">+</span>
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => remove(line)}
+                    aria-label={t('web.cart.removeItem', { name })}
+                    className="rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40"
+                  >
+                    {t('common.delete')}
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-1 text-sm text-ink-muted">
+                  {formatQuantityLabel(line.quantity, line.unit, locale, t)}
+                </p>
+              )}
+            </div>
+            <p className="shrink-0 font-semibold text-ink">
+              {formatCardMoney(line.lineTotal, locale)}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The `PRICE_CHANGED` surface (roadmap T8.05): which lines moved,
+ * from what to what, and the accept action that refreshes the
+ * cart and acknowledges exactly those prices. Rendered wherever
+ * a cart is reviewed; checkout additionally blocks placing while
+ * it is pending.
+ */
+export function PriceChangeBanner({ cart }: { cart: CartListItem }) {
+  const { locale, t } = useI18n();
+  const { acknowledgedPrices, acceptPrices } = useCart();
+  const [accepting, setAccepting] = useState(false);
+  if (!priceChangePending(cart, acknowledgedPrices)) return null;
+
+  return (
+    <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+      <p className="font-semibold text-amber-900">{t('web.cart.priceChangedTitle')}</p>
+      <p className="mt-1 text-sm text-amber-900">{t('web.cart.priceChangedDescription')}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900">
+        {priceChangedLines(cart).map((line) => (
+          <li key={line.id}>
+            {t('web.cart.priceChangedLine', {
+              name: localizedName(line.productNameEn, line.productNameNe, locale),
+              was: formatCardMoney(line.unitPriceAtAdd, locale),
+              now: formatCardMoney(line.currentUnitPrice, locale),
+            })}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        disabled={accepting}
+        onClick={() => {
+          setAccepting(true);
+          void acceptPrices(cart).finally(() => setAccepting(false));
+        }}
+        className="mt-3 rounded-lg bg-amber-700 px-4 py-2 font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:opacity-60"
+      >
+        {t('web.cart.acceptPrices')}
+      </button>
+    </div>
+  );
+}
+
+/** Localised count for badges/labels (Devanagari digits in Nepali). */
+export function localizedCount(count: number, locale: 'en' | 'ne'): string {
+  return localizeDigits(String(count), locale === 'ne');
+}

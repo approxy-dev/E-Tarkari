@@ -1,4 +1,4 @@
-import { CART_STATUSES, PRODUCT_UNITS } from '@etarkari/shared/enums';
+import { CART_STATUSES, PRODUCT_UNITS, STORE_STATUSES } from '@etarkari/shared/enums';
 import { QUANTITY_STRING } from '../../modules/products/variant-rules.js';
 import { registry, z } from '../registry.js';
 
@@ -227,3 +227,74 @@ export const CartResponseSchema = registry.register(
     }),
 );
 export type CartResponse = z.infer<typeof CartResponseSchema>;
+
+/**
+ * The store a listed cart belongs to (T8.05). The per-store cart
+ * envelope names only `storeId`; a customer holding carts at several
+ * stores — built on web, mobile, or both — needs the name/slug to
+ * tell them apart and `openNow`/`status` to know checkout will wait.
+ * Summary only: fees and minimums are quote-time verdicts.
+ */
+export const CartStoreSummarySchema = registry.register(
+  'CartStoreSummary',
+  z
+    .object({
+      id: z.string().uuid(),
+      slug: z
+        .string()
+        .describe('Canonical storefront slug; the store page may 404 when not approved.'),
+      nameEn: z.string(),
+      nameNe: z.string(),
+      logoUrl: z.string().nullable().describe('Public URL of the logo, when one is set.'),
+      status: z
+        .enum(STORE_STATUSES)
+        .describe(
+          'The store’s approval status. A cart at a since-suspended store ' +
+            'stays listed and clearable; checkout refuses it.',
+        ),
+      openNow: z
+        .boolean()
+        .describe('Open at this moment: approved, switched on and inside today’s hours.'),
+    })
+    .openapi({
+      description: 'The store summary beside a listed cart.',
+      additionalProperties: false,
+    }),
+);
+export type CartStoreSummary = z.infer<typeof CartStoreSummarySchema>;
+
+/** One active cart with its store summary — the list item shape (T8.05). */
+export const CartListItemSchema = registry.register(
+  'CartListItem',
+  CartResponseSchema.extend({
+    cart: CartSummarySchema.describe('The active cart; listed carts always exist.'),
+    store: CartStoreSummarySchema,
+  }).openapi({
+    description:
+      'One of the caller’s active carts (possibly empty — deleting the ' +
+      'last line keeps the cart) with the store it belongs to.',
+    additionalProperties: false,
+  }),
+);
+export type CartListItem = z.infer<typeof CartListItemSchema>;
+
+/**
+ * Every active cart the caller holds, most recently active first
+ * (T8.05). Without this read a client cannot discover carts it did
+ * not create in this session: the per-store read needs a `storeId`
+ * the customer may no longer remember.
+ */
+export const CartListResponseSchema = registry.register(
+  'CartListResponse',
+  z
+    .object({
+      carts: z
+        .array(CartListItemSchema)
+        .describe('Active carts, most recently active first. Empty when the caller holds none.'),
+    })
+    .openapi({
+      description: 'All of the caller’s active carts, one per store.',
+      additionalProperties: false,
+    }),
+);
+export type CartListResponse = z.infer<typeof CartListResponseSchema>;

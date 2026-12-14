@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { localePath, translatorFor, type Locale } from '../lib/i18n';
 import { AccountNav } from './account-nav';
+import { CartNav } from './cart-drawer';
 import { LanguageSwitcher } from './language-switcher';
 import { LocationIndicator } from './location-indicator';
 
@@ -45,6 +46,7 @@ export function Header({ locale }: { locale: Locale }) {
           </ul>
         </nav>
         <div className="ml-auto flex items-center gap-1">
+          <CartNav />
           <AccountNav />
           <LanguageSwitcher />
         </div>

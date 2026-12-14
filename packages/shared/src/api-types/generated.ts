@@ -253,6 +253,9 @@ export interface paths {
     delete: operations["removeCartItem"];
     patch: operations["patchCartItem"];
   };
+  "/api/v1/me/carts": {
+    get: operations["listCarts"];
+  };
   "/api/v1/me/checkout/quote": {
     post: operations["quoteCheckout"];
   };
@@ -1873,6 +1876,22 @@ export interface components {
       variantNameNe: string;
     };
     /**
+     * One of the caller’s active carts (possibly empty — deleting the last line keeps the cart) with the store it belongs to.
+     */
+    CartListItem: components["schemas"]["CartResponse"] & ({
+      cart?: components["schemas"]["CartSummary"];
+      store: components["schemas"]["CartStoreSummary"];
+    });
+    /**
+     * All of the caller’s active carts, one per store.
+     */
+    CartListResponse: {
+      /**
+       * Active carts, most recently active first. Empty when the caller holds none.
+       */
+      carts: Array<components["schemas"]["CartListItem"]>;
+    };
+    /**
      * Cart read/clear query: which store’s cart.
      */
     CartQuery: {
@@ -1902,6 +1921,30 @@ export interface components {
        * Sum of the rounded line totals at current prices, NPR decimal string. Before offers and delivery (quote, T4.05).
        */
       subtotal: string;
+    };
+    /**
+     * The store summary beside a listed cart.
+     */
+    CartStoreSummary: {
+      id: string;
+      /**
+       * Public URL of the logo, when one is set.
+       */
+      logoUrl: string | null;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Open at this moment: approved, switched on and inside today’s hours.
+       */
+      openNow: boolean;
+      /**
+       * Canonical storefront slug; the store page may 404 when not approved.
+       */
+      slug: string;
+      /**
+       * The store’s approval status. A cart at a since-suspended store stays listed and clearable; checkout refuses it.
+       */
+      status: "pending" | "approved" | "suspended" | "closed";
     };
     /**
      * The active cart row, without its lines.
@@ -18678,6 +18721,61 @@ export interface operations {
     };
   };
   /**
+   * List every active cart
+   *
+   * All of the caller’s active carts — one per store — most recently active first, each in the per-store envelope shape plus a store summary (slug, bilingual name, logo, status, open-now). This is the discovery read the per-store cart cannot provide: `GET /me/cart` needs a `storeId`, so carts built on another surface or in an earlier session were unfindable. Empty active carts are included; converted and abandoned carts are not. Never writes.
+   */
+  listCarts: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Every active cart the caller holds.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CartListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List delivery fee tiers
    *
    * Admin, the owner, or any staff of the store. Another owner’s store is 404. Keyset pages ordered by threshold, then id.
@@ -25628,6 +25726,7 @@ export const OPERATION_ROUTES = {
   listAdminSettlementCandidates: { method: "GET", path: "/api/v1/admin/settlements/candidates" },
   listAdminSettlements: { method: "GET", path: "/api/v1/admin/settlements" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
+  listCarts: { method: "GET", path: "/api/v1/me/carts" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listFavorites: { method: "GET", path: "/api/v1/me/favorites" },

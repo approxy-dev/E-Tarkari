@@ -371,6 +371,8 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // id is nobody's line (404 on PATCH-with-body it would also be,
   // but validation answers first).
   'GET /api/v1/me/cart': 422,
+  // T8.05 cart list (customer only): a valid empty list (200).
+  'GET /api/v1/me/carts': 200,
   'POST /api/v1/me/cart/items': 422,
   'PATCH /api/v1/me/cart/items/{id}': 422,
   'DELETE /api/v1/me/cart/items/{id}': 404,

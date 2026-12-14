@@ -1,12 +1,17 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { CheckoutForm } from '../../../components/checkout-form';
 import { RequireAuth } from '../../../components/require-auth';
+import { isUuidSegment } from '../../../lib/catalog';
 import { parseLocale, translatorFor } from '../../../lib/i18n';
 
 /**
- * Checkout route stub (guard T8.02, flow T8.05). The guard is the point
- * of landing the route now: anonymous visitors go to login with `next`
- * back here, and T8.05 replaces the placeholder inside the same guard.
+ * Checkout route (T8.05, guard T8.02). `?store=<uuid>` preselects
+ * which store cart checks out (drawer/cart-page links carry it);
+ * a malformed value is ignored and the most recent cart wins.
+ * Refresh mid-checkout recovers the cart from the API — nothing
+ * checkout-shaped is stored in the browser except the idempotency
+ * attempt in sessionStorage.
  */
 export async function generateMetadata({
   params,
@@ -18,18 +23,20 @@ export async function generateMetadata({
   return { title: translatorFor(locale)('web.checkout.title') };
 }
 
-export default async function CheckoutPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function CheckoutPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ store?: string | string[] }>;
+}) {
   const locale = parseLocale((await params).locale);
   if (locale === null) notFound();
-  const t = translatorFor(locale);
+  const store = (await searchParams).store;
+  const initialStoreId = typeof store === 'string' && isUuidSegment(store) ? store : null;
   return (
     <RequireAuth>
-      <div className="mx-auto max-w-6xl px-4 py-12">
-        <h1 className="text-3xl font-bold tracking-tight text-brand-900">
-          {t('web.checkout.title')}
-        </h1>
-        <p className="mt-3 text-neutral-500">{t('web.checkout.comingSoon')}</p>
-      </div>
+      <CheckoutForm initialStoreId={initialStoreId} />
     </RequireAuth>
   );
 }

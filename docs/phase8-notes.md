@@ -644,3 +644,205 @@ page could not render its own header.
   `query=golbheda` returns the tomato.
 - Root `format:check`: green (all files).
 - No commit, no push (per task); HEAD remains `84aea4b`.
+
+---
+
+## 5. T8.05 — Cart + checkout
+
+Cart drawer + cart page synced to the API cart, checkout with
+address book, offer code, server quote, COD/wallet payment,
+idempotent placement, and a confirmation page carrying the
+one-time delivery code. Pure decisions live in `lib/cart.ts` /
+`lib/checkout.ts` (unit-tested); components are layout over them.
+One minimal API read was added — the only way to discover
+multi-store carts honestly (§5.1). No new dependencies, no
+migration.
+
+### 5.1 The gap: carts were undiscoverable, so `GET /me/carts`
+
+Carts are per store (T4.04) and the only read was
+`GET /me/cart?storeId` — which needs a store id a returning
+customer may not remember. A cart built on mobile, or last week,
+was unfindable on web, and no header badge could count it.
+Tracking store ids in `localStorage` on add was rejected: it
+misses other surfaces/devices and lies after expiry. So:
+`GET /me/carts` (`listCarts`, customer-only, cart-read rate
+limit) answers every active cart, most-recently-active first, in
+the per-store envelope shape plus a store summary (slug,
+bilingual name, logo, status, `openNow` via `store_is_open_now`).
+Empty active carts are included (deleting the last line keeps
+the cart; the list is the complete answer and clients decide
+what empty means); converted/abandoned are not. The cart view
+query gained the store join, so a listed cart and a read cart
+are the same statement and cannot disagree. OpenAPI regenerated:
+**176 paths / 227 operations**; shared client regenerated,
+operation-count pin 226 → 227; role-matrix entry added.
+
+### 5.2 Cart surfaces
+
+- **State** (`CartProvider`): fetched on authentication, cleared
+  on logout/anonymous. There is no guest cart — the API cart is
+  customer-only — so anonymous add-to-cart stays login-gated
+  with `next` back to the page (the T8.04 seam; the selection
+  still does not survive the login round-trip, the cart does
+  once added). Mutations merge their whole-cart envelope in
+  place; only a cart from a store the list has never seen
+  refetches (its summary cannot be invented). Add-to-cart now
+  syncs state and opens the drawer.
+- **Header badge** counts distinct lines across all carts
+  (quantities never summed across units — the API `itemCount`
+  rule), localised digits, count in the accessible name.
+  Anonymous: the button routes to login with `next=/cart`.
+- **Drawer** (modal dialog: overlay/Esc close, focus to close
+  button, scroll lock; full focus trap is T8.08's a11y pass) and
+  **cart page** (`/[locale]/cart`, guarded) share line editing:
+  stepper targets from `cartLineStep`, which picks
+  PATCH-acceptable quantities even when stock drained after
+  adding (decrease drops straight to the covered quantity;
+  stock below the minimum leaves removal as the way out, said
+  in words), remove, clear-with-confirm (abandon), subtotal
+  (server figure, labelled before-offers-and-delivery). No
+  optimistic quantities: edits sync from the API envelope,
+  failures toast localised and refetch.
+- **Multi-store**: drawer/checkout switch between non-empty
+  carts (most-recently-active default, `?store=` preselects);
+  the cart page shows every store cart with its own checkout
+  entry. Checkout is per store; other carts stay untouched.
+- **`PRICE_CHANGED`**: banner wherever a cart is reviewed,
+  naming each moved line was→now, with an accept action that
+  refreshes and acknowledges exactly that fingerprint
+  (line:was→now). Acknowledgement is in-memory only — a reload
+  re-surfaces it — and a further price move re-arms it.
+  Checkout blocks placing while it is pending.
+
+### 5.3 Checkout
+
+- **Address book**: radio picker (default preselected) plus
+  inline create — label, recipient name/phone, address text,
+  landmark, municipality/district/tole/ward, default flag, and
+  a pin chosen the T8.03 way (geolocation on tap, area presets,
+  manual coordinates; no map-tiles library), prefilled from
+  the browsing pin. Validation is pure (`judgeAddressForm`,
+  Devanagari digits accepted); server field errors attach to
+  inputs. Delivery instructions (500-char counter) ride along.
+- **Schedule**: ASAP or a `datetime-local` instant judged
+  against placement's 30-minute–7-day window before quoting,
+  so the quote judges store-open at that instant.
+- **Offer code**: applied explicitly (typing alone never
+  quotes a half-typed code), normalised upper-case; the quote
+  then applies it or rejects it with its verdict — rendered
+  localised, never silently replaced. Auto-applied offers are
+  named as such. Removing the code re-quotes.
+- **Quote**: debounced 400 ms after any input change (cart
+  contents/prices, address, code, schedule), aborted when
+  superseded. Placing requires a _fresh_ quote for the exact
+  inputs (`quoteIsFresh`); a stale quote may display while
+  refreshing but cannot place. Breakdown renders the server
+  figures verbatim: subtotal, discount, delivery fee (free /
+  unpriced named), delivery discount, packaging/tax when
+  non-zero, total, distance, minimum-order met/shortfall,
+  free-delivery-threshold hint, and every verdict localised
+  from `errors.<CODE>`. Client money math is BigInt
+  paisa comparison only (shortfalls); totals are never
+  computed client-side.
+- **Payment**: COD (disabled with reason when `codEnabled` is
+  false) and wallet (balance shown, shortfall named to the
+  paisa, unknown-balance blocks wallet only) from
+  `GET /app/config` + `GET /me/wallet`; eSewa/Khalti render
+  disabled "coming soon" — they are 501 until T11.05, and no
+  config flag invents otherwise. Maintenance mode banners and
+  blocks; unknown config blocks with a retry (placement would
+  refuse anyway, but the customer should not discover it by
+  failing). Default method: COD when offered, else wallet;
+  never switched silently after the customer chooses.
+- **Blockers** (`placeBlockers`, pure): maintenance, unknown
+  config, no address, invalid schedule, unaccepted price
+  changes, stale quote, quote verdicts, COD off, wallet
+  unknown/insufficient — each named beside the button.
+
+### 5.4 Idempotency and the delivery code
+
+The key is bound to the order fingerprint (store, cart, lines,
+address, code, method, schedule, trimmed instructions — the
+API's semantic replay fields): minted on first complete
+fingerprint, reused across retries and refreshes (kept in
+`sessionStorage`, never `localStorage` — it dies with the tab
+and is customer-scoped server-side), re-minted on any order
+change, cleared after success, rotated on
+`IDEMPOTENCY_CONFLICT`. Double-submit is refused by a ref guard
+plus the disabled button; the API's replay is the backstop.
+After a placement error the cart resyncs and the quote is
+forced fresh; config/wallet reload on their specific codes.
+
+Confirmation (`/[locale]/checkout/confirmation/[orderId]`)
+receives the placement response **in memory only**
+(`lib/confirmation`): the delivery code is never persisted and
+never in the URL. It renders large with a save-it warning.
+Refresh/direct visit falls back to `GET /me/orders/{id}` and
+says the code cannot be shown again (only its HMAC exists).
+There is no orders-list link yet — that route is T8.06; the
+page links to stores and account instead. The placed cart is
+converted server-side and disappears from the list on refresh.
+
+Trap found live, not by reading: the seeded demo ids
+(`00000000-…-0000-…`) are not versioned UUIDs, so cart/checkout
+writes against the seeded store 422 on `format_uuid` — the
+seeded store can be browsed but not ordered from. The smoke
+therefore used temporary real-UUID fixtures (below). Fixing the
+seed ids is a seed-data change for whoever next reseeds; noted
+here so the next smoke does not rediscover it.
+
+### 5.5 Verification (exact)
+
+- Web unit + server-rendered component tests: **14 files, 157
+  passed** (cart 16: badge/selection/merge, stepper targets
+  incl. drained stock and raised minimum, price-change
+  fingerprint, BigInt money; checkout 18: quote freshness,
+  blockers incl. COD-off/wallet-exact, idempotency lifecycle —
+  reuse on retry, re-mint on every order change, rotate on
+  conflict, stored-attempt parsing — schedule window, address
+  form incl. Devanagari; components 8: lines/stepper labels
+  en+ne, price banner, stock warnings, switcher, address form,
+  checkout shell). New `web.cart/checkout` + `web.nav.cart`
+  keys in both dictionaries (Nepali machine-written,
+  unreviewed, as before); `web.checkout.comingSoon` (stub copy)
+  removed.
+- Shared: **8 files, 85 passed**; `shared:check-i18n` ok (90
+  codes); `openapi:check` and `check:api-types` ok (176 paths /
+  227 operations).
+- Web lint (eslint + hardcoded-string gate, 54 tsx files),
+  typecheck: green. `next build` green — `/[locale]/cart`
+  1.5 kB / 151 kB first load, `/[locale]/checkout` 8.89 kB /
+  159 kB, confirmation 1.93 kB / 141 kB, en+ne prerendered
+  where static.
+- API: lint + typecheck green; unit **160 files, 1794 passed,
+  19 skipped** (1813 total; +2 `list`); targeted e2e (cart +
+  role-matrix) **2 files, 1191 passed**, including list
+  discovery/ordering/clear/isolation/audience. Full serial e2e
+  on a fresh `etarkari_test`: **65 files, 1588 passed**.
+- Live smoke (API on seeded dev DB + `next start`, curl +
+  cookie session via dev OTP `123456`, log SMS): signup →
+  add tomato 1 kg (Rs 100) → `GET /me/carts` lists it with
+  store summary/openNow → PATCH 1.5 kg (Rs 150) → create
+  address at the Dhangadhi pin → quote subtotal 150, fee 30,
+  total 180, placeable, distance 0 → wallet balance 0.00 →
+  place COD **201** (order 100063, total 180.00, delivery code
+  present) → replay same key **200** same order, code null →
+  cart list empty (converted) → cancel as cleanup. Separately:
+  re-add, price edited 100→110 in DB, list flags
+  `priceChanged` with subtotal 110; bad coupon quote verdicts
+  `['COUPON_INVALID']`, not placeable; clear answers the empty
+  envelope. Web SSR: `/en/cart`, `/ne/cart`, `/en/checkout`,
+  `/ne/checkout`, confirmation and the smoke store page all
+  200 with localised titles; catalog SSR carries the product
+  and add-to-cart. Limits: no browser in this environment, so
+  drawer interaction, geolocation prompt and the
+  placement→confirmation in-memory handoff are code- and
+  unit-tested, not click-tested; the API+SSR evidence above is
+  the end-to-end proof available here. Smoke fixtures were
+  temporary real-UUID rows (seed-id trap above); the cancelled
+  smoke order and its store/product remain in the dev DB
+  because order history is append-only — the store was closed
+  and the product deactivated so discovery is unpolluted.
+- Root `format:check`: green (all files).
+- No commit, no push (per task); HEAD remains `9d55250`.

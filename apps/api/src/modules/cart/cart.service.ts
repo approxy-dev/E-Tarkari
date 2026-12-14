@@ -6,6 +6,8 @@ import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
   AddCartItem,
   CartItem,
+  CartListItem,
+  CartListResponse,
   CartQuery,
   CartResponse,
   PatchCartItem,
@@ -92,6 +94,20 @@ export class CartService {
       throw Errors.notFound('store');
     }
     return emptyCart(query.storeId);
+  }
+
+  /**
+   * `GET /me/carts` (T8.05): every active cart the caller holds,
+   * most recently active first, each with its store summary. The
+   * per-store read cannot discover carts — it needs a `storeId` —
+   * so a customer who shopped on mobile (or last week) had no way
+   * to find those carts on web, and no header badge could count
+   * them. Never writes; empty active carts are listed too.
+   */
+  async list(caller: AuthenticatedUser): Promise<CartListResponse> {
+    this.requireCustomer(caller);
+    const views = await this.repo.findViewsByCustomer(caller.id);
+    return { carts: views.map((view) => this.toListItem(view)) };
   }
 
   /**
@@ -322,6 +338,26 @@ export class CartService {
       items: view.items.map((item, index) => this.toItem(item, totals.lineTotals[index]!)),
       subtotal: totals.subtotal,
       itemCount: totals.itemCount,
+    };
+  }
+
+  /** The list item: the per-store envelope plus the store summary. */
+  private toListItem(view: CartViewRow): CartListItem {
+    const envelope = this.toResponse(view);
+    return {
+      ...envelope,
+      // A listed cart exists by construction; toResponse only
+      // answers `cart: null` for the empty envelope, never here.
+      cart: envelope.cart!,
+      store: {
+        id: view.store_id,
+        slug: view.store_slug,
+        nameEn: view.store_name_en,
+        nameNe: view.store_name_ne,
+        logoUrl: imageFields(view.store_logo_url, 'store_logo', this.storage).url,
+        status: view.store_status as CartListItem['store']['status'],
+        openNow: view.store_open_now,
+      },
     };
   }
 

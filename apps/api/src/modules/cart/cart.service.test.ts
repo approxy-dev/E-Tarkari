@@ -53,6 +53,12 @@ function viewRow(overrides: Partial<CartViewRow> = {}): CartViewRow {
     status: 'active',
     created_at: new Date('2026-12-14T03:04:05.000Z'),
     updated_at: new Date('2026-12-14T03:04:05.000Z'),
+    store_slug: 'fresh-tarkari',
+    store_name_en: 'Fresh Tarkari',
+    store_name_ne: 'ताजा तरकारी',
+    store_logo_url: null,
+    store_status: 'approved',
+    store_open_now: true,
     items: [
       {
         id: ITEM_ID,
@@ -112,6 +118,7 @@ function build(
     locked?: boolean;
     liveStore?: boolean;
     view?: CartViewRow | null;
+    views?: CartViewRow[];
     variant?: CartVariantRow | null;
     activeCartId?: string | null;
     line?: { id: string; quantity: string } | null;
@@ -152,6 +159,7 @@ function build(
     isLiveStore: async () => options.liveStore ?? true,
     findViewByStore: async () => (options.view === undefined ? viewRow() : options.view),
     findViewById: async () => viewRow(),
+    findViewsByCustomer: async () => options.views ?? [viewRow()],
     findVariant: async () => (options.variant === undefined ? variantRow() : options.variant),
     lockActiveCart: async () =>
       options.activeCartId === undefined ? CART_ID : options.activeCartId,
@@ -433,5 +441,42 @@ describe('CartService reorder mechanics (T5.07)', () => {
     expect(envelope.cart?.id).toBe(CART_ID);
     expect(existing.createCart).not.toHaveBeenCalled();
     expect(existing.abandonCart).not.toHaveBeenCalled();
+  });
+});
+
+describe('CartService.list (T8.05)', () => {
+  it('lists every active cart with its store summary', async () => {
+    const other = viewRow({
+      cart_id: '77777777-7777-4777-8777-777777777778',
+      store_id: OTHER_STORE_ID,
+      store_slug: 'second-store',
+      store_name_en: 'Second Store',
+      store_status: 'suspended',
+      store_open_now: false,
+      items: [],
+    });
+    const { service } = build({ views: [viewRow(), other] });
+    const result = await service.list(CUSTOMER);
+    expect(result.carts).toHaveLength(2);
+    expect(result.carts[0]?.store).toEqual({
+      id: STORE_ID,
+      slug: 'fresh-tarkari',
+      nameEn: 'Fresh Tarkari',
+      nameNe: 'ताजा तरकारी',
+      logoUrl: null,
+      status: 'approved',
+      openNow: true,
+    });
+    expect(result.carts[0]?.subtotal).toBe('150.00');
+    // An empty cart at a suspended store stays listed and clearable.
+    expect(result.carts[1]?.items).toEqual([]);
+    expect(result.carts[1]?.store.status).toBe('suspended');
+    expect(result.carts[1]?.cart.id).toBe(other.cart_id);
+  });
+
+  it('answers an empty list and refuses non-customers', async () => {
+    const { service } = build({ views: [] });
+    await expect(service.list(CUSTOMER)).resolves.toEqual({ carts: [] });
+    expect((await codeOf(service.list(RIDER))).code).toBe('FORBIDDEN');
   });
 });

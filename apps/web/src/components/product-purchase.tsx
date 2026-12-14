@@ -19,6 +19,7 @@ import {
   type CatalogVariant,
 } from '../lib/catalog';
 import { formatCardMoney } from '../lib/discovery';
+import { useCart } from './cart-provider';
 import { primaryButtonClass } from './discovery-states';
 import { useI18n } from './i18n-provider';
 import { QuantityStepper } from './quantity-stepper';
@@ -30,8 +31,8 @@ import { useToast } from './toast-provider';
  * shared by the catalog card (compact select) and the product
  * page (full radio list). Selection is local state; adding is
  * wired to the real cart API (`POST /me/cart/items`, T4.04) —
- * the cart drawer/checkout surface itself is T8.05, so success is
- * a toast here. Anonymous adds are login-gated with `next` back
+ * success syncs the cart state and opens the drawer (T8.05).
+ * Anonymous adds are login-gated with `next` back
  * to this page (the selection itself does not survive the login
  * round-trip; the cart does, once added). A closed store still
  * accepts cart adds, matching the API — checkout is where
@@ -50,6 +51,7 @@ export function ProductPurchase({
   const { status } = useSession();
   const router = useRouter();
   const toast = useToast();
+  const { applyCart, openDrawer } = useCart();
   const productName = localizedName(product.nameEn, product.nameNe, locale);
   const [variantId, setVariantId] = useState<string | null>(
     () => defaultVariant(product)?.id ?? null,
@@ -87,10 +89,12 @@ export function ProductPurchase({
     }
     setAdding(true);
     try {
-      await getApiClient().operations.addCartItem({
+      const cart = await getApiClient().operations.addCartItem({
         body: { storeId, variantId: variant.id, quantity: state.quantity },
       });
+      await applyCart(cart);
       toast.push(t('web.catalog.addedToCart', { name: productName }), 'success');
+      openDrawer(storeId);
     } catch (error) {
       toast.pushError(error);
     } finally {

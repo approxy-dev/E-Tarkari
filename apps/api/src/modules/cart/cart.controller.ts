@@ -24,6 +24,7 @@ import {
   CartQuerySchema,
   PatchCartItemSchema,
   type AddCartItem,
+  type CartListResponse,
   type CartQuery,
   type CartResponse,
   type PatchCartItem,
@@ -100,5 +101,23 @@ export class CartController {
     @Query(new ZodValidationPipe(CartQuerySchema)) query: CartQuery,
   ): Promise<CartResponse> {
     return this.cart.clear(caller, query);
+  }
+}
+
+/**
+ * `/me/carts` (T8.05): every active cart the customer holds. A
+ * separate controller because the path is the plural sibling of
+ * `/me/cart`, not a child of it. Customer-only, read-only, so no
+ * CSRF guard (safe method); the cart-read rate limit applies.
+ */
+@Controller('me/carts')
+@Roles('customer')
+export class CartsController {
+  constructor(private readonly cart: CartService) {}
+
+  @Get()
+  @RateLimit(RATE_LIMITS.cartReads)
+  list(@CurrentUser() caller: AuthenticatedUser): Promise<CartListResponse> {
+    return this.cart.list(caller);
   }
 }

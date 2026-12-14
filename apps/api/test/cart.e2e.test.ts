@@ -412,6 +412,46 @@ describeDb('cart (e2e)', () => {
     ).toBe(422);
   });
 
+  it('GET /me/carts lists every active cart with its store summary (T8.05)', async () => {
+    const customer = await makeCustomer();
+    const empty = await call('get', `${BASE}/me/carts`, customer.token);
+    expect(empty.status, JSON.stringify(empty.body)).toBe(200);
+    expect(empty.body).toEqual({ carts: [] });
+    expect(await cartCount(customer.id)).toBe(0);
+
+    await addItem(customer.token, ids.main, ids.tomatoKg, '0.5');
+    await addItem(customer.token, ids.other, ids.onionKg, '1');
+
+    const listed = await call('get', `${BASE}/me/carts`, customer.token);
+    expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+    const carts = listed.body.carts as Array<
+      CartBody & { store: { slug: string; status: string; openNow: boolean } }
+    >;
+    expect(carts).toHaveLength(2);
+    // Most recently active first: the other store was touched last.
+    expect(carts[0]?.storeId).toBe(ids.other);
+    expect(carts[0]?.store.slug).toBe(`${token}-other`);
+    expect(carts[0]?.store.status).toBe('approved');
+    expect(carts[0]?.store.openNow).toBe(true);
+    expect(carts[0]?.subtotal).toBe('80.00');
+    expect(carts[1]?.storeId).toBe(ids.main);
+    expect(carts[1]?.itemCount).toBe(1);
+
+    // Clearing one store drops it from the list; the other remains.
+    await call('delete', `${BASE}/me/cart?storeId=${ids.other}`, customer.token);
+    const after = await call('get', `${BASE}/me/carts`, customer.token);
+    expect(after.body.carts).toHaveLength(1);
+    expect(after.body.carts[0].storeId).toBe(ids.main);
+
+    // Isolation and audience.
+    const stranger = await makeCustomer();
+    const theirs = await call('get', `${BASE}/me/carts`, stranger.token);
+    expect(theirs.body).toEqual({ carts: [] });
+    expect((await call('get', `${BASE}/me/carts`)).status).toBe(401);
+    expect((await call('get', `${BASE}/me/carts`, riderToken)).status).toBe(403);
+    expect((await call('get', `${BASE}/me/carts`, ownerToken)).status).toBe(403);
+  });
+
   it('add creates, re-add increments, patch/remove/clear answer the envelope', async () => {
     const customer = await makeCustomer();
 

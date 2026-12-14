@@ -3,6 +3,7 @@ import { servedPath } from '../../http/routing.js';
 import { z } from '../registry.js';
 import {
   AddCartItemSchema,
+  CartListResponseSchema,
   CartQuerySchema,
   CartResponseSchema,
   PatchCartItemSchema,
@@ -190,6 +191,34 @@ export function registerCartPaths(registry: OpenAPIRegistry): void {
       401: UNAUTHORIZED_RESPONSE,
       403: FORBIDDEN_RESPONSE,
       422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('me/carts', ''),
+    operationId: 'listCarts',
+    summary: 'List every active cart',
+    description:
+      'All of the caller’s active carts — one per store — most ' +
+      'recently active first, each in the per-store envelope shape ' +
+      'plus a store summary (slug, bilingual name, logo, status, ' +
+      'open-now). This is the discovery read the per-store cart ' +
+      'cannot provide: `GET /me/cart` needs a `storeId`, so carts ' +
+      'built on another surface or in an earlier session were ' +
+      'unfindable. Empty active carts are included; converted and ' +
+      'abandoned carts are not. Never writes.',
+    tags: ['cart'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    responses: {
+      200: {
+        description: 'Every active cart the caller holds.',
+        content: { 'application/json': { schema: CartListResponseSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
       ...COMMON_ERROR_RESPONSES,
     },
   });
