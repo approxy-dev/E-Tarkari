@@ -3137,5 +3137,28 @@
         }
       }
     }
+  },
+  "mobile": {
+    "tagline": "From Farm to Your Door",
+    "chooseLanguage": "Choose your language",
+    "roleCustomer": "I want to order vegetables",
+    "roleRider": "I want to deliver as a rider",
+    "rolePrompt": "How will you use E-Tarkari?",
+    "maintenanceTitle": "We are doing maintenance",
+    "maintenanceBody": "E-Tarkari is briefly unavailable while we improve it. Please try again in a little while.",
+    "updateTitle": "Please update the app",
+    "updateBody": "This version of E-Tarkari is no longer supported. Update to the latest version to continue.",
+    "configErrorTitle": "We could not reach E-Tarkari",
+    "configErrorBody": "Check your internet connection and try again.",
+    "supportCall": "Call support: {phone}",
+    "customerHomeTitle": "Fresh vegetables, near you",
+    "customerHomeBody": "Stores and ordering arrive in the next step of the mobile app. You are signed in and ready.",
+    "riderHomeTitle": "Rider home",
+    "riderHomeBody": "Onboarding, deliveries and earnings arrive in the next steps of the mobile app. You are signed in and ready.",
+    "signedInAs": "Signed in as {name}",
+    "unsupportedRole": "This account cannot use the mobile app. Please use the web console.",
+    "versionLabel": "Version {version}",
+    "errorTitle": "Something went wrong",
+    "errorBody": "The app hit an unexpected problem. Please try again."
   }
 }

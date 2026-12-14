@@ -1,17 +1,101 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments, type Href } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ErrorBoundary } from '../src/components/error-boundary';
+import { GateScreen } from '../src/components/gate-screen';
+import { LanguagePickScreen } from '../src/components/language-pick';
+import { AppProvider, useApp } from '../src/lib/app-provider';
+import { GROUP_HOME, requiredGroup } from '../src/lib/routing';
+import { theme } from '../src/lib/theme';
 
-export default function RootLayout() {
+/**
+ * Root layout (T10.01): splash → config gate → language pick (first
+ * run) → role-guarded route groups. The guard decision is pure
+ * (lib/routing.ts); this layout only applies it, so deep links and
+ * back-stack state can never park a user in the wrong group.
+ */
+
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+function RootNavigator() {
+  const { gate, languageChosen, sessionStatus, user, t } = useApp();
+  const segments = useSegments();
+  const router = useRouter();
+
+  const ready = gate.kind !== 'loading' && sessionStatus !== 'loading';
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync().catch(() => undefined);
+  }, [ready]);
+
+  const required = requiredGroup(sessionStatus, user?.role ?? null);
+  const currentGroup: string | undefined = segments[0];
+
+  useEffect(() => {
+    if (gate.kind !== 'proceed' || required === 'wait') return;
+    if (!languageChosen && sessionStatus === 'signed-out') return;
+    if (currentGroup !== required) {
+      router.replace(GROUP_HOME[required] as Href);
+    }
+  }, [gate.kind, required, currentGroup, languageChosen, sessionStatus, router]);
+
+  if (gate.kind !== 'proceed') return <GateScreen />;
+
+  if (sessionStatus === 'loading') {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text style={styles.loadingText} accessibilityLiveRegion="polite">
+          {t('common.loading')}
+        </Text>
+      </View>
+    );
+  }
+
+  if (!languageChosen && sessionStatus === 'signed-out') return <LanguagePickScreen />;
+
   return (
     <>
-      <StatusBar style="auto" />
+      <StatusBar style="dark" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: '#16a34a' },
-          headerTintColor: '#fff',
+          headerStyle: { backgroundColor: theme.primary },
+          headerTintColor: theme.onPrimary,
           headerTitleStyle: { fontWeight: '600' },
+          contentStyle: { backgroundColor: theme.cream },
         }}
-      />
+      >
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(customer)" options={{ headerShown: false }} />
+        <Stack.Screen name="(rider)" options={{ headerShown: false }} />
+        <Stack.Screen name="unsupported" options={{ headerShown: false }} />
+      </Stack>
     </>
   );
 }
+
+export default function RootLayout() {
+  return (
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <AppProvider>
+          <RootNavigator />
+        </AppProvider>
+      </SafeAreaProvider>
+    </ErrorBoundary>
+  );
+}
+
+const styles = StyleSheet.create({
+  loading: {
+    flex: 1,
+    backgroundColor: theme.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+  },
+  loadingText: { fontSize: 17, color: theme.muted },
+});
