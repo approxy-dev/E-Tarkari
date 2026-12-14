@@ -31,6 +31,7 @@ import { registerReviewsPaths } from './paths/reviews.paths.js';
 import { registerDeliveryPaths } from './paths/delivery.paths.js';
 import { registerDispatchPaths } from './paths/dispatch.paths.js';
 import { registerRiderPaths } from './paths/rider.paths.js';
+import { registerRiderMoneyPaths } from './paths/rider-money.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -132,6 +133,7 @@ function ensurePathsRegistered(): void {
   registerRiderPaths(registry);
   registerDispatchPaths(registry);
   registerDeliveryPaths(registry);
+  registerRiderMoneyPaths(registry);
   pathsRegistered = true;
 }
 

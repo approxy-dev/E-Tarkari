@@ -1,12 +1,15 @@
 import { NEPAL_BOUNDS } from '@etarkari/shared/constants';
 import {
   ASSIGNMENT_STATUSES,
+  EARNING_STATUSES,
   KYC_STATUSES,
   ORDER_STATUSES,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  PAYOUT_STATUSES,
   PRODUCT_UNITS,
   RIDER_DOC_TYPES,
+  RIDER_PAYOUT_METHODS,
   RIDER_STATUSES,
   VEHICLE_TYPES,
 } from '@etarkari/shared/enums';
@@ -1302,3 +1305,546 @@ export const FailedDeliveryConfirmationSchema = registry.register(
     }),
 );
 export type FailedDeliveryConfirmation = z.infer<typeof FailedDeliveryConfirmationSchema>;
+
+/**
+ * Rider money schemas (T6.08), recorded in
+ * `docs/phase6-notes.md` §8.
+ *
+ * Decisions where the roadmap was silent:
+ *
+ *   - **All money is a decimal string** (roadmap §3 rule 10),
+ *     signed where the fact is signed: `netPayable` /
+ *     `availableBalance` go negative while the rider holds more
+ *     COD cash than unpaid earnings, and a COD remittance row's
+ *     `amount` is negative (the schema's own convention).
+ *   - **`accountRef` crosses once, inbound only**, like the KYC
+ *     numbers: required for `bank`/`esewa`/`khalti`, refused for
+ *     `cash` (collected in person — there is no account), stored
+ *     AES-256-GCM encrypted, and every answer carries only
+ *     `accountRefMasked` (`****1234`, null for cash and for rows
+ *     whose ciphertext cannot be decrypted). No role gets the
+ *     full reference back.
+ *   - **The idempotency key rides in the body**
+ *     (`idempotencyKey`, the header shape: 8–100 of
+ *     `[A-Za-z0-9._~-]`), scoped to the rider: a replay answers
+ *     200 with the payout the key created, the same key with a
+ *     different method/account is 409 `IDEMPOTENCY_CONFLICT`.
+ *   - **A payout bundles every unpaid earning** — the amount is
+ *     never the client's — and is refused 422
+ *     `PAYOUT_EXCEEDS_BALANCE` while COD cash held (or an open
+ *     payout) leaves the bundle above the available balance:
+ *     remit first, then request. There is no minimum payout.
+ */
+
+const moneyStringSchema = (description: string) =>
+  z.string().openapi({ description, example: '45.00' });
+
+const cursorQuerySchema = z
+  .string()
+  .min(1)
+  .max(512)
+  .optional()
+  .openapi({
+    description:
+      'Opaque keyset cursor from a previous response’s `nextCursor`. ' +
+      'Omit for the first page; never construct one.',
+  });
+
+const limitQuerySchema = z.coerce.number().int().optional().openapi({
+  description: 'Page size, default 20, clamped to 1–100.',
+  example: 20,
+});
+
+export const RiderCodDaySchema = registry.register(
+  'RiderCodDay',
+  z
+    .object({
+      date: z.string().describe('The Asia/Kathmandu calendar day, `YYYY-MM-DD`.'),
+      orders: z.number().int().describe('COD orders collected that day.'),
+      codCollected: moneyStringSchema('COD cash collected that day, decimal string NPR.'),
+    })
+    .openapi({
+      description: 'One day of COD cash collected (`v_rider_cod_daily`).',
+      additionalProperties: false,
+    }),
+);
+export type RiderCodDay = z.infer<typeof RiderCodDaySchema>;
+
+export const RiderBalanceSchema = registry.register(
+  'RiderBalance',
+  z
+    .object({
+      riderId: z.string().uuid().describe('The rider profile id.'),
+      earningsUnpaid: moneyStringSchema(
+        'Earnings not yet paid out (pending/approved), including any ' +
+          'already bundled into an open payout. Decimal string NPR.',
+      ),
+      openPayoutAmount: moneyStringSchema(
+        'Total of payout requests still open (`requested`/`processing`).',
+      ),
+      codCollected: moneyStringSchema('COD cash collected from customers, all time.'),
+      codRemitted: moneyStringSchema('COD cash handed back to the platform, all time.'),
+      codOutstanding: moneyStringSchema(
+        'COD cash the rider still holds: collected minus remitted.',
+      ),
+      netPayable: moneyStringSchema(
+        'Unpaid earnings minus COD cash held (`v_rider_balance`). ' +
+          'Negative while the rider holds more cash than earnings.',
+      ),
+      availableBalance: moneyStringSchema(
+        'What a new payout request may bundle against: net payable ' +
+          'minus open payouts. A request bundles every unpaid ' +
+          'earning, so it succeeds only when that bundle fits here.',
+      ),
+      paidOutTotal: moneyStringSchema('Payouts already paid to the rider, all time.'),
+      codToday: RiderCodDaySchema.describe('Today’s COD collection (Asia/Kathmandu), zero-filled.'),
+      codRecentDays: z
+        .array(RiderCodDaySchema)
+        .describe(
+          'COD collection per day for the last seven Kathmandu days ' +
+            'that have any, newest first.',
+        ),
+    })
+    .openapi({
+      description:
+        'The rider’s money position: earnings, COD cash held, what ' +
+        'is payable and what has been paid.',
+      additionalProperties: false,
+    }),
+);
+export type RiderBalance = z.infer<typeof RiderBalanceSchema>;
+
+export const RiderEarningSchema = registry.register(
+  'RiderEarning',
+  z
+    .object({
+      id: z.string().uuid(),
+      orderId: z.string().uuid().describe('The delivered order.'),
+      orderNumber: z.string().describe('The order’s human number.'),
+      baseFee: moneyStringSchema(
+        'The delivery-fee share snapshotted at delivery ' +
+          '(commission rate on the gross fee, plus the per-delivery bonus).',
+      ),
+      distanceBonus: moneyStringSchema('Distance bonus; 0.00 in the pilot.'),
+      tipAmount: moneyStringSchema(
+        'Customer tip; always 0.00 in the pilot (no tip source, gap G11).',
+      ),
+      adjustment: moneyStringSchema('Manual adjustment; may be negative (a deduction).'),
+      totalAmount: moneyStringSchema('baseFee + distanceBonus + tipAmount + adjustment.'),
+      status: z.enum(EARNING_STATUSES),
+      payoutId: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe('The payout this earning is bundled into, when it is.'),
+      deliveredAt: z.string().nullable().describe('ISO 8601 delivery time of the order.'),
+      createdAt: z.string().describe('ISO 8601 timestamp the earning was written.'),
+    })
+    .openapi({
+      description: 'One delivered order’s earning, with its breakdown.',
+      additionalProperties: false,
+    }),
+);
+export type RiderEarning = z.infer<typeof RiderEarningSchema>;
+
+export const RiderEarningsListQuerySchema = registry.register(
+  'RiderEarningsListQuery',
+  z
+    .object({
+      status: z
+        .enum(EARNING_STATUSES)
+        .optional()
+        .openapi({ description: 'Only earnings in this status.' }),
+      cursor: cursorQuerySchema,
+      limit: limitQuerySchema,
+    })
+    .strict()
+    .openapi({
+      description: 'Earnings list query. Pages are newest first (`createdAt`, then `id`).',
+      additionalProperties: false,
+    }),
+);
+export type RiderEarningsListQuery = z.infer<typeof RiderEarningsListQuerySchema>;
+
+export const RiderEarningsListResponseSchema = registry.register(
+  'RiderEarningsListResponse',
+  z
+    .object({
+      items: z.array(RiderEarningSchema),
+      nextCursor: z
+        .string()
+        .nullable()
+        .describe('Cursor for the next page, or null on the last page.'),
+    })
+    .openapi({
+      description: 'One keyset page of earnings, newest first.',
+      additionalProperties: false,
+    }),
+);
+export type RiderEarningsListResponse = z.infer<typeof RiderEarningsListResponseSchema>;
+
+const payoutMethodSchema = z.enum(RIDER_PAYOUT_METHODS).openapi({
+  description:
+    'How the payout is paid. `bank`/`esewa`/`khalti` require ' +
+    '`accountRef`; `cash` is collected in person and refuses one.',
+  example: 'esewa',
+});
+
+const accountRefSchema = z
+  .string()
+  .trim()
+  .min(6)
+  .max(100)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 .\-/]*$/, 'account reference shape')
+  .openapi({
+    description:
+      'The bank account / eSewa / Khalti identifier to pay, as typed. ' +
+      'Stored encrypted and never returned — answers carry only the ' +
+      'masked last four.',
+  });
+
+export const CreateRiderPayoutBodySchema = registry.register(
+  'CreateRiderPayoutBody',
+  z
+    .object({
+      method: payoutMethodSchema,
+      accountRef: accountRefSchema.optional(),
+      idempotencyKey: z
+        .string()
+        .regex(/^[A-Za-z0-9._~-]{8,100}$/, 'idempotency key shape')
+        .openapi({
+          description:
+            'Client-minted key scoped to the rider (a UUID fits). A ' +
+            'replay with the same method/account answers 200 with the ' +
+            'original payout; the same key with a different payload ' +
+            'is 409 `IDEMPOTENCY_CONFLICT`.',
+        }),
+    })
+    .strict()
+    .superRefine((body, ctx) => {
+      if (body.method === 'cash' && body.accountRef !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['accountRef'],
+          params: { rule: 'account_ref_not_allowed_for_cash' },
+        });
+      }
+      if (body.method !== 'cash' && body.accountRef === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['accountRef'],
+          params: { rule: 'account_ref_required' },
+        });
+      }
+    })
+    .openapi({
+      description:
+        'Request a payout of every unpaid earning. The amount is ' +
+        'never the client’s. Refused 422 `PAYOUT_EXCEEDS_BALANCE` ' +
+        'when nothing is unpaid or COD cash held / an open payout ' +
+        'leaves the bundle above the available balance — remit the ' +
+        'cash first. First request answers 201, an idempotent ' +
+        'replay 200.',
+      additionalProperties: false,
+    }),
+);
+export type CreateRiderPayoutBody = z.infer<typeof CreateRiderPayoutBodySchema>;
+
+export const RiderPayoutSchema = registry.register(
+  'RiderPayout',
+  z
+    .object({
+      id: z.string().uuid(),
+      riderId: z.string().uuid().describe('The rider profile id.'),
+      type: z
+        .enum(['payout', 'cod_remittance'])
+        .describe(
+          '`payout` pays earnings to the rider (positive amount); ' +
+            '`cod_remittance` records COD cash handed back ' +
+            '(negative amount, already `paid`).',
+        ),
+      amount: moneyStringSchema(
+        'Signed decimal string NPR: positive for a payout, ' + 'negative for a COD remittance.',
+      ),
+      method: z
+        .enum(RIDER_PAYOUT_METHODS)
+        .nullable()
+        .describe('How it is paid; null only on legacy/ops rows.'),
+      accountRefMasked: z
+        .string()
+        .nullable()
+        .describe(
+          'The account reference masked to the last four: `****1234`. ' +
+            'Never the full reference, for any role. Null for cash ' +
+            'and for rows whose ciphertext cannot be decrypted.',
+        ),
+      status: z.enum(PAYOUT_STATUSES),
+      note: z
+        .string()
+        .nullable()
+        .describe(
+          'The admin rejection reason (shown to the rider) or a ' +
+            'remittance note, when one was recorded.',
+        ),
+      reference: z
+        .string()
+        .nullable()
+        .describe(
+          'The payment/remittance reference an admin recorded when ' +
+            'processing or remitting, when one was given.',
+        ),
+      earningsCount: z
+        .number()
+        .int()
+        .describe('Earnings bundled into this payout (0 for a remittance).'),
+      requestedAt: z.string().describe('ISO 8601 request time.'),
+      processedAt: z
+        .string()
+        .nullable()
+        .describe('ISO 8601 decision time, once processed or rejected.'),
+    })
+    .openapi({
+      description: 'One payout request or COD remittance.',
+      additionalProperties: false,
+    }),
+);
+export type RiderPayout = z.infer<typeof RiderPayoutSchema>;
+
+export const RiderPayoutEarningSchema = registry.register(
+  'RiderPayoutEarning',
+  z
+    .object({
+      id: z.string().uuid(),
+      orderId: z.string().uuid(),
+      orderNumber: z.string(),
+      totalAmount: moneyStringSchema('The earning’s total, decimal string NPR.'),
+      status: z.enum(EARNING_STATUSES),
+    })
+    .openapi({
+      description: 'One earning bundled into a payout.',
+      additionalProperties: false,
+    }),
+);
+export type RiderPayoutEarning = z.infer<typeof RiderPayoutEarningSchema>;
+
+export const RiderPayoutDetailSchema = registry.register(
+  'RiderPayoutDetail',
+  RiderPayoutSchema.extend({
+    earnings: z
+      .array(RiderPayoutEarningSchema)
+      .describe('The bundled earnings, oldest first; empty for a remittance.'),
+  }).openapi({
+    description: 'One payout with the earnings it bundles.',
+    additionalProperties: false,
+  }),
+);
+export type RiderPayoutDetail = z.infer<typeof RiderPayoutDetailSchema>;
+
+export const RiderPayoutListQuerySchema = registry.register(
+  'RiderPayoutListQuery',
+  z
+    .object({
+      status: z
+        .enum(PAYOUT_STATUSES)
+        .optional()
+        .openapi({ description: 'Only payouts in this status.' }),
+      cursor: cursorQuerySchema,
+      limit: limitQuerySchema,
+    })
+    .strict()
+    .openapi({
+      description:
+        'Payout list query. Pages are newest first (`requestedAt`, ' +
+        'then `id`); COD remittances are included as negative rows.',
+      additionalProperties: false,
+    }),
+);
+export type RiderPayoutListQuery = z.infer<typeof RiderPayoutListQuerySchema>;
+
+export const RiderPayoutListResponseSchema = registry.register(
+  'RiderPayoutListResponse',
+  z
+    .object({
+      items: z.array(RiderPayoutSchema),
+      nextCursor: z
+        .string()
+        .nullable()
+        .describe('Cursor for the next page, or null on the last page.'),
+    })
+    .openapi({
+      description: 'One keyset page of payouts, newest first.',
+      additionalProperties: false,
+    }),
+);
+export type RiderPayoutListResponse = z.infer<typeof RiderPayoutListResponseSchema>;
+
+/**
+ * Admin payout schemas (T6.08): the queue an admin works, the
+ * process/reject decisions, and COD remittance recording. The
+ * account reference is masked for admins too — there is no
+ * full-reference field for any role (the KYC-number rule).
+ */
+
+export const AdminRiderPayoutSchema = registry.register(
+  'AdminRiderPayout',
+  RiderPayoutSchema.extend({
+    rider: z
+      .object({
+        id: z.string().uuid().describe('The rider profile id.'),
+        userId: z.string().uuid(),
+        fullName: z.string(),
+        phone: z.string().describe('E.164. Shown to admins so they can reach the rider.'),
+      })
+      .openapi({ description: 'Whose payout this is.', additionalProperties: false }),
+  }).openapi({
+    description: 'One payout as an admin sees it, account masked.',
+    additionalProperties: false,
+  }),
+);
+export type AdminRiderPayout = z.infer<typeof AdminRiderPayoutSchema>;
+
+export const AdminRiderPayoutDetailSchema = registry.register(
+  'AdminRiderPayoutDetail',
+  AdminRiderPayoutSchema.extend({
+    earnings: z
+      .array(RiderPayoutEarningSchema)
+      .describe('The bundled earnings, oldest first; empty for a remittance.'),
+  }).openapi({
+    description: 'One payout with its rider and bundled earnings.',
+    additionalProperties: false,
+  }),
+);
+export type AdminRiderPayoutDetail = z.infer<typeof AdminRiderPayoutDetailSchema>;
+
+export const AdminRiderPayoutListQuerySchema = registry.register(
+  'AdminRiderPayoutListQuery',
+  z
+    .object({
+      status: z
+        .enum(PAYOUT_STATUSES)
+        .optional()
+        .openapi({
+          description:
+            'Only payouts in this status. Omit for every payout; ' +
+            '`status=requested` is the process queue.',
+        }),
+      riderId: z.string().uuid().optional().openapi({ description: 'Only this rider’s payouts.' }),
+      cursor: cursorQuerySchema,
+      limit: limitQuerySchema,
+    })
+    .strict()
+    .openapi({
+      description:
+        'Admin payout list query. Pages are oldest first ' +
+        '(`requestedAt`, then `id`) — a queue is worked front to back.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderPayoutListQuery = z.infer<typeof AdminRiderPayoutListQuerySchema>;
+
+export const AdminRiderPayoutListResponseSchema = registry.register(
+  'AdminRiderPayoutListResponse',
+  z
+    .object({
+      items: z.array(AdminRiderPayoutSchema),
+      nextCursor: z
+        .string()
+        .nullable()
+        .describe('Cursor for the next page, or null on the last page.'),
+    })
+    .openapi({
+      description: 'One keyset page of payouts, oldest first.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderPayoutListResponse = z.infer<typeof AdminRiderPayoutListResponseSchema>;
+
+export const ProcessRiderPayoutBodySchema = registry.register(
+  'ProcessRiderPayoutBody',
+  z
+    .object({
+      reference: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional()
+        .openapi({
+          description:
+            'The bank/wallet transaction reference for the payment, ' +
+            'recorded on the payout and shown to the rider.',
+        }),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Mark a `requested`/`processing` payout `paid` (the DB guard ' +
+        'refuses unless the amount equals the linked earnings, and ' +
+        'the earnings flip to `paid` with it). Processing an ' +
+        'already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`. ' +
+        'The body may be empty.',
+      additionalProperties: false,
+    }),
+);
+export type ProcessRiderPayoutBody = z.infer<typeof ProcessRiderPayoutBodySchema>;
+
+export const RejectRiderPayoutBodySchema = registry.register(
+  'RejectRiderPayoutBody',
+  z
+    .object({ reason: adminReasonSchema })
+    .strict()
+    .openapi({
+      description:
+        'Reject a `requested`/`processing` payout. The bundled ' +
+        'earnings are released back to unpaid and can be requested ' +
+        'again. `reason` is required, stored on the payout and ' +
+        'shown to the rider. Rejecting an already-decided payout ' +
+        'is 409 `PAYOUT_STATUS_CONFLICT`.',
+      additionalProperties: false,
+    }),
+);
+export type RejectRiderPayoutBody = z.infer<typeof RejectRiderPayoutBodySchema>;
+
+export const CodRemittanceBodySchema = registry.register(
+  'CodRemittanceBody',
+  z
+    .object({
+      amount: z
+        .string()
+        .trim()
+        .superRefine((value, ctx) => {
+          if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value)) {
+            ctx.addIssue({ code: 'custom', params: { rule: 'money_format' } });
+          } else if (Number(value) <= 0) {
+            ctx.addIssue({ code: 'custom', params: { rule: 'amount_positive' } });
+          }
+        })
+        .openapi({
+          description:
+            'COD cash handed in, decimal string NPR, greater than ' +
+            'zero and at most the rider’s COD outstanding — more is ' +
+            '422 `COD_REMITTANCE_EXCEEDS_OUTSTANDING`.',
+          example: '150.00',
+        }),
+      reference: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .openapi({
+          description:
+            'Required receipt/reference for the cash handed in, ' +
+            'recorded on the remittance row and shown to the rider.',
+        }),
+      note: z.string().trim().min(1).max(500).optional(),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Record COD cash a rider handed back: a negative payout ' +
+        'row, already `paid`, method `cash`. Partial remittances ' +
+        'are allowed; the outstanding amount falls by `amount`.',
+      additionalProperties: false,
+    }),
+);
+export type CodRemittanceBody = z.infer<typeof CodRemittanceBodySchema>;

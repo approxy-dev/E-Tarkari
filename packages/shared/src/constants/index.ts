@@ -156,6 +156,17 @@ export const ERROR_CODES = [
   // like OTP_LOCKED; the failed-delivery path is the exit).
   'DELIVERY_CODE_NOT_VERIFIED',
   'DELIVERY_CODE_LOCKED',
+  // Rider money (T6.08): a payout request whose bundle exceeds the
+  // balance available after COD cash held and open payouts (or
+  // with nothing unpaid to bundle) is 422 — remit the cash / wait
+  // for earnings and the same request shape succeeds. An admin
+  // process/reject the payout status forbids (double-process
+  // included) is the usual 409 status conflict. A COD remittance
+  // larger than the cash the rider still holds is 422 like the
+  // payout bound: record at most the outstanding amount.
+  'PAYOUT_EXCEEDS_BALANCE',
+  'PAYOUT_STATUS_CONFLICT',
+  'COD_REMITTANCE_EXCEEDS_OUTSTANDING',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -335,6 +346,12 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // (409); the attempt lockout is a rate refusal (429).
   DELIVERY_CODE_NOT_VERIFIED: 409,
   DELIVERY_CODE_LOCKED: 429,
+  // T6.08: payout/remittance bounds are fixable by the caller
+  // (422, like KYC_DOCUMENTS_INCOMPLETE); an illegal payout
+  // transition conflicts with current state (409).
+  PAYOUT_EXCEEDS_BALANCE: 422,
+  PAYOUT_STATUS_CONFLICT: 409,
+  COD_REMITTANCE_EXCEEDS_OUTSTANDING: 422,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

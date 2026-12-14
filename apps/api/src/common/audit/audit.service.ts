@@ -616,6 +616,42 @@ export const AUDIT_ACTIONS = {
    * payment method, total, refund queued.
    */
   orderDeliveryFailureConfirm: 'order.delivery_failure_confirm',
+  /**
+   * A rider requested a payout (T6.08), bundling every unpaid
+   * earning. The DB trigger snapshots the insert as
+   * `rider_payouts.insert` (entity `rider_payouts`, account_ref
+   * and idempotency key redacted by 0014); this API row is the
+   * request record beside it — the `store.approve` pairing —
+   * carrying the method and bundle facts. Data: rider id, amount,
+   * method, earnings count — never the account reference (not
+   * even masked) or the idempotency key. An idempotent replay
+   * writes no second row.
+   */
+  payoutRequest: 'payout.request',
+  /**
+   * An admin processed a rider payout to `paid` (T6.08). The
+   * trigger snapshots the status flip as `rider_payouts.update`
+   * beside it; this row is the decision record carrying the
+   * reference. Data: rider id, amount, method, from/to status,
+   * reference, earnings count — never the account reference.
+   */
+  payoutProcess: 'payout.process',
+  /**
+   * An admin rejected a rider payout (T6.08), releasing the
+   * bundled earnings back to unpaid. Same trigger pairing as
+   * `payoutProcess`. Data: rider id, amount, method, from/to
+   * status, the reason (also stored on the payout for the
+   * rider), earnings released.
+   */
+  payoutReject: 'payout.reject',
+  /**
+   * An admin recorded COD cash a rider handed back (T6.08): the
+   * negative `paid` payout row. The trigger snapshots the insert
+   * as `rider_payouts.insert` beside it; this row names the
+   * remittance and the position it left. Data: rider id, amount
+   * remitted, reference, COD outstanding after.
+   */
+  codRemit: 'cod.remit',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -627,7 +663,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
  * `review` at T5.08, `rider` at T6.01,
- * `assignment` at T6.04). Note the DB triggers write entity_type
+ * `assignment` at T6.04, `payout` at T6.08). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -648,7 +684,8 @@ export type AuditEntityType =
   | 'return'
   | 'review'
   | 'rider'
-  | 'assignment';
+  | 'assignment'
+  | 'payout';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

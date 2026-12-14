@@ -168,7 +168,10 @@
     "ASSIGNMENT_NOT_AVAILABLE": 409,
     "RIDER_OFFLINE": 409,
     "DELIVERY_CODE_NOT_VERIFIED": 409,
-    "DELIVERY_CODE_LOCKED": 429
+    "DELIVERY_CODE_LOCKED": 429,
+    "PAYOUT_EXCEEDS_BALANCE": 422,
+    "PAYOUT_STATUS_CONFLICT": 409,
+    "COD_REMITTANCE_EXCEEDS_OUTSTANDING": 422
   },
   "components": {
     "securitySchemes": {
@@ -779,6 +782,137 @@
           "nextCursor"
         ],
         "description": "One keyset page of riders, oldest first.",
+        "additionalProperties": false
+      },
+      "AdminRiderPayout": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RiderPayout"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "rider": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The rider profile id."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "fullName": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string",
+                    "description": "E.164. Shown to admins so they can reach the rider."
+                  }
+                },
+                "required": [
+                  "id",
+                  "userId",
+                  "fullName",
+                  "phone"
+                ],
+                "description": "Whose payout this is.",
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "rider"
+            ]
+          }
+        ],
+        "description": "One payout as an admin sees it, account masked.",
+        "additionalProperties": false
+      },
+      "AdminRiderPayoutDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminRiderPayout"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "earnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RiderPayoutEarning"
+                },
+                "description": "The bundled earnings, oldest first; empty for a remittance."
+              }
+            },
+            "required": [
+              "earnings"
+            ]
+          }
+        ],
+        "description": "One payout with its rider and bundled earnings.",
+        "additionalProperties": false
+      },
+      "AdminRiderPayoutListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "processing",
+              "paid",
+              "rejected",
+              "cancelled"
+            ],
+            "description": "Only payouts in this status. Omit for every payout; `status=requested` is the process queue."
+          },
+          "riderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only this rider’s payouts."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin payout list query. Pages are oldest first (`requestedAt`, then `id`) — a queue is worked front to back."
+      },
+      "AdminRiderPayoutListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRiderPayout"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of payouts, oldest first.",
         "additionalProperties": false
       },
       "AdminRiderSummary": {
@@ -2602,6 +2736,33 @@
         "additionalProperties": false,
         "description": "Close a `pending` (rejected application), `approved` or `suspended` store, forcing `isOpen` false in the same statement. Closing is not deletion: the row, catalog and history remain, and an admin may reopen with approve. Closing a `closed` store is 409 `STORE_STATUS_CONFLICT`. `reason` is required."
       },
+      "CodRemittanceBody": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "COD cash handed in, decimal string NPR, greater than zero and at most the rider’s COD outstanding — more is 422 `COD_REMITTANCE_EXCEEDS_OUTSTANDING`.",
+            "example": "150.00"
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Required receipt/reference for the cash handed in, recorded on the remittance row and shown to the rider."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "amount",
+          "reference"
+        ],
+        "additionalProperties": false,
+        "description": "Record COD cash a rider handed back: a negative payout row, already `paid`, method `cash`. Partial remittances are allowed; the outstanding amount falls by `amount`."
+      },
       "ConfirmDeliveryFailureBody": {
         "type": "object",
         "properties": {
@@ -3789,6 +3950,40 @@
         "additionalProperties": false,
         "description": "Onboard as a rider. The account must already hold the rider role (chosen at OTP signup, T2.12); onboarding creates the KYC profile in `pending`. Documents attach afterwards, one per docType."
       },
+      "CreateRiderPayoutBody": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "esewa",
+              "khalti",
+              "cash"
+            ],
+            "description": "How the payout is paid. `bank`/`esewa`/`khalti` require `accountRef`; `cash` is collected in person and refuses one.",
+            "example": "esewa"
+          },
+          "accountRef": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .\\-/]*$",
+            "description": "The bank account / eSewa / Khalti identifier to pay, as typed. Stored encrypted and never returned — answers carry only the masked last four."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._~-]{8,100}$",
+            "description": "Client-minted key scoped to the rider (a UUID fits). A replay with the same method/account answers 200 with the original payout; the same key with a different payload is 409 `IDEMPOTENCY_CONFLICT`."
+          }
+        },
+        "required": [
+          "method",
+          "idempotencyKey"
+        ],
+        "additionalProperties": false,
+        "description": "Request a payout of every unpaid earning. The amount is never the client’s. Refused 422 `PAYOUT_EXCEEDS_BALANCE` when nothing is unpaid or COD cash held / an open payout leaves the bundle above the available balance — remit the cash first. First request answers 201, an idempotent replay 200."
+      },
       "CreateStoreBody": {
         "type": "object",
         "properties": {
@@ -4540,7 +4735,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING."
           },
           "messageKey": {
             "type": "string",
@@ -7728,6 +7923,19 @@
         "description": "The placed order summary. 201 on first placement; 200 with the same body (but `deliveryCode: null`) on an idempotent replay.",
         "additionalProperties": false
       },
+      "ProcessRiderPayoutBody": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The bank/wallet transaction reference for the payment, recorded on the payout and shown to the rider."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Mark a `requested`/`processing` payout `paid` (the DB guard refuses unless the amount equals the linked earnings, and the earnings flip to `paid` with it). Processing an already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`. The body may be empty."
+      },
       "ProductDetailResponse": {
         "allOf": [
           {
@@ -8885,6 +9093,22 @@
         ],
         "additionalProperties": false,
         "description": "Reject KYC from `pending`, `approved` (revocation) or `expired`, forcing the rider `offline` in the same statement. Rejecting an already-rejected rider is 409 `KYC_STATUS_CONFLICT`. `reason` is required, stored on the profile and shown to the rider."
+      },
+      "RejectRiderPayoutBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the decision is being made. Recorded in the audit log (and, for a KYC rejection, shown to the rider), so it must not contain secrets."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Reject a `requested`/`processing` payout. The bundled earnings are released back to unpaid and can be requested again. `reason` is required, stored on the payout and shown to the rider. Rejecting an already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`."
       },
       "ReorderResponse": {
         "type": "object",
@@ -10124,6 +10348,113 @@
         "description": "Orders the rider may claim right now.",
         "additionalProperties": false
       },
+      "RiderBalance": {
+        "type": "object",
+        "properties": {
+          "riderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider profile id."
+          },
+          "earningsUnpaid": {
+            "type": "string",
+            "description": "Earnings not yet paid out (pending/approved), including any already bundled into an open payout. Decimal string NPR.",
+            "example": "45.00"
+          },
+          "openPayoutAmount": {
+            "type": "string",
+            "description": "Total of payout requests still open (`requested`/`processing`).",
+            "example": "45.00"
+          },
+          "codCollected": {
+            "type": "string",
+            "description": "COD cash collected from customers, all time.",
+            "example": "45.00"
+          },
+          "codRemitted": {
+            "type": "string",
+            "description": "COD cash handed back to the platform, all time.",
+            "example": "45.00"
+          },
+          "codOutstanding": {
+            "type": "string",
+            "description": "COD cash the rider still holds: collected minus remitted.",
+            "example": "45.00"
+          },
+          "netPayable": {
+            "type": "string",
+            "description": "Unpaid earnings minus COD cash held (`v_rider_balance`). Negative while the rider holds more cash than earnings.",
+            "example": "45.00"
+          },
+          "availableBalance": {
+            "type": "string",
+            "description": "What a new payout request may bundle against: net payable minus open payouts. A request bundles every unpaid earning, so it succeeds only when that bundle fits here.",
+            "example": "45.00"
+          },
+          "paidOutTotal": {
+            "type": "string",
+            "description": "Payouts already paid to the rider, all time.",
+            "example": "45.00"
+          },
+          "codToday": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderCodDay"
+              },
+              {
+                "description": "Today’s COD collection (Asia/Kathmandu), zero-filled."
+              }
+            ]
+          },
+          "codRecentDays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderCodDay"
+            },
+            "description": "COD collection per day for the last seven Kathmandu days that have any, newest first."
+          }
+        },
+        "required": [
+          "riderId",
+          "earningsUnpaid",
+          "openPayoutAmount",
+          "codCollected",
+          "codRemitted",
+          "codOutstanding",
+          "netPayable",
+          "availableBalance",
+          "paidOutTotal",
+          "codToday",
+          "codRecentDays"
+        ],
+        "description": "The rider’s money position: earnings, COD cash held, what is payable and what has been paid.",
+        "additionalProperties": false
+      },
+      "RiderCodDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The Asia/Kathmandu calendar day, `YYYY-MM-DD`."
+          },
+          "orders": {
+            "type": "integer",
+            "description": "COD orders collected that day."
+          },
+          "codCollected": {
+            "type": "string",
+            "description": "COD cash collected that day, decimal string NPR.",
+            "example": "45.00"
+          }
+        },
+        "required": [
+          "date",
+          "orders",
+          "codCollected"
+        ],
+        "description": "One day of COD cash collected (`v_rider_cod_daily`).",
+        "additionalProperties": false
+      },
       "RiderCurrentOrder": {
         "type": "object",
         "properties": {
@@ -10565,6 +10896,148 @@
         "description": "The reviewed document and the profile state it left behind.",
         "additionalProperties": false
       },
+      "RiderEarning": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The delivered order."
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The order’s human number."
+          },
+          "baseFee": {
+            "type": "string",
+            "description": "The delivery-fee share snapshotted at delivery (commission rate on the gross fee, plus the per-delivery bonus).",
+            "example": "45.00"
+          },
+          "distanceBonus": {
+            "type": "string",
+            "description": "Distance bonus; 0.00 in the pilot.",
+            "example": "45.00"
+          },
+          "tipAmount": {
+            "type": "string",
+            "description": "Customer tip; always 0.00 in the pilot (no tip source, gap G11).",
+            "example": "45.00"
+          },
+          "adjustment": {
+            "type": "string",
+            "description": "Manual adjustment; may be negative (a deduction).",
+            "example": "45.00"
+          },
+          "totalAmount": {
+            "type": "string",
+            "description": "baseFee + distanceBonus + tipAmount + adjustment.",
+            "example": "45.00"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "paid",
+              "voided"
+            ]
+          },
+          "payoutId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The payout this earning is bundled into, when it is."
+          },
+          "deliveredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 delivery time of the order."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp the earning was written."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "baseFee",
+          "distanceBonus",
+          "tipAmount",
+          "adjustment",
+          "totalAmount",
+          "status",
+          "payoutId",
+          "deliveredAt",
+          "createdAt"
+        ],
+        "description": "One delivered order’s earning, with its breakdown.",
+        "additionalProperties": false
+      },
+      "RiderEarningsListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "paid",
+              "voided"
+            ],
+            "description": "Only earnings in this status."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Earnings list query. Pages are newest first (`createdAt`, then `id`)."
+      },
+      "RiderEarningsListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderEarning"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of earnings, newest first.",
+        "additionalProperties": false
+      },
       "RiderLocationBody": {
         "type": "object",
         "properties": {
@@ -10693,6 +11166,228 @@
           "reofferedCount"
         ],
         "description": "A dropped order, back to waiting for a rider and re-dispatched.",
+        "additionalProperties": false
+      },
+      "RiderPayout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "riderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider profile id."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "payout",
+              "cod_remittance"
+            ],
+            "description": "`payout` pays earnings to the rider (positive amount); `cod_remittance` records COD cash handed back (negative amount, already `paid`)."
+          },
+          "amount": {
+            "type": "string",
+            "description": "Signed decimal string NPR: positive for a payout, negative for a COD remittance.",
+            "example": "45.00"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "bank",
+              "esewa",
+              "khalti",
+              "cash",
+              null
+            ],
+            "description": "How it is paid; null only on legacy/ops rows."
+          },
+          "accountRefMasked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account reference masked to the last four: `****1234`. Never the full reference, for any role. Null for cash and for rows whose ciphertext cannot be decrypted."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "processing",
+              "paid",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin rejection reason (shown to the rider) or a remittance note, when one was recorded."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The payment/remittance reference an admin recorded when processing or remitting, when one was given."
+          },
+          "earningsCount": {
+            "type": "integer",
+            "description": "Earnings bundled into this payout (0 for a remittance)."
+          },
+          "requestedAt": {
+            "type": "string",
+            "description": "ISO 8601 request time."
+          },
+          "processedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 decision time, once processed or rejected."
+          }
+        },
+        "required": [
+          "id",
+          "riderId",
+          "type",
+          "amount",
+          "method",
+          "accountRefMasked",
+          "status",
+          "note",
+          "reference",
+          "earningsCount",
+          "requestedAt",
+          "processedAt"
+        ],
+        "description": "One payout request or COD remittance.",
+        "additionalProperties": false
+      },
+      "RiderPayoutDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RiderPayout"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "earnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RiderPayoutEarning"
+                },
+                "description": "The bundled earnings, oldest first; empty for a remittance."
+              }
+            },
+            "required": [
+              "earnings"
+            ]
+          }
+        ],
+        "description": "One payout with the earnings it bundles.",
+        "additionalProperties": false
+      },
+      "RiderPayoutEarning": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string",
+            "description": "The earning’s total, decimal string NPR.",
+            "example": "45.00"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "paid",
+              "voided"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "totalAmount",
+          "status"
+        ],
+        "description": "One earning bundled into a payout.",
+        "additionalProperties": false
+      },
+      "RiderPayoutListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "processing",
+              "paid",
+              "rejected",
+              "cancelled"
+            ],
+            "description": "Only payouts in this status."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Payout list query. Pages are newest first (`requestedAt`, then `id`); COD remittances are included as negative rows."
+      },
+      "RiderPayoutListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderPayout"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of payouts, newest first.",
         "additionalProperties": false
       },
       "RiderProfile": {
@@ -35279,6 +35974,1255 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/balance": {
+      "get": {
+        "operationId": "getMyRiderBalance",
+        "summary": "Read my rider balance",
+        "description": "Rider role only; 404 before onboarding. Unpaid earnings, open payouts, COD cash collected/remitted/still held, net payable (earnings minus cash held — negative while the rider holds more cash than earnings), the available balance a payout request is judged against, paid-out total, and COD collection today plus the last seven Asia/Kathmandu days. All money is a decimal string. No KYC gate: a rider whose KYC lapsed still reaches their money.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The money position.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderBalance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/earnings": {
+      "get": {
+        "operationId": "listMyRiderEarnings",
+        "summary": "List my earnings",
+        "description": "Rider role only; 404 before onboarding. One row per delivered order with its breakdown (base fee share, distance bonus, tip, adjustment, total), status and the payout it is bundled into. Keyset pages newest first, filterable by status.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "paid",
+                "voided"
+              ],
+              "description": "Only earnings in this status."
+            },
+            "required": false,
+            "description": "Only earnings in this status.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of earnings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderEarningsListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/payouts": {
+      "post": {
+        "operationId": "requestMyRiderPayout",
+        "summary": "Request a payout of my unpaid earnings",
+        "description": "Rider role only; 404 before onboarding. Bundles every unpaid earning into one payout request — the amount is never the client’s. `accountRef` is required for bank/esewa/khalti, refused for cash, stored encrypted and answered masked last-4 only. Refused 422 `PAYOUT_EXCEEDS_BALANCE` when nothing is unpaid or COD cash held / an open payout leaves the bundle above the available balance (params name the reason and amounts) — remit the cash first. The body `idempotencyKey` is scoped to the rider: first request 201, a replay with the same method/account 200 with the original payout, the same key with a different payload 409 `IDEMPOTENCY_CONFLICT`. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiderPayoutBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay: the payout the key created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderPayout"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The payout request, earnings bundled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderPayout"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`IDEMPOTENCY_CONFLICT`: the key already requested a different method/account. Nothing was bundled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`PAYOUT_EXCEEDS_BALANCE` (nothing unpaid, or COD cash held / an open payout blocks the bundle) or `VALIDATION_ERROR` for the body shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listMyRiderPayouts",
+        "summary": "List my payouts and COD remittances",
+        "description": "Rider role only; 404 before onboarding. Keyset pages newest first, filterable by status. COD remittances are included as negative `cod_remittance` rows; a rejection reason rides in `note`. Account references are masked.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requested",
+                "processing",
+                "paid",
+                "rejected",
+                "cancelled"
+              ],
+              "description": "Only payouts in this status."
+            },
+            "required": false,
+            "description": "Only payouts in this status.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of payouts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderPayoutListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/payouts/{id}": {
+      "get": {
+        "operationId": "getMyRiderPayout",
+        "summary": "Read one of my payouts with its earnings",
+        "description": "Rider role only. The payout plus the earnings it bundles. Another rider’s payout is the same 404 as a missing one.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The payout id."
+            },
+            "required": true,
+            "description": "The payout id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payout with bundled earnings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderPayoutDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such payout for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-payouts": {
+      "get": {
+        "operationId": "listAdminRiderPayouts",
+        "summary": "List rider payouts (admin queue)",
+        "description": "Admin only. Keyset pages oldest first; `status=requested` is the process queue, filterable by rider. Account references are masked last-4 for admins too; COD remittances appear as negative rows.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requested",
+                "processing",
+                "paid",
+                "rejected",
+                "cancelled"
+              ],
+              "description": "Only payouts in this status. Omit for every payout; `status=requested` is the process queue."
+            },
+            "required": false,
+            "description": "Only payouts in this status. Omit for every payout; `status=requested` is the process queue.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only this rider’s payouts."
+            },
+            "required": false,
+            "description": "Only this rider’s payouts.",
+            "name": "riderId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of payouts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderPayoutListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-payouts/{id}": {
+      "get": {
+        "operationId": "getAdminRiderPayout",
+        "summary": "Read one rider payout (admin)",
+        "description": "Admin only. The payout, its rider, and the earnings it bundles (their sum is what processing pays). Account reference masked.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The payout id."
+            },
+            "required": true,
+            "description": "The payout id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payout with rider and earnings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderPayoutDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such payout for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-payouts/{id}/process": {
+      "post": {
+        "operationId": "adminProcessRiderPayout",
+        "summary": "Process a rider payout (mark paid)",
+        "description": "Admin only. `requested`/`processing` → `paid`, recording the optional transaction `reference`; the DB guard refuses unless the amount equals the linked earnings, which flip to `paid` with it. An already-decided payout is 409 `PAYOUT_STATUS_CONFLICT` — double-process never re-stamps. The body may be empty. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The payout id."
+            },
+            "required": true,
+            "description": "The payout id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessRiderPayoutBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The paid payout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderPayout"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such payout for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`PAYOUT_STATUS_CONFLICT`: the payout is already decided (params carry `fromStatus`); double-process is refused, never re-stamped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-payouts/{id}/reject": {
+      "post": {
+        "operationId": "adminRejectRiderPayout",
+        "summary": "Reject a rider payout",
+        "description": "Admin only. `requested`/`processing` → `rejected`; the required `reason` is stored on the payout and shown to the rider, and the bundled earnings are released back to unpaid so they can be requested again. An already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The payout id."
+            },
+            "required": true,
+            "description": "The payout id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRiderPayoutBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rejected payout; earnings released.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderPayout"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such payout for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`PAYOUT_STATUS_CONFLICT`: the payout is already decided (params carry `fromStatus`); double-process is refused, never re-stamped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/riders/{id}/cod-remittance": {
+      "post": {
+        "operationId": "adminRecordCodRemittance",
+        "summary": "Record COD cash handed back by a rider",
+        "description": "Admin only. Records a negative, already-`paid` payout row (method `cash`) for COD cash the rider handed in; `reference` is required and shown to the rider. Partial remittances are allowed; more than the COD outstanding is 422 `COD_REMITTANCE_EXCEEDS_OUTSTANDING`. Answers the remittance row. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The rider profile id."
+            },
+            "required": true,
+            "description": "The rider profile id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodRemittanceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The recorded remittance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderPayout"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such rider profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`COD_REMITTANCE_EXCEEDS_OUTSTANDING` (params carry the outstanding amount) or `VALIDATION_ERROR` for the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

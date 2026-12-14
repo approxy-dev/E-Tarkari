@@ -44,6 +44,9 @@ const REDACT_PATHS = [
   'req.body.citizenshipNumber',
   'req.body.licenseNumber',
   'req.body.vehicleNumber',
+  // A payout account reference (T6.08): financial PII, stored
+  // encrypted, answered masked — never a log line.
+  'req.body.accountRef',
   // Precise coordinates (T6.03): a rider's live pin, home pin or
   // delivery pin is location history, and logs are kept longer
   // than the history table's retention. The history table is the
@@ -71,6 +74,7 @@ const REDACT_PATHS = [
   '*.nid',
   '*.citizenshipNo',
   '*.citizenshipNumber',
+  '*.accountRef',
   '*.licenseNumber',
   '*.vehicleNumber',
   '*.latitude',

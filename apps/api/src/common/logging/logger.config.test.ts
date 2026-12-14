@@ -193,6 +193,7 @@ describe('log redaction', () => {
       'req.body.currentPassword',
       'req.body.totp',
       'req.body.recoveryCode',
+      'req.body.accountRef',
     ];
     for (const path of required) {
       expect(redactPaths, `${path} is not redacted`).toContain(path);

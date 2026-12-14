@@ -451,6 +451,22 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/me/rider/orders/{id}/drop': 404,
   'POST /api/v1/me/rider/orders/{id}/failed': 422,
   'POST /api/v1/stores/{id}/orders/{orderId}/failed-delivery/confirm': 404,
+  // T6.08 rider money. The matrix rider has not onboarded, so
+  // balance/earnings/payout reads answer the not-onboarded 404
+  // and the payout request's empty body is a validation refusal
+  // (422). Admin: the queue is a valid first page (200), the
+  // dummy payout 404s on detail/process (process accepts an
+  // empty body), reject and remittance require bodies (422).
+  'GET /api/v1/me/rider/balance': 404,
+  'GET /api/v1/me/rider/earnings': 404,
+  'POST /api/v1/me/rider/payouts': 422,
+  'GET /api/v1/me/rider/payouts': 404,
+  'GET /api/v1/me/rider/payouts/{id}': 404,
+  'GET /api/v1/admin/rider-payouts': 200,
+  'GET /api/v1/admin/rider-payouts/{id}': 404,
+  'POST /api/v1/admin/rider-payouts/{id}/process': 404,
+  'POST /api/v1/admin/rider-payouts/{id}/reject': 422,
+  'POST /api/v1/admin/riders/{id}/cod-remittance': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

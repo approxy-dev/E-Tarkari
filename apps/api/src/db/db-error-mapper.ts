@@ -248,6 +248,21 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/the offer has expired/i, 'ASSIGNMENT_NOT_AVAILABLE'],
   [/assignment is already/i, 'ASSIGNMENT_NOT_AVAILABLE'],
   [/an accepted assignment can only be cancelled/i, 'ASSIGNMENT_NOT_AVAILABLE'],
+  // Rider money prose (T6.08, G3): guard_rider_payout and
+  // create_rider_payout (0001, remittance bound 0014), verbatim.
+  // The services pre-check every one under the rider row lock and
+  // answer the same codes with amounts in params first; these
+  // rows are the backstops behind a writer outside that lock and
+  // must never be a 500. Order matters: the remittance sentence
+  // contains 'exceeds' like the payout one, so each pattern names
+  // its subject.
+  [/cod remittance .* exceeds the COD cash outstanding/i, 'COD_REMITTANCE_EXCEEDS_OUTSTANDING'],
+  [/payout .* exceeds the available balance/i, 'PAYOUT_EXCEEDS_BALANCE'],
+  [/nothing to pay out/i, 'PAYOUT_EXCEEDS_BALANCE'],
+  [/payout is already/i, 'PAYOUT_STATUS_CONFLICT'],
+  [/does not match the earnings linked to it/i, 'PAYOUT_STATUS_CONFLICT'],
+  [/payout amount cannot be zero/i, 'VALIDATION_ERROR'],
+  [/paid rider earnings are immutable/i, 'PAYOUT_STATUS_CONFLICT'],
 ];
 
 /**
@@ -310,6 +325,16 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // of the idempotency row: chk_payment_idempotency_key contains
   // 'idempotency' but is a blank-key validation failure, not a replay.
   [/chk_payment_|payments_.*_check/i, 'VALIDATION_ERROR'],
+  // Rider money CHECKs (T6.08): the method allowlist and
+  // non-blank-key CHECKs (0014) are validation backstops behind
+  // the schema. Ahead of the idempotency row below:
+  // chk_rider_payout_idempotency_key contains 'idempotency' but
+  // is a blank-key validation failure, not a replay (the
+  // chk_payment_ precedent). The idempotency unique itself
+  // (uq_rider_payout_idempotency) lands on that row — the rider
+  // lock serialises the API's writers, so reaching it is a
+  // replay conflict, exactly like payments.
+  [/chk_rider_payout_|rider_payouts_.*_check|rider_earnings_.*_check/i, 'VALIDATION_ERROR'],
   [
     /uq_order_idem|idempotency|uq_wallet_txn_payment|uq_payment_provider_txn/i,
     'IDEMPOTENCY_CONFLICT',

@@ -483,6 +483,41 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps rider-money guard prose and constraints (T6.08)', () => {
+    // guard_rider_payout / create_rider_payout (0001, remittance
+    // bound 0014) sentences, verbatim — one test per message.
+    const prose: Array<[string, string]> = [
+      [
+        'payout 90.00 exceeds the available balance -60.00 (earnings minus COD cash held minus open payouts)',
+        'PAYOUT_EXCEEDS_BALANCE',
+      ],
+      ['nothing to pay out', 'PAYOUT_EXCEEDS_BALANCE'],
+      [
+        'cod remittance 200.00 exceeds the COD cash outstanding 150.00',
+        'COD_REMITTANCE_EXCEEDS_OUTSTANDING',
+      ],
+      ['payout is already paid', 'PAYOUT_STATUS_CONFLICT'],
+      ['payout is already rejected', 'PAYOUT_STATUS_CONFLICT'],
+      [
+        'payout 90.00 does not match the earnings linked to it (45.00); use create_rider_payout()',
+        'PAYOUT_STATUS_CONFLICT',
+      ],
+      ['payout amount cannot be zero', 'VALIDATION_ERROR'],
+      ['paid rider earnings are immutable', 'PAYOUT_STATUS_CONFLICT'],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    const constraints: Array<[string, string, string]> = [
+      ['23514', 'chk_rider_payout_method', 'VALIDATION_ERROR'],
+      ['23514', 'chk_rider_payout_idempotency_key', 'VALIDATION_ERROR'],
+      ['23505', 'uq_rider_payout_idempotency', 'IDEMPOTENCY_CONFLICT'],
+    ];
+    for (const [sqlstate, constraint, code] of constraints) {
+      expect(mapDbError({ code: sqlstate, constraint }).code, constraint).toBe(code);
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

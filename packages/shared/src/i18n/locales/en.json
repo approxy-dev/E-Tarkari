@@ -145,7 +145,10 @@
     "ASSIGNMENT_NOT_AVAILABLE": "This delivery offer is no longer available. It may have expired or another rider took it.",
     "RIDER_OFFLINE": "That rider is offline and cannot be assigned. Ask them to go online first.",
     "DELIVERY_CODE_NOT_VERIFIED": "Ask the customer for the delivery code and verify it before completing this delivery.",
-    "DELIVERY_CODE_LOCKED": "Too many incorrect delivery codes for this order. Verification is locked; contact the store for help."
+    "DELIVERY_CODE_LOCKED": "Too many incorrect delivery codes for this order. Verification is locked; contact the store for help.",
+    "PAYOUT_EXCEEDS_BALANCE": "This payout is more than your available balance. Hand in any cash you collected, then try again.",
+    "PAYOUT_STATUS_CONFLICT": "This payout cannot be changed in its current state.",
+    "COD_REMITTANCE_EXCEEDS_OUTSTANDING": "This amount is more than the cash this rider still has to hand in."
   },
   "units": {
     "kg": "kg",

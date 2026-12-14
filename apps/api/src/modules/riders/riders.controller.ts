@@ -9,9 +9,10 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { RATE_LIMITS } from '../../cache/rate-limit.rules.js';
 import {
   CurrentUser,
@@ -20,26 +21,34 @@ import {
 import { RateLimit } from '../../common/decorators/rate-limit.decorator.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
+import type { CursorPage } from '../../common/pagination/pagination.js';
 import { clientIp } from '../../common/util/ip.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
 import {
   AttachRiderDocumentBodySchema,
   AvailableOrdersQuerySchema,
   CreateRiderBodySchema,
+  CreateRiderPayoutBodySchema,
   DropOrderBodySchema,
   ReportDeliveryFailureBodySchema,
+  RiderEarningsListQuerySchema,
   RiderLocationBodySchema,
   RiderOnlineBodySchema,
+  RiderPayoutListQuerySchema,
   UpdateRiderBodySchema,
   VerifyDeliveryCodeBodySchema,
   type AttachRiderDocumentBody,
   type AvailableOrdersQuery,
   type CreateRiderBody,
+  type CreateRiderPayoutBody,
   type DropOrderBody,
   type ReportDeliveryFailureBody,
   type RiderAvailability,
+  type RiderBalance,
   type RiderCurrentOrder,
   type RiderDeliveryCompletion,
+  type RiderEarning,
+  type RiderEarningsListQuery,
   type RiderLocationBody,
   type RiderLocationResponse,
   type RiderAssignment,
@@ -47,11 +56,15 @@ import {
   type RiderAvailableOrders,
   type RiderOnlineBody,
   type RiderOrderDropResult,
+  type RiderPayout,
+  type RiderPayoutDetail,
+  type RiderPayoutListQuery,
   type RiderProfile,
   type UpdateRiderBody,
   type VerifyDeliveryCodeBody,
 } from '../../openapi/schemas/rider.schema.js';
 import { DeliveryService } from './delivery.service.js';
+import { MoneyService } from './money.service.js';
 import { DispatchService } from './dispatch.service.js';
 import { RidersService } from './riders.service.js';
 
@@ -77,6 +90,7 @@ export class RidersController {
     private readonly riders: RidersService,
     private readonly dispatch: DispatchService,
     private readonly delivery: DeliveryService,
+    private readonly money: MoneyService,
   ) {}
 
   @Post()
@@ -273,5 +287,55 @@ export class RidersController {
     @Req() request: Request,
   ): Promise<RiderCurrentOrder> {
     return this.delivery.reportFailure(caller, id, body, { ip: clientIp(request) });
+  }
+
+  @Get('balance')
+  @RateLimit(RATE_LIMITS.riderMoneyReads)
+  balance(@CurrentUser() caller: AuthenticatedUser): Promise<RiderBalance> {
+    return this.money.balance(caller);
+  }
+
+  @Get('earnings')
+  @RateLimit(RATE_LIMITS.riderMoneyReads)
+  listEarnings(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Query(new ZodValidationPipe(RiderEarningsListQuerySchema))
+    query: RiderEarningsListQuery,
+  ): Promise<CursorPage<RiderEarning>> {
+    return this.money.listEarnings(caller, query);
+  }
+
+  @Post('payouts')
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderPayoutRequests)
+  async requestPayout(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Body(new ZodValidationPipe(CreateRiderPayoutBodySchema)) body: CreateRiderPayoutBody,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<RiderPayout> {
+    const result = await this.money.requestPayout(caller, body, {
+      ip: clientIp(request),
+    });
+    response.status(result.created ? 201 : 200);
+    return result.payout;
+  }
+
+  @Get('payouts')
+  @RateLimit(RATE_LIMITS.riderMoneyReads)
+  listPayouts(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Query(new ZodValidationPipe(RiderPayoutListQuerySchema)) query: RiderPayoutListQuery,
+  ): Promise<CursorPage<RiderPayout>> {
+    return this.money.listPayouts(caller, query);
+  }
+
+  @Get('payouts/:id')
+  @RateLimit(RATE_LIMITS.riderMoneyReads)
+  getPayout(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+  ): Promise<RiderPayoutDetail> {
+    return this.money.getPayout(caller, id);
   }
 }

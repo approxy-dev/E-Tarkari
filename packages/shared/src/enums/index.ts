@@ -153,6 +153,16 @@ export const PAYOUT_STATUSES = [
 ] as const;
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
 
+/**
+ * How a rider payout is paid (T6.08). `rider_payouts.method` is a
+ * VARCHAR whose 0001 comment names exactly these four — there is
+ * no DB enum, so this list is the API's allowlist and the 0014
+ * CHECK mirrors it. `cash` is collected in person and carries no
+ * account reference; the other three require one.
+ */
+export const RIDER_PAYOUT_METHODS = ['bank', 'esewa', 'khalti', 'cash'] as const;
+export type RiderPayoutMethod = (typeof RIDER_PAYOUT_METHODS)[number];
+
 export const SETTLEMENT_STATUSES = ['pending', 'processing', 'paid', 'failed'] as const;
 export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
 

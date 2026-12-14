@@ -1361,3 +1361,227 @@ en+ne, `openapi:check` and `check:api-types` clean (134
 paths, 179 operations). No migration, so no `db:verify` run.
 The test database was recreated (`pnpm db:test-create`)
 before the API and e2e gates, as in T6.02–T6.06.
+
+---
+
+## 8. T6.08 — Rider money
+
+Migration `0014_rider_money.sql` (§8.1): the money machinery is
+0001's, but idempotency, account-ref protection and the
+remittance bound needed schema. Ten operations: rider
+`GET /me/rider/balance`, `GET /me/rider/earnings`,
+`POST /me/rider/payouts`, `GET /me/rider/payouts`,
+`GET /me/rider/payouts/:id`; admin `GET /admin/rider-payouts`,
+`GET /admin/rider-payouts/:id`,
+`POST /admin/rider-payouts/:id/process|reject`,
+`POST /admin/riders/:id/cod-remittance`.
+`src/modules/riders/money.*` (rules, repository, wire, service)
+plus `src/modules/admin/admin-payouts.*` sharing the stateless
+repository. Three new error codes (86 codes):
+`PAYOUT_EXCEEDS_BALANCE` (422), `PAYOUT_STATUS_CONFLICT` (409),
+`COD_REMITTANCE_EXCEEDS_OUTSTANDING` (422), en+ne. OpenAPI
+regenerated (143 paths, 189 operations) with the shared client;
+role matrix gained the ten answers (not-onboarded money reads
+404, empty payout/reject/remittance bodies 422, admin queue
+200, dummy payout 404). Rate limits `riderMoneyReads` 120/min,
+`riderPayoutRequests` 20/15 min, `adminPayoutReads` 60/min,
+`adminPayoutMutations` 60/15 min per user. CSRF on every
+mutation.
+
+Schema ground truth first: `rider_earnings` is one row per
+delivered order (`base_fee` = the delivery snapshot's
+`rider_fee`, `distance_bonus`/`tip_amount`/`adjustment`, generated
+`total_amount`, `pending` until a paid payout flips it);
+`v_rider_balance` nets unpaid earnings against COD cash held
+(collected minus negative-`paid` remittance rows) as
+`net_payable`; `create_rider_payout` bundles **every** unpaid
+unlinked earning under the rider row lock, and
+`guard_rider_payout` caps a positive insert at net payable minus
+open payouts — so a rider holding COD cash cannot be paid the
+full bundle until they remit (the SQL suite's H2/H3 already
+proved this shape). Paid requires the amount to equal the
+linked earnings; `sync_payout_earnings` marks them paid, and
+reject/cancel unlinks them back to unpaid. `method` is a VARCHAR
+whose comment names bank/khalti/esewa/cash; `account_ref` was
+plain VARCHAR(100); there was no idempotency column, no bound on
+negative rows, and the audit triggers snapshotted the whole row
+including `account_ref`.
+
+### 8.1 Migration 0014: key, ciphertext width, remittance bound
+
+`idempotency_key VARCHAR(100)` with partial unique
+`(rider_id, idempotency_key)` (rider-scoped, the T5.02 payer
+pattern; NULL for remittances/ops rows) and a non-blank CHECK;
+`account_ref` widened to VARCHAR(512) for AES-GCM ciphertext
+(§8.3); a method CHECK mirroring the comment's four values; a
+`(status, requested_at, id)` queue index. `guard_rider_payout`
+is replaced with one addition: a negative INSERT (a remittance)
+may not exceed `v_rider_balance.cod_outstanding` under the same
+rider lock — before this, an over-remittance drove
+`cod_outstanding` negative and inflated `net_payable` past the
+earnings, money from nowhere. The audit triggers are recreated
+redacting `account_ref,idempotency_key` (the riders
+identity-column precedent). No grant changes, verified:
+`app_backend` already holds SELECT/INSERT/UPDATE on both payout
+tables (0002 revokes only DELETE), SELECT on both views, and
+EXECUTE on `create_rider_payout` (0004, asserted by the
+hardening check).
+
+### 8.2 Balance, earnings, and the remit-first rule
+
+`GET …/balance` answers one repeatable-read snapshot:
+`earningsUnpaid` (including earnings already bundled into an
+open payout — the view counts them until paid),
+`openPayoutAmount`, `codCollected`/`codRemitted`/
+`codOutstanding`, `netPayable`, `availableBalance` (net payable
+minus open payouts — what a request is judged against),
+`paidOutTotal`, `codToday` (Kathmandu day, zero-filled) and
+`codRecentDays` (last seven days with activity, newest first).
+All money is decimal strings; net/available go negative while
+cash held exceeds earnings. Earnings are a keyset list newest
+first, filterable by status, with the full breakdown
+(`baseFee`/`distanceBonus`/`tipAmount`/`adjustment`/
+`totalAmount` — tip stays `0.00`, gap G11), order number and
+delivery stamp.
+
+A payout request bundles every unpaid earning — the amount is
+never the client's — and is refused 422
+`PAYOUT_EXCEEDS_BALANCE` when the bundle does not fit the
+available balance, with `reason` naming the blocker:
+`nothing_to_pay_out`, `cod_cash_held` (remit first, then
+request — the DB guard's own arithmetic, judged in the service
+under the rider lock so params carry the amounts),
+`open_payout_exists`. There is **no minimum payout**: no
+setting names one, and inventing a threshold traps small
+balances; the 20/15-min bucket bounds request churn instead.
+No KYC gate on any money operation: earnings exist only for a
+once-approved rider, and a rider whose KYC lapsed must still
+reach their money and hand back cash. Before onboarding every
+operation is the profile read's 404; another rider's payout is
+the same 404.
+
+### 8.3 Account reference: encrypted, masked for every role
+
+`method` is `bank|esewa|khalti|cash` (`RIDER_PAYOUT_METHODS`
+in shared enums, mirrored by the 0014 CHECK). `accountRef` is
+required for the three rails and refused for `cash` (collected
+in person — there is no account), 6–100 chars of a permissive
+account shape. It is stored AES-256-GCM encrypted through the
+MFA `EncryptionService` (AAD purpose
+`rider_payouts.account_ref`, base64 in the widened column, the
+KYC-number pattern) and every answer — rider and admin alike —
+carries only `accountRefMasked` (`****1234`, null for cash and
+for undecryptable legacy rows, warned once per payout naming
+only its id). It is never returned, audited (not even masked;
+the trigger snapshot redacts it too, §8.1) or logged (logger
+redaction gained `req.body.accountRef` / `*.accountRef`).
+Recorded consequence: with no full-reference field for any
+role, an admin cannot read the destination account back from
+the API to make the bank/wallet transfer — processing records
+that the payment happened (§8.4). A future audited reveal path
+(decrypt-on-demand for the processing admin) is the owed
+decision if operations need it; the ciphertext makes it
+possible without a schema change.
+
+### 8.4 Idempotency, admin decisions, remittance
+
+The body `idempotencyKey` (header shape, 8–100) is judged
+under the rider row lock before any state check (the payments
+rule): same key + same method/account replays the payout it
+created with 200 whatever state it has since reached; same key
+
+- different payload is 409 `IDEMPOTENCY_CONFLICT` (the stored
+  reference is decrypted only for the comparison); first request
+  is 201. Lock order everywhere is rider row → payout row →
+  earnings, so concurrent requests serialise: different keys
+  race into bundle + `PAYOUT_EXCEEDS_BALANCE`, the same key into
+  create + replay, and earnings cannot double-bundle (e2e races
+  both). `create_rider_payout` links the bundle and the service
+  stamps the key in the same transaction.
+
+Admin queue is oldest-first keyset (`status=requested` is the
+process queue, filterable by rider), detail carries the bundled
+earnings. Process marks `requested`/`processing` → `paid` with
+an optional `reference` (the DB guard still refuses a
+linked-earnings mismatch; earnings flip paid by trigger). There
+is no start-processing verb — `processing` rows set by ops are
+decidable, the API never parks a payout there. Reject requires
+a reason, stored in `note` where the rider reads it, and the
+trigger releases the bundle back to unpaid for re-request.
+Double-process, reject-after-paid and every decided state are
+409 `PAYOUT_STATUS_CONFLICT`, never idempotent re-stamps (the
+KYC-decision precedent).
+
+COD remittance is `POST /admin/riders/:id/cod-remittance`
+`{amount, reference, note?}`: a negative `paid` row, method
+`cash`, reference required, answered in the admin payout shape
+(`type: 'cod_remittance'`, negative amount — the rider's own
+list shows remittances the same way). Partial remittances are
+ordinary; more than the outstanding cash is 422
+`COD_REMITTANCE_EXCEEDS_OUTSTANDING` with the outstanding
+amount in params, judged under the rider lock with the 0014
+guard as backstop.
+
+### 8.5 Audit ownership, error mapping (G3)
+
+The triggers snapshot inserts/status flips as
+`rider_payouts.insert`/`update` (entity `rider_payouts`,
+account/key redacted), so the API writes the decision rows
+beside them (§3 rule 8, the `store.approve` pairing):
+`payout.request` (rider, amount, method, earnings count),
+`payout.process` (from/to, reference), `payout.reject`
+(reason, earnings released), `cod.remit` (amount, reference,
+outstanding after) — entity `payout`, never the account
+reference or idempotency key. A replay writes nothing. E2E
+counts the rows and asserts both absences.
+`db-error-mapper.ts` gained the guard/function prose, one unit
+test per message: payout-exceeds and `nothing to pay out` →
+`PAYOUT_EXCEEDS_BALANCE`, remittance-exceeds →
+`COD_REMITTANCE_EXCEEDS_OUTSTANDING`, `payout is already %` /
+linked-earnings mismatch / paid-earnings-immutable →
+`PAYOUT_STATUS_CONFLICT`, zero amount → `VALIDATION_ERROR`;
+the 0014 CHECKs → `VALIDATION_ERROR` (ahead of the generic
+idempotency row, the `chk_payment_` precedent) and
+`uq_rider_payout_idempotency` → `IDEMPOTENCY_CONFLICT`.
+Signed money arithmetic is BigInt paisa in `money.rules.ts` —
+`moneyToPaisa` is unsigned-only and would mis-scale a negative
+net payable.
+
+### 8.6 Tests and verification
+
+New: `money.rules.test.ts` (14: signed paisa, masking,
+payout/remittance/decision verdicts), `money.service.test.ts`
+(11: balance shape + negative available, bundle/encrypt/mask/
+audit, COD-held and nothing-left refusals with params, replay,
+key conflict, cash without account, foreign 404,
+undecryptable masked-null), `admin-payouts.service.test.ts`
+(8: process + audit, double-process conflict, reject +
+release facts, remittance + bounds, 404/403), mapper prose/
+constraints (1 test, 8 messages + 3 constraints), audit
+catalog entries, logger redaction entry, role-matrix entries,
+shared dispatch count 179 → 189,
+`db/tests/0014_rider_money.test.sql` (9: key column/partial
+unique, ciphertext width, CHECKs validated, queue index, guard
+bounds, audit redaction, triggers armed), and
+`test/rider-money.e2e.test.ts` (5 tests, Hetauda fixtures,
+45.00 earning per delivery: COD+wallet earnings exact with
+keyset walk, balance net −60.00, payout refused
+`cod_cash_held`, over-remittance refused, remittance zeroes
+the due, payout bundles exactly 90.00 with ciphertext at rest
+and redacted audit, replay 200 / key conflict 409 / second
+request refused, other-rider 404, admin queue/detail, process
+paid with earnings flipped, double-process and late reject
+409; reject releasing the bundle for re-request; concurrent
+different-key race one-wins and same-key create+replay;
+partial remittances walking outstanding to zero;
+validation/ownership/role guards).
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 3036 passed / 19 skipped (200
+files; the Redis contract), API e2e 1319 passed (51 files),
+shared 85 passed, `shared:check-i18n` 86 codes en+ne,
+`openapi:check` and `check:api-types` clean (143 paths, 189
+operations), `db:verify` clean (14 migrations, SQL suites 316
+passed / 0 failed, hardening 44, concurrency 13). The test
+database was recreated (`pnpm db:test-create`) before the API
+and e2e gates, as in T6.02–T6.07.

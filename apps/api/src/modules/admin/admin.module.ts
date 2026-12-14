@@ -4,8 +4,11 @@ import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { StorageModule } from '../../storage/storage.module.js';
 import { DispatchRepository } from '../riders/dispatch.repository.js';
 import { DispatchService } from '../riders/dispatch.service.js';
+import { MoneyRepository } from '../riders/money.repository.js';
 import { UsersModule } from '../users/users.module.js';
 import { AdminDispatchController } from './admin-dispatch.controller.js';
+import { AdminPayoutsController } from './admin-payouts.controller.js';
+import { AdminPayoutsService } from './admin-payouts.service.js';
 import { AdminRidersController } from './admin-riders.controller.js';
 import { AdminRidersRepository } from './admin-riders.repository.js';
 import { AdminRidersService } from './admin-riders.service.js';
@@ -17,9 +20,11 @@ import { AdminUsersService } from './admin-users.service.js';
 
 /**
  * Admin surfaces: user management (T2.15), store approval
- * (T3.10), rider KYC review (T6.02) and manual dispatch assign
+ * (T3.10), rider KYC review (T6.02), manual dispatch assign
  * (T6.04; the stateless `DispatchService` is provided here
- * directly, the jobs module's AuditService pattern). Imports `UsersModule`
+ * directly, the jobs module's AuditService pattern) and rider
+ * payouts + COD remittance (T6.08; the stateless
+ * `MoneyRepository` likewise). Imports `UsersModule`
  * for the shared `UsersRepository`, `SessionModule` for
  * revocation and audit, and `StorageModule` for the port that
  * derives store image URLs and mints signed KYC document URLs
@@ -33,6 +38,7 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminStoresController,
     AdminRidersController,
     AdminDispatchController,
+    AdminPayoutsController,
   ],
   providers: [
     AdminUsersService,
@@ -42,6 +48,8 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminRidersService,
     DispatchRepository,
     DispatchService,
+    MoneyRepository,
+    AdminPayoutsService,
     CsrfGuard,
   ],
 })

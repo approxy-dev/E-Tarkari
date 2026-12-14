@@ -698,6 +698,46 @@ export const RATE_LIMITS = {
     limit: 5,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Rider money reads (T6.08): balance, earnings and payout
+   * lists/detail share one per-user bucket at the profile-read
+   * bound — the rider app refreshes the balance after each
+   * delivery, and the answer is the caller's own money only.
+   */
+  riderMoneyReads: { bucket: 'riderMoneyReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Payout requests (T6.08): per user, tighter than the other
+   * rider mutations. A rider requests a payout a handful of
+   * times a week; each request bundles earnings and answers the
+   * balance judgement, so the bucket also bounds probing the
+   * available balance and churning open payouts from one
+   * account. Idempotent replays spend it too — a retry storm is
+   * still a storm.
+   */
+  riderPayoutRequests: {
+    bucket: 'riderPayoutRequests',
+    key: 'user',
+    limit: 20,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Admin payout decisions (T6.08): process, reject and COD
+   * remittance share one per-user bucket, sized like the other
+   * admin decision buckets — a queue worked by hand, not a loop
+   * a stolen admin session should move money through.
+   */
+  adminPayoutMutations: {
+    bucket: 'adminPayoutMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Admin payout reads (T6.08): the queue and detail, at the
+   * admin rider-read bound — the answers carry masked account
+   * references and rider phone numbers.
+   */
+  adminPayoutReads: { bucket: 'adminPayoutReads', key: 'user', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */
