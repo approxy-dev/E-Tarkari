@@ -678,3 +678,136 @@ placeholders.
   HTTP smoke of the exact endpoints; a human pass over `/offers`,
   `/settlements` and `/sales` (including as staff, typing the URLs)
   is still worth doing.
+
+---
+
+## 6. T9.06 — Staff management UI
+
+Staff list/create/role/remove plus first-login guidance, on the
+T3.03 provisioning API as it stands (ADR 0015). No API change, no new
+dependencies. Pure logic lives in `apps/admin/src/lib/staff.ts`
+(permission predicates, draft validation mirroring
+`CreateStoreStaffBodySchema`, conflict→field-error mapping,
+managers-first sorting/counts, status tones, new-vs-reused guidance);
+the screen is `components/staff.tsx` and route `/staff` replaces its
+T9.01 placeholder. First-login guidance also lands where staff
+actually arrive: a hint on the login page and a getting-started card
+(order-queue link) on the store-staff dashboard.
+
+### 6.1 Decisions where the roadmap was silent
+
+- **There is no temporary password to show once.** ADR 0015/T3.03
+  provision a passwordless `store_staff` account; first login is the
+  `reset_password` SMS-code flow shipped in T9.01 (staff set their own
+  password — the owner never sees or chooses it, and the smoke proves
+  password login is 401 before that reset). So the "show-once
+  credentials" surface is instead a post-create guidance panel: what
+  to tell the person, the four steps with their exact number, and a
+  copy-steps affordance (the copied text contains no secret). The
+  panel differs by `userCreated`: a new account gets the first-login
+  steps; a reused account (same person, another store or re-added) is
+  told to sign in with the password it already has. The steps also
+  sit permanently at the foot of the staff screen for owners/managers
+  re-explaining them later.
+- **Role mirror is per endpoint, checked against the controller +
+  service**: list is owner/manager (plain staff 403 in the service);
+  create/re-role/remove are owner-only, so a manager sees the list
+  read-only with a notice and no controls; the platform admin is not
+  in the guard's role list at all (403), so `/staff` is a store
+  section and an admin typing it gets the forbidden panel, not a
+  platform variant. Plain staff keep the T9.01 nav absence +
+  forbidden panel. Another owner gets the ownership 404.
+- **"Pending first login" cannot be shown, so it is not faked.**
+  `userStatus` is the account status and a freshly provisioned
+  account is already `active` before its password exists; the wire
+  has no has-password/last-login field. The list therefore badges the
+  honest account status (active/pending verification/suspended/
+  deleted) and `userCreated` on the create response is the only
+  new-vs-reused signal. Gap for a later API task if owners need a
+  "hasn't signed in yet" marker: expose e.g. `passwordSet` on
+  `StoreStaffResponse`. First-login landing guidance is likewise not
+  detectable, so the dashboard getting-started card shows for every
+  `store_staff` session with a selected store rather than only the
+  first.
+- **Removal is membership-only, and the confirm says so**: access to
+  this store ends immediately (the removed session's next queue call
+  is refused), while the account, password, past work and other
+  stores' memberships survive, and re-adding the same number reuses
+  the account (`userCreated: false`, no new password). Role flips
+  confirm with the standing gained/lost spelled out (manager: offers
+  editing, settlements, sales, staff list; never staff writes). The
+  owner is never a staff row, so there is no self/owner removal case
+  in the UI; the API answers 404 for the owner's id (smoke-proved).
+  Confirms are inline `alertdialog` regions (initial focus on
+  Cancel, Esc cancels), following the offers-deactivate shape.
+- **Conflicts land on the phone field**: `STORE_STAFF_EXISTS`,
+  `ROLE_MISMATCH` (number belongs to a customer/rider/owner account —
+  the message says to use a different number) and
+  `ACCOUNT_STATUS_CONFLICT` (inactive staff account) map to field
+  errors with the banner as backstop; a phone already on the visible
+  list is refused client-side with the same wording. Client
+  validation mirrors the schema exactly (name trimmed 1–255, Nepali
+  mobile in any accepted spelling incl. Devanagari digits, role
+  manager/staff) and the create body sends only
+  `fullName`/`phone`/`role` — no password, no email (the API accepts
+  neither). The list shows the full E.164 number because the API
+  deliberately shows it to the owner/manager who provisioned them;
+  nothing beyond API fields is rendered or logged.
+- i18n: `console.staff.*` plus `console.auth.firstTimeStaff` and
+  `console.dashboard.staffStart*` en+ne; Nepali machine-written and
+  unreviewed, as before. Status is never colour alone; orange is not
+  used on this screen (no offers/prices).
+
+### 6.2 Verification (exact counts)
+
+- Admin unit tests: **136 passed** (10 files; 19 new in
+  `staff.test.ts` — permission mirror incl. admin exclusion, draft
+  validation incl. Devanagari digits/255 cap/already-on-list in any
+  spelling, create body exact keys, conflict + validation-field
+  mapping, managers-first sort/counts, status tones, guidance
+  selection, staff i18n coverage en+ne). Nav tests already pinned
+  staff-section absence/forbidden for plain staff (T9.01) and still
+  pass.
+- Repo-wide `pnpm lint` (6/6; admin hardcoded-string gate ok, 49 tsx
+  files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne). Admin
+  build green: `/staff` 192 kB first load; console restarted on the
+  new build, `/staff`/`/login`/`/dashboard` 200, unknown section
+  still 404, and the login SSR carries the first-time-staff hint.
+  Prettier clean on changed files.
+- Live API smoke (scripted HTTP with the console `Origin` header,
+  exact calls the UI makes, **66 passed, 0 failed**): owner OTP →
+  register → create store → `create-admin` CLI admin →
+  enrollment-required login → TOTP enroll → approve → open → tier →
+  product/variant/restock → staff list empty → owner creates plain
+  staff (**201, `userCreated: true`, account `active`, E.164, no
+  password field**) → duplicate phone 409 `STORE_STAFF_EXISTS` →
+  owner-phone 409 `ROLE_MISMATCH` → invalid phone/blank name/bad role
+  422 → owner creates manager → list shows both → **staff password
+  login before reset 401 (no temp password)** → staff + manager
+  first logins (`reset_password` code → set password → login,
+  `myRole` staff/manager) → plain staff list/create/re-role/remove
+  all **403**, settlements 403 → manager list 200 read-only,
+  create/re-role/remove **403** → admin list **403** → customer COD
+  order → **created staff queue lists it, accept → preparing
+  (acceptance)** → owner promotes staff→manager → staff list +
+  settlements now 200 → demote manager→staff → list 403 again →
+  same-role PATCH no-op 200 → remove/re-role the owner 404, owner
+  still owner → other owner list/create 404 → remove member 204 →
+  list drops them, their session has no stores and queue access is
+  refused, account+password still log in → re-add same phone
+  `userCreated: false`, staff again with no new password → same
+  account added to a second store `userCreated: false`. Earlier
+  attempts hit the global 120/min IP limit and the 20/15-min
+  console-login IP limit from back-to-back reruns (plus one bad
+  phone prefix); the dev API was restarted with the same
+  `/tmp/api.env` (raised OTP cap preserved) and the recorded run is
+  the clean one. Smoke fixtures remain in the dev DB, as before.
+- Not verified: real-browser interaction (no browser here) — form
+  behaviour, copy-to-clipboard, confirm focus/Esc and the
+  staff/manager/admin forbidden-or-read-only renderings are covered
+  by the pure-logic/nav tests plus the HTTP smoke of the exact
+  endpoints; a human pass over `/staff` (as owner, manager and plain
+  staff typing the URL) is still worth doing. The
+  `ACCOUNT_STATUS_CONFLICT` field mapping is unit-tested only — the
+  smoke did not suspend a staff account to trigger it live.

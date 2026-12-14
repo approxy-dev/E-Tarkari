@@ -1218,7 +1218,10 @@
       "secureAccount": "Secure your account with an authenticator app",
       "secureAccountHelp": "Two-factor authentication protects your store account. Set it up now or later from Profile & security.",
       "createStore": "Create your store",
-      "storeSettings": "Store settings"
+      "storeSettings": "Store settings",
+      "staffStartTitle": "Getting started",
+      "staffStartHelp": "Your work starts in the order queue: accept new orders, prepare and weigh items, then mark them ready for the rider. Catalog and inventory keep stock up to date.",
+      "staffStartOrders": "Open the order queue"
     },
     "auth": {
       "loginTitle": "Console sign in",
@@ -1269,7 +1272,8 @@
       "resetDone": "Password reset. Sign in with your new password.",
       "wrongRole": "This account is not a console account. Customer and rider accounts cannot use the console.",
       "alreadySignedIn": "You are already signed in.",
-      "goToDashboard": "Go to dashboard"
+      "goToDashboard": "Go to dashboard",
+      "firstTimeStaff": "New staff member? Your account has no password yet — choose “Forgot password?” above, enter the mobile number your store owner added, and set your password with the SMS code."
     },
     "enroll": {
       "title": "Set up two-factor authentication",
@@ -2163,6 +2167,73 @@
         "rangeInverted": "The start date must be on or before the end date.",
         "rangeTooLong": "The range can cover at most 366 days."
       }
+    },
+    "staff": {
+      "title": "Staff",
+      "subtitle": "People who can work in {name}. Only the store owner can add, re-role or remove staff; managers can view this list.",
+      "addStaff": "Add staff member",
+      "loading": "Loading staff…",
+      "empty": "No staff yet. Add the first person so they can work the order queue.",
+      "readOnlyNotice": "You can view the staff list, but only the store owner can add, re-role or remove staff.",
+      "summary": "{total} people · {managers} managers · {staff} staff",
+      "addedOn": "Added {date}",
+      "status": {
+        "pending_verification": "Pending verification",
+        "active": "Account active",
+        "suspended": "Suspended",
+        "deleted": "Deleted"
+      },
+      "formTitle": "Add a staff member",
+      "formHelp": "Use the person's own mobile number — it becomes their console sign-in. A new number gets a fresh staff account with no password; they set one themselves on first sign-in (see the steps below). Nobody here chooses or sees their password.",
+      "fullName": "Full name",
+      "fullNamePlaceholder": "Their name",
+      "phone": "Mobile number",
+      "phoneHint": "Nepali mobile number, for example 9812345678. It must be theirs — sign-in codes go to this number.",
+      "role": "Role at this store",
+      "roleHelp": {
+        "manager": "Manager: orders, catalog and inventory, plus offers, settlements, sales and viewing this staff list. Cannot add or remove staff.",
+        "staff": "Staff: orders, catalog, inventory and viewing offers. No money pages and no staff list."
+      },
+      "create": "Add staff member",
+      "creating": "Adding…",
+      "validation": {
+        "nameRequired": "Enter the staff member's full name.",
+        "nameTooLong": "That name is too long (255 characters at most).",
+        "phoneRequired": "Enter their mobile number.",
+        "phoneInvalid": "Enter a valid Nepali mobile number, for example 9812345678.",
+        "phoneAlreadyStaff": "This person is already staff of this store.",
+        "phoneRoleMismatch": "This number already belongs to a different kind of account (for example a customer, rider or store owner), so it cannot become staff. Use a different number.",
+        "phoneAccountUnavailable": "This number belongs to a staff account that is not active, so it cannot be added. Contact support.",
+        "phoneTaken": "That phone number is already in use.",
+        "roleInvalid": "Choose manager or staff."
+      },
+      "createdNewTitle": "{name} added — tell them how to sign in",
+      "createdNewHelp": "Their account is new and has no password yet. They set it themselves; you never see it. Send them these steps:",
+      "createdExistingTitle": "{name} added to this store",
+      "createdExistingHelp": "This number already had a staff account, so it was reused. They sign in with the password they already have — no new password is needed. If they have forgotten it, the reset steps below work too.",
+      "firstLoginTitle": "How staff sign in the first time",
+      "firstLoginSteps": {
+        "step1": "Open the console sign-in page and choose “Forgot password?”.",
+        "step2": "Enter the mobile number the owner added ({phone}) and request a code.",
+        "step3": "Enter the 6-digit SMS code and set a password of at least 10 characters.",
+        "step4": "Sign in with the same mobile number and the new password. The order queue is under Orders."
+      },
+      "firstLoginNote": "The code goes to the staff member's own phone, so only they can set the password. If the code does not arrive, check the number above is the one added here, then request a new code.",
+      "copySteps": "Copy these steps",
+      "copied": "Steps copied. Send them to the staff member.",
+      "copyFailed": "Copying did not work in this browser. Read the steps out or screenshot them instead.",
+      "dismiss": "Done",
+      "makeManager": "Make manager",
+      "makeStaff": "Make staff",
+      "remove": "Remove",
+      "confirmRoleTitle": "Change {name} to {role}?",
+      "confirmRoleHelpManager": "As a manager they will also see offers editing, settlements, the sales report and this staff list. They still cannot add or remove staff.",
+      "confirmRoleHelpStaff": "As plain staff they will lose offers editing, settlements, the sales report and this staff list. Orders, catalog and inventory keep working.",
+      "confirmRemoveTitle": "Remove {name} from this store?",
+      "confirmRemoveHelp": "Their access to this store ends immediately, including any open session's next request. Their account and password stay, their past work and history are preserved, and you can add the same number again later. If they staff other stores, those are unaffected.",
+      "savedCreated": "Staff member added.",
+      "savedRole": "{name} is now {role}.",
+      "savedRemoved": "{name} removed from this store."
     }
   }
 }

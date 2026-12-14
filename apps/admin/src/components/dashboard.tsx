@@ -122,6 +122,21 @@ export function Dashboard() {
         </section>
       )}
 
+      {user.role === 'store_staff' && store !== null ? (
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <h2 className="text-lg font-bold">{t('console.dashboard.staffStartTitle')}</h2>
+          <p className="mt-2 max-w-prose text-sm text-ink-muted">
+            {t('console.dashboard.staffStartHelp')}
+          </p>
+          <Link
+            href="/orders"
+            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          >
+            {t('console.dashboard.staffStartOrders')}
+          </Link>
+        </section>
+      ) : null}
+
       {!isAdmin ? (
         <section className="rounded-2xl border border-brand-600/30 bg-brand-50 p-6">
           <h2 className="text-lg font-bold">{t('console.dashboard.secureAccount')}</h2>
