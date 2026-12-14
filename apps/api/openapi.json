@@ -171,7 +171,9 @@
     "DELIVERY_CODE_LOCKED": 429,
     "PAYOUT_EXCEEDS_BALANCE": 422,
     "PAYOUT_STATUS_CONFLICT": 409,
-    "COD_REMITTANCE_EXCEEDS_OUTSTANDING": 422
+    "COD_REMITTANCE_EXCEEDS_OUTSTANDING": 422,
+    "SETTLEMENT_CONFLICT": 409,
+    "SETTLEMENT_STATUS_CONFLICT": 409
   },
   "components": {
     "securitySchemes": {
@@ -1114,6 +1116,42 @@
         ],
         "description": "The rider account’s facts.",
         "additionalProperties": false
+      },
+      "AdminSettlementListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "paid",
+              "failed"
+            ],
+            "description": "Only settlements in this status. Omit for every settlement; `status=pending` is the process queue."
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only this store’s."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin settlement list query. Pages are oldest first (`createdAt`, then `id`) — a queue is worked front to back."
       },
       "AdminStoreListQuery": {
         "type": "object",
@@ -3984,6 +4022,68 @@
         "additionalProperties": false,
         "description": "Request a payout of every unpaid earning. The amount is never the client’s. Refused 422 `PAYOUT_EXCEEDS_BALANCE` when nothing is unpaid or COD cash held / an open payout leaves the bundle above the available balance — remit the cash first. First request answers 201, an idempotent replay 200."
       },
+      "CreateSettlementBody": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store being settled."
+          },
+          "orderIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "The delivered, unsettled orders of this store to batch (1–200, no duplicates). The whole batch is refused if any order is another store’s, not delivered, outside the period (422) or already settled (409 `SETTLEMENT_CONFLICT`, params name the orders)."
+          },
+          "periodStart": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "First day of the settlement period (Asia/Kathmandu).",
+            "example": "2026-12-01"
+          },
+          "periodEnd": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Last day of the settlement period (Asia/Kathmandu), inclusive, not in the future. Every order must have been delivered inside the period.",
+            "example": "2026-12-01"
+          },
+          "refundAmount": {
+            "type": "string",
+            "description": "Refund deduction for the batch, decimal string NPR, at least zero. Omit to deduct the selected orders’ processed refunds; send an explicit value to override.",
+            "example": "50.00"
+          },
+          "adjustment": {
+            "type": "string",
+            "description": "Manual adjustment, signed decimal string NPR (positive adds, negative deducts), at most the batch gross in magnitude. The final net may not go negative.",
+            "example": "-25.00"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Admin note on the batch, shown to the store."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._~-]{8,100}$",
+            "description": "Client-minted key scoped to the store (a UUID fits). A replay with the same payload answers 200 with the original settlement; the same key with a different payload is 409 `IDEMPOTENCY_CONFLICT`."
+          }
+        },
+        "required": [
+          "storeId",
+          "orderIds",
+          "periodStart",
+          "periodEnd",
+          "idempotencyKey"
+        ],
+        "additionalProperties": false,
+        "description": "Create a settlement batch: the DB copies each order’s snapshot into an item and derives the header totals (net = gross - commission - refund + adjustment). First request answers 201, an idempotent replay 200."
+      },
       "CreateStoreBody": {
         "type": "object",
         "properties": {
@@ -4735,7 +4835,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT."
           },
           "messageKey": {
             "type": "string",
@@ -4866,6 +4966,22 @@
         ],
         "additionalProperties": false,
         "description": "Fail a pending refund. Terminal: a failed refund cannot be processed."
+      },
+      "FailSettlementBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the batch failed. Stored on the settlement and shown to the store; must not contain secrets."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Fail a `pending`/`processing` settlement: its orders are released back to the candidates list for re-settlement, and the batch remains as history with its reason. Failing a paid/failed settlement is 409 `SETTLEMENT_STATUS_CONFLICT`."
       },
       "FavoriteItem": {
         "type": "object",
@@ -7935,6 +8051,19 @@
         },
         "additionalProperties": false,
         "description": "Mark a `requested`/`processing` payout `paid` (the DB guard refuses unless the amount equals the linked earnings, and the earnings flip to `paid` with it). Processing an already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`. The body may be empty."
+      },
+      "ProcessSettlementBody": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "The bank/wallet transaction reference for the payment, recorded on the settlement and shown to the store."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Mark a `pending`/`processing` settlement `paid`. A paid settlement is immutable and a failed one is final: deciding either is 409 `SETTLEMENT_STATUS_CONFLICT`. The body may be empty."
       },
       "ProductDetailResponse": {
         "allOf": [
@@ -11519,6 +11648,481 @@
         "description": "The caller’s rider profile. Identity numbers are masked last-4 only.",
         "additionalProperties": false
       },
+      "Settlement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "store": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nameEn": {
+                "type": "string"
+              },
+              "nameNe": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "nameEn",
+              "nameNe",
+              "slug"
+            ],
+            "description": "Whose settlement this is.",
+            "additionalProperties": false
+          },
+          "periodStart": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Settlement period start, `YYYY-MM-DD`; null on legacy/ops rows."
+          },
+          "periodEnd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Settlement period end, `YYYY-MM-DD`."
+          },
+          "grossAmount": {
+            "type": "string",
+            "description": "Sum of item gross amounts (DB-derived).",
+            "example": "387.00"
+          },
+          "commissionAmount": {
+            "type": "string",
+            "description": "Sum of item commission amounts (DB-derived).",
+            "example": "387.00"
+          },
+          "refundAmount": {
+            "type": "string",
+            "description": "Refund deduction applied to the batch.",
+            "example": "387.00"
+          },
+          "adjustment": {
+            "type": "string",
+            "description": "Manual adjustment; signed.",
+            "example": "387.00"
+          },
+          "netAmount": {
+            "type": "string",
+            "description": "grossAmount - commissionAmount - refundAmount + adjustment (DB-derived).",
+            "example": "387.00"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "paid",
+              "failed"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The payment reference an admin recorded when processing, when given."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin create note, when one was recorded."
+          },
+          "failureReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the batch failed, shown to the store; null unless `failed`."
+          },
+          "ordersCount": {
+            "type": "integer",
+            "description": "Orders in the batch. A failed batch keeps its count — the items are history, released for re-settlement."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 creation time."
+          },
+          "processedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 decision time, once paid or failed."
+          }
+        },
+        "required": [
+          "id",
+          "storeId",
+          "store",
+          "periodStart",
+          "periodEnd",
+          "grossAmount",
+          "commissionAmount",
+          "refundAmount",
+          "adjustment",
+          "netAmount",
+          "status",
+          "reference",
+          "note",
+          "failureReason",
+          "ordersCount",
+          "createdAt",
+          "processedAt"
+        ],
+        "description": "One store settlement batch.",
+        "additionalProperties": false
+      },
+      "SettlementCandidate": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The delivered, unsettled order."
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The order’s human number."
+          },
+          "deliveredAt": {
+            "type": "string",
+            "description": "ISO 8601 delivery time."
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "paymentStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ]
+          },
+          "grossAmount": {
+            "type": "string",
+            "description": "What the store is owed before commission (goods + packaging, minus any store-funded discount). Excludes the delivery fee.",
+            "example": "387.00"
+          },
+          "commissionAmount": {
+            "type": "string",
+            "description": "Platform commission snapshotted at delivery.",
+            "example": "387.00"
+          },
+          "storeNetAmount": {
+            "type": "string",
+            "description": "grossAmount - commissionAmount.",
+            "example": "387.00"
+          },
+          "customerTotal": {
+            "type": "string",
+            "description": "What the customer paid in total, delivery included.",
+            "example": "387.00"
+          },
+          "deliveryFee": {
+            "type": "string",
+            "description": "The gross delivery fee charged.",
+            "example": "387.00"
+          },
+          "deliveryDiscount": {
+            "type": "string",
+            "description": "Delivery-fee discount (free-delivery promo).",
+            "example": "387.00"
+          },
+          "riderFee": {
+            "type": "string",
+            "description": "What the rider earned from the delivery fee.",
+            "example": "387.00"
+          },
+          "deliveryMargin": {
+            "type": "string",
+            "description": "deliveryFee - deliveryDiscount - riderFee: the platform’s delivery margin. Signed; a free-delivery promo can make it negative.",
+            "example": "387.00"
+          },
+          "refundedAmount": {
+            "type": "string",
+            "description": "Processed refunds against this order so far. Deducted by default when the order is settled.",
+            "example": "387.00"
+          },
+          "pendingRefundAmount": {
+            "type": "string",
+            "description": "Refunds still pending against this order — not deducted until processed; settle after they decide, or override `refundAmount` knowingly.",
+            "example": "387.00"
+          },
+          "netAfterRefundsAmount": {
+            "type": "string",
+            "description": "storeNetAmount - refundedAmount. Signed: a refund larger than the store net (it can cover the delivery fee too) goes negative.",
+            "example": "387.00"
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "deliveredAt",
+          "paymentMethod",
+          "paymentStatus",
+          "grossAmount",
+          "commissionAmount",
+          "storeNetAmount",
+          "customerTotal",
+          "deliveryFee",
+          "deliveryDiscount",
+          "riderFee",
+          "deliveryMargin",
+          "refundedAmount",
+          "pendingRefundAmount",
+          "netAfterRefundsAmount"
+        ],
+        "description": "One delivered order not yet settled, with the full money breakdown (`v_order_settlement` plus its refunds).",
+        "additionalProperties": false
+      },
+      "SettlementCandidatesQuery": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The store to settle."
+          },
+          "periodStart": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Only orders delivered on/after this Asia/Kathmandu date. Send both period bounds or neither.",
+            "example": "2026-12-01"
+          },
+          "periodEnd": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Only orders delivered on/before this Asia/Kathmandu date, inclusive.",
+            "example": "2026-12-01"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "required": [
+          "storeId"
+        ],
+        "additionalProperties": false,
+        "description": "Settlement candidates query. Pages are oldest delivery first (`deliveredAt`, then `orderId`) — settle the oldest money first."
+      },
+      "SettlementCandidatesResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementCandidate"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SettlementCandidatesSummary"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor",
+          "summary"
+        ],
+        "description": "One keyset page of candidates plus whole-filter totals.",
+        "additionalProperties": false
+      },
+      "SettlementCandidatesSummary": {
+        "type": "object",
+        "properties": {
+          "orderCount": {
+            "type": "integer",
+            "description": "Candidates matching the filter, all pages."
+          },
+          "grossAmount": {
+            "type": "string",
+            "description": "Sum of candidate gross amounts.",
+            "example": "387.00"
+          },
+          "commissionAmount": {
+            "type": "string",
+            "description": "Sum of candidate commission amounts.",
+            "example": "387.00"
+          },
+          "storeNetAmount": {
+            "type": "string",
+            "description": "Sum of candidate store net amounts.",
+            "example": "387.00"
+          },
+          "refundedAmount": {
+            "type": "string",
+            "description": "Sum of processed refunds on the candidates.",
+            "example": "387.00"
+          },
+          "netAfterRefundsAmount": {
+            "type": "string",
+            "description": "storeNetAmount - refundedAmount over the whole filter. Signed.",
+            "example": "387.00"
+          }
+        },
+        "required": [
+          "orderCount",
+          "grossAmount",
+          "commissionAmount",
+          "storeNetAmount",
+          "refundedAmount",
+          "netAfterRefundsAmount"
+        ],
+        "description": "Totals over every candidate matching the filter, not just this page.",
+        "additionalProperties": false
+      },
+      "SettlementDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Settlement"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SettlementItem"
+                },
+                "description": "The batched orders, oldest delivery first."
+              }
+            },
+            "required": [
+              "items"
+            ]
+          }
+        ],
+        "description": "One settlement with its orders.",
+        "additionalProperties": false
+      },
+      "SettlementItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The order’s human number."
+          },
+          "deliveredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 delivery time of the order."
+          },
+          "grossAmount": {
+            "type": "string",
+            "description": "The order snapshot gross copied at batch creation.",
+            "example": "387.00"
+          },
+          "commissionAmount": {
+            "type": "string",
+            "description": "The order snapshot commission.",
+            "example": "387.00"
+          },
+          "netAmount": {
+            "type": "string",
+            "description": "grossAmount - commissionAmount.",
+            "example": "387.00"
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a failed batch released this order for re-settlement; null while the batch holds it."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "deliveredAt",
+          "grossAmount",
+          "commissionAmount",
+          "netAmount",
+          "releasedAt"
+        ],
+        "description": "One order inside a settlement batch, snapshot amounts.",
+        "additionalProperties": false
+      },
+      "SettlementListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Settlement"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of settlements.",
+        "additionalProperties": false
+      },
       "StalePendingRefund": {
         "type": "object",
         "properties": {
@@ -12455,6 +13059,37 @@
         ],
         "description": "One keyset page of a store’s public reviews, newest first.",
         "additionalProperties": false
+      },
+      "StoreSettlementListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "paid",
+              "failed"
+            ],
+            "description": "Only settlements in this status."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          }
+        },
+        "additionalProperties": false,
+        "description": "Store settlement list query. Pages are newest first (`createdAt`, then `id`). Owner and manager only; plain staff answer 403."
       },
       "StoreStaffListResponse": {
         "type": "array",
@@ -37219,6 +37854,1127 @@
           },
           "422": {
             "description": "`COD_REMITTANCE_EXCEEDS_OUTSTANDING` (params carry the outstanding amount) or `VALIDATION_ERROR` for the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settlements/candidates": {
+      "get": {
+        "operationId": "listAdminSettlementCandidates",
+        "summary": "List unsettled delivered orders for a store (admin)",
+        "description": "Admin only. Delivered orders not yet settled (`v_order_settlement` where not settled), oldest delivery first, optionally bounded to a settlement period (Asia/Kathmandu dates, both bounds or neither). Each row carries the full breakdown: store gross, commission, store net, customer total, delivery fee/discount, rider fee, delivery margin, processed and pending refunds, and net after refunds. The summary totals the whole filter, not just the page.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store to settle."
+            },
+            "required": true,
+            "description": "The store to settle.",
+            "name": "storeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Only orders delivered on/after this Asia/Kathmandu date. Send both period bounds or neither.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "Only orders delivered on/after this Asia/Kathmandu date. Send both period bounds or neither.",
+            "name": "periodStart",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Only orders delivered on/before this Asia/Kathmandu date, inclusive.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "Only orders delivered on/before this Asia/Kathmandu date, inclusive.",
+            "name": "periodEnd",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of candidates plus totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementCandidatesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settlements": {
+      "post": {
+        "operationId": "adminCreateSettlement",
+        "summary": "Create a store settlement batch (admin)",
+        "description": "Admin only. Batches the named delivered orders of one store into a `pending` settlement: the DB copies each order snapshot into an item and derives the header totals (net = gross - commission - refund + adjustment). Every order must belong to the store, be delivered, and fall inside the period, or the whole batch is refused 422 naming the orders; an already-settled order is 409 `SETTLEMENT_CONFLICT` naming them. `refundAmount` defaults to the orders’ processed refunds; the net may reach zero, never below. The body `idempotencyKey` is scoped to the store: first request 201, a replay with the same payload 200 with the original settlement, the same key with a different payload 409 `IDEMPOTENCY_CONFLICT`. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSettlementBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Idempotent replay: the settlement the key created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlement"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The settlement batch, totals derived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SETTLEMENT_CONFLICT` (an order is already settled; params name the orders) or `IDEMPOTENCY_CONFLICT` (the key already created a different batch). Nothing was settled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listAdminSettlements",
+        "summary": "List store settlements (admin queue)",
+        "description": "Admin only. Keyset pages oldest first; `status=pending` is the process queue, filterable by store.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "paid",
+                "failed"
+              ],
+              "description": "Only settlements in this status. Omit for every settlement; `status=pending` is the process queue."
+            },
+            "required": false,
+            "description": "Only settlements in this status. Omit for every settlement; `status=pending` is the process queue.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only this store’s."
+            },
+            "required": false,
+            "description": "Only this store’s.",
+            "name": "storeId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of settlements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settlements/{id}": {
+      "get": {
+        "operationId": "getAdminSettlement",
+        "summary": "Read one store settlement (admin)",
+        "description": "Admin only. The batch, its store, and the orders it holds (snapshot amounts; a failed batch’s items carry `releasedAt`).",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The settlement id."
+            },
+            "required": true,
+            "description": "The settlement id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settlement with its orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such settlement for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settlements/{id}/process": {
+      "post": {
+        "operationId": "adminProcessSettlement",
+        "summary": "Process a store settlement (mark paid)",
+        "description": "Admin only. `pending`/`processing` → `paid`, recording the optional transaction `reference` shown to the store. A paid settlement is immutable and a failed one final: deciding either is 409 `SETTLEMENT_STATUS_CONFLICT` — double-process never re-stamps. The body may be empty. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The settlement id."
+            },
+            "required": true,
+            "description": "The settlement id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessSettlementBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The paid settlement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such settlement for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SETTLEMENT_STATUS_CONFLICT`: the settlement is already decided (params carry `fromStatus`); paid is immutable and failed is final, never re-stamped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settlements/{id}/fail": {
+      "post": {
+        "operationId": "adminFailSettlement",
+        "summary": "Fail a store settlement (release its orders)",
+        "description": "Admin only. `pending`/`processing` → `failed`; the required `reason` is stored on the batch and shown to the store, and its orders are released back to the candidates list for re-settlement. The batch remains as history with its totals. Failing a paid/failed settlement is 409 `SETTLEMENT_STATUS_CONFLICT`. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The settlement id."
+            },
+            "required": true,
+            "description": "The settlement id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FailSettlementBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The failed settlement; orders released.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlement"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such settlement for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SETTLEMENT_STATUS_CONFLICT`: the settlement is already decided (params carry `fromStatus`); paid is immutable and failed is final, never re-stamped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/settlements": {
+      "get": {
+        "operationId": "listStoreSettlements",
+        "summary": "List my store’s settlements",
+        "description": "Store owner and manager only — financial visibility. Plain staff answer 403; another store’s people answer 404. Keyset pages newest first, filterable by status. Admins may read here too.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "paid",
+                "failed"
+              ],
+              "description": "Only settlements in this status."
+            },
+            "required": false,
+            "description": "Only settlements in this status.",
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of settlements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: plain staff cannot see store finances, or the role cannot reach this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store for this caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/settlements/{settlementId}": {
+      "get": {
+        "operationId": "getStoreSettlement",
+        "summary": "Read one of my store’s settlements",
+        "description": "Store owner and manager only — financial visibility. Plain staff answer 403; another store’s settlement is the same 404 as a missing one. The batch plus its orders (a failed batch shows its reason and released items). Admins may read here too.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The settlement id."
+            },
+            "required": true,
+            "description": "The settlement id.",
+            "name": "settlementId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settlement with its orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: plain staff cannot see store finances, or the role cannot reach this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such settlement for this caller.",
             "content": {
               "application/json": {
                 "schema": {

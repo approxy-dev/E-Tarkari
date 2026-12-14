@@ -167,6 +167,14 @@ export const ERROR_CODES = [
   'PAYOUT_EXCEEDS_BALANCE',
   'PAYOUT_STATUS_CONFLICT',
   'COD_REMITTANCE_EXCEEDS_OUTSTANDING',
+  // Store settlement (T6.09): an order already settled (or being
+  // settled by a concurrent batch) cannot settle again — its own
+  // 409 so the admin console can drop those orders from the
+  // selection and retry the rest. A process/fail the settlement
+  // status forbids (paid is immutable, failed is final) is the
+  // usual status conflict, like PAYOUT_STATUS_CONFLICT.
+  'SETTLEMENT_CONFLICT',
+  'SETTLEMENT_STATUS_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -352,6 +360,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   PAYOUT_EXCEEDS_BALANCE: 422,
   PAYOUT_STATUS_CONFLICT: 409,
   COD_REMITTANCE_EXCEEDS_OUTSTANDING: 422,
+  // T6.09: both conflicts with current state (an order settles
+  // exactly once; a decided settlement cannot be re-decided).
+  SETTLEMENT_CONFLICT: 409,
+  SETTLEMENT_STATUS_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

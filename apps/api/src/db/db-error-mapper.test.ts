@@ -518,6 +518,41 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps store-settlement guard prose and constraints (T6.09)', () => {
+    // fill_store_payout_item / guard_store_payout_item_delete
+    // (0001) and the 0015 item guard / derive-net sentences,
+    // verbatim — one test per message.
+    const prose: Array<[string, string]> = [
+      ['only delivered orders can be settled', 'VALIDATION_ERROR'],
+      ['order belongs to another store', 'VALIDATION_ERROR'],
+      ['payout is locked (status paid)', 'SETTLEMENT_STATUS_CONFLICT'],
+      ['payout is locked (status failed)', 'SETTLEMENT_STATUS_CONFLICT'],
+      ['paid store payouts are immutable', 'SETTLEMENT_STATUS_CONFLICT'],
+      ['failed store payouts are immutable', 'SETTLEMENT_STATUS_CONFLICT'],
+      ['invalid store payout transition: failed -> paid', 'SETTLEMENT_STATUS_CONFLICT'],
+      ['invalid store payout transition: processing -> pending', 'SETTLEMENT_STATUS_CONFLICT'],
+      ['store payout item amounts are immutable', 'SETTLEMENT_STATUS_CONFLICT'],
+      [
+        'store payout items can only be released from a failed payout',
+        'SETTLEMENT_STATUS_CONFLICT',
+      ],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    const constraints: Array<[string, string, string]> = [
+      ['23505', 'uq_store_payout_item_order_active', 'SETTLEMENT_CONFLICT'],
+      ['23514', 'chk_store_payout_idempotency_key', 'VALIDATION_ERROR'],
+      ['23514', 'chk_payout_net', 'VALIDATION_ERROR'],
+      ['23514', 'chk_payout_period', 'VALIDATION_ERROR'],
+      ['23514', 'chk_item_net', 'VALIDATION_ERROR'],
+      ['23505', 'uq_store_payout_idempotency', 'IDEMPOTENCY_CONFLICT'],
+    ];
+    for (const [sqlstate, constraint, code] of constraints) {
+      expect(mapDbError({ code: sqlstate, constraint }).code, constraint).toBe(code);
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

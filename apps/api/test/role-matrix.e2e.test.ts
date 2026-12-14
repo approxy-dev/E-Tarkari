@@ -467,6 +467,21 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/admin/rider-payouts/{id}/process': 404,
   'POST /api/v1/admin/rider-payouts/{id}/reject': 422,
   'POST /api/v1/admin/riders/{id}/cod-remittance': 422,
+  // T6.09 store settlement. Admin: candidates without a storeId
+  // and create/fail with empty bodies are validation refusals
+  // (422), the queue is a valid first page (200), the dummy
+  // settlement 404s on detail/process (process accepts an empty
+  // body). Store reads: the dummy store is nobody's, so admin,
+  // owner and staff all answer the ownership/store 404 — plain
+  // staff's financial 403 needs a real store (the e2e proves it).
+  'GET /api/v1/admin/settlements/candidates': 422,
+  'POST /api/v1/admin/settlements': 422,
+  'GET /api/v1/admin/settlements': 200,
+  'GET /api/v1/admin/settlements/{id}': 404,
+  'POST /api/v1/admin/settlements/{id}/process': 404,
+  'POST /api/v1/admin/settlements/{id}/fail': 422,
+  'GET /api/v1/stores/{id}/settlements': 404,
+  'GET /api/v1/stores/{id}/settlements/{settlementId}': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

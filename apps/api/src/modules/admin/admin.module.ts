@@ -2,13 +2,17 @@ import { Module } from '@nestjs/common';
 import { SessionModule } from '../../auth/session.module.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { StorageModule } from '../../storage/storage.module.js';
+import { OwnershipModule } from '../ownership/ownership.module.js';
 import { DispatchRepository } from '../riders/dispatch.repository.js';
 import { DispatchService } from '../riders/dispatch.service.js';
 import { MoneyRepository } from '../riders/money.repository.js';
+import { SettlementRepository } from '../settlements/settlement.repository.js';
+import { SettlementService } from '../settlements/settlement.service.js';
 import { UsersModule } from '../users/users.module.js';
 import { AdminDispatchController } from './admin-dispatch.controller.js';
 import { AdminPayoutsController } from './admin-payouts.controller.js';
 import { AdminPayoutsService } from './admin-payouts.service.js';
+import { AdminSettlementsController } from './admin-settlements.controller.js';
 import { AdminRidersController } from './admin-riders.controller.js';
 import { AdminRidersRepository } from './admin-riders.repository.js';
 import { AdminRidersService } from './admin-riders.service.js';
@@ -24,7 +28,10 @@ import { AdminUsersService } from './admin-users.service.js';
  * (T6.04; the stateless `DispatchService` is provided here
  * directly, the jobs module's AuditService pattern) and rider
  * payouts + COD remittance (T6.08; the stateless
- * `MoneyRepository` likewise). Imports `UsersModule`
+ * `MoneyRepository` likewise) and store settlement (T6.09; the
+ * stateless `SettlementRepository`/`SettlementService`
+ * likewise, shared with the store read in `StoresModule`).
+ * Imports `UsersModule`
  * for the shared `UsersRepository`, `SessionModule` for
  * revocation and audit, and `StorageModule` for the port that
  * derives store image URLs and mints signed KYC document URLs
@@ -32,13 +39,14 @@ import { AdminUsersService } from './admin-users.service.js';
  * identity numbers) are global.
  */
 @Module({
-  imports: [UsersModule, SessionModule, StorageModule],
+  imports: [UsersModule, SessionModule, StorageModule, OwnershipModule],
   controllers: [
     AdminUsersController,
     AdminStoresController,
     AdminRidersController,
     AdminDispatchController,
     AdminPayoutsController,
+    AdminSettlementsController,
   ],
   providers: [
     AdminUsersService,
@@ -50,6 +58,8 @@ import { AdminUsersService } from './admin-users.service.js';
     DispatchService,
     MoneyRepository,
     AdminPayoutsService,
+    SettlementRepository,
+    SettlementService,
     CsrfGuard,
   ],
 })

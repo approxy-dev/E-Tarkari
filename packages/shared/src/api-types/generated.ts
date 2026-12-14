@@ -91,6 +91,22 @@ export interface paths {
   "/api/v1/admin/riders/{id}/kyc/reject": {
     post: operations["adminRejectRiderKyc"];
   };
+  "/api/v1/admin/settlements": {
+    get: operations["listAdminSettlements"];
+    post: operations["adminCreateSettlement"];
+  };
+  "/api/v1/admin/settlements/candidates": {
+    get: operations["listAdminSettlementCandidates"];
+  };
+  "/api/v1/admin/settlements/{id}": {
+    get: operations["getAdminSettlement"];
+  };
+  "/api/v1/admin/settlements/{id}/fail": {
+    post: operations["adminFailSettlement"];
+  };
+  "/api/v1/admin/settlements/{id}/process": {
+    post: operations["adminProcessSettlement"];
+  };
   "/api/v1/admin/stores": {
     get: operations["listAdminStores"];
   };
@@ -464,6 +480,12 @@ export interface paths {
   };
   "/api/v1/stores/{id}/reviews": {
     get: operations["listStoreReviews"];
+  };
+  "/api/v1/stores/{id}/settlements": {
+    get: operations["listStoreSettlements"];
+  };
+  "/api/v1/stores/{id}/settlements/{settlementId}": {
+    get: operations["getStoreSettlement"];
   };
   "/api/v1/stores/{id}/staff": {
     get: operations["listStoreStaff"];
@@ -914,6 +936,27 @@ export interface components {
        */
       phone: string;
       status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
+     * Admin settlement list query. Pages are oldest first (`createdAt`, then `id`) — a queue is worked front to back.
+     */
+    AdminSettlementListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only settlements in this status. Omit for every settlement; `status=pending` is the process queue.
+       */
+      status?: "pending" | "processing" | "paid" | "failed";
+      /**
+       * Only this store’s.
+       */
+      storeId?: string;
     };
     /**
      * Admin store list query. Pages are oldest first (`createdAt`, then `id`) — an approval queue is worked front to back. Soft-deleted stores never appear.
@@ -2217,6 +2260,43 @@ export interface components {
       method: "bank" | "esewa" | "khalti" | "cash";
     };
     /**
+     * Create a settlement batch: the DB copies each order’s snapshot into an item and derives the header totals (net = gross - commission - refund + adjustment). First request answers 201, an idempotent replay 200.
+     */
+    CreateSettlementBody: {
+      /**
+       * Manual adjustment, signed decimal string NPR (positive adds, negative deducts), at most the batch gross in magnitude. The final net may not go negative.
+       */
+      adjustment?: string;
+      /**
+       * Client-minted key scoped to the store (a UUID fits). A replay with the same payload answers 200 with the original settlement; the same key with a different payload is 409 `IDEMPOTENCY_CONFLICT`.
+       */
+      idempotencyKey: string;
+      /**
+       * Admin note on the batch, shown to the store.
+       */
+      note?: string;
+      /**
+       * The delivered, unsettled orders of this store to batch (1–200, no duplicates). The whole batch is refused if any order is another store’s, not delivered, outside the period (422) or already settled (409 `SETTLEMENT_CONFLICT`, params name the orders).
+       */
+      orderIds: Array<string>;
+      /**
+       * Last day of the settlement period (Asia/Kathmandu), inclusive, not in the future. Every order must have been delivered inside the period.
+       */
+      periodEnd: string;
+      /**
+       * First day of the settlement period (Asia/Kathmandu).
+       */
+      periodStart: string;
+      /**
+       * Refund deduction for the batch, decimal string NPR, at least zero. Omit to deduct the selected orders’ processed refunds; send an explicit value to override.
+       */
+      refundAmount?: string;
+      /**
+       * The store being settled.
+       */
+      storeId: string;
+    };
+    /**
      * Register a store. It starts `pending` and closed; an admin approves it (T3.10) before it can open. Commission is copied from the platform default.
      */
     CreateStoreBody: {
@@ -2549,7 +2629,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT.
        */
       code: string;
       /**
@@ -2575,6 +2655,15 @@ export interface components {
     FailRefundBody: {
       /**
        * Why the refund cannot be paid. Stored on the refund — the customer sees it on the order detail — and in the audit log, so it must not contain secrets.
+       */
+      reason: string;
+    };
+    /**
+     * Fail a `pending`/`processing` settlement: its orders are released back to the candidates list for re-settlement, and the batch remains as history with its reason. Failing a paid/failed settlement is 409 `SETTLEMENT_STATUS_CONFLICT`.
+     */
+    FailSettlementBody: {
+      /**
+       * Why the batch failed. Stored on the settlement and shown to the store; must not contain secrets.
        */
       reason: string;
     };
@@ -4016,6 +4105,15 @@ export interface components {
     ProcessRiderPayoutBody: {
       /**
        * The bank/wallet transaction reference for the payment, recorded on the payout and shown to the rider.
+       */
+      reference?: string;
+    };
+    /**
+     * Mark a `pending`/`processing` settlement `paid`. A paid settlement is immutable and a failed one is final: deciding either is 409 `SETTLEMENT_STATUS_CONFLICT`. The body may be empty.
+     */
+    ProcessSettlementBody: {
+      /**
+       * The bank/wallet transaction reference for the payment, recorded on the settlement and shown to the store.
        */
       reference?: string;
     };
@@ -5526,6 +5624,253 @@ export interface components {
       vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
     };
     /**
+     * One store settlement batch.
+     */
+    Settlement: {
+      /**
+       * Manual adjustment; signed.
+       */
+      adjustment: string;
+      /**
+       * Sum of item commission amounts (DB-derived).
+       */
+      commissionAmount: string;
+      /**
+       * ISO 8601 creation time.
+       */
+      createdAt: string;
+      /**
+       * Why the batch failed, shown to the store; null unless `failed`.
+       */
+      failureReason: string | null;
+      /**
+       * Sum of item gross amounts (DB-derived).
+       */
+      grossAmount: string;
+      id: string;
+      /**
+       * grossAmount - commissionAmount - refundAmount + adjustment (DB-derived).
+       */
+      netAmount: string;
+      /**
+       * The admin create note, when one was recorded.
+       */
+      note: string | null;
+      /**
+       * Orders in the batch. A failed batch keeps its count — the items are history, released for re-settlement.
+       */
+      ordersCount: number;
+      /**
+       * Settlement period end, `YYYY-MM-DD`.
+       */
+      periodEnd: string | null;
+      /**
+       * Settlement period start, `YYYY-MM-DD`; null on legacy/ops rows.
+       */
+      periodStart: string | null;
+      /**
+       * ISO 8601 decision time, once paid or failed.
+       */
+      processedAt: string | null;
+      /**
+       * The payment reference an admin recorded when processing, when given.
+       */
+      reference: string | null;
+      /**
+       * Refund deduction applied to the batch.
+       */
+      refundAmount: string;
+      status: "pending" | "processing" | "paid" | "failed";
+      /**
+       * Whose settlement this is.
+       */
+      store: {
+        id: string;
+        nameEn: string;
+        nameNe: string;
+        slug: string;
+      };
+      storeId: string;
+    };
+    /**
+     * One delivered order not yet settled, with the full money breakdown (`v_order_settlement` plus its refunds).
+     */
+    SettlementCandidate: {
+      /**
+       * Platform commission snapshotted at delivery.
+       */
+      commissionAmount: string;
+      /**
+       * What the customer paid in total, delivery included.
+       */
+      customerTotal: string;
+      /**
+       * ISO 8601 delivery time.
+       */
+      deliveredAt: string;
+      /**
+       * Delivery-fee discount (free-delivery promo).
+       */
+      deliveryDiscount: string;
+      /**
+       * The gross delivery fee charged.
+       */
+      deliveryFee: string;
+      /**
+       * deliveryFee - deliveryDiscount - riderFee: the platform’s delivery margin. Signed; a free-delivery promo can make it negative.
+       */
+      deliveryMargin: string;
+      /**
+       * What the store is owed before commission (goods + packaging, minus any store-funded discount). Excludes the delivery fee.
+       */
+      grossAmount: string;
+      /**
+       * storeNetAmount - refundedAmount. Signed: a refund larger than the store net (it can cover the delivery fee too) goes negative.
+       */
+      netAfterRefundsAmount: string;
+      /**
+       * The delivered, unsettled order.
+       */
+      orderId: string;
+      /**
+       * The order’s human number.
+       */
+      orderNumber: string;
+      paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
+      paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      /**
+       * Refunds still pending against this order — not deducted until processed; settle after they decide, or override `refundAmount` knowingly.
+       */
+      pendingRefundAmount: string;
+      /**
+       * Processed refunds against this order so far. Deducted by default when the order is settled.
+       */
+      refundedAmount: string;
+      /**
+       * What the rider earned from the delivery fee.
+       */
+      riderFee: string;
+      /**
+       * grossAmount - commissionAmount.
+       */
+      storeNetAmount: string;
+    };
+    /**
+     * Settlement candidates query. Pages are oldest delivery first (`deliveredAt`, then `orderId`) — settle the oldest money first.
+     */
+    SettlementCandidatesQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only orders delivered on/before this Asia/Kathmandu date, inclusive.
+       */
+      periodEnd?: string;
+      /**
+       * Only orders delivered on/after this Asia/Kathmandu date. Send both period bounds or neither.
+       */
+      periodStart?: string;
+      /**
+       * The store to settle.
+       */
+      storeId: string;
+    };
+    /**
+     * One keyset page of candidates plus whole-filter totals.
+     */
+    SettlementCandidatesResponse: {
+      items: Array<components["schemas"]["SettlementCandidate"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
+      nextCursor: string | null;
+      summary: components["schemas"]["SettlementCandidatesSummary"];
+    };
+    /**
+     * Totals over every candidate matching the filter, not just this page.
+     */
+    SettlementCandidatesSummary: {
+      /**
+       * Sum of candidate commission amounts.
+       */
+      commissionAmount: string;
+      /**
+       * Sum of candidate gross amounts.
+       */
+      grossAmount: string;
+      /**
+       * storeNetAmount - refundedAmount over the whole filter. Signed.
+       */
+      netAfterRefundsAmount: string;
+      /**
+       * Candidates matching the filter, all pages.
+       */
+      orderCount: number;
+      /**
+       * Sum of processed refunds on the candidates.
+       */
+      refundedAmount: string;
+      /**
+       * Sum of candidate store net amounts.
+       */
+      storeNetAmount: string;
+    };
+    /**
+     * One settlement with its orders.
+     */
+    SettlementDetail: components["schemas"]["Settlement"] & ({
+      /**
+       * The batched orders, oldest delivery first.
+       */
+      items: Array<components["schemas"]["SettlementItem"]>;
+    });
+    /**
+     * One order inside a settlement batch, snapshot amounts.
+     */
+    SettlementItem: {
+      /**
+       * The order snapshot commission.
+       */
+      commissionAmount: string;
+      /**
+       * ISO 8601 delivery time of the order.
+       */
+      deliveredAt: string | null;
+      /**
+       * The order snapshot gross copied at batch creation.
+       */
+      grossAmount: string;
+      id: string;
+      /**
+       * grossAmount - commissionAmount.
+       */
+      netAmount: string;
+      orderId: string;
+      /**
+       * The order’s human number.
+       */
+      orderNumber: string;
+      /**
+       * When a failed batch released this order for re-settlement; null while the batch holds it.
+       */
+      releasedAt: string | null;
+    };
+    /**
+     * One keyset page of settlements.
+     */
+    SettlementListResponse: {
+      items: Array<components["schemas"]["Settlement"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
+      nextCursor: string | null;
+    };
+    /**
      * One refund pending for more than 48 hours.
      */
     StalePendingRefund: {
@@ -5917,6 +6262,23 @@ export interface components {
        * Cursor for the next page, or null when the walk is finished.
        */
       nextCursor: string | null;
+    };
+    /**
+     * Store settlement list query. Pages are newest first (`createdAt`, then `id`). Owner and manager only; plain staff answer 403.
+     */
+    StoreSettlementListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only settlements in this status.
+       */
+      status?: "pending" | "processing" | "paid" | "failed";
     };
     /**
      * Staff of the store, oldest first.
@@ -7528,6 +7890,187 @@ export interface operations {
     };
   };
   /**
+   * Create a store settlement batch (admin)
+   *
+   * Admin only. Batches the named delivered orders of one store into a `pending` settlement: the DB copies each order snapshot into an item and derives the header totals (net = gross - commission - refund + adjustment). Every order must belong to the store, be delivered, and fall inside the period, or the whole batch is refused 422 naming the orders; an already-settled order is 409 `SETTLEMENT_CONFLICT` naming them. `refundAmount` defaults to the orders’ processed refunds; the net may reach zero, never below. The body `idempotencyKey` is scoped to the store: first request 201, a replay with the same payload 200 with the original settlement, the same key with a different payload 409 `IDEMPOTENCY_CONFLICT`. Cookie-authenticated callers must send the CSRF header.
+   */
+  adminCreateSettlement: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateSettlementBody"];
+      };
+    };
+    responses: {
+      /**
+       * Idempotent replay: the settlement the key created.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["Settlement"];
+        };
+      };
+      /**
+       * The settlement batch, totals derived.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["Settlement"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SETTLEMENT_CONFLICT` (an order is already settled; params name the orders) or `IDEMPOTENCY_CONFLICT` (the key already created a different batch). Nothing was settled.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Fail a store settlement (release its orders)
+   *
+   * Admin only. `pending`/`processing` → `failed`; the required `reason` is stored on the batch and shown to the store, and its orders are released back to the candidates list for re-settlement. The batch remains as history with its totals. Failing a paid/failed settlement is 409 `SETTLEMENT_STATUS_CONFLICT`. Cookie-authenticated callers must send the CSRF header.
+   */
+  adminFailSettlement: {
+    parameters: {
+      path: {
+        /**
+         * The settlement id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["FailSettlementBody"];
+      };
+    };
+    responses: {
+      /**
+       * The failed settlement; orders released.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["Settlement"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such settlement for this caller.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SETTLEMENT_STATUS_CONFLICT`: the settlement is already decided (params carry `fromStatus`); paid is immutable and failed is final, never re-stamped.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Process a rider payout (mark paid)
    *
    * Admin only. `requested`/`processing` → `paid`, recording the optional transaction `reference`; the DB guard refuses unless the amount equals the linked earnings, which flip to `paid` with it. An already-decided payout is 409 `PAYOUT_STATUS_CONFLICT` — double-process never re-stamps. The body may be empty. Cookie-authenticated callers must send the CSRF header.
@@ -7584,6 +8127,95 @@ export interface operations {
       };
       /**
        * `PAYOUT_STATUS_CONFLICT`: the payout is already decided (params carry `fromStatus`); double-process is refused, never re-stamped.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Process a store settlement (mark paid)
+   *
+   * Admin only. `pending`/`processing` → `paid`, recording the optional transaction `reference` shown to the store. A paid settlement is immutable and a failed one final: deciding either is 409 `SETTLEMENT_STATUS_CONFLICT` — double-process never re-stamps. The body may be empty. Cookie-authenticated callers must send the CSRF header.
+   */
+  adminProcessSettlement: {
+    parameters: {
+      path: {
+        /**
+         * The settlement id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["ProcessSettlementBody"];
+      };
+    };
+    responses: {
+      /**
+       * The paid settlement.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["Settlement"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such settlement for this caller.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `SETTLEMENT_STATUS_CONFLICT`: the settlement is already decided (params carry `fromStatus`); paid is immutable and failed is final, never re-stamped.
        */
       409: {
         content: {
@@ -12331,6 +12963,74 @@ export interface operations {
     };
   };
   /**
+   * Read one store settlement (admin)
+   *
+   * Admin only. The batch, its store, and the orders it holds (snapshot amounts; a failed batch’s items carry `releasedAt`).
+   */
+  getAdminSettlement: {
+    parameters: {
+      path: {
+        /**
+         * The settlement id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The settlement with its orders.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SettlementDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such settlement for this caller.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one store (admin)
    *
    * Admin only. Full profile plus owner and product/staff counts.
@@ -14307,6 +15007,78 @@ export interface operations {
     };
   };
   /**
+   * Read one of my store’s settlements
+   *
+   * Store owner and manager only — financial visibility. Plain staff answer 403; another store’s settlement is the same 404 as a missing one. The batch plus its orders (a failed batch shows its reason and released items). Admins may read here too.
+   */
+  getStoreSettlement: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+        /**
+         * The settlement id.
+         */
+        settlementId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The settlement with its orders.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SettlementDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN`: plain staff cannot see store finances, or the role cannot reach this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such settlement for this caller.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one upload grant
    *
    * The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.
@@ -15216,6 +15988,178 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["AdminRiderListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List unsettled delivered orders for a store (admin)
+   *
+   * Admin only. Delivered orders not yet settled (`v_order_settlement` where not settled), oldest delivery first, optionally bounded to a settlement period (Asia/Kathmandu dates, both bounds or neither). Each row carries the full breakdown: store gross, commission, store net, customer total, delivery fee/discount, rider fee, delivery margin, processed and pending refunds, and net after refunds. The summary totals the whole filter, not just the page.
+   */
+  listAdminSettlementCandidates: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only orders delivered on/before this Asia/Kathmandu date, inclusive.
+         */
+        periodEnd?: string;
+        /**
+         * Only orders delivered on/after this Asia/Kathmandu date. Send both period bounds or neither.
+         */
+        periodStart?: string;
+        /**
+         * The store to settle.
+         */
+        storeId: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of candidates plus totals.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SettlementCandidatesResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List store settlements (admin queue)
+   *
+   * Admin only. Keyset pages oldest first; `status=pending` is the process queue, filterable by store.
+   */
+  listAdminSettlements: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only settlements in this status. Omit for every settlement; `status=pending` is the process queue.
+         */
+        status?: "pending" | "processing" | "paid" | "failed";
+        /**
+         * Only this store’s.
+         */
+        storeId?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of settlements.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SettlementListResponse"];
         };
       };
       /**
@@ -17154,6 +18098,95 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["PublicStoreListResponse"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List my store’s settlements
+   *
+   * Store owner and manager only — financial visibility. Plain staff answer 403; another store’s people answer 404. Keyset pages newest first, filterable by status. Admins may read here too.
+   */
+  listStoreSettlements: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only settlements in this status.
+         */
+        status?: "pending" | "processing" | "paid" | "failed";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of settlements.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SettlementListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN`: plain staff cannot see store finances, or the role cannot reach this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store for this caller.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
       /**
@@ -21296,7 +22329,10 @@ export const OPERATION_ROUTES = {
   adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
   adminAssignOrder: { method: "POST", path: "/api/v1/admin/orders/{id}/assign" },
   adminCloseStore: { method: "POST", path: "/api/v1/admin/stores/{id}/close" },
+  adminCreateSettlement: { method: "POST", path: "/api/v1/admin/settlements" },
+  adminFailSettlement: { method: "POST", path: "/api/v1/admin/settlements/{id}/fail" },
   adminProcessRiderPayout: { method: "POST", path: "/api/v1/admin/rider-payouts/{id}/process" },
+  adminProcessSettlement: { method: "POST", path: "/api/v1/admin/settlements/{id}/process" },
   adminRecordCodRemittance: { method: "POST", path: "/api/v1/admin/riders/{id}/cod-remittance" },
   adminRejectRiderKyc: { method: "POST", path: "/api/v1/admin/riders/{id}/kyc/reject" },
   adminRejectRiderPayout: { method: "POST", path: "/api/v1/admin/rider-payouts/{id}/reject" },
@@ -21358,6 +22394,7 @@ export const OPERATION_ROUTES = {
   getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
   getAdminRider: { method: "GET", path: "/api/v1/admin/riders/{id}" },
   getAdminRiderPayout: { method: "GET", path: "/api/v1/admin/rider-payouts/{id}" },
+  getAdminSettlement: { method: "GET", path: "/api/v1/admin/settlements/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
   getCart: { method: "GET", path: "/api/v1/me/cart" },
@@ -21389,6 +22426,7 @@ export const OPERATION_ROUTES = {
   getStoreOrder: { method: "GET", path: "/api/v1/stores/{id}/orders/{orderId}" },
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getStoreReturn: { method: "GET", path: "/api/v1/stores/{id}/returns/{returnId}" },
+  getStoreSettlement: { method: "GET", path: "/api/v1/stores/{id}/settlements/{settlementId}" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   getWallet: { method: "GET", path: "/api/v1/me/wallet" },
   goRiderOffline: { method: "POST", path: "/api/v1/me/rider/offline" },
@@ -21401,6 +22439,8 @@ export const OPERATION_ROUTES = {
   listAdminRefunds: { method: "GET", path: "/api/v1/admin/refunds" },
   listAdminRiderPayouts: { method: "GET", path: "/api/v1/admin/rider-payouts" },
   listAdminRiders: { method: "GET", path: "/api/v1/admin/riders" },
+  listAdminSettlementCandidates: { method: "GET", path: "/api/v1/admin/settlements/candidates" },
+  listAdminSettlements: { method: "GET", path: "/api/v1/admin/settlements" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
@@ -21425,6 +22465,7 @@ export const OPERATION_ROUTES = {
   listStoreReturns: { method: "GET", path: "/api/v1/stores/{id}/returns" },
   listStoreReviews: { method: "GET", path: "/api/v1/stores/{id}/reviews" },
   listStores: { method: "GET", path: "/api/v1/stores" },
+  listStoreSettlements: { method: "GET", path: "/api/v1/stores/{id}/settlements" },
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },

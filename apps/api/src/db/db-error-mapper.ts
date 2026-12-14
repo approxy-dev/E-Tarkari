@@ -263,6 +263,21 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/does not match the earnings linked to it/i, 'PAYOUT_STATUS_CONFLICT'],
   [/payout amount cannot be zero/i, 'VALIDATION_ERROR'],
   [/paid rider earnings are immutable/i, 'PAYOUT_STATUS_CONFLICT'],
+  // Store settlement prose (T6.09, G3): fill_store_payout_item,
+  // guard_store_payout_item_delete (0001) and the 0015 item-update
+  // guard / derive-net state machine, verbatim. The service
+  // pre-checks every one under the store row lock and answers the
+  // same codes with order ids in params first; these rows are the
+  // backstops behind a writer outside that lock. 'order belongs
+  // to another store' must not be swallowed by the offer row
+  // above ('offer belongs to another store' — distinct subject).
+  [/only delivered orders can be settled/i, 'VALIDATION_ERROR'],
+  [/order belongs to another store/i, 'VALIDATION_ERROR'],
+  [/payout is locked \(status/i, 'SETTLEMENT_STATUS_CONFLICT'],
+  [/(?:paid|failed) store payouts are immutable/i, 'SETTLEMENT_STATUS_CONFLICT'],
+  [/invalid store payout transition/i, 'SETTLEMENT_STATUS_CONFLICT'],
+  [/store payout item amounts are immutable/i, 'SETTLEMENT_STATUS_CONFLICT'],
+  [/can only be released from a failed payout/i, 'SETTLEMENT_STATUS_CONFLICT'],
 ];
 
 /**
@@ -335,6 +350,20 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // lock serialises the API's writers, so reaching it is a
   // replay conflict, exactly like payments.
   [/chk_rider_payout_|rider_payouts_.*_check|rider_earnings_.*_check/i, 'VALIDATION_ERROR'],
+  // Store settlement (T6.09): the active-item partial unique is
+  // the settle-exactly-once rule — its violation is the 409 the
+  // service answers first under the store lock (the concurrent
+  // create's loser reaches it only through a writer outside that
+  // lock). The CHECKs (net/period/item-net, the 0015 non-blank
+  // key) are validation backstops, ahead of the idempotency row:
+  // chk_store_payout_idempotency_key contains 'idempotency' but
+  // is a blank-key failure, not a replay. The idempotency unique
+  // itself (uq_store_payout_idempotency) lands on that row.
+  [/uq_store_payout_item_order_active/i, 'SETTLEMENT_CONFLICT'],
+  [
+    /chk_store_payout_|chk_payout_net|chk_payout_period|chk_item_net|store_payouts_.*_check|store_payout_items_.*_check/i,
+    'VALIDATION_ERROR',
+  ],
   [
     /uq_order_idem|idempotency|uq_wallet_txn_payment|uq_payment_provider_txn/i,
     'IDEMPOTENCY_CONFLICT',

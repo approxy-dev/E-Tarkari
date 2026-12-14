@@ -652,6 +652,34 @@ export const AUDIT_ACTIONS = {
    * remitted, reference, COD outstanding after.
    */
   codRemit: 'cod.remit',
+  /**
+   * An admin created a store settlement batch (T6.09). The DB
+   * trigger snapshots the insert as `store_payouts.insert`
+   * (entity `store_payouts`, idempotency key redacted by 0015);
+   * this API row is the creation record beside it — the
+   * `payout.request` pairing — carrying the batch facts. Data:
+   * store id, period, gross/commission/refund/adjustment/net,
+   * orders count, whether the refund amount was derived from
+   * processed refunds, the note — never the idempotency key. An
+   * idempotent replay writes no second row.
+   */
+  settlementCreate: 'settlement.create',
+  /**
+   * An admin processed a store settlement to `paid` (T6.09).
+   * The trigger snapshots the status flip as
+   * `store_payouts.update` beside it; this row is the decision
+   * record carrying the reference. Data: store id, net amount,
+   * from/to status, reference, orders count.
+   */
+  settlementProcess: 'settlement.process',
+  /**
+   * An admin failed a store settlement (T6.09), releasing its
+   * orders for re-settlement. Same trigger pairing as
+   * `settlementProcess`. Data: store id, net amount, from/to
+   * status, the reason (also stored on the settlement for the
+   * store), orders released.
+   */
+  settlementFail: 'settlement.fail',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -663,7 +691,8 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
  * `review` at T5.08, `rider` at T6.01,
- * `assignment` at T6.04, `payout` at T6.08). Note the DB triggers write entity_type
+ * `assignment` at T6.04, `payout` at T6.08, `settlement` at
+ * T6.09). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -685,7 +714,8 @@ export type AuditEntityType =
   | 'review'
   | 'rider'
   | 'assignment'
-  | 'payout';
+  | 'payout'
+  | 'settlement';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

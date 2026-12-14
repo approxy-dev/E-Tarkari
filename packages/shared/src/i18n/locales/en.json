@@ -148,7 +148,9 @@
     "DELIVERY_CODE_LOCKED": "Too many incorrect delivery codes for this order. Verification is locked; contact the store for help.",
     "PAYOUT_EXCEEDS_BALANCE": "This payout is more than your available balance. Hand in any cash you collected, then try again.",
     "PAYOUT_STATUS_CONFLICT": "This payout cannot be changed in its current state.",
-    "COD_REMITTANCE_EXCEEDS_OUTSTANDING": "This amount is more than the cash this rider still has to hand in."
+    "COD_REMITTANCE_EXCEEDS_OUTSTANDING": "This amount is more than the cash this rider still has to hand in.",
+    "SETTLEMENT_CONFLICT": "Some of these orders are already settled and cannot be settled again.",
+    "SETTLEMENT_STATUS_CONFLICT": "This settlement cannot be changed in its current state."
   },
   "units": {
     "kg": "kg",

@@ -738,6 +738,41 @@ export const RATE_LIMITS = {
    * references and rider phone numbers.
    */
   adminPayoutReads: { bucket: 'adminPayoutReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin settlement reads (T6.09): candidates, the queue and
+   * detail, at the admin payout-read bound — the answers carry a
+   * store's full money breakdown per order.
+   */
+  adminSettlementReads: {
+    bucket: 'adminSettlementReads',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 60,
+  },
+  /**
+   * Admin settlement mutations (T6.09): create, process and fail
+   * share one per-user bucket, sized like the admin payout
+   * decisions — batches are built by hand, not a loop a stolen
+   * admin session should move money through. Idempotent replays
+   * spend it too — a retry storm is still a storm.
+   */
+  adminSettlementMutations: {
+    bucket: 'adminSettlementMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Store settlement reads (T6.09): the owner/manager money list
+   * and detail, tighter than the general store reads — financial
+   * history, refreshed when a batch lands, not polled.
+   */
+  storeSettlementReads: {
+    bucket: 'storeSettlementReads',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

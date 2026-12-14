@@ -1585,3 +1585,202 @@ operations), `db:verify` clean (14 migrations, SQL suites 316
 passed / 0 failed, hardening 44, concurrency 13). The test
 database was recreated (`pnpm db:test-create`) before the API
 and e2e gates, as in T6.02–T6.07.
+
+---
+
+## 9. T6.09 — Store settlement
+
+Migration `0015_store_settlement.sql` (§9.1): the money
+machinery is 0001's, but fail-release, idempotency and the
+note/reason needed schema. Eight operations: admin
+`GET /admin/settlements/candidates?storeId`,
+`POST /admin/settlements`, `GET /admin/settlements`,
+`GET /admin/settlements/:id`,
+`POST /admin/settlements/:id/process|fail`; store
+`GET /stores/:id/settlements`,
+`GET /stores/:id/settlements/:settlementId`.
+`src/modules/settlements/settlement.*` (rules, repository,
+wire, service) plus `admin/admin-settlements.controller.ts` and
+`stores/store-settlements.controller.ts` sharing the stateless
+service. Two new error codes (88 codes): `SETTLEMENT_CONFLICT`
+(409), `SETTLEMENT_STATUS_CONFLICT` (409), en+ne. OpenAPI
+regenerated (150 paths, 197 operations) with the shared client;
+role matrix gained the eight answers (candidates without a
+storeId 422, create/fail empty bodies 422, admin queue 200,
+dummy settlement 404, dummy store reads 404 for every allowed
+role). Rate limits `adminSettlementReads` 60/min,
+`adminSettlementMutations` 60/15 min, `storeSettlementReads`
+60/min per user. CSRF on every mutation.
+
+Schema ground truth first: `store_payouts` is the batch header
+(period dates, gross/commission/refund/adjustment, derived net,
+`pending|processing|paid|failed`, reference, processed_by/at);
+`store_payout_items` copies the order snapshot by trigger
+(delivered-only, same-store, pending payout), header
+gross/commission derive from items, net derives in the header
+trigger, and `UNIQUE(order_id)` settles an order exactly once.
+`v_order_settlement` lists delivered orders with the store
+money excluding delivery fee (gross, commission, net, customer
+total, delivery fee/discount, rider fee, delivery margin) and
+an `is_settled` flag. Refunds do not touch the snapshot: a
+processed refund is money already returned to the customer, so
+it must come out of what the store is paid — the header's
+`refund_amount` is that deduction, and nothing derived it.
+There are no bank/payout-account fields on `stores`, so there
+is nothing to mask; `reference` is the admin's own transaction
+reference, shown to the store. Verified grants: `app_backend`
+holds SELECT/INSERT/UPDATE on both payout tables and SELECT on
+the view (0002 revokes only DELETE).
+
+### 9.1 Migration 0015: fail releases, idempotency, note/reason
+
+The trap: 0001's `UNIQUE(order_id)` plus the 0002 DELETE
+revoke mean a failed batch would lock its orders forever — the
+store could never be paid for them. Items gain `released_at`;
+the unique becomes the partial `uq_store_payout_item_order_
+active` (one active item per order), and the view's
+`is_settled` ignores released items. Releasing is an UPDATE
+(which `app_backend` already holds), never a DELETE, and a new
+guard trigger allows it only NULL → timestamp on a `failed`
+payout with the snapshot amounts immutable — a bug cannot
+un-settle a pending or paid batch. The failed header keeps its
+totals and items as history. `note` (create note) and
+`failure_reason` (shown to the store, the rider-reject
+precedent) are new columns; neither existed. Idempotency
+follows §3 rule 11 and T6.08: `idempotency_key` scoped to the
+store by partial unique, audit triggers recreated redacting
+it. `store_payouts_derive_net` is replaced with the state
+machine completed: paid and failed are both final and
+immutable (money and store), transitions outside
+pending → processing → paid/failed refuse, failed stamps
+`processed_at` like paid. Queue/store list indexes added; the
+new guard function's default PUBLIC EXECUTE is revoked (the
+0004/0011 pattern — `db:verify` caught its absence first).
+
+### 9.2 Candidates, period, and the refund deduction
+
+Candidates are `v_order_settlement WHERE NOT is_settled` for
+one store, keyset oldest delivery first, with an optional
+period filter (both Kathmandu dates or neither, ≤ 366 days).
+Each row carries the view's breakdown plus `refundedAmount`
+(processed refunds), `pendingRefundAmount` (not yet deducted —
+settle after they decide, or override knowingly) and
+`netAfterRefundsAmount` (signed: a refund can cover the
+delivery fee too). The response summary totals the whole
+filter, not just the page, so the console can show the batch
+value before selection. An unknown/deleted store is 404; a
+suspended or closed store still settles — the money is owed
+regardless of trading status.
+
+The create period is required and binding: Kathmandu dates,
+end not in the future, and every order delivered inside it —
+the label cannot lie about the batch. `orderIds` is 1–200,
+duplicates refused at the schema. The whole batch stands or
+falls together: missing / another store's / undelivered /
+outside-period orders refuse 422 naming the orders (first
+category present), an already-settled order is 409
+`SETTLEMENT_CONFLICT` naming them so the console can drop
+those and retry. `refundAmount` omitted derives from the
+selected orders' processed refunds; explicit overrides (a
+platform-funded refund is the admin's call). Bounds, judged in
+BigInt paisa: refund ≥ 0, |adjustment| ≤ batch gross (it
+corrects this batch, not a free-form transfer), net ≥ 0 —
+zero is a real record (fully refunded), negative has no
+carry-forward ledger to owe against. Refunds processed after
+a batch is created are not clawed back by it: fail + recreate
+before processing, or an adjustment on a later batch.
+
+### 9.3 Idempotency, decisions, visibility
+
+The body `idempotencyKey` is judged under the store row lock
+before any order check (the payments rule): same key + same
+payload replays the batch with 200 whatever state it reached;
+same key + different payload is 409 `IDEMPOTENCY_CONFLICT`.
+Order ids compare as a set; an omitted `refundAmount` matches
+whatever was derived at creation (re-deriving at replay time
+would judge the past by today's refunds). Lock order
+everywhere is store row → settlement row → orders/items in id
+order, so concurrent creates serialise: same key into create +
+replay, overlapping orders into one batch + `SETTLEMENT_
+CONFLICT` (e2e races both). The partial unique is the backstop,
+not the plan.
+
+Process marks `pending`/`processing` → `paid` with an optional
+`reference`. There is no start-processing verb — `processing`
+rows set by ops are decidable, the API never parks a batch
+there (T6.08). Fail requires a reason, stored in
+`failure_reason` where the store reads it, and releases the
+items in the same transaction (status first — the 0015 guard
+only releases from a failed payout). Double-process,
+fail-after-paid, process-after-fail and every decided state
+are 409 `SETTLEMENT_STATUS_CONFLICT`, never idempotent
+re-stamps.
+
+Financial visibility is owner + manager: plain staff answer
+403 on the store reads (the store was listed to them — the
+staff-list precedent), another store's owner/staff answer the
+ownership 404, and a settlement of another store under one's
+own store id is the same 404. Admins may use the store reads
+too, as with `GET /stores/:id`. The admin queue is oldest
+first (`status=pending` is the process queue, filterable by
+store); the store list is newest first. Detail carries the
+items with snapshot amounts and `releasedAt`.
+
+### 9.4 Audit ownership, error mapping (G3)
+
+The triggers snapshot inserts/status flips as
+`store_payouts.insert`/`update` (entity `store_payouts`, key
+redacted), so the API writes the decision rows beside them
+(§3 rule 8, the `payout.request` pairing):
+`settlement.create` (store, period, amounts, refund-derived
+flag, orders count, note), `settlement.process` (from/to,
+reference), `settlement.fail` (reason, orders released) —
+entity `settlement`, never the idempotency key. A replay
+writes nothing. E2E counts the rows and asserts the absence.
+`db-error-mapper.ts` gained the settlement prose, one unit
+test per message: undelivered/cross-store → `VALIDATION_ERROR`,
+locked/immutable/invalid-transition/item-guard →
+`SETTLEMENT_STATUS_CONFLICT`; the active-item unique →
+`SETTLEMENT_CONFLICT`, the CHECKs → `VALIDATION_ERROR` (ahead
+of the generic idempotency row, the `chk_payment_` precedent)
+and `uq_store_payout_idempotency` → `IDEMPOTENCY_CONFLICT`.
+
+### 9.5 Tests and verification
+
+New: `settlement.rules.test.ts` (12: period arithmetic, amount
+bounds, decision verdicts, replay comparison),
+`settlement.service.test.ts` (15: derived/explicit refund,
+whole-batch refusals, settled conflict, negative-net and
+future-period refusals, replay/key conflict, process/fail
+judging, owner/manager/staff/cross-store visibility), mapper
+prose/constraints (1 test, 10 messages + 6 constraints), audit
+catalog entries, role-matrix entries, shared dispatch count
+189 → 197, `db/tests/0015_store_settlement.test.sql` (11:
+columns, partial uniques, view release rule, indexes, guards,
+audit redaction, 0001 triggers armed), and
+`test/store-settlement.e2e.test.ts` (4 tests, Biratnagar
+fixtures, 90.00 store net per delivery: candidates exact incl.
+a 30.00 processed refund with summary/period/keyset, create
+totals equal snapshot sums with derived refund, replay 200 /
+key conflict 409, same order twice 409, owner+manager read /
+staff 403 / cross-store 404, process paid immutable with
+audit rows counted and key absent; other-store order refused
+whole, fail releasing for re-settlement with reason visible;
+concurrent overlapping creates one-wins and same-key
+create+replay; validation/role guards).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, shared 85 passed,
+`shared:check-i18n` 88 codes en+ne, `openapi:check` and
+`check:api-types` clean (150 paths, 197 operations),
+`db:verify` clean (15 migrations, SQL suites 327 passed / 0
+failed, hardening 44, concurrency 13), the new e2e 4 passed.
+The full API gate ran 3115 passed / 19 skipped (203 files)
+with one failure in `payment-initiation.e2e` that passes
+alone (9/9) — a parallel-load flake in a suite this task did
+not touch; the clean rerun and the full e2e gate were
+interrupted by a runtime restart that took PostgreSQL and
+pnpm off the box, so both remain to be re-run by the parent
+before commit. The test database was recreated
+(`pnpm db:test-create`) before the API gate, as in
+T6.02–T6.08.
