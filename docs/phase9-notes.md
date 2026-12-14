@@ -537,3 +537,144 @@ and the shell-level `components/pending-orders.tsx` (badge/sound).
   hearing the beep and weighing with Enter only) is still worth
   doing. Prepaid over-weigh refusal is unit-tested client-side and
   enforced server-side, but the smoke drove COD only.
+
+---
+
+## 5. T9.05 — Store money UI
+
+Offers CRUD + approval status, settlements list/detail and the sales
+report, on the T4.06/T6.09/report APIs as they stand. No API change,
+no new dependencies. Pure logic lives in
+`apps/admin/src/lib/store-money.ts` (permission predicates, offer
+validation mirroring the merged-state rules, Kathmandu wall-clock
+conversion, material-edit detection, signed BigInt-paisa money,
+settlement reconciliation, sales range rules + CSV); screens are
+`components/offers.tsx`, `components/settlements.tsx`,
+`components/sales.tsx` and shared `components/money-shared.tsx`
+(formatters/badges). Routes `/offers`, `/settlements`,
+`/settlements/[settlementId]`, `/sales` replace their T9.01
+placeholders.
+
+### 5.1 Decisions where the roadmap was silent
+
+- **Role mirror is per endpoint, checked against the operation
+  descriptions**: offer management reads answer any store member, so
+  plain staff see offers read-only (writes owner/manager, 403 —
+  controls not rendered, notice shown); settlements are
+  owner/manager only (nav hidden for staff, direct URL — list and
+  detail — answers the forbidden panel, API 403); the sales page
+  stays owner/manager in the console even though the endpoint would
+  answer plain staff (the T9.01 stricter-UI decision; the smoke
+  asserts the endpoint's 200 so the gap is on record, and the page
+  carries no commission/net figures either way). Managers get full
+  money access, matching the API. An admin typing `/offers` or
+  `/settlements` gets the placeholder — the platform variants
+  (approval queue, settlement creation) are T9.07; `/sales` is a
+  store section, so admin gets the forbidden panel.
+- **Offer form sends the full merged state** on PATCH. The API
+  compares values, so restating unchanged fields is a no-op and an
+  `isActive`-only change never re-pends; a material edit of an
+  approved/rejected offer shows a warning before saving and the
+  saved-note says it went back for approval when the response
+  confirms `pending`. `isMaterialOfferEdit` mirrors
+  `changedOfferFields` client-side for that warning. Deactivate is
+  the DELETE (confirm step, approval untouched); reactivate is the
+  `isActive: true` PATCH. `fundedBy` is never sent (store-funded by
+  rule).
+- **Rejected offers show no reason, because the API exposes none**:
+  `OfferResponse` has `approval`/`approvedBy` but no decision
+  reason (it lives only in the admin audit log, like the T9.02
+  store-status gap). The UI names the state, directs the owner to
+  support, and offers the edit-to-resubmit path. If T9.07 wants
+  owners to see reasons, the API needs a field.
+- **Validity windows are typed in Kathmandu wall-clock**
+  (`datetime-local`, fixed UTC+05:45 arithmetic — no tz database,
+  impossible dates refused rather than rolled) and sent as ISO
+  instants; list rendering shows Kathmandu time. Targets are a
+  one-kind picker (all / products walked from the management list /
+  category tree with depth); switching kind clears the other kind's
+  ids, and targets no longer listed (deleted product, deactivated
+  category) stay visible and removable instead of being silently
+  dropped on save. Usage limits are explicit: empty = unlimited,
+  new offers start at 1 per customer (the API default, shown rather
+  than implied).
+- **Settlements render the server's figures as sent** (gross,
+  commission, refunds, adjustment, net — signed decimal strings,
+  BigInt paisa for the reconcile cross-check line only, never a
+  recomputed total). The store's commission rate is shown read-only
+  with the set-by-platform explanation. `reference` is the payment
+  reference an admin recorded for the store to reconcile against;
+  there is no `account_ref`/bank field on the wire to mask. Detail
+  rows show order number, delivered time, gross/commission/net and
+  the released-for-re-settlement badge on failed batches.
+- **Sales report**: Kathmandu-day range with 7/30/90-day presets,
+  client validation mirroring the endpoint (inverted/over-366-day
+  refused with the reason before any request), server totals
+  authoritative, daily table newest-first (CSV keeps the server's
+  oldest-first order), top products with quantities. The CSV is
+  generated client-side from the already-fetched report (roadmap
+  exit note: exports beyond CSV of reports are out of scope; no new
+  endpoint). Headers are fixed English column names matching the
+  API fields — a data file, not UI copy.
+- i18n: `console.offers.*`, `console.settlements.*` and
+  `console.sales.*` en+ne; Nepali machine-written and unreviewed,
+  as before. Orange is accent-700 text for the discount figure
+  (offers/prices, its reserved use); status is never colour alone.
+
+### 5.2 Verification (exact counts)
+
+- Admin unit tests: **117 passed** (9 files; 24 new in
+  `store-money.test.ts` — permission mirror, signed paisa,
+  Kathmandu conversion incl. impossible-date refusal, offer
+  validation per discount type/free-delivery cap/code/window/usage
+  limits/targets incl. Devanagari digits and refuse-not-round,
+  create/update bodies incl. no `fundedBy`, material-edit detection,
+  window state, settlement reconciliation + item net sum, sales
+  range/presets/CSV exact output, money i18n coverage en+ne).
+  Nav tests already pinned staff money-nav absence and URL-forcing
+  refusal for `settlements`/`sales` (T9.01) and still pass.
+- Repo-wide `pnpm lint` (6/6; admin hardcoded-string gate ok, 47
+  tsx files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne). Admin
+  build green: `/offers` 197 kB, `/settlements` +
+  `/settlements/[settlementId]` 191 kB, `/sales` 191 kB first load;
+  console restarted on the new build, all four routes 200, unknown
+  section still 404. Prettier clean on changed files.
+- Live API smoke (scripted HTTP with the console `Origin` header,
+  exact calls the UI makes, **69 passed, 0 failed**): owner OTP →
+  register → create store (commission rate 10.00 copied) →
+  `create-admin` CLI admin → enrollment-required login → TOTP
+  enroll → approve → open → tier → product/variant/restock → staff
+  - manager provisioned, reset-password first logins → invalid
+    offers refused with field errors (150% 422, free-delivery cap
+    422, ends≤starts 422) → owner creates offer **pending** →
+    duplicate code 409 `COUPON_CODE_TAKEN` → pending-filter
+    management list shows it, public list hides it → **staff reads
+    offers, create/edit/deactivate all 403** → manager creates offer
+    → admin rejects → owner sees `rejected` (asserted: no reason
+    field on the wire) → edit resubmits to pending → admin approves →
+    public list shows it → material edit re-pends → re-approve →
+    deactivate (approval untouched) → reactivate without re-approval
+    → product-targeted offer → customer COD order 2 kg (250.00) →
+    staff accept/preparing/weigh/ready → rider KYC/online/claim/
+    pickup/code/delivered → **sales today exact: revenue 200.00,
+    delivered 1, placed 1, daily row + top product (200.00,
+    2.000 kg)** → manager sales 200, staff sales endpoint 200
+    (stricter-UI gap, above), inverted range 422 → owner settlements
+    empty, **staff list 403** → admin candidates (gross 200.00) →
+    admin creates settlement (gross 200.00, commission 20.00, net
+    180.00) → owner pending list + detail (one item, exact net,
+    period) → manager detail 200, **staff detail 403** → admin
+    processes paid with reference → owner paid list shows it.
+    Earlier smoke attempts hit a bad phone prefix and then the
+    per-IP OTP daily cap (30/day, exhausted by the day's T9.03–T9.05
+    smokes); the dev API was restarted with the cap raised in its
+    dev-only `/tmp/api.env` (`OTP_DAILY_CAP_PER_IP=200`) and the
+    recorded run is the clean one. Smoke fixtures remain in the dev
+    DB, as before.
+- Not verified: real-browser interaction (no browser here) — form
+  behaviour, target picker, CSV download and the staff forbidden
+  panel rendering are covered by the pure-logic/nav tests plus the
+  HTTP smoke of the exact endpoints; a human pass over `/offers`,
+  `/settlements` and `/sales` (including as staff, typing the URLs)
+  is still worth doing.
