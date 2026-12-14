@@ -1634,3 +1634,122 @@ exact-count authorities and both are green. Pinned lists that
 moved: none — operation count, error codes and role matrix are
 unchanged; the generated client diff is the two description
 fixes only.
+
+---
+
+## 11. Phase 7 exit
+
+The exit smoke is permanent: `test/phase7-smoke.e2e.test.ts`
+(1 test) — the roadmap §9 back-office journey end to end
+through the public API, with exact counts and money at every
+step. One admin, one owner, one customer, one seeded-like
+store and one seeded approved rider (onboarding/KYC is the
+phase 6 smoke's story; the rider still comes online, accepts,
+picks up, verifies and delivers through the API), one COD
+order carrying the whole story: 2 kg at 120 = 240.00 goods +
+60.00 delivery fee = **300.00**, store commission 12% =
+28.80, rider at 80% of the fee = 48.00, delivery margin
+12.00.
+
+- **Queues baseline, order placed, store notified.** All ten
+  queues answer counts and oldest-wait instants only (refund
+  `staleCount` and stale-ready `thresholdMinutes` present),
+  and the reports overview baseline for today is captured in
+  the same breath. The customer signs up by OTP (Nepali by
+  default) and places the COD order; the owner's inbox holds
+  exactly one unread `storeNewOrder` in English ("Order …
+  for Rs. 300.00 is waiting for acceptance"), the customer's
+  exactly one `orderPlaced` in Nepali with the store's Nepali
+  name collapsed into the params.
+- **Accept, inbox, mark read.** The store accepts; the
+  customer's unread count moves 1 → 2 with `orderAccepted`
+  in Nepali newest-first, marking it read answers its
+  `readAt` and returns the badge to exactly 1, and the
+  unread filter then holds only the placement row.
+- **Settings flip, visible and restored.** The admin PATCHes
+  `support_phone` (snapshot taken in `beforeAll`, restored
+  in-test and again in `afterAll` on failure); the PATCH
+  answer, public `GET /app/support` and `GET /app/config`
+  all carry the flipped number immediately, and all three
+  carry the snapshot again after the restore.
+- **Banner live, then removed.** The admin uploads a
+  `banner_image` through the grant flow and creates an active
+  banner linked to the store; the admin answer reads `live`
+  and the public carousel carries it in the public shape
+  only (no `isActive`, no provenance). It is deleted after
+  the audit step (and in `afterAll` on failure) and leaves
+  the carousel — global state never outlives the smoke.
+- **Audit browsing, scoped.** `settings.update` rows are
+  findable by action/actor/entity with the flipped number
+  masked out of the decision payload; the `banner.create`
+  row is exactly one, actor the admin. The owner's store
+  trail contains the order's rows and not the banner, a
+  `entityType=settings` filter on it answers empty, and a
+  foreign store id is the hide-existence 404.
+- **Delivery walk and reports reconcile.** Preparing, weigh
+  the full 2 kg, ready; the dispatch offer carries the exact
+  48.00 fee estimate, and accept/pickup/code-verify/deliver
+  land `paid` with 300.00 COD collected; the customer's
+  inbox gains `orderDelivered` in Nepali. The overview for
+  today moves by exactly this order — placed cohort +1,
+  delivered cohort and delivered status +1, GMV +240.00,
+  commission +28.80, delivery margin +12.00 (exact deltas
+  against the baseline, because the overview is global) —
+  while the store's own sales day is exact outright: 1
+  placed, 1 delivered, revenue 240.00, top product the
+  tomato variant at 2.000 kg / 240.00.
+- **Issue reported, queue moves, users masked.** The
+  customer reports a quality issue on the delivered order:
+  201 with a numeric reference, the admin's inbox gains
+  exactly one unread `orderIssueReported` (order number and
+  the English category label, the description nowhere in
+  it), `supportIssues` increments by exactly one, the admin
+  audit list reads the description back under the reference
+  id, and the store trail's `entityType=support` filter
+  stays empty. Admin user search then finds the customer by
+  full name (exactly one row) and by phone suffix, both
+  answers masked to `+977******` + last four with no email
+  and no fuller number anywhere in the body.
+
+Fixtures are deterministic and isolated: Nepalgunj pins
+(away from the other rider suites, so dispatch candidates
+are only this file's rider), own store/rider/customer,
+unique phone/name/slug per run. Only the store/product/
+stock fixture, the admin/owner accounts and the approved
+rider row are seeded; the customer arrives through the
+public OTP surface. No product bug surfaced — the one
+failure while writing it was the smoke's own category label
+(`Quality problem`, not `Quality`); nothing outside the
+smoke and this section changed.
+
+Verification, exact results (the phase 6 exit gate set plus
+`docs:error-codes:check`): lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 3462 passed / 19
+skipped (237 files; the Redis contract), serial API e2e
+1565 passed (64 files, smoke included), shared 85 passed,
+`shared:check-i18n` 90 codes en+ne, `openapi:check` and
+`check:api-types` clean (170 paths, 221 operations),
+`docs:error-codes:check` clean (90 codes), `db:verify`
+green — 20 migrations, SQL 370 passed across 19 suites,
+hardening 49 checks, concurrency 13 checks. The test
+database was recreated (`pnpm db:test-create`) before the
+API and e2e gates, as in T7.01–T7.10. Flake note, the
+T7.09/T7.10 precedent exactly: three serial e2e attempts
+failed in suites this phase's smoke does not touch
+(payments-report 422s twice, admin-queues list agreement
+once — global-state interference on the shared test
+database), and the fourth serial run is the green 1565
+above; the parallel API run was green outright. The VM's
+`/tmp` (Postgres root and data) had been wiped before the
+gates and was restored from the apt-cache debs per the
+T6.09 recipe before `db:up`/`db:verify`.
+
+**Phase 7 is complete**: T7.01–T7.10 landed, 170 paths /
+221 operations, 90 error codes, 20 migrations. Out of
+scope as the roadmap fixed: email sending, marketing
+campaigns, support ticketing/chat, analytics warehouse.
+Phase 8 (customer web store) is next; it inherits the
+notified, reported, audited back office this smoke proves
+end to end, the public support/config/banner surfaces the
+storefront renders first, and the typed client T7.10
+exemplified for every operation it will call.
