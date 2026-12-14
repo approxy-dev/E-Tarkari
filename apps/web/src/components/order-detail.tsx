@@ -25,8 +25,10 @@ import {
   type ReturnDetail,
   type Review,
 } from '../lib/orders';
+import { isOnlineMethod } from '../lib/online-payment';
 import { EmptyState, SectionError } from './discovery-states';
 import { useI18n } from './i18n-provider';
+import { PayOnlinePanel } from './online-payment-panel';
 import {
   CancelPanel,
   ReorderPanel,
@@ -699,7 +701,21 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <OrderTimeline order={order} />
         <TrackingCard tracking={tracking} error={trackingError} />
         <OrderItems order={order} />
-        <MoneyBreakdown order={order} />
+        <div>
+          <MoneyBreakdown order={order} />
+          {moneyNonZero(order.paymentSummary.amountDue) &&
+          order.status !== 'cancelled' &&
+          order.status !== 'rejected' &&
+          order.status !== 'delivered' ? (
+            <PayOnlinePanel
+              orderId={order.id}
+              preferredMethod={
+                isOnlineMethod(order.paymentSummary.method) ? order.paymentSummary.method : null
+              }
+              showCodeWarning={false}
+            />
+          ) : null}
+        </div>
         <DeliveryCard order={order} />
         <div className="space-y-4">
           <ReorderPanel order={order} />

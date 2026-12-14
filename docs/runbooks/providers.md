@@ -42,16 +42,23 @@ General rules for all four providers:
   There is no server-to-server webhook registration to file with
   either provider for the documented flows; the browser return
   plus our own status check / lookup is the confirmation.
-- **Client handoff is a follow-up.** The API publishes
-  `esewaEnabled` / `khaltiEnabled` in `GET /api/v1/app/config`,
-  but web/mobile checkout and wallet top-up still render
-  eSewa/Khalti disabled coming-soon. Enabling a provider in env
-  makes the API flow live (placement, initiation redirect,
-  verified callback, refund queue); offering it in the apps is
-  separate client work that must land before customers are told
-  to use it. `PAYMENT_RETURN_REDIRECT_URL` optionally points
-  browser returns at a storefront landing page (302 with
-  `paymentId` + `outcome` only).
+- **Client handoff landed (T11.06).** Web and mobile checkout
+  and wallet top-up offer eSewa/Khalti exactly when public
+  config enables them (`esewaEnabled`/`khaltiEnabled`); both
+  flags off renders the disabled coming-soon and the COD pilot
+  is unchanged. Web initiation POSTs eSewa's signed form /
+  navigates to Khalti; mobile opens Khalti's URL and eSewa
+  through the API auto-submit handoff page
+  (`GET /api/v1/webhooks/payments/esewa/handoff`, signature-
+  checked — `Linking.openURL` cannot POST a form). Set
+  `PAYMENT_RETURN_REDIRECT_URL=https://<web-host>/<locale>/payments/return`
+  so browser returns land on the storefront result page, which
+  polls the payment record for the verdict instead of trusting
+  the outcome parameter; mobile polls on return to the
+  foreground. Enabling a provider in env is therefore now
+  sufficient to offer it in the apps — sandbox proof first,
+  as above, and update the store listing copy in the same
+  change (`docs/store-listing.md`, conditional payment copy).
 
 ## 1. Sparrow SMS (OTP + notification SMS)
 

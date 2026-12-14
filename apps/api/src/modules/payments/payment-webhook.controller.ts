@@ -6,6 +6,7 @@ import { RateLimit } from '../../common/decorators/rate-limit.decorator.js';
 import { clientIp } from '../../common/util/ip.js';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AppConfig } from '../../config/config.module.js';
+import { esewaHandoffCsp, renderEsewaHandoffHtml } from './esewa-handoff.js';
 import { PaymentWebhookService, type WebhookAck } from './payment-webhook.service.js';
 
 /**
@@ -39,6 +40,14 @@ import { PaymentWebhookService, type WebhookAck } from './payment-webhook.servic
  * names no payment, so it judges nothing: the attempt stays
  * `pending` until superseded or a verified callback decides
  * it. It only lands the customer.
+ *
+ * `GET /webhooks/payments/esewa/handoff` (T11.06) serves the
+ * auto-submit form page for clients that can only open URLs
+ * (mobile): the caller presents the initiation form's signature,
+ * the service re-derives the form from the stored pending
+ * payment, and this handler renders it (`esewa-handoff.ts`) with
+ * no-store/no-referrer headers — the signature in the URL must
+ * neither be cached nor leak to eSewa as a referrer.
  */
 @Controller('webhooks/payments')
 @Public()
@@ -80,6 +89,27 @@ export class PaymentWebhookController {
       { ip: clientIp(request) },
     );
     this.land(response, ack);
+  }
+
+  @Get('esewa/handoff')
+  @RateLimit(RATE_LIMITS.paymentWebhooks)
+  async handleEsewaHandoff(
+    @Query() query: Record<string, unknown>,
+    @Res() response: Response,
+  ): Promise<void> {
+    const paymentId = typeof query.paymentId === 'string' ? query.paymentId : '';
+    const signature = typeof query.signature === 'string' ? query.signature : '';
+    const redirect = await this.webhook.esewaHandoff(paymentId, signature);
+    response
+      .status(200)
+      .set({
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'content-security-policy': esewaHandoffCsp(redirect.url),
+        'x-content-type-options': 'nosniff',
+      })
+      .send(renderEsewaHandoffHtml(redirect));
   }
 
   @Get('esewa/return/failure')

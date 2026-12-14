@@ -10,8 +10,10 @@ import { recallPlacement } from '../lib/confirmation';
 import { formatCardMoney } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { localePath } from '../lib/i18n';
+import { isOnlineMethod } from '../lib/online-payment';
 import { primaryButtonClass, secondaryButtonClass } from './discovery-states';
 import { useI18n } from './i18n-provider';
+import { PayOnlinePanel } from './online-payment-panel';
 
 /**
  * Order confirmation (T8.05): order number, totals, and the
@@ -203,6 +205,14 @@ export function OrderConfirmation({ orderId }: { orderId: string }) {
           <span>{t('order.total')}</span>
           <span>{formatCardMoney(view.total, locale)}</span>
         </div>
+
+        {isOnlineMethod(view.paymentMethod) && view.paymentStatus !== 'paid' ? (
+          <PayOnlinePanel
+            orderId={orderId}
+            preferredMethod={view.paymentMethod}
+            showCodeWarning={view.deliveryCode !== null}
+          />
+        ) : null}
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href={localePath(locale, `/orders/${orderId}`)} className={primaryButtonClass}>

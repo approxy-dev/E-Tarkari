@@ -1,4 +1,4 @@
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../lib/app-provider';
 import { appVersion } from '../lib/api';
 import { theme } from '../lib/theme';
@@ -11,6 +11,14 @@ import { BrandHeader, LanguageToggle, PrimaryButton, Screen, SecondaryButton } f
  * gate decision is not `proceed` — never a white screen. The
  * support phone from `/app/config` is a tap-to-call action when
  * published; an empty value hides it.
+ *
+ * Force-update (rehearsed T11.06): Android gets an update button
+ * deep-linking the Play listing by package id (`market://` — no
+ * store URL is invented; the id is app.json's). iOS has no App
+ * Store id until the listing exists, so it keeps retry + support
+ * call rather than guessing a URL. Retry re-reads config, so
+ * lowering `min_app_version` server-side un-gates the app without
+ * a reinstall — the rollback lever the release runbook records.
  */
 export function GateScreen() {
   const { gate, t, retryConfig } = useApp();
@@ -60,6 +68,16 @@ export function GateScreen() {
             <Text style={styles.message}>
               {t('mobile.versionLabel', { version: appVersion() })}
             </Text>
+            {Platform.OS === 'android' ? (
+              <PrimaryButton
+                label={t('mobile.updateButton')}
+                onPress={() => {
+                  void Linking.openURL('market://details?id=np.etarkari.app').catch(
+                    () => undefined,
+                  );
+                }}
+              />
+            ) : null}
             <PrimaryButton label={t('common.retry')} onPress={retryConfig} />
             <SupportCall phone={gate.supportPhone} />
           </>

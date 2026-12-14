@@ -586,6 +586,9 @@ export interface paths {
   "/api/v1/uploads/{purpose}/{fileName}": {
     get: operations["getPublicUpload"];
   };
+  "/api/v1/webhooks/payments/esewa/handoff": {
+    get: operations["esewaPaymentHandoff"];
+  };
   "/api/v1/webhooks/payments/esewa/return/failure": {
     get: operations["esewaPaymentReturnFailure"];
   };
@@ -13973,6 +13976,94 @@ export interface operations {
     };
   };
   /**
+   * Auto-submit eSewa form page for URL-only clients
+   *
+   * Re-issues the signed eSewa form for one pending payment as an auto-submit HTML page, for clients that can only open URLs (the mobile app cannot POST the initiation form). The caller presents the initiation form’s `signature`; the form is re-derived from the stored payment and the signature must match it exactly, so the page can only ever re-post that same payment’s form. Nothing is written and no outcome is judged here — the return route decides. A disabled provider answers 501, an unknown or non-eSewa payment 404, a decided attempt 409, a mismatched signature 401. Rate-limited per IP; `no-store` and `no-referrer` so the signature is neither cached nor leaked to eSewa.
+   */
+  esewaPaymentHandoff: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * The pending eSewa payment (its `transaction_uuid`).
+         */
+        paymentId: string;
+        /**
+         * The `signature` field from the initiation redirect.
+         */
+        signature: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The auto-submit form page posting to eSewa.
+       */
+      200: {
+        content: {
+          "text/html": string;
+        };
+      };
+      /**
+       * `UNAUTHORIZED`: the signature does not match this payment’s form.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such eSewa payment.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PAYMENT_STATUS_CONFLICT`: the attempt is already decided or was never handed out.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: eSewa is disabled.
+       */
+      501: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Browser return from a failed eSewa payment
    *
    * eSewa’s `failure_url`. It carries no documented signed payload and names no payment, so it judges nothing: the attempt stays `pending` until superseded or a verified callback decides it. Answers a JSON acknowledgement, or a 302 to `PAYMENT_RETURN_REDIRECT_URL` with `outcome=failed` when configured.
@@ -25810,6 +25901,7 @@ export const OPERATION_ROUTES = {
   discardStoreBatch: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   dropRiderOrder: { method: "POST", path: "/api/v1/me/rider/orders/{id}/drop" },
+  esewaPaymentHandoff: { method: "GET", path: "/api/v1/webhooks/payments/esewa/handoff" },
   esewaPaymentReturnFailure: { method: "GET", path: "/api/v1/webhooks/payments/esewa/return/failure" },
   failAdminRefund: { method: "POST", path: "/api/v1/admin/refunds/{id}/fail" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },

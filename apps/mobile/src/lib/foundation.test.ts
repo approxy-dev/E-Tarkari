@@ -97,6 +97,35 @@ describe('config gate decision', () => {
     ).toBe('force-update');
   });
 
+  it('rehearsal shape (T11.06): shipped 1.0.0 gated by a raised minimum, freed by lowering it', () => {
+    // The smoke rehearsal flips min_app_version to 99.0.0 through
+    // the admin API: both platforms must gate the shipped version.
+    const raised = { ...baseConfig, minAppVersion: { android: '99.0.0', ios: '99.0.0' } };
+    expect(decideConfigGate({ status: 'loaded', config: raised }, '1.0.0', 'android')).toEqual({
+      kind: 'force-update',
+      supportPhone: '+9779800000000',
+      minVersion: '99.0.0',
+    });
+    expect(decideConfigGate({ status: 'loaded', config: raised }, '1.0.0', 'ios').kind).toBe(
+      'force-update',
+    );
+    // Maintenance still wins while both are flipped.
+    const both = { ...raised, maintenanceMode: true };
+    expect(decideConfigGate({ status: 'loaded', config: both }, '1.0.0', 'android').kind).toBe(
+      'maintenance',
+    );
+    // Restoring the minimum (the rollback lever) un-gates on retry.
+    const restored = { ...baseConfig, minAppVersion: { android: '0.0.0', ios: '0.0.0' } };
+    expect(decideConfigGate({ status: 'loaded', config: restored }, '1.0.0', 'android').kind).toBe(
+      'proceed',
+    );
+    // A minimum exactly at the shipped version does not gate it.
+    const exact = { ...baseConfig, minAppVersion: { android: '1.0.0', ios: '1.0.0' } };
+    expect(decideConfigGate({ status: 'loaded', config: exact }, '1.0.0', 'ios').kind).toBe(
+      'proceed',
+    );
+  });
+
   it('proceed carries the config through', () => {
     expect(decideConfigGate({ status: 'loaded', config: baseConfig }, '2.0.0', 'android')).toEqual({
       kind: 'proceed',

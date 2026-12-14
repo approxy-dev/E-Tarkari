@@ -61,6 +61,7 @@ import {
   type CheckoutDraft,
 } from '../../src/lib/offline';
 import { formatCardMoney, formatDistanceValue, localizedName } from '../../src/lib/discovery';
+import { onlineMethodEnabled } from '../../src/lib/online-payment';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
 import { theme } from '../../src/lib/theme';
 
@@ -68,8 +69,10 @@ import { theme } from '../../src/lib/theme';
  * Checkout (T10.04): one store cart, an address from the book (or
  * created/edited inline with a pin), an offer code, a server
  * quote refreshed whenever its inputs change, COD/wallet payment
- * (eSewa/Khalti disabled with the explanation — 501 until
- * T11.05), and idempotent placement.
+ * (eSewa/Khalti selectable when public config enables them,
+ * T11.06 — placement leaves the order unpaid and confirmation
+ * hands off to the provider browser page), and idempotent
+ * placement.
  *
  * Safety shape (checkout.ts): placing requires a fresh quote for
  * the exact inputs, accepted price changes, and no blockers; the
@@ -797,18 +800,37 @@ export default function CheckoutScreen() {
             })}
           </Text>
         ) : null}
-        {(['esewa', 'khalti'] as const).map((method) => (
-          <View key={method} style={styles.comingSoonBlock}>
+        {(['esewa', 'khalti'] as const).map((method) => {
+          const enabled = onlineMethodEnabled(config, method);
+          return enabled ? (
             <OptionRow
+              key={method}
               label={t(`order.${method}`)}
-              detail={t('mobile.paymentComingSoon', { method: t(`order.${method}`) })}
-              selected={false}
-              disabled
-              onPress={() => undefined}
+              detail={t('web.checkout.onlineHint', { method: t(`order.${method}`) })}
+              selected={paymentMethod === method}
+              onPress={() => {
+                setPaymentMethod(method);
+                setPaymentTouched(true);
+              }}
             />
-            <Badge label={t('web.checkout.comingSoon')} tone="muted" />
-          </View>
-        ))}
+          ) : (
+            <View key={method} style={styles.comingSoonBlock}>
+              <OptionRow
+                label={t(`order.${method}`)}
+                detail={t('mobile.paymentComingSoon', { method: t(`order.${method}`) })}
+                selected={false}
+                disabled
+                onPress={() => undefined}
+              />
+              <Badge label={t('web.checkout.comingSoon')} tone="muted" />
+            </View>
+          );
+        })}
+        {blockers.includes('online-unavailable') ? (
+          <Text style={styles.warning} accessibilityRole="alert">
+            {t('web.checkout.onlineUnavailable', { method: t(`order.${paymentMethod}`) })}
+          </Text>
+        ) : null}
       </Card>
 
       <Card>

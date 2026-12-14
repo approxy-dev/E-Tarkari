@@ -159,6 +159,20 @@ describe('placeBlockers', () => {
     expect(defaultPaymentMethod(null)).toBe('cod');
   });
 
+  it('online methods block only while their config flag is off (T11.06)', () => {
+    // Both flags off is the COD pilot: the methods render disabled,
+    // and a somehow-selected one blocks instead of placing.
+    expect(placeBlockers(gate({ paymentMethod: 'esewa' }))).toContain('online-unavailable');
+    expect(placeBlockers(gate({ paymentMethod: 'khalti' }))).toContain('online-unavailable');
+    const esewaOn = { ...config, esewaEnabled: true };
+    expect(placeBlockers(gate({ config: esewaOn, paymentMethod: 'esewa' }))).toEqual([]);
+    expect(placeBlockers(gate({ config: esewaOn, paymentMethod: 'khalti' }))).toContain(
+      'online-unavailable',
+    );
+    const bothOn = { ...config, esewaEnabled: true, khaltiEnabled: true };
+    expect(placeBlockers(gate({ config: bothOn, paymentMethod: 'khalti' }))).toEqual([]);
+  });
+
   it('wallet must cover the quoted total exactly', () => {
     expect(placeBlockers(gate({ paymentMethod: 'wallet', walletBalance: '230.00' }))).toEqual([]);
     expect(placeBlockers(gate({ paymentMethod: 'wallet', walletBalance: '229.99' }))).toContain(

@@ -4,6 +4,7 @@ import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
+import { PayOnlinePanel } from '../../../src/components/online-payment-ui';
 import { InfoBanner, PrimaryButton, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -11,6 +12,7 @@ import type { PlaceOrderResponse } from '../../../src/lib/checkout';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import { formatCardMoney, formatQuantityLabel, localizedName } from '../../../src/lib/discovery';
 import { renderApiError, type RenderedApiError } from '../../../src/lib/errors';
+import { isOnlineMethod } from '../../../src/lib/online-payment';
 import { formatOrderDate, formatOrderNumber, type OrderDetail } from '../../../src/lib/orders';
 import { theme } from '../../../src/lib/theme';
 
@@ -84,6 +86,7 @@ export default function ConfirmationScreen() {
     detail !== null ? localizedName(detail.store.nameEn, detail.store.nameNe, locale) : null;
   const total = placed?.total ?? detail?.total ?? null;
   const paymentStatus = placed?.paymentStatus ?? detail?.paymentStatus ?? null;
+  const paymentMethod = placed?.paymentMethod ?? detail?.paymentMethod ?? null;
   const scheduledFor = placed?.scheduledFor ?? detail?.scheduledFor ?? null;
   const deliveryCode = placed?.deliveryCode ?? null;
   const supportPhone = config?.supportPhone ?? '';
@@ -173,6 +176,14 @@ export default function ConfirmationScreen() {
           </Text>
         ) : null}
       </Card>
+
+      {paymentMethod !== null && isOnlineMethod(paymentMethod) && paymentStatus !== 'paid' ? (
+        <PayOnlinePanel
+          orderId={orderId}
+          preferredMethod={paymentMethod}
+          showCodeWarning={deliveryCode !== null}
+        />
+      ) : null}
 
       <PrimaryButton
         label={t('web.checkout.viewOrder')}

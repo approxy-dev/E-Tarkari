@@ -331,6 +331,53 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
 
   registry.registerPath({
     method: 'get',
+    path: servedPath('webhooks/payments', 'esewa/handoff'),
+    operationId: 'esewaPaymentHandoff',
+    summary: 'Auto-submit eSewa form page for URL-only clients',
+    description:
+      'Re-issues the signed eSewa form for one pending payment as ' +
+      'an auto-submit HTML page, for clients that can only open ' +
+      'URLs (the mobile app cannot POST the initiation form). ' +
+      'The caller presents the initiation form’s `signature`; ' +
+      'the form is re-derived from the stored payment and the ' +
+      'signature must match it exactly, so the page can only ever ' +
+      're-post that same payment’s form. Nothing is written and ' +
+      'no outcome is judged here — the return route decides. ' +
+      'A disabled provider answers 501, an unknown or non-eSewa ' +
+      'payment 404, a decided attempt 409, a mismatched ' +
+      'signature 401. Rate-limited per IP; `no-store` and ' +
+      '`no-referrer` so the signature is neither cached nor ' +
+      'leaked to eSewa.',
+    tags: ['payments'],
+    'x-roles': ['public'],
+    request: {
+      query: z.object({
+        paymentId: z.string().uuid().openapi({
+          description: 'The pending eSewa payment (its `transaction_uuid`).',
+        }),
+        signature: z.string().openapi({
+          description: 'The `signature` field from the initiation redirect.',
+        }),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'The auto-submit form page posting to eSewa.',
+        content: { 'text/html': { schema: z.string() } },
+      },
+      401: errorResponse('`UNAUTHORIZED`: the signature does not match this payment’s form.'),
+      404: errorResponse('`NOT_FOUND`: no such eSewa payment.'),
+      409: errorResponse(
+        '`PAYMENT_STATUS_CONFLICT`: the attempt is already decided or was never handed out.',
+      ),
+      422: VALIDATION_ERROR_RESPONSE,
+      501: errorResponse('`NOT_IMPLEMENTED`: eSewa is disabled.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
     path: servedPath('me/wallet', ''),
     operationId: 'getWallet',
     summary: 'My wallet balance and ledger',

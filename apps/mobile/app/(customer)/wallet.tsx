@@ -11,11 +11,23 @@ import {
   Notice,
   SectionTitle,
 } from '../../src/components/discovery-ui';
-import { PrimaryButton, SecondaryButton } from '../../src/components/ui';
-import { mergeLedgerPage, type TopupMethod, type WalletLedgerEntry } from '../../src/lib/account';
+import {
+  initiateAndOpen,
+  readPendingPayment,
+  usePaymentVerification,
+} from '../../src/components/online-payment-ui';
+import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from '../../src/components/ui';
+import {
+  isTopupStubError,
+  judgeTopupAmount,
+  mergeLedgerPage,
+  type TopupMethod,
+  type WalletLedgerEntry,
+} from '../../src/lib/account';
 import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import { formatCardMoney } from '../../src/lib/discovery';
+import { enabledOnlineMethods, onlineMethodEnabled } from '../../src/lib/online-payment';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
 import { theme } from '../../src/lib/theme';
 
@@ -24,13 +36,12 @@ const PAGE_SIZE = 20;
 /**
  * Wallet (T10.05, API T5.04): balance + keyset ledger with
  * bilingual reason labels and signed decimal-string amounts, and
- * the top-up form. Provider top-ups answer fail-loud 501 while
- * providers are disabled (initiation records nothing), so —
- * exactly like
- * checkout's eSewa/Khalti — the amount field, methods and button
- * render disabled coming-soon and no success is ever faked; the
- * amount rules are pinned in `judgeTopupAmount` for the day the
- * adapters land. Mobile counterpart of web T8.07's wallet page.
+ * the top-up form. Top-up methods follow public config (T11.06):
+ * an enabled provider is selectable and initiation opens its
+ * browser page, with the credit verified by polling the ledger
+ * on return; a disabled provider renders disabled coming-soon
+ * exactly as before, and no success is ever faked. Mobile
+ * counterpart of web T8.07's wallet page.
  */
 export default function WalletScreen() {
   const { t, locale } = useApp();
@@ -165,7 +176,7 @@ export default function WalletScreen() {
               busy={loadingMore}
             />
           ) : null}
-          <TopupCard />
+          <TopupCard onCredited={() => void load(null)} />
         </View>
       }
       onEndReachedThreshold={0.4}
@@ -177,51 +188,171 @@ export default function WalletScreen() {
 }
 
 /**
- * Top-up, disabled honestly: eSewa/Khalti initiation answers 501
- * while providers are disabled, so nothing here is submittable
- * and the copy says
- * why. The balance above remains spendable at checkout.
+ * Top-up (T11.06): amount + method, gated by public config. With
+ * no provider enabled this is the honest disabled card it always
+ * was; with one enabled, initiation opens the provider browser
+ * page and verification polls the ledger for the credit — the
+ * balance above refreshes when it lands.
  */
-function TopupCard() {
-  const { t } = useApp();
+function TopupCard({ onCredited }: { onCredited: () => void }) {
+  const { t, locale, config } = useApp();
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<TopupMethod>('esewa');
+  const [amountError, setAmountError] = useState<'invalid' | 'range' | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const creditedRef = useRef(onCredited);
+  creditedRef.current = onCredited;
+  const verification = usePaymentVerification((decided) => {
+    if (decided.kind === 'paid') creditedRef.current();
+  });
+
+  const enabled = enabledOnlineMethods(config);
+  const topupLive = enabled.length > 0;
+  const methodLive = onlineMethodEnabled(config, method);
+
+  // Default to an enabled provider; resume a pending top-up trip.
+  useEffect(() => {
+    if (enabled.length > 0 && !enabled.includes(method)) setMethod(enabled[0]!);
+  }, [config]);
+  useEffect(() => {
+    let cancelled = false;
+    void readPendingPayment().then((pending) => {
+      if (!cancelled && pending !== null && pending.kind === 'topup') {
+        verification.awaitPayment(pending);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Mount-only resume; awaitPayment is stable.
+  }, []);
+
+  const submit = async () => {
+    if (!methodLive || submittingRef.current) return;
+    const judgement = judgeTopupAmount(amount);
+    setAmountError(judgement.error);
+    setFormError(null);
+    if (judgement.amount === null) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const result = await initiateAndOpen({
+        kind: 'topup',
+        orderId: null,
+        method,
+        amount: judgement.amount,
+      });
+      verification.awaitPayment(result.pending);
+    } catch (caught) {
+      setFormError(
+        caught instanceof Error && caught.message === 'handoff-missing'
+          ? t('web.payments.handoffMissing')
+          : isTopupStubError(caught)
+            ? t('web.account.wallet.topupUnavailable')
+            : renderApiError(caught, locale).message,
+      );
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
   const methods: TopupMethod[] = ['esewa', 'khalti'];
+  const state = verification.state;
   return (
     <Card>
       <CardTitle title={t('web.account.wallet.topupTitle')} />
-      <Text style={styles.subtitle}>{t('web.account.wallet.topupDescription')}</Text>
-      <TextField
-        label={t('web.account.wallet.amount')}
-        value={amount}
-        onChangeText={setAmount}
-        placeholder={t('web.account.wallet.amountHint')}
-        keyboardType="decimal-pad"
-        autoCapitalize="none"
-        disabled
-      />
-      <Text style={styles.hint}>{t('web.account.wallet.amountHint')}</Text>
-      <Text style={styles.fieldLabel}>{t('web.account.wallet.method')}</Text>
-      {methods.map((candidate) => (
-        <View key={candidate} style={styles.methodRow}>
-          <View style={styles.methodOption}>
-            <OptionRow
-              label={t(`order.${candidate}`)}
-              detail={t('mobile.topupMethodUnavailable', { method: t(`order.${candidate}`) })}
-              selected={method === candidate}
-              disabled
-              onPress={() => setMethod(candidate)}
-            />
-          </View>
-          <Badge label={t('web.checkout.comingSoon')} tone="orange" />
-        </View>
-      ))}
-      <Text style={styles.hint}>{t('web.account.wallet.topupUnavailable')}</Text>
-      <PrimaryButton
-        label={t('web.account.wallet.topupButton')}
-        disabled
-        onPress={() => undefined}
-      />
+      <Text style={styles.subtitle}>
+        {t(
+          topupLive
+            ? 'web.account.wallet.topupDescriptionLive'
+            : 'web.account.wallet.topupDescription',
+        )}
+      </Text>
+      {state.kind === 'paid' ? (
+        <InfoBanner message={t('web.payments.paidTopupBody')} />
+      ) : state.kind === 'awaiting' ? (
+        <>
+          <Text style={styles.hint}>
+            {t('mobile.payInBrowserBody', { method: t(`order.${state.pending.method}`) })}
+          </Text>
+          <Text style={styles.hint}>{t('web.payments.verifyingBody')}</Text>
+        </>
+      ) : (
+        <>
+          {state.kind === 'failed' ? <ErrorBanner message={t('web.payments.failedBody')} /> : null}
+          {state.kind === 'timeout' ? (
+            <>
+              <InfoBanner message={t('web.payments.pendingBody')} />
+              <SecondaryButton
+                label={t('mobile.paymentCheckNow')}
+                onPress={verification.checkAgain}
+              />
+            </>
+          ) : null}
+          <TextField
+            label={t('web.account.wallet.amount')}
+            value={amount}
+            onChangeText={setAmount}
+            placeholder={t('web.account.wallet.amountHint')}
+            keyboardType="decimal-pad"
+            autoCapitalize="none"
+            disabled={!topupLive}
+            error={
+              amountError === null
+                ? undefined
+                : t(
+                    amountError === 'range'
+                      ? 'web.account.wallet.amountRange'
+                      : 'web.account.wallet.amountInvalid',
+                  )
+            }
+          />
+          <Text style={styles.hint}>{t('web.account.wallet.amountHint')}</Text>
+          <Text style={styles.fieldLabel}>{t('web.account.wallet.method')}</Text>
+          {methods.map((candidate) => {
+            const candidateLive = onlineMethodEnabled(config, candidate);
+            return (
+              <View key={candidate} style={styles.methodRow}>
+                <View style={styles.methodOption}>
+                  <OptionRow
+                    label={t(`order.${candidate}`)}
+                    detail={
+                      candidateLive
+                        ? t('web.checkout.onlineHint', { method: t(`order.${candidate}`) })
+                        : t('mobile.topupMethodUnavailable', {
+                            method: t(`order.${candidate}`),
+                          })
+                    }
+                    selected={method === candidate}
+                    disabled={!candidateLive}
+                    onPress={() => setMethod(candidate)}
+                  />
+                </View>
+                {!candidateLive ? (
+                  <Badge label={t('web.checkout.comingSoon')} tone="orange" />
+                ) : null}
+              </View>
+            );
+          })}
+          {!topupLive ? (
+            <Text style={styles.hint}>{t('web.account.wallet.topupUnavailable')}</Text>
+          ) : null}
+          {formError !== null ? <ErrorBanner message={formError} /> : null}
+          <PrimaryButton
+            label={
+              submitting
+                ? t('web.payments.redirecting', { method: t(`order.${method}`) })
+                : t('web.account.wallet.topupButton')
+            }
+            disabled={!methodLive || submitting}
+            busy={submitting}
+            onPress={() => void submit()}
+          />
+        </>
+      )}
     </Card>
   );
 }

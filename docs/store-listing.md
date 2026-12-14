@@ -1,4 +1,4 @@
-# Store listing draft — E-Tarkari mobile (T10.10)
+# Store listing draft — E-Tarkari mobile (T10.10, payment copy T11.06)
 
 Drafted 2026-12-14 for the Android pilot (Google Play first; App Store
 copy reuses the same text). Nothing here is submitted: every
@@ -81,6 +81,38 @@ name **E-Tarkari**, Android package / iOS bundle id
 - **कुञ्जी शब्दहरू:** तरकारी, tarkari, किराना, ताजा उत्पादन, डेलिभरी,
   नेपाल, नगद भुक्तानी, स्थानीय पसल, राइडर
 
+## Online-payment copy — conditional, do not use while disabled
+
+The client handoff landed at T11.06: the app offers eSewa/Khalti
+checkout and wallet top-up **only when the deployment enables the
+provider** (public config flags). The listing copy above therefore
+claims cash on delivery + wallet only, and must keep doing so for
+the COD pilot — promising online payment the build cannot take is
+a store-review and customer-trust failure. Only after a provider
+is enabled in production (sandbox proof first,
+`runbooks/providers.md`) may the owner swap in the lines below,
+and only for the provider(s) actually enabled:
+
+- EN short description becomes:
+  `Fresh vegetables from nearby stores, delivered. Cash, wallet, eSewa or Khalti.`
+  (name only the enabled provider if just one is live)
+- EN full description: replace "pay cash on delivery or from your
+  wallet" with "pay cash on delivery, from your wallet, or online
+  with eSewa/Khalti", and the bullet "Cash on delivery or wallet
+  payment" with "Cash on delivery, wallet, or online payment
+  (eSewa/Khalti)".
+- नेपाली: छोटो विवरणमा "सामान पाएपछि नगद, वालेट, eSewa वा Khalti
+  बाट तिर्नुहोस्।" र विस्तृत विवरणमा सोहीअनुसार "सामान पाएपछि नगद,
+  वालेट वा अनलाइन (eSewa/Khalti) भुक्तानी" — सक्रिय प्रदायकको नाम
+  मात्र राख्ने।
+- Keywords add `esewa, khalti` (नेपाली: `eSewa, Khalti`) only for
+  enabled providers.
+- Screenshot 4 (cart + checkout) is re-captured showing the
+  enabled method selected; the COD screenshot stays valid while
+  COD is offered.
+- Data-safety: add the payment-provider sharing row below in the
+  same submission that first claims online payment.
+
 ## Screenshots checklist (capture on the pilot device, Nepali first)
 
 Play needs 2–8 phone screenshots (min 320px, 16:9 or 9:16); capture
@@ -108,18 +140,19 @@ Play icon can be downscaled from `assets/icon.png` (1024×1024).
 What the app collects and why — each row is a real flow in
 `apps/mobile`, not boilerplate:
 
-| Data                                              | Collected                                                                                                                                         | Shared                                                                                                       | Purpose                           |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------- |
-| Phone number                                      | Yes (OTP login; stored masked in UI, last-4)                                                                                                      | No                                                                                                           | Account, order contact            |
-| Name                                              | Yes (signup/profile)                                                                                                                              | First name to the assigned rider at delivery                                                                 | Account, handover                 |
-| Delivery addresses                                | Yes (customer-saved)                                                                                                                              | Drop address to assigned rider/store for the order                                                           | Delivery                          |
-| Precise location                                  | Customer: only when they tap to set a pin. Rider: while online/on a delivery, app open (background streaming is a recorded gap, phase10-notes §7) | Rider position to the customer tracking that order; customer pin never shown to stores beyond serviceability | Nearby stores, dispatch, tracking |
-| Order history, wallet ledger                      | Yes                                                                                                                                               | Store/rider see their own orders only                                                                        | Fulfilment, refunds               |
-| Photos                                            | Only user-picked return evidence / rider documents                                                                                                | No (rider documents are private; admin review only, signed URLs never reach the app)                         | Returns, rider KYC                |
-| Government ID / licence numbers + document images | Riders only, at onboarding; numbers masked after submit                                                                                           | No                                                                                                           | Rider verification (KYC)          |
-| Payout account reference                          | Riders, per payout request; stored encrypted, shown masked                                                                                        | Payment provider only when a payout is processed (OWNER ACTION: confirm provider wording once chosen)        | Rider payouts                     |
-| Push token + platform                             | Yes, after permission (asked after first order/assignment, never at install)                                                                      | Push provider (Expo/FCM/APNs) once credentials exist                                                         | Order/delivery notifications      |
-| Device/app info                                   | Platform, app version, language in the login `deviceInfo` string                                                                                  | No                                                                                                           | Support, force-update gate        |
+| Data                                                   | Collected                                                                                                                                         | Shared                                                                                                       | Purpose                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Phone number                                           | Yes (OTP login; stored masked in UI, last-4)                                                                                                      | No                                                                                                           | Account, order contact                                     |
+| Name                                                   | Yes (signup/profile)                                                                                                                              | First name to the assigned rider at delivery                                                                 | Account, handover                                          |
+| Delivery addresses                                     | Yes (customer-saved)                                                                                                                              | Drop address to assigned rider/store for the order                                                           | Delivery                                                   |
+| Precise location                                       | Customer: only when they tap to set a pin. Rider: while online/on a delivery, app open (background streaming is a recorded gap, phase10-notes §7) | Rider position to the customer tracking that order; customer pin never shown to stores beyond serviceability | Nearby stores, dispatch, tracking                          |
+| Order history, wallet ledger                           | Yes                                                                                                                                               | Store/rider see their own orders only                                                                        | Fulfilment, refunds                                        |
+| Photos                                                 | Only user-picked return evidence / rider documents                                                                                                | No (rider documents are private; admin review only, signed URLs never reach the app)                         | Returns, rider KYC                                         |
+| Government ID / licence numbers + document images      | Riders only, at onboarding; numbers masked after submit                                                                                           | No                                                                                                           | Rider verification (KYC)                                   |
+| Payout account reference                               | Riders, per payout request; stored encrypted, shown masked                                                                                        | Payment provider only when a payout is processed (OWNER ACTION: confirm provider wording once chosen)        | Rider payouts                                              |
+| Push token + platform                                  | Yes, after permission (asked after first order/assignment, never at install)                                                                      | Push provider (Expo/FCM/APNs) once credentials exist                                                         | Order/delivery notifications                               |
+| Device/app info                                        | Platform, app version, language in the login `deviceInfo` string                                                                                  | No                                                                                                           | Support, force-update gate                                 |
+| Payment provider data (only when eSewa/Khalti enabled) | Amount, payment/order reference sent to the provider the customer chooses at checkout/top-up; no card data ever touches the app or API            | eSewa and/or Khalti, only for the payment the customer starts                                                | Online payment; omit this row while providers are disabled |
 
 - **No advertising, no analytics SDK, no data sale, no third-party
   tracking** in the current build. If T11 adds crash reporting

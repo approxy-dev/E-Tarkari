@@ -305,6 +305,23 @@ export class PaymentsRepository {
   }
 
   /**
+   * One payment by id, unlocked (T11.06 eSewa handoff page): the
+   * read only decides whether the signed form may be re-issued —
+   * pending, eSewa, bound to its initiation reference — and the
+   * callback judgement re-locks the row before deciding anything,
+   * so no lock is held across rendering a page.
+   */
+  async findPaymentById(paymentId: string): Promise<WebhookPaymentRow | null> {
+    return this.db.queryOne<WebhookPaymentRow>(
+      `SELECT id, order_id, user_id, purpose, method, status,
+              amount::text AS amount, provider, provider_ref, provider_txn_id
+         FROM payments
+        WHERE id = $1`,
+      [paymentId],
+    );
+  }
+
+  /**
    * The payment already carrying this provider transaction, if
    * any — the `uq_payment_provider_txn` dedupe read. A hit naming
    * a different payment than the callback's is a replayed

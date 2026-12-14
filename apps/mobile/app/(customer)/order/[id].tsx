@@ -24,6 +24,7 @@ import {
   TrackingCard,
 } from '../../../src/components/orders-ui';
 import { Badge } from '../../../src/components/discovery-ui';
+import { PayOnlinePanel } from '../../../src/components/online-payment-ui';
 import { InfoBanner, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -44,6 +45,7 @@ import {
   type ReturnDetail,
   type Review,
 } from '../../../src/lib/orders';
+import { isOnlineMethod } from '../../../src/lib/online-payment';
 import { theme } from '../../../src/lib/theme';
 
 /**
@@ -459,6 +461,18 @@ export default function OrderDetailScreen() {
           />
         ) : null}
       </Card>
+
+      {moneyNonZero(summary.amountDue) &&
+      order.status !== 'cancelled' &&
+      order.status !== 'rejected' &&
+      order.status !== 'delivered' ? (
+        <PayOnlinePanel
+          orderId={order.id}
+          preferredMethod={isOnlineMethod(summary.method) ? summary.method : null}
+          showCodeWarning={false}
+          onPaid={() => void refresh()}
+        />
+      ) : null}
 
       {order.refunds.length > 0 ? (
         <Card>

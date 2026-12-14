@@ -443,6 +443,24 @@ describe('place blockers', () => {
     ]);
   });
 
+  it('online methods block only while their config flag is off (T11.06)', () => {
+    expect(placeBlockers({ ...base, paymentMethod: 'esewa' })).toEqual(['online-unavailable']);
+    expect(placeBlockers({ ...base, paymentMethod: 'khalti' })).toEqual(['online-unavailable']);
+    expect(
+      placeBlockers({ ...base, config: config({ esewaEnabled: true }), paymentMethod: 'esewa' }),
+    ).toEqual([]);
+    expect(
+      placeBlockers({ ...base, config: config({ esewaEnabled: true }), paymentMethod: 'khalti' }),
+    ).toEqual(['online-unavailable']);
+    expect(
+      placeBlockers({
+        ...base,
+        config: config({ esewaEnabled: true, khaltiEnabled: true }),
+        paymentMethod: 'khalti',
+      }),
+    ).toEqual([]);
+  });
+
   it('defaults to COD unless config disables it', () => {
     expect(defaultPaymentMethod(null)).toBe('cod');
     expect(defaultPaymentMethod(config({}))).toBe('cod');

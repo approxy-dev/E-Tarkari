@@ -371,6 +371,7 @@ export type PlaceBlocker =
   | 'quote-verdicts'
   | 'price-changed'
   | 'cod-unavailable'
+  | 'online-unavailable'
   | 'wallet-insufficient'
   | 'wallet-unknown';
 
@@ -390,9 +391,10 @@ export interface PlaceGateInput {
  * Empty means the button may place. The quote's own verdicts
  * collapse into one blocker — the screen renders each verdict
  * localised from `errors.<CODE>` beside the summary. eSewa/Khalti
- * are never selectable here yet (disabled without merchant
- * credentials; client handoff is a follow-up), so they need no
- * blocker: the UI renders them disabled with the explanation.
+ * are selectable only when public config enables them (T11.06); a
+ * method selected while offered and then disabled (or named by a
+ * restored draft) blocks here rather than at placement. Both flags
+ * off renders them disabled with the explanation — the COD pilot.
  */
 export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {
   const blockers: PlaceBlocker[] = [];
@@ -408,6 +410,17 @@ export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {
 
   if (input.paymentMethod === 'cod' && input.config !== null && !input.config.codEnabled) {
     blockers.push('cod-unavailable');
+  }
+  if (
+    (input.paymentMethod === 'esewa' || input.paymentMethod === 'khalti') &&
+    input.config !== null &&
+    !(input.paymentMethod === 'esewa' ? input.config.esewaEnabled : input.config.khaltiEnabled)
+  ) {
+    // Selected while offered, then the provider was disabled (or a
+    // restored draft names it): placing would refuse server-side,
+    // so say so here instead. With both flags off the methods are
+    // never selectable and this never fires — the COD pilot shape.
+    blockers.push('online-unavailable');
   }
   if (input.paymentMethod === 'wallet') {
     if (input.walletBalance === null) blockers.push('wallet-unknown');

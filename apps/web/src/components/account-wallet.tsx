@@ -13,7 +13,8 @@ import {
   type WalletLedgerEntry,
 } from '../lib/account';
 import { getApiClient } from '../lib/api';
-import { mintIdempotencyKey } from '../lib/checkout';
+import type { AppConfig } from '../lib/checkout';
+import { enabledOnlineMethods, onlineMethodEnabled } from '../lib/online-payment';
 import { formatCardMoney } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { localePath } from '../lib/i18n';
@@ -31,17 +32,16 @@ import {
   secondaryButtonClass,
 } from './discovery-states';
 import { useI18n } from './i18n-provider';
+import { initiateAndHandOff } from './online-payment-panel';
 
 /**
  * Wallet (T8.07, API T5.04): balance + keyset ledger with
- * bilingual reason labels, and the top-up form. Provider top-ups
- * are disabled without merchant credentials (501, initiation
- * records nothing), so —
- * exactly like checkout's eSewa/Khalti — the methods and button
- * render disabled coming-soon and no success is ever faked. The
- * submit handler is wired for the day the adapters land: it
- * judges the amount, sends a fresh idempotency key, and surfaces
- * a 501 as the localised `errors.NOT_IMPLEMENTED` line.
+ * bilingual reason labels, and the top-up form. Top-up methods
+ * follow public config (T11.06): a provider the deployment has
+ * enabled is selectable and initiation hands off to it (signed
+ * form POST / redirect, return landing polls the ledger for the
+ * credit); a disabled provider renders disabled coming-soon
+ * exactly as before, and no success is ever faked.
  */
 export function LedgerRow({ entry }: { entry: WalletLedgerEntry }) {
   const { locale, t } = useI18n();
@@ -89,42 +89,72 @@ export function TopupForm() {
   const [amountError, setAmountError] = useState<'invalid' | 'range' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const submittingRef = useRef(false);
 
-  // The stub gate: while initiation answers 501, nothing here is
-  // submittable. Flipping this is T11.05's one-line change, and
-  // the handler below already speaks the real contract.
-  const topupLive = false;
+  useEffect(() => {
+    let cancelled = false;
+    getApiClient()
+      .operations.getAppConfig()
+      .then((result) => {
+        if (cancelled) return;
+        setConfig(result);
+        // Default to an enabled provider when the initial pick is off.
+        const enabled = enabledOnlineMethods(result);
+        if (enabled.length > 0) {
+          setMethod((current) => (enabled.includes(current) ? current : enabled[0]!));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const topupLive = enabledOnlineMethods(config).length > 0;
+  const methodLive = onlineMethodEnabled(config, method);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!topupLive || submitting) return;
+    if (!methodLive || submittingRef.current) return;
     const judgement = judgeTopupAmount(amount);
     setAmountError(judgement.error);
     setFormError(null);
     if (judgement.amount === null) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      await getApiClient().operations.initiateWalletTopup({
-        headers: { 'Idempotency-Key': mintIdempotencyKey(() => window.crypto.randomUUID()) },
-        body: { amount: judgement.amount, method },
+      await initiateAndHandOff({
+        kind: 'topup',
+        orderId: null,
+        method,
+        amount: judgement.amount,
       });
-      // A live initiation answers a provider redirect; handling
-      // that handoff is T11.05 alongside the adapters. Until
-      // then this branch is unreachable (see `topupLive`).
+      // The browser is leaving for the provider; keep submitting
+      // set so a second tap cannot race the navigation.
     } catch (error) {
-      setFormError(
-        isTopupStubError(error)
-          ? t('web.account.wallet.topupUnavailable')
-          : renderApiError(error, locale).message,
-      );
-    } finally {
+      submittingRef.current = false;
       setSubmitting(false);
+      setFormError(
+        error instanceof Error && error.message === 'handoff-missing'
+          ? t('web.payments.handoffMissing')
+          : isTopupStubError(error)
+            ? t('web.account.wallet.topupUnavailable')
+            : renderApiError(error, locale).message,
+      );
     }
   };
 
   const methods: TopupMethod[] = ['esewa', 'khalti'];
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="space-y-4">
+      <p className="text-sm text-ink-muted">
+        {t(
+          topupLive
+            ? 'web.account.wallet.topupDescriptionLive'
+            : 'web.account.wallet.topupDescription',
+        )}
+      </p>
       <div>
         <label htmlFor="wallet-topup-amount" className={accountLabelClass}>
           {t('web.account.wallet.amount')}
@@ -159,26 +189,35 @@ export function TopupForm() {
       <fieldset>
         <legend className={accountLabelClass}>{t('web.account.wallet.method')}</legend>
         <div className="mt-2 flex flex-wrap gap-2">
-          {methods.map((candidate) => (
-            <label
-              key={candidate}
-              className="flex cursor-not-allowed items-center gap-2 rounded-lg border border-line bg-neutral-100 px-4 py-2 text-ink-muted"
-            >
-              <input
-                type="radio"
-                name="wallet-topup-method"
-                value={candidate}
-                checked={method === candidate}
-                disabled={!topupLive}
-                onChange={() => setMethod(candidate)}
-                className="h-4 w-4 accent-brand-700"
-              />
-              {t(`order.${candidate}`)}
-              <span className="rounded-full bg-accent-100 px-2 py-0.5 text-xs font-semibold text-accent-700">
-                {t('web.checkout.comingSoon')}
-              </span>
-            </label>
-          ))}
+          {methods.map((candidate) => {
+            const enabled = onlineMethodEnabled(config, candidate);
+            return (
+              <label
+                key={candidate}
+                className={`flex items-center gap-2 rounded-lg border px-4 py-2 ${
+                  enabled
+                    ? 'cursor-pointer border-line bg-surface text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700'
+                    : 'cursor-not-allowed border-line bg-neutral-100 text-ink-muted'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="wallet-topup-method"
+                  value={candidate}
+                  checked={method === candidate}
+                  disabled={!enabled}
+                  onChange={() => setMethod(candidate)}
+                  className="h-4 w-4 accent-brand-700"
+                />
+                {t(`order.${candidate}`)}
+                {!enabled ? (
+                  <span className="rounded-full bg-accent-100 px-2 py-0.5 text-xs font-semibold text-accent-700">
+                    {t('web.checkout.comingSoon')}
+                  </span>
+                ) : null}
+              </label>
+            );
+          })}
         </div>
       </fieldset>
 
@@ -186,14 +225,16 @@ export function TopupForm() {
         <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger-700">
           {formError}
         </p>
-      ) : (
+      ) : !topupLive ? (
         <p role="status" className="text-sm text-ink-muted">
           {t('web.account.wallet.topupUnavailable')}
         </p>
-      )}
+      ) : null}
 
-      <button type="submit" disabled={!topupLive || submitting} className={primaryButtonClass}>
-        {t('web.account.wallet.topupButton')}
+      <button type="submit" disabled={!methodLive || submitting} className={primaryButtonClass}>
+        {submitting
+          ? t('web.payments.redirecting', { method: t(`order.${method}`) })
+          : t('web.account.wallet.topupButton')}
       </button>
     </form>
   );
@@ -311,9 +352,6 @@ export function AccountWallet() {
             <h2 id="wallet-topup-title" className="text-lg font-semibold text-brand-900">
               {t('web.account.wallet.topupTitle')}
             </h2>
-            <p className="mb-4 mt-1 text-sm text-ink-muted">
-              {t('web.account.wallet.topupDescription')}
-            </p>
             <TopupForm />
           </section>
         </>

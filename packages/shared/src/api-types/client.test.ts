@@ -94,8 +94,9 @@ describe('createApiClient', () => {
     // auth operations at T8.02 (OTP verify, refresh, logout),
     // +2 banner-resolution reads at T8.04 (store by id, public
     // offer by id), +1 cart-list read at T8.05, +2 provider
-    // browser-return routes at T11.05.
-    expect(calls).toHaveLength(229);
+    // browser-return routes at T11.05, +1 eSewa handoff page
+    // at T11.06.
+    expect(calls).toHaveLength(230);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

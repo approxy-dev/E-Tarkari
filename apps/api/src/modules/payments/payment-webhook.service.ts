@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 // Value imports: injected classes, decorator metadata (ADR 0002).
 import { AuditService } from '../../common/audit/audit.service.js';
@@ -13,6 +14,7 @@ import {
   type ProviderCallbackInput,
   type VerifiedCallback,
 } from './payment-provider.port.js';
+import type { PaymentRedirect } from '../../openapi/schemas/payments.schema.js';
 import { PaymentsRepository, type WebhookPaymentRow } from './payments.repository.js';
 import { WalletRepository } from './wallet.repository.js';
 
@@ -298,6 +300,83 @@ export class PaymentWebhookService {
     if ('error' in judgement) throw judgement.error;
     return judgement.ack;
   }
+
+  /**
+   * `GET /webhooks/payments/esewa/handoff` (T11.06): re-issues the
+   * signed eSewa form for one pending payment as an auto-submit
+   * page, for clients that can only open URLs (the mobile app —
+   * `Linking.openURL` cannot POST the form initiation answers).
+   *
+   * The caller proves it holds the initiation by presenting the
+   * form's own `signature`: the form is re-derived from the stored
+   * payment through the adapter (same amount, same
+   * `transaction_uuid` = payment id, freshly signed) and the
+   * presented signature must match it exactly. The signature is an
+   * HMAC of amount/uuid/product — presenting it can only ever
+   * re-post this same payment's form, never forge another amount
+   * or payment, and the callback judgement still decides the
+   * outcome. Nothing caller-supplied is echoed into the page.
+   *
+   * Refusals mirror the webhook's honesty: disabled provider 501
+   * before any read, unknown/non-eSewa payment 404, a decided or
+   * never-handed-out attempt 409, a signature that does not match
+   * 401. No state is written and nothing is audited — rendering a
+   * form moves no money; the return route's judgement audits.
+   */
+  async esewaHandoff(paymentId: string, signature: string): Promise<PaymentRedirect> {
+    if (!this.provider.isEnabled('esewa')) {
+      throw Errors.notImplemented(
+        'The eSewa payment provider is not enabled (no merchant credentials configured). ' +
+          'COD and wallet payments are unaffected. See docs/runbooks/providers.md.',
+      );
+    }
+    if (!isOrderIdShape(paymentId) || signature === '' || signature.length > 256) {
+      throw new AppError('VALIDATION_ERROR', { reason: 'malformed_esewa_handoff' });
+    }
+    const payment = await this.repo.findPaymentById(paymentId);
+    if (payment === null || payment.provider !== 'esewa' || payment.method !== 'esewa') {
+      throw Errors.notFound('payment');
+    }
+    if (payment.status !== 'pending') {
+      throw new AppError('PAYMENT_STATUS_CONFLICT', {
+        reason: 'payment_not_pending',
+        paymentStatus: payment.status,
+        provider: 'esewa',
+      });
+    }
+    if (payment.provider_ref !== payment.id) {
+      // Initiation never bound this attempt to a provider page, so
+      // no genuine form signature exists for it.
+      throw new AppError('PAYMENT_STATUS_CONFLICT', {
+        reason: 'provider_ref_mismatch',
+        provider: 'esewa',
+      });
+    }
+    const initiation = await this.provider.initiate({
+      paymentId: payment.id,
+      orderId: payment.order_id,
+      userId: payment.user_id,
+      purpose: payment.purpose === 'wallet_topup' ? 'wallet_topup' : 'order',
+      method: 'esewa',
+      amount: payment.amount,
+    });
+    const redirect = initiation.redirect;
+    const expected = redirect?.fields?.signature;
+    if (
+      redirect === null ||
+      typeof expected !== 'string' ||
+      !signatureMatches(expected, signature)
+    ) {
+      throw Errors.unauthorized();
+    }
+    return redirect;
+  }
+}
+
+function signatureMatches(expected: string, actual: string): boolean {
+  const a = Buffer.from(expected);
+  const b = Buffer.from(actual);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**

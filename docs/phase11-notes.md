@@ -720,3 +720,158 @@ unreachable), Khalti refund endpoint/unit/minimum in sandbox,
 Expo delivery to a real device. Owner actions per provider
 are the runbook checklist; the sandbox proofs there are
 mandatory before production credentials are used.
+
+---
+
+## 6. T11.06 — Mobile release + client payment handoff
+
+Roadmap acceptance: _internal-track release installable;
+force-update gate proven._ No EAS/store account or signing
+credential exists, so the installable internal build is the
+owner's first run of the release runbook; everything
+credential-free landed and was proven, including the T11.05
+client handoff this task carried: web + mobile checkout/top-up
+now offer eSewa/Khalti exactly when public config enables them.
+Procedure: [`runbooks/mobile-release.md`](./runbooks/mobile-release.md).
+
+### 6.1 Client payment flows (web + mobile)
+
+- **Gating.** `esewaEnabled`/`khaltiEnabled` from
+  `GET /app/config` decide selectability in checkout and wallet
+  top-up on both clients (`lib/online-payment.ts` per app, the
+  duplicated-lib pattern). Both flags off renders the disabled
+  coming-soon exactly as before — the COD pilot is unchanged.
+  A method selected while offered and then disabled (or named by
+  a restored mobile draft) blocks placement
+  (`online-unavailable`) instead of failing at the API.
+- **Order flow.** Placement with an online method leaves the
+  order unpaid; the confirmation screen shows the delivery code
+  first (it exists once, in memory — leaving for the provider
+  before showing it would lose it), then the pay panel initiates
+  (`POST /me/orders/:id/payments`) and hands off. Order detail
+  carries the same panel while money is due, so a failed or
+  abandoned attempt retries from there; initiation switches the
+  order's method server-side, so paying by the other provider
+  is the same call.
+- **Handoff.** Web POSTs eSewa's signed fields as a real form
+  and navigates to Khalti's fieldless URL. Mobile can only open
+  URLs (`Linking.openURL` cannot POST), so eSewa goes through a
+  new API auto-submit page,
+  `GET /webhooks/payments/esewa/handoff?paymentId&signature`:
+  the caller presents the initiation form's own signature, the
+  service re-derives the form from the stored pending payment
+  and requires an exact match (disabled 501, unknown 404,
+  decided/unbound 409, forged 401), and the page renders with
+  `no-store`/`no-referrer`/CSP form-action pinned to eSewa.
+  The signature is an HMAC of amount/uuid/product — presenting
+  it can only re-post that same payment's form. OpenAPI
+  178 → 179 paths, generated operations 229 → 230.
+- **Return + verification.** `PAYMENT_RETURN_REDIRECT_URL`
+  points at the new storefront landing `/{locale}/payments/return`;
+  mobile polls on return to the foreground. Neither trusts the
+  outcome parameter: the verdict comes from re-reading the
+  payment (order payments list / wallet ledger credit), polled
+  2 s × 15, then honest "still being confirmed — do not pay
+  again" copy. eSewa's failure landing (no payment named,
+  attempt stays pending server-side) shows not-completed after
+  confirming polls; retry supersedes. Pending record +
+  initiation idempotency key persist across the trip
+  (sessionStorage web, persistent store mobile), so a retry
+  replays the same payment instead of superseding the attempt
+  being paid. All new copy bilingual en+ne.
+- **Listing honesty.** `store-listing.md` keeps COD/wallet copy
+  for the pilot and records the conditional online-payment copy
+  (both languages, keywords, screenshot, data-safety row) to
+  swap in only when a provider is enabled in production. The
+  web footer already lists eSewa/Khalti in its payment-methods
+  row (pre-existing brand row, server-rendered); it becomes
+  accurate when providers enable and is noted here rather than
+  silently changed.
+
+### 6.2 Proof (exact)
+
+- Unit logic: web `online-payment` 15/15, mobile 16/16
+  (config gating incl. both-off pilot, form-vs-redirect-vs-
+  missing handoff, mobile handoff-URL signature binding,
+  pending-record round-trip/staleness, initiation-key scope,
+  return-hint parsing, verdict + poll budget); checkout blocker
+  tests +1 per client; API handoff judgement/rendering 8/8
+  (match re-issues, 501 before read, 404/409/401 refusals,
+  attribute escaping, CSP origin). Full suites: web **263/263**
+  (23 files), mobile **305/305** (12), shared **87/87** (8),
+  API payments directory **89/89** (10 files).
+- Smoke, dummy credentials + stub providers on loopback, API
+  spawned by the script (`scripts/smoke-client-payments.mjs`,
+  `pnpm smoke:client-payments`): **7/7** — config flags on;
+  Khalti top-up redirect → return → lookup-paid → 302 landing →
+  ledger credit (500.00); eSewa top-up signed form (HMAC
+  verified independently in the script) → handoff page renders
+  the form, forged signature 401 → signed return → status-check
+  paid → credit (800.00); eSewa failure landing credits
+  nothing; Khalti cancelled return fails, credits nothing;
+  order placed by eSewa → initiation form total equals order
+  total → return → `paymentStatus: paid`. The order leg clones
+  a real-UUID fixture store (seeded ids 422 on `format_uuid`,
+  phase8-notes §5.4) and remains in the dev DB as a fixture.
+  Never real money or credentials; the script refuses
+  production and requires the fixed dev OTP.
+- Environment note: the dev database was still at 20
+  migrations; `db:migrate` applied 0021 (21 total) before the
+  smoke — initiation 500'd without `provider_ref`, which is how
+  it was found. Root `.env` PGPORT still stale (5433 vs 5432),
+  overridden per command, file untouched.
+
+### 6.3 Force-update rehearsal
+
+`scripts/smoke-force-update.mjs` (`pnpm smoke:force-update`):
+throwaway admin via the documented `create-admin` CLI +
+console login/TOTP enrollment, then through the real admin
+settings API — snapshot, raise `min_app_version` to 99.0.0,
+public config publishes it immediately (shipped 1.0.0 below it
+on both platforms), maintenance flipped on alongside, snapshot
+restored in a `finally` and verified: **6/6**. The gate
+decision (maintenance wins, platform minimum, exact version
+does not gate, restore un-gates) is unit-proven in
+`foundation.test.ts` (+1 rehearsal-shape test). The gate screen
+gained an Android update button deep-linking the Play listing
+by package id (`market://details?id=np.etarkari.app` — no store
+URL invented; iOS keeps retry + support call until an App
+Store id exists).
+
+### 6.4 Release audit, runbook, owner actions
+
+- `eas.json`/`app.json` audited against T10.10 (runbook §1):
+  profiles, submit-to-internal, local version source, plugins,
+  localhost API fallback (fail-closed gate, env must be set per
+  EAS environment), `extra.eas.projectId` absent on purpose.
+  No config change was needed; the audit is recorded so the
+  first build is a checklist, not a rediscovery.
+- [`runbooks/mobile-release.md`](./runbooks/mobile-release.md):
+  owner actions in order (confirm package id, Expo org account
+  - `eas init`, per-environment API origins, Play account +
+    manual first upload, service-account key, push credentials,
+    listing prerequisites, Apple when ready), build/submit
+    commands per profile, signing/key custody (Play App Signing
+    vs upload key, who holds, backup, rotation), version-bump +
+    internal → closed → staged-production promotion, OTA decision
+    (`expo-updates` absent — store builds only, revisit criteria
+    recorded), rollback (halt rollout, fix forward, min-version
+    lever, maintenance brake), per-release checklist.
+- Proven here: config resolves and the Android JS/Hermes
+  bundle exports (3.7 MB) from a frozen-lockfile scratch
+  install (1,097 packages — local `node_modules` still lacks
+  the 8 mobile packages, T11.01 §1.6, so `expo config` fails in
+  the repo and succeeds in scratch; CI's build job is the
+  standing proof). **Not** proven, because no account exists:
+  an EAS build, internal-track install, Play submission,
+  signing, push delivery, gate screen on a device. Those are
+  the runbook's owner actions; the §10.5 device checklist plus
+  a gate spot-check is the acceptance run.
+
+### 6.5 Gates
+
+Lint **6/6**, typecheck **6/6** (`npx pnpm@9.12.0`), Prettier
+clean on changed files, secrets scan **0 findings**,
+`openapi:check` + generated-types check current,
+`shared:check-i18n` ok (91 error codes en+ne). Nothing was
+committed or pushed for this task.

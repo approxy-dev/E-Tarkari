@@ -30,6 +30,7 @@ import {
   type QuoteState,
 } from '../lib/checkout';
 import { rememberPlacement } from '../lib/confirmation';
+import { onlineMethodEnabled } from '../lib/online-payment';
 import { formatCardMoney, formatDistanceValue } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { localePath } from '../lib/i18n';
@@ -45,7 +46,11 @@ import { useToast } from './toast-provider';
  * Checkout (T8.05): one store cart, an address from the book (or
  * created inline with a pin), optional schedule and offer code, a
  * server quote refreshed (debounced) whenever its inputs change,
- * COD/wallet payment, and idempotent placement.
+ * COD/wallet payment (eSewa/Khalti selectable when public config
+ * enables them, T11.06 — placement leaves the order unpaid and
+ * the confirmation page hands off to the provider, so the
+ * delivery code is shown before the browser leaves), and
+ * idempotent placement.
  *
  * Safety shape (see `lib/checkout`): placing requires a *fresh*
  * quote for the exact inputs, accepted price changes, and no
@@ -727,20 +732,42 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                 ) : null}
               </span>
             </label>
-            {(['esewa', 'khalti'] as const).map((method) => (
-              <label
-                key={method}
-                className="flex cursor-not-allowed gap-3 rounded-lg border border-line p-3 opacity-60"
-              >
-                <input type="radio" name="checkout-payment" disabled className="mt-1 h-4 w-4" />
-                <span>
-                  <span className="font-semibold text-ink">{t(`order.${method}`)}</span>
-                  <span className="block text-sm text-ink-muted">
-                    {t('web.checkout.comingSoon')}
+            {(['esewa', 'khalti'] as const).map((method) => {
+              const enabled = onlineMethodEnabled(config, method);
+              return (
+                <label
+                  key={method}
+                  className={`flex gap-3 rounded-lg border p-3 ${
+                    enabled
+                      ? 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
+                        (paymentMethod === method
+                          ? 'border-brand-700 bg-brand-50'
+                          : 'border-line hover:bg-neutral-100')
+                      : 'cursor-not-allowed border-line opacity-60'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="checkout-payment"
+                    checked={paymentMethod === method}
+                    disabled={!enabled}
+                    onChange={() => {
+                      setPaymentMethod(method);
+                      setPaymentTouched(true);
+                    }}
+                    className="mt-1 h-4 w-4 accent-brand-700"
+                  />
+                  <span>
+                    <span className="font-semibold text-ink">{t(`order.${method}`)}</span>
+                    <span className="block text-sm text-ink-muted">
+                      {enabled
+                        ? t('web.checkout.onlineHint', { method: t(`order.${method}`) })
+                        : t('web.checkout.comingSoon')}
+                    </span>
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </div>
           {walletError !== null ? (
             <button
@@ -922,13 +949,17 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                             ? t('web.cart.priceChangedTitle')
                             : blocker === 'cod-unavailable'
                               ? t('web.checkout.codUnavailable')
-                              : blocker === 'wallet-insufficient'
-                                ? t('web.checkout.walletInsufficient', {
-                                    amount: formatCardMoney(walletShort ?? '0.00', locale),
+                              : blocker === 'online-unavailable'
+                                ? t('web.checkout.onlineUnavailable', {
+                                    method: t(`order.${paymentMethod}`),
                                   })
-                                : blocker === 'wallet-unknown'
-                                  ? t('web.checkout.walletError')
-                                  : t('web.checkout.scheduleHint')}
+                                : blocker === 'wallet-insufficient'
+                                  ? t('web.checkout.walletInsufficient', {
+                                      amount: formatCardMoney(walletShort ?? '0.00', locale),
+                                    })
+                                  : blocker === 'wallet-unknown'
+                                    ? t('web.checkout.walletError')
+                                    : t('web.checkout.scheduleHint')}
                   </li>
                 ))}
             </ul>
