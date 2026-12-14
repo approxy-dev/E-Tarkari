@@ -334,7 +334,7 @@ export function StarRating({
             <span
               aria-hidden="true"
               className={`text-3xl leading-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-700 ${
-                value !== null && stars <= value ? 'text-accent-600' : 'text-neutral-300'
+                value !== null && stars <= value ? 'text-accent-700' : 'text-neutral-500'
               }`}
             >
               {'★'}
@@ -405,7 +405,7 @@ export function ReviewPanel({
         <p className="mt-2 text-ink">
           {t('web.orders.storeRatingLabel')}
           {': '}
-          <span aria-hidden="true" className="text-accent-600">
+          <span aria-hidden="true" className="text-accent-700">
             {'★'.repeat(review.storeRating ?? 0)}
           </span>{' '}
           {review.storeRating === 1
@@ -418,7 +418,7 @@ export function ReviewPanel({
           <p className="mt-1 text-ink">
             {t('web.orders.riderRatingLabel')}
             {': '}
-            <span aria-hidden="true" className="text-accent-600">
+            <span aria-hidden="true" className="text-accent-700">
               {'★'.repeat(review.riderRating)}
             </span>{' '}
             {review.riderRating === 1

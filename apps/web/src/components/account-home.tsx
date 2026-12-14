@@ -88,7 +88,7 @@ export function AccountHome() {
                 <span className="flex items-center gap-2 text-lg font-semibold text-brand-900">
                   {card.title}
                   {card.badge !== null ? (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-600 px-1 text-xs font-bold text-white">
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white">
                       {card.badge}
                     </span>
                   ) : null}

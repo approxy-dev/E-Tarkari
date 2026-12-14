@@ -1291,3 +1291,269 @@ Phase 8 scope (exit note), so there is no token to register.
   deactivated after.
 - API untouched; no API tests run. No commit, no push (per
   task); HEAD remains `e2bef73`.
+
+---
+
+## 8. T8.08 — Quality (metadata, sitemap/robots, accessibility, smoke, budget)
+
+Last Phase 8 task before the exit smoke. No API change, no migration,
+no new dependencies. Decisions where the roadmap was silent are
+recorded inline; the Playwright/Lighthouse tooling decisions are
+§8.5/§8.6.
+
+### 8.1 Metadata / OG per locale, every route
+
+One builder, `lib/seo.ts` `pageMetadata`, now backs **every** route —
+before this task most pages hand-rolled `{ title }` and inherited the
+layout's home canonical, which told crawlers every page was the home
+page. The builder emits, per locale: title through the new dictionary
+template `web.meta.titleTemplate` (`{page} — {app}`, so the suffix is
+`ई-तरकारी` in Nepali; home keeps its full brand title), a clamped
+(160-char, word-boundary) description, self-canonical, `en`/`ne`/
+`x-default` hreflang alternates for the same route, Open Graph
+(`og:locale` `en_US`/`ne_NP` + alternate, site name, URL) and a
+Twitter `summary_large_image` card. Query strings never enter a
+canonical (`?q=`, `?store=`, tracking params canonicalise to the bare
+route).
+
+- **Origin**: `NEXT_PUBLIC_SITE_URL` (in `.env.example` since Phase 0,
+  read by nothing until now) is `metadataBase`, so canonical/OG URLs
+  serve absolute. Malformed/non-http values fall back to
+  `http://localhost:3000`; a path prefix is stripped to the origin so
+  canonicals never double-prefix. Production must set it to the real
+  origin — that is a deploy env item (Phase 11), recorded here so it
+  is not rediscovered.
+- **Dynamic**: store pages title/description from the bilingual store
+  fields (fallback template `web.meta.storeDescription`), OG image =
+  banner else logo when the API has one, else the brand card
+  (§5.6 `og-image.png` 1200×630); canonical is the slug even when
+  arrived by UUID. Product pages: `Name — Store — App`, description
+  fallback `web.meta.productDescription`, OG image = product photo
+  with the localised `imageAlt`, canonical nested URL. Offer pages
+  likewise (`web.meta.offerDescription`). API-down/unknown dynamic
+  pages still self-canonicalise with a generic localised title —
+  never the inherited home canonical.
+- **Private routes** (login, cart, checkout, confirmation, orders,
+  order detail, all six account routes, the product redirector, the
+  404 page) are `noindex, nofollow` **and** robots-disallowed (§8.2):
+  robots keeps crawlers out, noindex covers a shared/linked URL.
+  Descriptions come from existing dictionary copy where it existed
+  (auth subtitle, account section descriptions) and new
+  `web.meta.*Description` keys where it did not, both locales.
+- Layout keeps icons/manifest/theme and gains `applicationName`;
+  everything else moved into the builder.
+
+### 8.2 Sitemap, robots, and the dead help link
+
+- **`app/sitemap.ts`** (dynamic metadata route, `revalidate = 3600`
+  over the 60 s data cache): static routes (`/`, `/stores`, `/help`)
+  plus every category landing (`/stores?category=<id>` — there is no
+  category page; the filtered store list is where tiles/banners
+  already link) and every store slug, each in both locales with
+  hreflang alternates. Store slugs cursor-walk `GET /stores` at
+  limit 100, bounded at 20 pages (2,000 stores — past pilot scale;
+  raise the bound before the catalogue approaches it, a sitemap file
+  also caps at 50,000 URLs). No `lastModified`: the API publishes no
+  updated-at for stores/categories and stamping "now" would be a lie.
+  **API down → static routes only**, never a 500; stale-while-
+  revalidate then heals it (observed live, §8.7). Products are not in
+  the sitemap: the roadmap asks for store/category pages, and product
+  URLs are discoverable from store catalogs; revisit if product SEO
+  becomes a goal (it needs a catalogue-wide product read the API does
+  not publish).
+- **`app/robots.ts`**: `Allow: /`, disallow `/api/`, the 404 rewrite
+  target, and login/cart/checkout/orders/account in **both** locales;
+  absolute `Sitemap:` line. Content is the pure `buildRobots` /
+  `buildSitemapEntries` in `lib/seo.ts`, unit-tested; the app files
+  are only the Next seams. Middleware already excluded dotted paths,
+  so neither file gets a locale prefix.
+- **`/help` built**: the footer has linked there since T8.01 and the
+  roadmap inventory lists it, but no task built it — it 404'd. Now a
+  real page (ordering / payment incl. COD + delivery code / returns /
+  support, dictionary copy both locales, published support number
+  from `GET /app/config` when configured, hidden on API failure).
+  It is also the sitemap's third static route.
+
+### 8.3 Accessibility pass
+
+- **Drawer focus trap + return focus** (the T8.05 deferral):
+  `lib/focus-trap.ts` — Tab/Shift+Tab wrap inside the dialog, escaped
+  focus is pulled back in, middle-of-dialog Tab stays native,
+  disabled/`tabindex=-1`/hidden controls never enter the cycle.
+  Closing returns focus to the opener when it is still mounted. The
+  overlay left the tab order (it was a full-screen duplicate close
+  button; mouse click still dismisses, keyboard is Esc/close).
+  Trap logic is pure/duck-typed and unit-tested with fakes — there is
+  still no DOM test environment (§8.5).
+- **Focus visible floor**: global `:focus-visible` outline
+  (brand-700, >9:1 on cream/white) under every control, so a
+  component that forgets its own ring cannot strand keyboard users.
+  Skip link already existed; `<main id="main">` is now
+  `tabIndex={-1}` so the skip actually moves focus, not just scroll.
+- **Toasts**: errors announce through a separate assertive live
+  region; info/success stay polite. (An `alert` nested inside a
+  polite region announces inconsistently.)
+- **Keyboard**: carousel Left/Right/Home/End from anywhere inside it,
+  with a screen-reader-only hint (`web.a11y.carouselKeyboard`, both
+  locales); auto-advance also pauses while the tab is hidden
+  (`shouldAutoAdvance` gained `documentHidden`). Quantity steppers
+  (catalog + cart lines) step on ArrowUp/Right and ArrowDown/Left.
+  Star rating was already a native radio group (arrow keys free);
+  gallery thumbnails now label position (`Photo 2 of 3 of …` instead
+  of three identical names); carousel dots gained a 24 px hit area
+  around the visual pill (WCAG target size).
+- **Contrast** (computed, within the §5.6 palette — usage changed,
+  palette colours did not): decorative stars brand-orange
+  `#D97A16` (3.11 on white, **2.91 on cream — fail**) → accent-700
+  `#9A540E` (5.76 / 5.38); selected/review stars accent-600 (4.31)
+  → accent-700, unselected neutral-300 (1.48) → neutral-500 (4.74);
+  count badges white-on-accent-600 (4.31, fails AA normal text at
+  `text-xs`) → accent-700 background (5.76); placeholders
+  neutral-400 (2.52) / neutral-500 → ink-muted `#5A6B5E` (5.68 on
+  white); small muted text neutral-500 on cream (4.43 — fail) →
+  ink-muted (5.31). Everything else audited already passed (§5.6
+  table); disabled controls remain opacity-dimmed (WCAG-exempt, and
+  every disabled state also has a text reason beside it).
+- **Labels / headings / alt** audited, no structural change needed:
+  every input is labelled (explicit `htmlFor`, wrapping label, or
+  `aria-label`); heading order is h1 → h2 sections → h3 cards on
+  every route (drawer h2 inside the dialog); `alt=""` only where the
+  adjacent text already names the image (store logo beside the store
+  name, category tile label, banner title, gallery thumbnail button
+  label) — decorative by design, not missing.
+- **Reduced motion**: global `prefers-reduced-motion` block makes
+  transitions/animations near-instant (skeleton pulses, hover zooms);
+  the carousel already refused auto-advance and slide transitions.
+- **Dark theme**: re-decided light-only for the pilot. A real dark
+  theme is a design task, not a contrast fix; `color-scheme: light`
+  stays so form controls/scrollbars stay consistent.
+
+### 8.4 Component-test coverage audit
+
+Cart/checkout logic was already well covered (cart 16, checkout 18,
+cart components 8 — badge/selection/merge, stepper targets incl.
+drained stock, price-change fingerprint, quote freshness, blockers,
+idempotency lifecycle, address form). The gaps were exactly this
+task's surfaces, now covered: `lib/seo.test.ts` 13 (site-URL
+normalisation, alternates, title template en/ne, private noindex,
+photo-vs-brand OG, description clamp, sitemap static-fallback +
+store/category dedupe + no-private-routes, robots disallows),
+`lib/focus-trap.test.ts` 8 (wrap both ways, escaped focus,
+middle-Tab native, disabled/hidden filtering, empty dialog),
+`components/quality-components.test.ts` 5 (toast live regions,
+carousel hint + dot target en/ne, stepper labels, star radio labels
+
+- contrast classes), plus a `documentHidden` case in discovery.
+  No existing test weakened; one expectation set extended.
+
+### 8.5 Playwright decision + scripted smoke + manual checklist
+
+**Decision: no Playwright.** It is not in `node_modules`, this task
+forbids new dependencies, and adding a browser-automation stack
+(plus browser binaries) is a tooling decision for whoever owns CI,
+not a quality-task side effect. The roadmap's fallback applies:
+scripted HTTP smoke + manual checklist.
+
+- `scripts/smoke-web.mjs` (`pnpm smoke:web`, plain Node like
+  `smoke:api`): root 307, home/stores/help metadata + skip link in
+  both locales, five private routes noindex, robots disallows,
+  sitemap static routes + no private routes (+ the
+  `SMOKE_STORE_SLUG` store entry when set), store + product dynamic
+  metadata in both locales discovered from the sitemap/store page
+  (SKIP with reason when the API is down and the sitemap is
+  static-only), unknown-locale/route 404s, brand OG asset + manifest.
+  Exit 0 only when nothing failed.
+- **Manual checklist** (needs a real browser; run before Phase 8
+  exit sign-off and after any drawer/carousel/checkout change):
+  1. Phone viewport (~375 px): home, store, product, cart drawer,
+     checkout, orders, account — no horizontal scroll, mark-only
+     header logo, tap targets comfortable.
+  2. Keyboard only: skip link lands on main; drawer traps Tab both
+     directions, Esc closes and focus returns to the cart button;
+     carousel arrows/Home/End; stepper arrows; star rating arrows;
+     focus ring visible everywhere.
+  3. Screen reader spot-check (one of NVDA/VoiceOver/TalkBack):
+     home landmarks/headings, carousel slide announcements, toast
+     announcement, drawer dialog name, quantity live output.
+  4. `prefers-reduced-motion`: carousel does not auto-advance, no
+     slide/pulse animation.
+  5. Nepali locale end-to-end on the phone viewport (the Phase 8
+     exit criterion): landing → OTP → COD order → delivered →
+     review, digits localised, no English leakage.
+  6. Share unfurl: paste a store and a product URL into a chat app;
+     title/description/image render (needs the production
+     `NEXT_PUBLIC_SITE_URL`).
+
+### 8.6 Lighthouse budget (recorded, tool absent)
+
+No Lighthouse tool is installed and none was added (§8.5 reasoning).
+The budget is therefore recorded as first-load JS from the production
+build plus local TTFB, to be re-measured with real Lighthouse in
+Phase 11 hardening against a deployed origin:
+
+| Route                         | Size       | First load JS |
+| ----------------------------- | ---------- | ------------- |
+| shared by all                 | —          | 103 kB        |
+| `/[locale]` home              | 2.46 kB    | 159 kB        |
+| `/[locale]/stores`            | 1.69 kB    | 159 kB        |
+| `/[locale]/stores/[slug]`     | 4.11 kB    | 164 kB        |
+| product                       | 1.17 kB    | 161 kB        |
+| `/[locale]/help`, `/404`      | 167 B      | 106 kB        |
+| `/[locale]/login`             | 3.62 kB    | 146 kB        |
+| `/[locale]/cart`              | 1.52 kB    | 162 kB        |
+| `/[locale]/checkout`          | 5.64 kB    | **175 kB**    |
+| confirmation                  | 2.62 kB    | 152 kB        |
+| `/[locale]/orders`            | 179 B      | 160 kB        |
+| `/[locale]/orders/[id]`       | 10.8 kB    | 171 kB        |
+| account (hub → wallet)        | 2.2–5.3 kB | 155–163 kB    |
+| `/robots.txt`, `/sitemap.xml` | 130 B      | 103 kB        |
+| middleware                    | —          | 34.4 kB       |
+
+**Budget set**: shared ≤ 110 kB, public routes (home/stores/store/
+product/help) ≤ 170 kB first load, any route ≤ 180 kB. All routes
+are inside budget today; checkout (175 kB) and order detail
+(171 kB) are the watch items — the shared 103 kB is mostly the
+provider stack (session/cart/notifications/i18n dictionaries) every
+page pays for. A route crossing its budget needs a recorded reason
+or a split, not a silent bump. Local warm TTFB (`curl
+time_starttransfer`, `next start` + seeded API, 3 samples): home
+16–21 ms, stores 20–23 ms, store 39–52 ms, help 13–70 ms,
+sitemap/robots ~3 ms. These are localhost numbers — they prove no
+server-side pathology, not production performance.
+
+### 8.7 Verification (exact)
+
+- Web unit + server-rendered component tests: **22 files, 247
+  passed** (was 19/221; +seo 13, focus-trap 8, quality components 5).
+  Shared: **8 files, 87 passed** (rebuilt for the new dictionary
+  keys); `shared:check-i18n` ok (90 codes). New keys:
+  `web.meta.titleTemplate` + 6 `web.meta.*Description`,
+  `web.help.*` (11), `web.a11y.carouselKeyboard`,
+  `web.product.imageThumbLabel`, both locales (Nepali
+  machine-written, unreviewed, as before).
+- Web lint (eslint + hardcoded-string gate, 73 tsx files),
+  typecheck, root `format:check`: green. `next build` green
+  (33 static pages; table §8.6; `/robots.txt` + `/sitemap.xml`
+  static metadata routes, sitemap revalidate 1m/expire 1y from the
+  data cache).
+- Live smoke (API on seeded dev DB + `next start`, final build):
+  `SMOKE_STORE_SLUG=fresh-tarkari-dhangadhi pnpm smoke:web` —
+  **20 passed, 0 failed, 0 skipped**. Sitemap served **26 entries**
+  (3 static + 8 categories + 2 stores, ×2 locales, hreflang
+  alternates, no private routes); it was generated static-only
+  while the API was down at build time and stale-while-revalidate
+  healed it to the full set once the API was up — the fallback
+  working as designed, observed rather than assumed. Robots served
+  the exact disallow set (§8.2) with the absolute sitemap line.
+  Dynamic metadata by curl: store en `Fresh Tarkari Dhangadhi —
+E-Tarkari` / ne `फ्रेस तरकारी धनगढी — ई-तरकारी` with localised
+  descriptions and self-canonicals; product en `Banana — Fresh
+Tarkari Dhangadhi — E-Tarkari` / ne `केरा — फ्रेस तरकारी धनगढी —
+ई-तरकारी`, `og:locale` `en_US`/`ne_NP`.
+- Limits: no browser in this environment, so the drawer trap,
+  carousel/stepper/star keyboard behaviour, toast announcement and
+  phone-viewport layout are logic-/markup-tested and on the §8.5
+  manual checklist, not click-tested; Lighthouse itself was not run
+  (tool absent, §8.6).
+- API untouched; no API tests run. No commit, no push (per task);
+  HEAD remains `2a2e584`.

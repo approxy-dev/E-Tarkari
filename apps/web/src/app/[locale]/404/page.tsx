@@ -1,6 +1,8 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { NotFoundContent } from '../../../components/not-found-content';
-import { parseLocale } from '../../../lib/i18n';
+import { parseLocale, translatorFor } from '../../../lib/i18n';
+import { pageMetadata } from '../../../lib/seo';
 
 /**
  * Middleware's rewrite target for unsupported locales (`/fr` → here with a
@@ -15,4 +17,21 @@ export default async function NotFoundPage({ params }: { params: Promise<{ local
   const locale = parseLocale((await params).locale);
   if (locale === null) notFound();
   return <NotFoundContent locale={locale} />;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = parseLocale((await params).locale);
+  if (locale === null) return {};
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: '/404',
+    title: t('web.notFound.title'),
+    description: t('web.notFound.description'),
+    noIndex: true,
+  });
 }

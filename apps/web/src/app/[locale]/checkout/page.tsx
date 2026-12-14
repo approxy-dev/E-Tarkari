@@ -4,6 +4,7 @@ import { CheckoutForm } from '../../../components/checkout-form';
 import { RequireAuth } from '../../../components/require-auth';
 import { isUuidSegment } from '../../../lib/catalog';
 import { parseLocale, translatorFor } from '../../../lib/i18n';
+import { pageMetadata } from '../../../lib/seo';
 
 /**
  * Checkout route (T8.05, guard T8.02). `?store=<uuid>` preselects
@@ -20,7 +21,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
-  return { title: translatorFor(locale)('web.checkout.title') };
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: '/checkout',
+    title: t('web.checkout.title'),
+    description: t('web.meta.checkoutDescription'),
+    noIndex: true,
+  });
 }
 
 export default async function CheckoutPage({

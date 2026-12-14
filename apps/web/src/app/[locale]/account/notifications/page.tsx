@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { AccountNotifications } from '../../../../components/account-notifications';
 import { RequireAuth } from '../../../../components/require-auth';
 import { parseLocale, translatorFor } from '../../../../lib/i18n';
+import { pageMetadata } from '../../../../lib/seo';
 
 /**
  * Account notifications route (T8.07). Guarded: anonymous visitors go to
@@ -16,7 +17,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
-  return { title: translatorFor(locale)('web.account.notifications.title') };
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: '/account/notifications',
+    title: t('web.account.notifications.title'),
+    description: t('web.account.notifications.description'),
+    noIndex: true,
+  });
 }
 
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {

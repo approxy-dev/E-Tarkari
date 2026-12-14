@@ -4,6 +4,7 @@ import { LocationPicker } from '../../../components/location-picker';
 import { StoreList } from '../../../components/store-list';
 import { parseStoresSearchParams } from '../../../lib/discovery';
 import { parseLocale, translatorFor } from '../../../lib/i18n';
+import { pageMetadata } from '../../../lib/seo';
 import { fetchCategories, fetchInitialStores } from '../../../lib/server-discovery';
 
 /**
@@ -26,10 +27,12 @@ export async function generateMetadata({
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
   const t = translatorFor(locale);
-  return {
-    title: `${t('web.stores.title')} — ${t('common.appName')}`,
+  return pageMetadata({
+    locale,
+    route: '/stores',
+    title: t('web.stores.title'),
     description: t('web.stores.subtitle'),
-  };
+  });
 }
 
 export default async function StoresPage({

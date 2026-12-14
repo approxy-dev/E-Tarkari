@@ -15,6 +15,9 @@ import {
   productPath,
 } from '../../../../../../lib/catalog';
 import { localePath, parseLocale, translatorFor, type Locale } from '../../../../../../lib/i18n';
+import { pageMetadata } from '../../../../../../lib/seo';
+import { resolveImageUrl } from '../../../../../../lib/discovery';
+import { apiBaseUrl } from '../../../../../../lib/api';
 import { fetchProduct } from '../../../../../../lib/server-catalog';
 
 /**
@@ -34,12 +37,18 @@ export async function generateMetadata({
 }: {
   params: Promise<{ locale: string; slug: string; productId: string }>;
 }): Promise<Metadata> {
-  const { locale: rawLocale, productId } = await params;
+  const { locale: rawLocale, slug, productId } = await params;
   const locale = parseLocale(rawLocale);
   if (locale === null || !isUuidSegment(productId)) return {};
-  const product = await fetchProduct(locale, productId);
-  if (!product.ok) return {};
   const t = translatorFor(locale);
+  const product = await fetchProduct(locale, productId);
+  if (!product.ok) {
+    return pageMetadata({
+      locale,
+      route: `/stores/${slug}/products/${productId}`,
+      title: t('web.catalog.title'),
+    });
+  }
   const name = localizedName(product.data.nameEn, product.data.nameNe, locale);
   const storeName = localizedName(product.data.store.nameEn, product.data.store.nameNe, locale);
   const description = localizedNullable(
@@ -47,10 +56,23 @@ export async function generateMetadata({
     product.data.descriptionNe,
     locale,
   );
-  return {
-    title: `${name} — ${storeName} — ${t('common.appName')}`,
-    description: description === '' ? t('web.meta.description') : description,
-  };
+  return pageMetadata({
+    locale,
+    // Canonical nested URL under the selling store, whatever segment
+    // the visitor arrived with.
+    route: `/stores/${product.data.store.slug}/products/${product.data.id}`,
+    title: t('web.meta.titleTemplate', { page: name, app: storeName }),
+    description:
+      description === ''
+        ? t('web.meta.productDescription', {
+            product: name,
+            store: storeName,
+            app: t('common.appName'),
+          })
+        : description,
+    image: resolveImageUrl(product.data.imageUrl, apiBaseUrl()),
+    imageAlt: t('web.product.imageAlt', { name }),
+  });
 }
 
 export default async function ProductPage({

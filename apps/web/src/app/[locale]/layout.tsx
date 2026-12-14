@@ -5,6 +5,7 @@ import { Footer } from '../../components/footer';
 import { Header } from '../../components/header';
 import { Providers } from '../../components/providers';
 import { LOCALES, parseLocale, translatorFor } from '../../lib/i18n';
+import { pageMetadata } from '../../lib/seo';
 import '../globals.css';
 
 /**
@@ -26,15 +27,11 @@ export async function generateMetadata({
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
   const t = translatorFor(locale);
+  // Home/default metadata via the one builder (T8.08); every child route
+  // overrides it with its own canonical/alternates/OG. Icons + manifest
+  // are layout-only and merge into every page.
   return {
-    title: t('web.meta.title'),
-    description: t('web.meta.description'),
-    alternates: {
-      canonical: `/${locale}`,
-      languages: { en: '/en', ne: '/ne' },
-    },
-    // Brand §5.6: favicon/touch/manifest icons from the app-icon mark,
-    // OG default is the primary lockup on a cream card.
+    ...pageMetadata({ locale, route: '/' }),
     icons: {
       icon: [
         { url: '/brand/favicon-32.png', sizes: '32x32', type: 'image/png' },
@@ -44,26 +41,7 @@ export async function generateMetadata({
       apple: [{ url: '/brand/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
     },
     manifest: '/manifest.webmanifest',
-    openGraph: {
-      title: t('web.meta.title'),
-      description: t('web.meta.description'),
-      locale: locale === 'ne' ? 'ne_NP' : 'en_US',
-      type: 'website',
-      images: [
-        {
-          url: '/brand/og-image.png',
-          width: 1200,
-          height: 630,
-          alt: t('web.brand.logoAlt'),
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: t('web.meta.title'),
-      description: t('web.meta.description'),
-      images: ['/brand/og-image.png'],
-    },
+    applicationName: t('common.appName'),
   };
 }
 
@@ -92,7 +70,7 @@ export default async function LocaleLayout({
             {t('web.a11y.skipToContent')}
           </a>
           <Header locale={locale} />
-          <main id="main" className="flex-1">
+          <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
             {children}
           </main>
           <Footer locale={locale} />

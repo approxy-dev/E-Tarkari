@@ -19,8 +19,10 @@ import { useI18n } from './i18n-provider';
  * `pushError` is the important half: it takes whatever a typed-client call
  * rejected with and renders `errors.<CODE>` in the active locale via
  * {@link renderApiError} — call sites never format error text themselves.
- * Toasts auto-dismiss, are dismissible, and live in an `aria-live` region
- * so screen readers announce them without focus theft.
+ * Toasts auto-dismiss, are dismissible, and announce without focus
+ * theft: info/success through a polite live region, errors through a
+ * separate assertive one (T8.08 — an `alert` nested inside a polite
+ * region announces inconsistently across screen readers).
  */
 export type ToastKind = 'info' | 'success' | 'error';
 
@@ -73,37 +75,42 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [push, pushError, dismiss],
   );
 
+  const renderToast = (toast: Toast) => (
+    <div
+      key={toast.id}
+      className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-lg ${
+        toast.kind === 'error'
+          ? 'bg-danger-700 text-white'
+          : toast.kind === 'success'
+            ? 'bg-brand-700 text-white'
+            : 'bg-neutral-900 text-white'
+      }`}
+    >
+      <p className="flex-1">{toast.message}</p>
+      <button
+        type="button"
+        aria-label={t('common.close')}
+        onClick={() => dismiss(toast.id)}
+        className="rounded px-1 font-semibold leading-none hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+      >
+        <span aria-hidden="true">×</span>
+      </button>
+    </div>
+  );
+
   return (
     <ToastContext.Provider value={value}>
       {children}
       <div
         aria-label={t('web.toast.regionLabel')}
-        aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4"
       >
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            role={toast.kind === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-lg ${
-              toast.kind === 'error'
-                ? 'bg-danger-700 text-white'
-                : toast.kind === 'success'
-                  ? 'bg-brand-700 text-white'
-                  : 'bg-neutral-900 text-white'
-            }`}
-          >
-            <p className="flex-1">{toast.message}</p>
-            <button
-              type="button"
-              aria-label={t('common.close')}
-              onClick={() => dismiss(toast.id)}
-              className="rounded px-1 font-semibold leading-none hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-            >
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
-        ))}
+        <div aria-live="assertive" className="flex flex-col items-center gap-2">
+          {toasts.filter((toast) => toast.kind === 'error').map(renderToast)}
+        </div>
+        <div aria-live="polite" className="flex flex-col items-center gap-2">
+          {toasts.filter((toast) => toast.kind !== 'error').map(renderToast)}
+        </div>
       </div>
     </ToastContext.Provider>
   );

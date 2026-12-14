@@ -129,6 +129,16 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                     role="group"
                     aria-label={t('web.catalog.quantityLabel', { name })}
                     className="flex items-center gap-2"
+                    onKeyDown={(event) => {
+                      // Arrow keys step like the catalog stepper (T8.08).
+                      if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
+                        event.preventDefault();
+                        if (!busy) setQuantity(line, step.increaseTo);
+                      } else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') {
+                        event.preventDefault();
+                        if (!busy) setQuantity(line, step.decreaseTo);
+                      }
+                    }}
                   >
                     <button
                       type="button"

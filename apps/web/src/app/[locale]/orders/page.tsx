@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { OrdersList } from '../../../components/orders-list';
 import { RequireAuth } from '../../../components/require-auth';
 import { parseLocale, translatorFor } from '../../../lib/i18n';
+import { pageMetadata } from '../../../lib/seo';
 
 /**
  * Orders route (T8.06). Guarded: orders are the signed-in
@@ -18,7 +19,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
-  return { title: translatorFor(locale)('web.orders.title') };
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: '/orders',
+    title: t('web.orders.title'),
+    description: t('web.meta.ordersDescription'),
+    noIndex: true,
+  });
 }
 
 export default async function OrdersRoute({ params }: { params: Promise<{ locale: string }> }) {

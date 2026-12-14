@@ -144,7 +144,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   const inputClass =
-    'w-full rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-neutral-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+    'w-full rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
   const labelClass = 'block text-sm font-medium text-neutral-700';
   const errorClass = 'mt-1 text-sm text-danger-700';
   const primaryClass =
@@ -231,7 +231,7 @@ export function LoginForm({ next }: { next: string }) {
               aria-invalid={fieldErrors.phone !== undefined}
               className={`${inputClass} mt-1`}
             />
-            <p id="login-phone-hint" className="mt-1 text-sm text-neutral-500">
+            <p id="login-phone-hint" className="mt-1 text-sm text-ink-muted">
               {t('web.auth.phoneHint')}
             </p>
             {fieldErrors.phone !== undefined && <p className={errorClass}>{fieldErrors.phone}</p>}
@@ -280,7 +280,7 @@ export function LoginForm({ next }: { next: string }) {
               type="button"
               disabled={flow.busy || flow.resendInSeconds > 0}
               onClick={() => void requestCode()}
-              className="font-medium text-brand-800 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-neutral-400 disabled:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="font-medium text-brand-800 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {flow.resendInSeconds > 0
                 ? t('auth.resendIn', {

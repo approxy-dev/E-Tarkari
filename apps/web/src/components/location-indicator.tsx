@@ -20,7 +20,7 @@ export function LocationIndicator() {
       href={localePath(locale, '/stores')}
       className="flex min-w-0 flex-col rounded-md px-2 py-1 leading-tight hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
     >
-      <span className="text-xs text-neutral-500">{t('web.location.deliverTo')}</span>
+      <span className="text-xs text-ink-muted">{t('web.location.deliverTo')}</span>
       <span className="max-w-40 truncate text-sm font-medium text-neutral-900">
         {location?.label ?? t('web.location.chooseLocation')}
       </span>

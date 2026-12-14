@@ -33,7 +33,7 @@ export default function LocaleError({
       <h1 className="text-3xl font-bold tracking-tight">{t('web.error.title')}</h1>
       <p className="mt-3 text-neutral-600">{t('web.error.description')}</p>
       {error.digest ? (
-        <p className="mt-2 text-sm text-neutral-500">
+        <p className="mt-2 text-sm text-ink-muted">
           {t('web.error.reference', { requestId: error.digest })}
         </p>
       ) : null}

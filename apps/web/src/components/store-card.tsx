@@ -77,7 +77,7 @@ export function StoreCard({
         </div>
         {place !== '' ? <p className="mt-0.5 truncate text-sm text-ink-muted">{place}</p> : null}
         <p className="mt-1 text-sm text-ink-muted">
-          <span aria-hidden="true" className="text-brand-orange">
+          <span aria-hidden="true" className="text-accent-700">
             ★{' '}
           </span>
           {meta.ratingShort !== null ? (

@@ -40,7 +40,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (status !== 'authenticated') {
     return (
       <div className="mx-auto max-w-6xl px-4 py-16" role="status">
-        <p className="text-neutral-500">{t('common.loading')}</p>
+        <p className="text-ink-muted">{t('common.loading')}</p>
       </div>
     );
   }

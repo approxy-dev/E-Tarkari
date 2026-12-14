@@ -122,8 +122,10 @@ export function shouldAutoAdvance(input: {
   count: number;
   paused: boolean;
   reducedMotion: boolean;
+  /** Tab hidden (T8.08): never advance a slide nobody can see. */
+  documentHidden?: boolean;
 }): boolean {
-  return input.count > 1 && !input.paused && !input.reducedMotion;
+  return input.count > 1 && !input.paused && !input.reducedMotion && !input.documentHidden;
 }
 
 export const BANNER_AUTO_ADVANCE_MS = 6000;

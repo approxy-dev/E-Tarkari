@@ -62,7 +62,11 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
             <button
               key={url}
               type="button"
-              aria-label={t('web.product.imageAlt', { name })}
+              aria-label={t('web.product.imageThumbLabel', {
+                name,
+                index: imageIndex + 1,
+                total: images.length,
+              })}
               aria-current={imageIndex === index}
               onClick={() => setIndex(imageIndex)}
               className={`relative h-16 w-16 overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${

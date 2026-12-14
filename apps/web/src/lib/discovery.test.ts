@@ -138,6 +138,9 @@ describe('carousel logic', () => {
     expect(shouldAutoAdvance({ count: 3, paused: true, reducedMotion: false })).toBe(false);
     expect(shouldAutoAdvance({ count: 3, paused: false, reducedMotion: true })).toBe(false);
     expect(shouldAutoAdvance({ count: 1, paused: false, reducedMotion: false })).toBe(false);
+    expect(
+      shouldAutoAdvance({ count: 3, paused: false, reducedMotion: false, documentHidden: true }),
+    ).toBe(false);
   });
 });
 

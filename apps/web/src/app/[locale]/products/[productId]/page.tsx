@@ -1,7 +1,9 @@
+import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { SectionError } from '../../../../components/discovery-states';
 import { isUuidSegment, productPath } from '../../../../lib/catalog';
 import { parseLocale, translatorFor } from '../../../../lib/i18n';
+import { pageMetadata } from '../../../../lib/seo';
 import { fetchProduct } from '../../../../lib/server-catalog';
 
 /**
@@ -12,6 +14,24 @@ import { fetchProduct } from '../../../../lib/server-catalog';
  * the API cannot answer (a 404 product is the page 404).
  */
 export const dynamic = 'force-dynamic';
+
+/** Redirect-only route: the canonical product page is the nested URL. */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; productId: string }>;
+}): Promise<Metadata> {
+  const { locale: rawLocale, productId } = await params;
+  const locale = parseLocale(rawLocale);
+  if (locale === null) return {};
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: `/products/${productId}`,
+    title: t('web.catalog.title'),
+    noIndex: true,
+  });
+}
 
 export default async function ProductRedirectPage({
   params,

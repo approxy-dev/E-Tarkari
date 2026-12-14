@@ -6,6 +6,7 @@ import { getApiClient } from '../lib/api';
 import { loginPath } from '../lib/auth';
 import { nonEmptyCarts, selectCart, type CartListItem } from '../lib/cart';
 import { localizedName } from '../lib/catalog';
+import { handleTrapKeyDown } from '../lib/focus-trap';
 import { formatCardMoney } from '../lib/discovery';
 import { localePath } from '../lib/i18n';
 import { useCart } from './cart-provider';
@@ -21,7 +22,10 @@ import { useToast } from './toast-provider';
  * The drawer is one store cart at a time with a switcher when the
  * customer holds several (carts are per store; checkout is per
  * store too). It is a modal dialog: overlay/Esc/close dismiss,
- * focus lands on the close button, body scroll locks while open.
+ * focus lands on the close button, Tab is trapped inside the dialog
+ * and closing returns focus to the opener (T8.08, `lib/focus-trap`),
+ * body scroll locks while open. The overlay itself is not focusable —
+ * it is a mouse affordance; keyboard dismissal is Esc/close.
  * Anonymous visitors never see it — the header button routes them
  * to login with `next` back to the cart page, because the API
  * cart is customer-only and there is no guest cart to show.
@@ -165,12 +169,28 @@ export function CartDrawer() {
   const { status, carts, error, drawerOpen, closeDrawer, selectedStoreId, selectStore, refresh } =
     useCart();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  // `closeDrawer` is recreated per provider render; the trap effect must
+  // run on open/close only, or it would recapture the "opener" as an
+  // element inside the drawer and return focus into a closed dialog.
+  const closeDrawerRef = useRef(closeDrawer);
+  closeDrawerRef.current = closeDrawer;
 
   useEffect(() => {
     if (!drawerOpen) return;
+    const active = document.activeElement;
+    openerRef.current =
+      active instanceof HTMLElement && !dialogRef.current?.contains(active) ? active : null;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeDrawer();
+      if (event.key === 'Escape') {
+        closeDrawerRef.current();
+        return;
+      }
+      if (dialogRef.current !== null) {
+        handleTrapKeyDown(dialogRef.current, event, document.activeElement);
+      }
     };
     document.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
@@ -178,8 +198,14 @@ export function CartDrawer() {
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
+      // Return focus to the opener (header cart button, add-to-cart…)
+      // when it is still on the page; a route change unmounts it and
+      // the browser's own focus reset wins.
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener !== null && document.contains(opener)) opener.focus();
     };
-  }, [drawerOpen, closeDrawer]);
+  }, [drawerOpen]);
 
   if (!drawerOpen) return null;
 
@@ -188,13 +214,9 @@ export function CartDrawer() {
 
   return (
     <div className="fixed inset-0 z-50">
-      <button
-        type="button"
-        aria-label={t('common.close')}
-        onClick={closeDrawer}
-        className="absolute inset-0 h-full w-full cursor-default bg-black/40"
-      />
+      <div aria-hidden="true" onClick={closeDrawer} className="absolute inset-0 bg-black/40" />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('web.cart.drawerTitle')}

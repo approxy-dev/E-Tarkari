@@ -26,8 +26,11 @@ import { useI18n } from './i18n-provider';
  *     slide a `group` labelled "Banner n of m: title";
  *   - prev/next and per-slide dot buttons with dictionary labels — the
  *     carousel is fully operable without auto-advance ever firing;
- *   - auto-advance pauses on hover and on focus-within, and never runs
- *     under `prefers-reduced-motion` (`shouldAutoAdvance`, unit-tested);
+ *   - auto-advance pauses on hover, on focus-within and while the tab
+ *     is hidden, and never runs under `prefers-reduced-motion`
+ *     (`shouldAutoAdvance`, unit-tested);
+ *   - Left/Right/Home/End move between slides from anywhere inside the
+ *     carousel (T8.08), announced by a screen-reader-only hint;
  *   - inactive slides are `aria-hidden` and their links leave the tab
  *     order, so keyboard/screen-reader users meet one banner at a time;
  *   - external (`url`) banners open in a new tab and say so in their
@@ -41,6 +44,7 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [documentHidden, setDocumentHidden] = useState(false);
   const count = banners.length;
   const indexRef = useRef(index);
   indexRef.current = index;
@@ -54,13 +58,20 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
   }, []);
 
   useEffect(() => {
-    if (!shouldAutoAdvance({ count, paused, reducedMotion })) return;
+    const onVisibility = () => setDocumentHidden(document.hidden);
+    onVisibility();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!shouldAutoAdvance({ count, paused, reducedMotion, documentHidden })) return;
     const timer = window.setInterval(
       () => setIndex((current) => nextBannerIndex(current, count)),
       BANNER_AUTO_ADVANCE_MS,
     );
     return () => window.clearInterval(timer);
-  }, [count, paused, reducedMotion, index]);
+  }, [count, paused, reducedMotion, documentHidden, index]);
 
   if (count === 0) return null;
   const active = Math.min(index, count - 1);
@@ -76,7 +87,24 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
       }}
+      onKeyDown={(event) => {
+        if (count < 2) return;
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          setIndex((current) => nextBannerIndex(current, count));
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          setIndex((current) => previousBannerIndex(current, count));
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          setIndex(0);
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          setIndex(count - 1);
+        }
+      }}
     >
+      <p className="sr-only">{t('web.a11y.carouselKeyboard')}</p>
       <div
         className="flex transition-transform duration-500 motion-reduce:transition-none"
         style={{ transform: `translateX(-${active * 100}%)` }}
@@ -171,10 +199,15 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
                 aria-label={t('web.home.goToBanner', { index: slideIndex + 1, total: count })}
                 aria-current={slideIndex === active ? 'true' : undefined}
                 onClick={() => setIndex(slideIndex)}
-                className={`h-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                  slideIndex === active ? 'w-6 bg-white' : 'w-2.5 bg-white/60 hover:bg-white/90'
-                }`}
-              />
+                className="flex h-6 items-center justify-center rounded-full px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2.5 rounded-full ${
+                    slideIndex === active ? 'w-6 bg-white' : 'w-2.5 bg-white/60 hover:bg-white/90'
+                  }`}
+                />
+              </button>
             ))}
           </div>
         </>

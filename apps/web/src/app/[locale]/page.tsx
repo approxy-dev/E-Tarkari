@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BannerCarousel } from '../../components/banner-carousel';
@@ -5,6 +6,7 @@ import { CategoryTiles } from '../../components/category-tiles';
 import { SectionError } from '../../components/discovery-states';
 import { NearbyStores } from '../../components/nearby-stores';
 import { localePath, parseLocale, translatorFor } from '../../lib/i18n';
+import { pageMetadata } from '../../lib/seo';
 import { fetchBanners, fetchCategories } from '../../lib/server-discovery';
 
 /**
@@ -21,6 +23,16 @@ import { fetchBanners, fetchCategories } from '../../lib/server-discovery';
  * retry — the rest of the page serves regardless.
  */
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const locale = parseLocale((await params).locale);
+  if (locale === null) return {};
+  return pageMetadata({ locale, route: '/' });
+}
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = parseLocale((await params).locale);
@@ -49,7 +61,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             name="q"
             type="search"
             placeholder={t('web.home.searchPlaceholder')}
-            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           />
           <button
             type="submit"

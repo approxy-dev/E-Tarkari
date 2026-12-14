@@ -363,7 +363,15 @@
   "web": {
     "meta": {
       "title": "E-Tarkari — Fresh vegetables, delivered",
-      "description": "Order fresh vegetables from nearby stores in Nepal, in English or Nepali, with cash on delivery."
+      "titleTemplate": "{page} — {app}",
+      "description": "Order fresh vegetables from nearby stores in Nepal, in English or Nepali, with cash on delivery.",
+      "cartDescription": "Review the vegetables in your cart before checkout.",
+      "checkoutDescription": "Confirm your delivery address, delivery time and payment method.",
+      "confirmationDescription": "Your order is confirmed. Keep your delivery code ready for the rider.",
+      "ordersDescription": "Track your deliveries, reorder, review and request returns.",
+      "storeDescription": "{store} on {app}: order fresh vegetables for home delivery, in English or Nepali.",
+      "productDescription": "{product} from {store} on {app}: fresh vegetables delivered to your door.",
+      "offerDescription": "{offer} on {app}: fresh vegetables from nearby stores, delivered to your door."
     },
     "brand": {
       "logoAlt": "E-Tarkari — From Farm to Your Door"
@@ -373,7 +381,8 @@
       "primaryNavigation": "Primary navigation",
       "languageSwitcher": "Choose language",
       "carousel": "carousel",
-      "slide": "slide"
+      "slide": "slide",
+      "carouselKeyboard": "Use the left and right arrow keys to change slides."
     },
     "nav": {
       "home": "Home",
@@ -384,6 +393,19 @@
       "cart": "Cart",
       "orders": "Orders",
       "notifications": "Notifications"
+    },
+    "help": {
+      "title": "Help",
+      "description": "How ordering, cash on delivery and returns work on E-Tarkari.",
+      "orderingTitle": "How ordering works",
+      "orderingBody": "Browse stores near you, add vegetables to your cart, and check out with your phone number — we send a one-time code, no password needed. The store packs your order, a rider brings it to your door, and you can follow its progress on the orders page.",
+      "paymentTitle": "Paying for your order",
+      "paymentBody": "Cash on delivery is available on every order: pay the rider when your vegetables arrive. Keep your delivery code ready — the rider asks for it to confirm the handover. Wallet payment is available when your wallet has a balance.",
+      "returnsTitle": "Returns and refunds",
+      "returnsBody": "If something arrives damaged or not fresh, open the order and request a return within the return window shown on the product. Approved returns are refunded to your wallet or as store credit.",
+      "supportTitle": "Talk to us",
+      "supportBody": "For help with an order, open the order page and report a problem, or call us.",
+      "supportPhone": "Call support: {phone}"
     },
     "languageNames": {
       "en": "English",
@@ -756,7 +778,8 @@
       "notFoundTitle": "Product not found",
       "errorTitle": "This product could not be loaded",
       "imageAlt": "Photo of {name}",
-      "galleryLabel": "Photos of {name}"
+      "galleryLabel": "Photos of {name}",
+      "imageThumbLabel": "Photo {index} of {total} of {name}"
     },
     "offer": {
       "title": "Offer",

@@ -23,10 +23,11 @@
  * text: fresh is for large/active accents, lime is a badge
  * background under deep text.
  *
- * Light-only for the pilot, deliberately: the shell previously flipped
+ * Light-only for the pilot, deliberately (re-confirmed in the T8.08
+ * accessibility pass, phase8-notes §8): the shell previously flipped
  * background/text under `prefers-color-scheme: dark` while components kept
- * light surfaces, which produced unreadable mixes. A real dark theme needs
- * a contrast pass over every surface (T8.08 accessibility); until then
+ * light surfaces, which produced unreadable mixes. A real dark theme is a
+ * design task of its own, not a contrast fix; until then
  * `color-scheme: light` keeps form controls and scrollbars consistent.
  */
 @theme {
@@ -107,5 +108,35 @@ body {
   h2,
   h3 {
     color: var(--brand-deep);
+  }
+}
+
+@layer base {
+  /*
+   * Focus is always visible (T8.08): components style their own
+   * focus-visible rings, and this is the floor under any control that
+   * forgot one — keyboard users must never lose the cursor. Brand-700
+   * on cream/white is >9:1, far past the 3:1 non-text minimum.
+   */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 2px;
+  }
+
+  /*
+   * Reduced motion (T8.08): the carousel already refuses to auto-advance
+   * and its slide transition opts out; this makes every other transition
+   * and animation (skeleton pulses, hover zooms) near-instant for
+   * visitors who asked their OS for less motion.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

@@ -5,6 +5,7 @@ import { SectionError } from '../../../../components/discovery-states';
 import { OfferBadge, offerTerms } from '../../../../components/offer-badge';
 import { isUuidSegment, localizedName, localizedNullable } from '../../../../lib/catalog';
 import { localePath, parseLocale, translatorFor } from '../../../../lib/i18n';
+import { pageMetadata } from '../../../../lib/seo';
 import { fetchOffer } from '../../../../lib/server-catalog';
 
 /**
@@ -26,12 +27,22 @@ export async function generateMetadata({
   const { locale: rawLocale, offerId } = await params;
   const locale = parseLocale(rawLocale);
   if (locale === null || !isUuidSegment(offerId)) return {};
-  const offer = await fetchOffer(locale, offerId);
-  if (!offer.ok) return {};
   const t = translatorFor(locale);
-  return {
-    title: `${localizedName(offer.data.titleEn, offer.data.titleNe, locale)} — ${t('common.appName')}`,
-  };
+  const offer = await fetchOffer(locale, offerId);
+  if (!offer.ok) {
+    return pageMetadata({ locale, route: `/offers/${offerId}`, title: t('web.offer.title') });
+  }
+  const title = localizedName(offer.data.titleEn, offer.data.titleNe, locale);
+  const description = localizedNullable(offer.data.descriptionEn, offer.data.descriptionNe, locale);
+  return pageMetadata({
+    locale,
+    route: `/offers/${offerId}`,
+    title,
+    description:
+      description === ''
+        ? t('web.meta.offerDescription', { offer: title, app: t('common.appName') })
+        : description,
+  });
 }
 
 export default async function OfferPage({

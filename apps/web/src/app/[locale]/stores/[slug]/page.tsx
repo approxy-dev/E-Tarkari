@@ -12,6 +12,9 @@ import {
   parseCatalogSearchParams,
 } from '../../../../lib/catalog';
 import { localePath, parseLocale, translatorFor, type Locale } from '../../../../lib/i18n';
+import { pageMetadata } from '../../../../lib/seo';
+import { resolveImageUrl } from '../../../../lib/discovery';
+import { apiBaseUrl } from '../../../../lib/api';
 import {
   fetchInitialCatalog,
   fetchStoreById,
@@ -51,15 +54,27 @@ export async function generateMetadata({
   const { locale: rawLocale, slug } = await params;
   const locale = parseLocale(rawLocale);
   if (locale === null) return {};
-  const store = await resolveStore(locale, slug);
-  if (!store.ok) return {};
   const t = translatorFor(locale);
+  const store = await resolveStore(locale, slug);
+  if (!store.ok) {
+    // API down / unknown slug: still self-canonical, never the home
+    // page's canonical inherited from the layout (T8.08).
+    return pageMetadata({ locale, route: `/stores/${slug}`, title: t('web.stores.title') });
+  }
   const name = localizedName(store.data.nameEn, store.data.nameNe, locale);
   const description = localizedNullable(store.data.descriptionEn, store.data.descriptionNe, locale);
-  return {
-    title: `${name} — ${t('common.appName')}`,
-    description: description === '' ? t('web.stores.subtitle') : description,
-  };
+  return pageMetadata({
+    locale,
+    // Canonical is the slug even when the visitor arrived by UUID.
+    route: `/stores/${store.data.slug}`,
+    title: name,
+    description:
+      description === ''
+        ? t('web.meta.storeDescription', { store: name, app: t('common.appName') })
+        : description,
+    image: resolveImageUrl(store.data.bannerUrl ?? store.data.logoUrl, apiBaseUrl()),
+    imageAlt: name,
+  });
 }
 
 export default async function StorePage({

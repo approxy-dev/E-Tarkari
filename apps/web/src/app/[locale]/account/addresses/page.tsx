@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { AccountAddresses } from '../../../../components/account-addresses';
 import { RequireAuth } from '../../../../components/require-auth';
 import { parseLocale, translatorFor } from '../../../../lib/i18n';
+import { pageMetadata } from '../../../../lib/seo';
 
 /**
  * Account addresses route (T8.07). Guarded: anonymous visitors go to
@@ -16,7 +17,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
-  return { title: translatorFor(locale)('web.account.addresses.title') };
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: '/account/addresses',
+    title: t('web.account.addresses.title'),
+    description: t('web.account.addresses.description'),
+    noIndex: true,
+  });
 }
 
 export default async function AccountPage({ params }: { params: Promise<{ locale: string }> }) {

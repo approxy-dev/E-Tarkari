@@ -102,3 +102,43 @@ export function fetchInitialStores(
     }),
   );
 }
+
+export interface PublicAppConfig {
+  supportPhone: string;
+  maintenance: boolean;
+}
+
+/** Public app config for the help page's support number (T8.08). */
+export function fetchAppConfig(locale: Locale): Promise<ServerResult<PublicAppConfig>> {
+  return attempt(locale, async () => {
+    const config = await serverClient(true).operations.getAppConfig();
+    return { supportPhone: config.supportPhone, maintenance: config.maintenance };
+  });
+}
+
+/**
+ * Every public store slug for the sitemap (T8.08): cursor-walk
+ * `GET /stores` at the API's max page size, bounded so a pathological
+ * catalogue can never make sitemap generation unbounded (20 pages =
+ * 2,000 stores, far past pilot scale; the bound is recorded in
+ * phase8-notes §8). Data-cached like banners/categories — slugs change
+ * rarely and a sitemap is not minute-live.
+ */
+export const SITEMAP_STORE_PAGE_LIMIT = 100;
+export const SITEMAP_STORE_MAX_PAGES = 20;
+
+export function fetchAllStoreSlugs(locale: Locale): Promise<ServerResult<string[]>> {
+  return attempt(locale, async () => {
+    const slugs: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < SITEMAP_STORE_MAX_PAGES; page += 1) {
+      const result = await serverClient(true).operations.listStores({
+        query: buildStoresQuery({ location: null, cursor, limit: SITEMAP_STORE_PAGE_LIMIT }),
+      });
+      for (const store of result.items) slugs.push(store.slug);
+      cursor = result.nextCursor;
+      if (cursor === null) break;
+    }
+    return slugs;
+  });
+}

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { LoginForm } from '../../../components/login-form';
 import { sanitizeNext } from '../../../lib/auth';
 import { parseLocale, translatorFor } from '../../../lib/i18n';
+import { pageMetadata } from '../../../lib/seo';
 
 /**
  * Login page (T8.02): phone + OTP, explicit login/signup mode. The
@@ -17,7 +18,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);
   if (locale === null) return {};
-  return { title: translatorFor(locale)('web.auth.title') };
+  const t = translatorFor(locale);
+  return pageMetadata({
+    locale,
+    route: '/login',
+    title: t('web.auth.title'),
+    description: t('web.auth.subtitle'),
+    noIndex: true,
+  });
 }
 
 export default async function LoginPage({

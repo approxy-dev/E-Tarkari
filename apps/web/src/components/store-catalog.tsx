@@ -189,7 +189,7 @@ export function StoreCatalog({
           value={queryInput}
           onChange={(event) => setQueryInput(event.target.value)}
           placeholder={t('web.catalog.searchPlaceholder')}
-          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         />
         <button type="submit" className={primaryButtonClass}>
           {t('common.search')}

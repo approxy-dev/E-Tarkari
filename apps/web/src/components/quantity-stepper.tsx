@@ -15,7 +15,8 @@ import { useI18n } from './i18n-provider';
  * and the step function itself refuses to cross them, so keyboard
  * or double-tap races cannot mint an off-step quantity. The
  * quantity is an `output` with a polite live region; the unit is
- * part of the announced value.
+ * part of the announced value. Arrow keys step too (T8.08):
+ * Up/Right increase, Down/Left decrease, from either button.
  */
 export function QuantityStepper({
   productName,
@@ -38,6 +39,15 @@ export function QuantityStepper({
       role="group"
       aria-label={t('web.catalog.quantityLabel', { name: productName })}
       className="flex items-center gap-2"
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          if (state.canIncrease) onChange(stepQuantity(variant, state.quantity, 1));
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowLeft') {
+          event.preventDefault();
+          if (state.canDecrease) onChange(stepQuantity(variant, state.quantity, -1));
+        }
+      }}
     >
       <button
         type="button"
