@@ -340,6 +340,9 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // reason, so validation refuses first (422).
   'GET /api/v1/me/orders': 200,
   'GET /api/v1/me/orders/{id}': 404,
+  // T6.07 live tracking (customer only): the dummy order is
+  // nobody's (404), like the detail.
+  'GET /api/v1/me/orders/{id}/tracking': 404,
   'POST /api/v1/me/orders/{id}/cancel': 422,
   // T4.09 store order operations (admin/owner/staff; the
   // manager/staff split and ownership are the service's). Empty

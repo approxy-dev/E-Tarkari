@@ -1184,3 +1184,180 @@ paths, 178 operations), `db:verify` clean (13 migrations, SQL
 suites 307 passed / 0 failed, hardening 44, concurrency 13).
 The test database was recreated (`pnpm db:test-create`)
 before the API and e2e gates, as in T6.02–T6.05.
+
+---
+
+## 7. T6.07 — Customer live tracking read
+
+No migration, no new error codes (83 codes): the schema already
+carries the pins, stamps, `avg_prep_minutes` and rating columns.
+One operation, customer only: `GET /me/orders/:id/tracking`
+(`tracking.rules.ts` / `tracking.repository.ts` /
+`tracking.service.ts` in the orders module, beside the detail
+read it narrows). OpenAPI regenerated (134 paths, 179
+operations) with the shared client; role matrix gained the
+allowed-role answer (dummy order 404). Rate limit
+`orderTracking` 120/min per user (§7.3). Read-only: no audit
+row, no CSRF, nothing logged — the row carries pins, and pins
+stay out of logs by construction (the request logger records
+method, path and status only).
+
+Schema ground truth first: `orders` stamps placed/accepted/
+ready/picked-up/delivered/cancelled but has no preparing or
+rider-assigned column — those two timeline stamps come from
+`order_status_history` (first `preparing`, latest
+`rider_assigned`); `chk_rider_present` guarantees a rider row
+exists in the assigned/picked-up/delivered states;
+`riders.current_location`/`location_updated_at` are the T6.03
+pin pair (online requires a pin, so an assigned rider normally
+has one — the shape still admits its absence); rating is
+`rating_avg`/`rating_count`, maintained by the T5.08 review
+trigger and rendered as the decimal string the rider profile
+already uses. One statement reads everything, so status, pin
+and distances are one snapshot — no read-only transaction,
+because a single statement is already atomic and there is no
+write for `READ ONLY` to forbid (the detail read's pool
+pattern, minus its four-query skew). Distances are
+parameterized `ST_Distance` on geography, whole metres, the
+dispatch pattern; `app_backend` reads only.
+
+### 7.1 The rider window: identity and pin only while active
+
+The roadmap fixed the pin's window (`rider_assigned` /
+`picked_up` only); the decision here is that the whole rider
+card shares it. Before assignment there is no rider to name —
+an open offer is not an assignment, and naming a rider who may
+reject would mislead and expose. After delivery or
+cancellation the customer's need ends, so `rider` is `null`
+exactly as in `pending`: the pin does not freeze at the
+doorstep for later polls, and a failed-delivery cancel does
+not leave the rider's last position on the customer's screen.
+Inside the window the card is first name (first token of
+`users.full_name`, the T6.06 rule mirrored), vehicle type and
+rating — never the phone (a personal number outlives the order
+in a call log; the customer has the delivery code and the
+store's number), never the full name, and **never the plate**:
+a plate is a persistent identifier that lets one order's
+customer recognise and follow the same rider on other days,
+while first name + vehicle type + the live pin already
+identify who is at the gate. A masked plate was considered and
+rejected — the surviving fragment is still a cross-order
+identifier and adds nothing at the gate. Home pin/address are
+never selected.
+
+Privacy is enforced twice: the repository `CASE`-gates the
+rider name/vehicle/rating/pin and both pin-derived distances
+on the two statuses, so outside the window the values are null
+before they leave the database layer, and the service repeats
+the gate when rendering. The full name is read only inside the
+window and only to derive the first name; it is never returned
+or logged. Store pin/name/phone and `avgPrepMinutes` are the
+public storefront facts discovery already shows; the delivery
+pin/address text are the customer's own placement snapshot.
+Timeline stamps are facts, not identity: `riderAssignedAt`
+survives delivery, but is nulled while `ready_for_pickup` so a
+dropped order waiting for its next rider does not render the
+previous assignment as a completed step (e2e proves the drop
+clears card and stamp together).
+
+### 7.2 Freshness and the ETA range
+
+A pin older than **three minutes** (`locationUpdatedAt` +
+`stale: true`) still renders as last-seen — where the rider
+was is useful — but the ETA stops trusting it and answers
+`null`. Three minutes is a dozen missed pings at the client's
+cadence (the ping bucket admits 120/min, T6.03): a dead phone
+or a killed app, not jitter; T6.10's ten-minute offline rule
+is the coarser backstop. An untimestamped pin is stale by
+definition. There is deliberately no pin-age or server-now
+field: the body is the polling representation (§7.3), and a
+ticking field would defeat every 304 between pings — the
+client ages the pin from `locationUpdatedAt` if it wants to.
+
+The ETA is a **range in five-minute buckets**
+(`eta: { minMinutes, maxMinutes } | null`), never a point:
+prep averages, straight-line distance and an assumed speed
+cannot honestly support minute precision. Formula
+(`estimateEta`, unit-pinned per status): travel is
+`ST_Distance × 1.3` (road circuity) at an assumed urban speed
+by vehicle (bicycle 12, electric_bike 18, scooter 22,
+motorcycle 25 km/h; 20 before a rider is known). `pending` /
+`accepted` add the store's full `avg_prep_minutes`;
+`preparing` adds the remainder (average minus bench time from
+the history stamp, floored at a quarter of the average, at
+most five minutes — an order still packing past its average
+is slower than average, so the conditional remainder is never
+the seconds the subtraction leaves); `ready_for_pickup` adds a
+ten-minute dispatch wait instead of prep, so the estimate does
+not improve precisely when the wait becomes least predictable;
+`rider_assigned` is rider→store + three-minute pickup buffer +
+store→door (prep is done — assignment only happens from
+ready); `picked_up` is rider→door. The point estimate floors
+to five for `minMinutes` and widens one-sidedly
+(`× 1.25 + 5`, ceiled to five) for `maxMinutes`, capped at 240. `null` when not estimable: terminal status, a rider leg
+whose pin is missing or stale (no fallback to store-to-door
+travel that ignores where the rider is), or a scheduled order
+more than four hours out — a near schedule instead stretches
+the estimate to `scheduledFor`, because delivery is wanted
+then, not as soon as physics allows; once a rider is moving
+the schedule no longer binds. Constants are policy in code,
+not settings keys nobody would tune.
+
+Replacement and cancelled orders are ordinary reads, never a
+409: tracking is polled precisely to learn the status. A
+replacement tracks like any order and is labelled
+(`isReplacement` — the detail read does not expose the flag;
+the tracking client is the one rendering "replacement on its
+way"); cancelled/rejected answer timeline, `cancellationReason`
+and null rider/ETA.
+
+### 7.3 Polling: ADR 0022 unchanged, its own bucket
+
+Tracking polls exactly like the detail (T4.10, ADR 0022):
+weak `ETag` over the rendered representation,
+`Cache-Control: private, no-cache`, `Vary: Authorization,
+Cookie`, 304 with no body on a matching `If-None-Match`,
+ownership judged before the tag (foreign/malformed/missing are
+the one 404, tag or not; wrong role 403). No ADR amendment:
+the representation hash already incorporates the pin and
+`locationUpdatedAt`, so the tag moves with every rider ping,
+flips once when the pin goes stale, and holds still between
+pings — a 304 is the steady state of a fast poll, which is
+what ADR 0022 reserved this stream for. `no-store` was
+rejected for the same reason as on the detail: it would
+forbid the client keeping the copy it revalidates.
+`orderTracking` is its own 120/min per-user bucket rather
+than sharing `orderReads`, so the tracking poll (suggested
+every 5–10 s while a rider moves) never starves the
+detail/list reads and a tracking loop cannot spend their
+budget; 120/min is a poll every half second, far above the
+cadence, still loop-bounding.
+
+### 7.4 Tests and verification
+
+New: `tracking.rules.test.ts` (15: visibility window, first
+name, staleness boundary, travel/prep arithmetic, ETA per
+status, terminal/stale-pin/schedule nulls, cap),
+`tracking.service.test.ts` (7: pending shape, assigned card
+with no surname in the body, stale pin flagged with null ETA,
+pinless assignment, delivered/cancelled clearing, replacement
+label, 404/403), role-matrix entry, and
+`test/order-tracking.e2e.test.ts` (3 tests, Biratnagar
+fixtures ~2 km store-to-door, `avg_prep_minutes` 20: pending →
+preparing → ready with no rider/pin, exact ETA ranges
+25–40/15–30, stamps filling, ETag 304, foreign-with-tag 404,
+malformed/missing 404, wrong-role 403; assigned → ping moves
+pin and tag → picked_up → aged pin stale with null ETA →
+fresh again → delivered clears rider/ETA, with phone, plate
+and surname absent from every body; drop clears card and
+assignment stamp, cancelled answers its timeline).
+Shared dispatch count 178 → 179.
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2937 passed / 19
+skipped (196 files; the Redis contract), API e2e 1254 passed
+(50 files), shared 85 passed, `shared:check-i18n` 83 codes
+en+ne, `openapi:check` and `check:api-types` clean (134
+paths, 179 operations). No migration, so no `db:verify` run.
+The test database was recreated (`pnpm db:test-create`)
+before the API and e2e gates, as in T6.02–T6.06.

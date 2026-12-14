@@ -30,13 +30,15 @@ import {
   type CancelOrderRequest,
   type OrderDetail,
   type OrderSummary,
+  type OrderTracking,
   type OrdersQuery,
   type PlaceOrderRequest,
   type PlaceOrderResponse,
   type ReorderResponse,
 } from '../../openapi/schemas/orders.schema.js';
-import { ifNoneMatchMatches, orderDetailEtag } from './orders.rules.js';
+import { ifNoneMatchMatches, orderDetailEtag, representationEtag } from './orders.rules.js';
 import { OrdersService } from './orders.service.js';
+import { TrackingService } from './tracking.service.js';
 
 /**
  * `/me/orders` (T4.07 placement, T4.08 reads + cancel, T5.07
@@ -66,11 +68,22 @@ import { OrdersService } from './orders.service.js';
  * customer's order. `Cache-Control: private, no-cache`: the
  * client may store its copy but must revalidate, and no shared
  * cache may keep an authenticated order detail.
+ *
+ * Live tracking (T6.07) is the same polling contract on a
+ * narrower, faster-moving representation: the rider card and pin
+ * exist only while `rider_assigned`/`picked_up`, and because the
+ * tag hashes the rendered body it moves with every rider ping
+ * (pin + `locationUpdatedAt` are in the body) and holds still
+ * between them. Its own rate bucket keeps the tracking poll
+ * from spending the detail reads' budget.
  */
 @Controller('me/orders')
 @Roles('customer')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly trackingService: TrackingService,
+  ) {}
 
   @Post()
   @UseGuards(CsrfGuard)
@@ -116,6 +129,33 @@ export class OrdersController {
       return undefined;
     }
     return detail;
+  }
+
+  /**
+   * Live tracking (T6.07): status, timeline, store/delivery
+   * pins, rider card + pin only while the delivery is active,
+   * ETA range. Polling per ADR 0022 — weak `ETag` over the
+   * representation, `private, no-cache`, 304 on a matching
+   * `If-None-Match`, ownership judged before the tag.
+   */
+  @Get(':id/tracking')
+  @RateLimit(RATE_LIMITS.orderTracking)
+  async tracking(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Headers('if-none-match') ifNoneMatch: string | string[] | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<OrderTracking | undefined> {
+    const tracking = await this.trackingService.tracking(caller, id);
+    const etag = representationEtag(tracking);
+    response.setHeader('ETag', etag);
+    response.setHeader('Cache-Control', 'private, no-cache');
+    response.setHeader('Vary', 'Authorization, Cookie');
+    if (ifNoneMatchMatches(ifNoneMatch, etag)) {
+      response.status(304);
+      return undefined;
+    }
+    return tracking;
   }
 
   /**

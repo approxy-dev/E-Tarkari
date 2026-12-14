@@ -14,10 +14,12 @@ import { OrdersService } from './orders.service.js';
 import { StoreOrdersController } from './store-orders.controller.js';
 import { StoreOrdersRepository } from './store-orders.repository.js';
 import { StoreOrdersService } from './store-orders.service.js';
+import { TrackingRepository } from './tracking.repository.js';
+import { TrackingService } from './tracking.service.js';
 
 /**
  * Customer orders (T4.07 placement, T4.08 reads + cancel,
- * T5.07 reorder + payment summary) and
+ * T5.07 reorder + payment summary, T6.07 live tracking) and
  * store order operations (T4.09 queue/detail/accept/reject/
  * preparing/weigh/ready). `CheckoutModule` supplies the shared
  * line/store reads placement re-validates inside its transaction,
@@ -39,6 +41,8 @@ import { StoreOrdersService } from './store-orders.service.js';
   providers: [
     OrdersRepository,
     OrdersService,
+    TrackingRepository,
+    TrackingService,
     StoreOrdersRepository,
     StoreOrdersService,
     DispatchRepository,

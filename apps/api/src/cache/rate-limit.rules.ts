@@ -346,6 +346,16 @@ export const RATE_LIMITS = {
    */
   orderReads: { bucket: 'orderReads', key: 'user', limit: 120, windowSeconds: 60 },
   /**
+   * Customer live tracking (T6.07): its own per-user bucket at
+   * the order-read bound, so the tracking poll (every few
+   * seconds while a rider moves, ETag-revalidated per ADR 0022)
+   * never starves the detail/list reads sharing `orderReads`,
+   * and a tracking loop cannot spend their budget either.
+   * 120/min is a poll every half second — far above the
+   * suggested cadence, still loop-bounding.
+   */
+  orderTracking: { bucket: 'orderTracking', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
    * Customer order cancel (T4.08): per user, sized like placement
    * — a real customer cancels rarely, a loop flipping orders
    * (each releasing stock and queueing refunds) is bounded.

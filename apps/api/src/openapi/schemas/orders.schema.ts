@@ -4,6 +4,7 @@ import {
   PAYMENT_STATUSES,
   PRODUCT_UNITS,
   REFUND_STATUSES,
+  VEHICLE_TYPES,
 } from '@etarkari/shared/enums';
 import { QUANTITY_STRING } from '../../modules/products/variant-rules.js';
 import { registry, z } from '../registry.js';
@@ -628,6 +629,187 @@ export const OrderDetailSchema = registry.register(
     }),
 );
 export type OrderDetail = z.infer<typeof OrderDetailSchema>;
+
+/**
+ * Customer live tracking (T6.07), recorded in
+ * `docs/phase6-notes.md` §7. The shape is the privacy policy:
+ * the rider card and live pin exist only while the order is
+ * `rider_assigned` / `picked_up`, and inside that window carry
+ * first name, vehicle type and rating — never the phone, full
+ * name or plate. The ETA is a five-minute-bucketed range or
+ * null, never a point promise. There is deliberately no
+ * server-now / pin-age field: the representation is the polling
+ * validator (ADR 0022), and a ticking field would defeat every
+ * 304 between rider pings.
+ */
+export const OrderTrackingTimelineSchema = registry.register(
+  'OrderTrackingTimeline',
+  z
+    .object({
+      placedAt: z.string().describe('When the order was placed, ISO 8601 UTC.'),
+      acceptedAt: z.string().nullable().describe('When the store accepted, or null.'),
+      preparingAt: z
+        .string()
+        .nullable()
+        .describe('When packing began (status-history stamp), or null.'),
+      readyAt: z.string().nullable().describe('When the order was ready for pickup, or null.'),
+      riderAssignedAt: z
+        .string()
+        .nullable()
+        .describe(
+          'When the current rider was assigned (status-history stamp), or ' +
+            'null before assignment and while a dropped order waits for ' +
+            'its next rider.',
+        ),
+      pickedUpAt: z.string().nullable().describe('When the rider picked up, or null.'),
+      deliveredAt: z.string().nullable().describe('When delivered, or null.'),
+      cancelledAt: z.string().nullable().describe('When cancelled or rejected, or null.'),
+    })
+    .openapi({
+      description: 'The order’s timeline stamps; unreached steps are null.',
+      additionalProperties: false,
+    }),
+);
+export type OrderTrackingTimeline = z.infer<typeof OrderTrackingTimelineSchema>;
+
+export const OrderTrackingStoreSchema = registry.register(
+  'OrderTrackingStore',
+  z
+    .object({
+      id: z.string().uuid(),
+      nameEn: z.string(),
+      nameNe: z.string(),
+      phone: z.string().describe('The store’s contact phone (public in discovery).'),
+      latitude: z.number().describe('Store pin latitude.'),
+      longitude: z.number().describe('Store pin longitude.'),
+      avgPrepMinutes: z
+        .number()
+        .int()
+        .describe('The store’s average preparation time, an ETA input.'),
+    })
+    .openapi({
+      description: 'The store the order is coming from, with its map pin.',
+      additionalProperties: false,
+    }),
+);
+export type OrderTrackingStore = z.infer<typeof OrderTrackingStoreSchema>;
+
+export const OrderTrackingDeliverySchema = registry.register(
+  'OrderTrackingDelivery',
+  z
+    .object({
+      addressText: z.string().describe('The delivery address snapshot text.'),
+      latitude: z.number().describe('Delivery pin latitude (the caller’s own snapshot).'),
+      longitude: z.number().describe('Delivery pin longitude (the caller’s own snapshot).'),
+    })
+    .openapi({
+      description: 'Where the order is going, snapshotted at placement.',
+      additionalProperties: false,
+    }),
+);
+export type OrderTrackingDelivery = z.infer<typeof OrderTrackingDeliverySchema>;
+
+export const OrderTrackingRiderLocationSchema = registry.register(
+  'OrderTrackingRiderLocation',
+  z
+    .object({
+      latitude: z.number().describe('Rider pin latitude, last reported.'),
+      longitude: z.number().describe('Rider pin longitude, last reported.'),
+      locationUpdatedAt: z
+        .string()
+        .nullable()
+        .describe('When the rider last reported this pin, ISO 8601 UTC, or null.'),
+      stale: z
+        .boolean()
+        .describe(
+          'True when the pin is over three minutes old (or untimestamped): ' +
+            'render it as last-seen, not live. The ETA is null while stale.',
+        ),
+    })
+    .openapi({
+      description:
+        'The rider’s current pin, present only while `rider_assigned` / ' +
+        '`picked_up` and only when a pin exists.',
+      additionalProperties: false,
+    }),
+);
+export type OrderTrackingRiderLocation = z.infer<typeof OrderTrackingRiderLocationSchema>;
+
+export const OrderTrackingRiderSchema = registry.register(
+  'OrderTrackingRider',
+  z
+    .object({
+      firstName: z.string().describe('The rider’s first name only — never the full name or phone.'),
+      vehicleType: z
+        .enum(VEHICLE_TYPES)
+        .describe('Vehicle kind; the plate number is never returned.'),
+      ratingAvg: z.string().describe('Average rider rating, decimal string (e.g. "4.50").'),
+      ratingCount: z.number().int().describe('Ratings behind `ratingAvg`.'),
+      location: OrderTrackingRiderLocationSchema.nullable().describe(
+        'Live pin, or null when the rider has no pin on record.',
+      ),
+    })
+    .openapi({
+      description:
+        'The assigned rider as the customer may see them, only while the ' +
+        'delivery is active (`rider_assigned` / `picked_up`); null in ' +
+        'every other status, delivered and cancelled included.',
+      additionalProperties: false,
+    }),
+);
+export type OrderTrackingRider = z.infer<typeof OrderTrackingRiderSchema>;
+
+export const OrderTrackingEtaSchema = registry.register(
+  'OrderTrackingEta',
+  z
+    .object({
+      minMinutes: z.number().int().describe('Optimistic end of the range, minutes from now.'),
+      maxMinutes: z.number().int().describe('Pessimistic end of the range, minutes from now.'),
+    })
+    .openapi({
+      description:
+        'Estimated minutes until delivery as a range, bucketed to five ' +
+        'minutes — an estimate from prep average, straight-line distance ' +
+        'and assumed speed, never a promise. Null when not estimable ' +
+        '(terminal order, missing/stale rider pin, far-future schedule).',
+      additionalProperties: false,
+    }),
+);
+export type OrderTrackingEta = z.infer<typeof OrderTrackingEtaSchema>;
+
+export const OrderTrackingSchema = registry.register(
+  'OrderTracking',
+  z
+    .object({
+      id: z.string().uuid(),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      status: z.enum(ORDER_STATUSES),
+      isReplacement: z
+        .boolean()
+        .describe('True for a zero-total replacement order from a return claim.'),
+      scheduledFor: z
+        .string()
+        .nullable()
+        .describe('The scheduled delivery time, ISO 8601 UTC, or null.'),
+      cancellationReason: z
+        .string()
+        .nullable()
+        .describe('Why the order was cancelled or rejected; null otherwise.'),
+      timeline: OrderTrackingTimelineSchema,
+      store: OrderTrackingStoreSchema,
+      delivery: OrderTrackingDeliverySchema,
+      rider: OrderTrackingRiderSchema.nullable(),
+      eta: OrderTrackingEtaSchema.nullable(),
+    })
+    .openapi({
+      description:
+        'One of the caller’s orders as live tracking renders it: status, ' +
+        'timeline stamps, store and delivery pins, the rider card with ' +
+        'live pin only while the delivery is active, and an ETA range.',
+      additionalProperties: false,
+    }),
+);
+export type OrderTracking = z.infer<typeof OrderTrackingSchema>;
 
 export const CancelOrderRequestSchema = registry.register(
   'CancelOrderRequest',

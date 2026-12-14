@@ -207,6 +207,9 @@ export interface paths {
   "/api/v1/me/orders/{id}/review": {
     post: operations["createReview"];
   };
+  "/api/v1/me/orders/{id}/tracking": {
+    get: operations["getOrderTracking"];
+  };
   "/api/v1/me/returns": {
     get: operations["listMyReturns"];
   };
@@ -3383,6 +3386,168 @@ export interface components {
        * Current order total, NPR decimal string.
        */
       total: string;
+    };
+    /**
+     * One of the caller’s orders as live tracking renders it: status, timeline stamps, store and delivery pins, the rider card with live pin only while the delivery is active, and an ETA range.
+     */
+    OrderTracking: {
+      /**
+       * Why the order was cancelled or rejected; null otherwise.
+       */
+      cancellationReason: string | null;
+      delivery: components["schemas"]["OrderTrackingDelivery"];
+      eta: components["schemas"]["OrderTrackingEta"] & Record<string, unknown> | null;
+      id: string;
+      /**
+       * True for a zero-total replacement order from a return claim.
+       */
+      isReplacement: boolean;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      rider: components["schemas"]["OrderTrackingRider"] & Record<string, unknown> | null;
+      /**
+       * The scheduled delivery time, ISO 8601 UTC, or null.
+       */
+      scheduledFor: string | null;
+      status: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled";
+      store: components["schemas"]["OrderTrackingStore"];
+      timeline: components["schemas"]["OrderTrackingTimeline"];
+    };
+    /**
+     * Where the order is going, snapshotted at placement.
+     */
+    OrderTrackingDelivery: {
+      /**
+       * The delivery address snapshot text.
+       */
+      addressText: string;
+      /**
+       * Delivery pin latitude (the caller’s own snapshot).
+       */
+      latitude: number;
+      /**
+       * Delivery pin longitude (the caller’s own snapshot).
+       */
+      longitude: number;
+    };
+    /**
+     * Estimated minutes until delivery as a range, bucketed to five minutes — an estimate from prep average, straight-line distance and assumed speed, never a promise. Null when not estimable (terminal order, missing/stale rider pin, far-future schedule).
+     */
+    OrderTrackingEta: {
+      /**
+       * Pessimistic end of the range, minutes from now.
+       */
+      maxMinutes: number;
+      /**
+       * Optimistic end of the range, minutes from now.
+       */
+      minMinutes: number;
+    };
+    /**
+     * The assigned rider as the customer may see them, only while the delivery is active (`rider_assigned` / `picked_up`); null in every other status, delivered and cancelled included.
+     */
+    OrderTrackingRider: {
+      /**
+       * The rider’s first name only — never the full name or phone.
+       */
+      firstName: string;
+      location: components["schemas"]["OrderTrackingRiderLocation"] & Record<string, unknown> | null;
+      /**
+       * Average rider rating, decimal string (e.g. "4.50").
+       */
+      ratingAvg: string;
+      /**
+       * Ratings behind `ratingAvg`.
+       */
+      ratingCount: number;
+      /**
+       * Vehicle kind; the plate number is never returned.
+       */
+      vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    /**
+     * The rider’s current pin, present only while `rider_assigned` / `picked_up` and only when a pin exists.
+     */
+    OrderTrackingRiderLocation: {
+      /**
+       * Rider pin latitude, last reported.
+       */
+      latitude: number;
+      /**
+       * When the rider last reported this pin, ISO 8601 UTC, or null.
+       */
+      locationUpdatedAt: string | null;
+      /**
+       * Rider pin longitude, last reported.
+       */
+      longitude: number;
+      /**
+       * True when the pin is over three minutes old (or untimestamped): render it as last-seen, not live. The ETA is null while stale.
+       */
+      stale: boolean;
+    };
+    /**
+     * The store the order is coming from, with its map pin.
+     */
+    OrderTrackingStore: {
+      /**
+       * The store’s average preparation time, an ETA input.
+       */
+      avgPrepMinutes: number;
+      id: string;
+      /**
+       * Store pin latitude.
+       */
+      latitude: number;
+      /**
+       * Store pin longitude.
+       */
+      longitude: number;
+      nameEn: string;
+      nameNe: string;
+      /**
+       * The store’s contact phone (public in discovery).
+       */
+      phone: string;
+    };
+    /**
+     * The order’s timeline stamps; unreached steps are null.
+     */
+    OrderTrackingTimeline: {
+      /**
+       * When the store accepted, or null.
+       */
+      acceptedAt: string | null;
+      /**
+       * When cancelled or rejected, or null.
+       */
+      cancelledAt: string | null;
+      /**
+       * When delivered, or null.
+       */
+      deliveredAt: string | null;
+      /**
+       * When the rider picked up, or null.
+       */
+      pickedUpAt: string | null;
+      /**
+       * When the order was placed, ISO 8601 UTC.
+       */
+      placedAt: string;
+      /**
+       * When packing began (status-history stamp), or null.
+       */
+      preparingAt: string | null;
+      /**
+       * When the order was ready for pickup, or null.
+       */
+      readyAt: string | null;
+      /**
+       * When the current rider was assigned (status-history stamp), or null before assignment and while a dropped order waits for its next rider.
+       */
+      riderAssignedAt: string | null;
     };
     /**
      * Order list query: newest placed first, optionally one status.
@@ -12152,6 +12317,92 @@ export interface operations {
     };
   };
   /**
+   * Track one of my orders live
+   *
+   * The caller’s order as live tracking renders it: status, timeline stamps, store pin/name/phone, the delivery snapshot pin, an ETA range, and — only while the order is `rider_assigned` or `picked_up` — the rider card (first name, vehicle type, rating) with their current pin and its freshness (`locationUpdatedAt`, `stale` past three minutes). Before assignment and after delivery or cancellation `rider` is null: no rider location outside the active delivery, and the phone, full name and plate are never returned in any status. The ETA is a five-minute-bucketed range from remaining prep (`avgPrepMinutes`), straight-line distance and an assumed speed, or null when not estimable (terminal order, missing/stale rider pin, far-future schedule). Replacement and cancelled orders answer normally with their timeline. Another customer’s order, a missing id and a malformed id are the same 404. Polling per ADR 0022: weak `ETag` over the representation (it moves with every rider ping), `Cache-Control: private, no-cache`, 304 on a matching `If-None-Match`; ownership is judged before the tag.
+   */
+  getOrderTracking: {
+    parameters: {
+      path: {
+        /**
+         * The order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: {
+        /**
+         * The `ETag` from the previous poll of this tracking read. A match answers 304; ownership is judged first, so a tag never confirms another customer’s order.
+         */
+        "If-None-Match"?: string;
+      };
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The order’s live tracking representation.
+       */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          ETag?: string;
+        };
+        content: {
+          "application/json": components["schemas"]["OrderTracking"];
+        };
+      };
+      /**
+       * Nothing changed since the `If-None-Match` tag; no body.
+       */
+      304: {
+        headers: {
+          ETag?: string;
+        };
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one variant
    *
    * Public when the variant and product are active and the store approved. An inactive variant, inactive product, or unapproved store is visible only to a signed-in caller with store access (owner, staff, admin) and is the same 404 as missing for everyone else.
@@ -19946,6 +20197,7 @@ export const OPERATION_ROUTES = {
   getMyReturn: { method: "GET", path: "/api/v1/me/returns/{id}" },
   getMyRiderProfile: { method: "GET", path: "/api/v1/me/rider" },
   getOrder: { method: "GET", path: "/api/v1/me/orders/{id}" },
+  getOrderTracking: { method: "GET", path: "/api/v1/me/orders/{id}/tracking" },
   getProductVariant: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants/{variantId}" },
   getProfile: { method: "GET", path: "/api/v1/me" },
   getPublicProduct: { method: "GET", path: "/api/v1/products/{id}" },

@@ -217,6 +217,17 @@ export function orderDetailEtag(detail: unknown): string {
 }
 
 /**
+ * The same representation validator for the tracking read
+ * (T6.07): hashing the rendered body means the tag moves exactly
+ * when the body would — a rider ping changes the pin and its
+ * `locationUpdatedAt`, the stale flag flips once, the ETA range
+ * re-buckets — and holds still between pings, which is what
+ * makes a 304 the steady state of a tracking poll. The body
+ * carries no server-now field for the same reason.
+ */
+export const representationEtag = orderDetailEtag;
+
+/**
  * Whether an `If-None-Match` header matches the current tag, by
  * RFC 9110 weak comparison: a comma list, `*` matches any current
  * representation, and the `W/` prefix is ignored on both sides.

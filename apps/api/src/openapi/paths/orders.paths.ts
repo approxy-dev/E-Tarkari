@@ -6,6 +6,7 @@ import {
   CancelOrderRequestSchema,
   OrderDetailSchema,
   OrdersQuerySchema,
+  OrderTrackingSchema,
   OrdersResponseSchema,
   PlaceOrderRequestSchema,
   PlaceOrderResponseSchema,
@@ -208,6 +209,85 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
           },
         },
         content: { 'application/json': { schema: OrderDetailSchema } },
+      },
+      304: {
+        description: 'Nothing changed since the `If-None-Match` tag; no body.',
+        headers: {
+          ETag: {
+            description: 'The current weak validator (the one that matched).',
+            schema: { type: 'string' },
+          },
+        },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: no such order of the caller’s.'),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('me/orders', '{id}/tracking'),
+    operationId: 'getOrderTracking',
+    summary: 'Track one of my orders live',
+    description:
+      'The caller’s order as live tracking renders it: status, ' +
+      'timeline stamps, store pin/name/phone, the delivery ' +
+      'snapshot pin, an ETA range, and — only while the order ' +
+      'is `rider_assigned` or `picked_up` — the rider card ' +
+      '(first name, vehicle type, rating) with their current ' +
+      'pin and its freshness (`locationUpdatedAt`, `stale` past ' +
+      'three minutes). Before assignment and after delivery or ' +
+      'cancellation `rider` is null: no rider location outside ' +
+      'the active delivery, and the phone, full name and plate ' +
+      'are never returned in any status. The ETA is a ' +
+      'five-minute-bucketed range from remaining prep ' +
+      '(`avgPrepMinutes`), straight-line distance and an ' +
+      'assumed speed, or null when not estimable (terminal ' +
+      'order, missing/stale rider pin, far-future schedule). ' +
+      'Replacement and cancelled orders answer normally with ' +
+      'their timeline. Another customer’s order, a missing id ' +
+      'and a malformed id are the same 404. Polling per ADR ' +
+      '0022: weak `ETag` over the representation (it moves ' +
+      'with every rider ping), `Cache-Control: private, ' +
+      'no-cache`, 304 on a matching `If-None-Match`; ownership ' +
+      'is judged before the tag.',
+    tags: ['orders'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The order id.' }),
+      }),
+      headers: z.object({
+        'If-None-Match': z
+          .string()
+          .optional()
+          .openapi({
+            description:
+              'The `ETag` from the previous poll of this tracking ' +
+              'read. A match answers 304; ownership is judged ' +
+              'first, so a tag never confirms another customer’s ' +
+              'order.',
+          }),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'The order’s live tracking representation.',
+        headers: {
+          ETag: {
+            description:
+              'Weak validator over the rendered tracking body; send it back as `If-None-Match`.',
+            schema: { type: 'string' },
+          },
+          'Cache-Control': {
+            description: '`private, no-cache` — store locally, revalidate every poll.',
+            schema: { type: 'string' },
+          },
+        },
+        content: { 'application/json': { schema: OrderTrackingSchema } },
       },
       304: {
         description: 'Nothing changed since the `If-None-Match` tag; no body.',

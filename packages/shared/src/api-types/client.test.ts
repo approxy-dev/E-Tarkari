@@ -79,8 +79,9 @@ describe('createApiClient', () => {
     // operations and +1 signed-download operation at T6.02, +3
     // availability/location operations at T6.03, +4 dispatch
     // operations at T6.04, +2 pull-listing operations at T6.05,
-    // +7 delivery-execution operations at T6.06.
-    expect(calls).toHaveLength(178);
+    // +7 delivery-execution operations at T6.06, +1 customer
+    // live-tracking operation at T6.07.
+    expect(calls).toHaveLength(179);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {
