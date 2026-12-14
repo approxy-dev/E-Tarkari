@@ -36,6 +36,20 @@ export function appVersion(): string {
   return Constants.expoConfig?.version ?? '0.0.0';
 }
 
+/**
+ * EAS project id for push-token fetch (T10.02), from the EAS config
+ * or `extra.eas.projectId` in app.json. Null until EAS is set up
+ * (T11.06) — push registration then reports unavailable rather
+ * than guessing an id.
+ */
+export function easProjectId(): string | null {
+  const fromEasConfig = (Constants.easConfig as { projectId?: unknown } | null)?.projectId;
+  if (typeof fromEasConfig === 'string' && fromEasConfig !== '') return fromEasConfig;
+  const extra = Constants.expoConfig?.extra as { eas?: { projectId?: unknown } } | undefined;
+  const fromExtra = extra?.eas?.projectId;
+  return typeof fromExtra === 'string' && fromExtra !== '' ? fromExtra : null;
+}
+
 let currentAccessToken: string | null = null;
 let sessionHooks: BearerSessionHooks | null = null;
 

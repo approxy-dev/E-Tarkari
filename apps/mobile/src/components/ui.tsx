@@ -88,6 +88,15 @@ export function ErrorBanner({ message }: { message: string }) {
   );
 }
 
+/** Non-error notice (e.g. signed into an existing account). */
+export function InfoBanner({ message }: { message: string }) {
+  return (
+    <View style={styles.infoBanner} accessibilityRole="alert">
+      <Text style={styles.infoText}>{message}</Text>
+    </View>
+  );
+}
+
 /** en/ne toggle; labels are the languages' own names in both locales. */
 export function LanguageToggle() {
   const { locale, setLocale, t } = useApp();
@@ -151,6 +160,14 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   errorText: { color: theme.danger, fontSize: 15 },
+  infoBanner: {
+    backgroundColor: theme.card,
+    borderColor: theme.fresh,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+  },
+  infoText: { color: theme.ink, fontSize: 15, lineHeight: 21 },
   toggleRow: { flexDirection: 'row', gap: 8 },
   toggle: {
     minHeight: TOUCH_TARGET,

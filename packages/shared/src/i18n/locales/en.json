@@ -3159,6 +3159,19 @@
     "unsupportedRole": "This account cannot use the mobile app. Please use the web console.",
     "versionLabel": "Version {version}",
     "errorTitle": "Something went wrong",
-    "errorBody": "The app hit an unexpected problem. Please try again."
+    "errorBody": "The app hit an unexpected problem. Please try again.",
+    "coldStartNote": "For your security, you sign in each time you open the app for now.",
+    "codeHint": "Check the SMS and try again, or request a new code when the timer ends.",
+    "existingAccountNotice": "This number already has an account, so we signed you in as {role}.",
+    "roleCustomerShort": "Customer",
+    "roleRiderShort": "Rider",
+    "profileTitle": "Your account",
+    "notificationsTitle": "Notifications",
+    "notificationsBody": "Order updates by push notification.",
+    "notificationsOn": "On for this device",
+    "notificationsDeferred": "We will ask after your first order or delivery.",
+    "notificationsDenied": "Notifications are off for this app. You can allow them in your phone settings.",
+    "notificationsUnavailable": "Not available in this build yet.",
+    "notificationsEnable": "Turn on notifications"
   }
 }

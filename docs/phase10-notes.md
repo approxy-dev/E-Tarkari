@@ -129,3 +129,167 @@ records its package the same way rather than faking the capability.
   secure-store persistence (gap above), maintenance/force-update
   screens against a live flipped setting (decision logic unit-tested;
   flipping platform settings on the shared dev API was not done).
+
+---
+
+## 2. T10.02 — Auth + device registration
+
+OTP signup/login completed from the T10.01 shell; push registration
+via `PUT /me/devices` behind a provider interface, because the
+notifications package is not installed (below). No API change: the
+Phase 2 endpoints (`POST /auth/otp/request|verify`,
+`PUT|DELETE /me/devices`, `POST /auth/logout` with `pushToken`)
+already carry everything, exactly as T2.16 designed them.
+
+### 2.1 Dependency gap: exact packages/config for T11.01 (read first)
+
+`expo-notifications` and `expo-device` are **not installed** and
+`pnpm install/add` remains forbidden here (EPERM, §1.1). Versions
+below are from the installed SDK's own
+`expo/bundledNativeModules.json`, not guessed:
+
+- **`expo-notifications` `~58.1.11`** — the provider implementation
+  (`apps/mobile/src/lib/expo-push-provider.ts`) is already written
+  against it and activates unchanged when the package lands (see
+  guarded-require note below).
+- **`expo-device` `~58.0.5`** — for `Device.isDevice`
+  (simulator/emulator detection). `Constants.isDevice` no longer
+  exists in SDK 58. Until it lands the provider is constructed
+  with `isDevice: null` (unknown) and a simulator token failure
+  surfaces as `provider-error` instead of `not-a-device`.
+- (From §1.1, now with exact versions: `expo-secure-store`
+  `~58.0.4`, `@react-native-async-storage/async-storage` `2.2.0`.)
+
+Config that must land **with** the package (adding the plugin
+entry before the package exists breaks `expo config`, so it is
+recorded here, not in `app.json`):
+
+- `app.json` `plugins`: add `"expo-notifications"` (optionally
+  `{ "icon": "./assets/icon.png", "color": "#0B5D2E", "mode":
+"production" }`). The plugin adds the Android
+  `POST_NOTIFICATIONS` permission and the iOS
+  `aps-environment` entitlement.
+- `app.json` `extra.eas.projectId`: set by `eas init` (T11.06).
+  `getExpoPushTokenAsync` requires it; the app reads it via
+  `easProjectId()` (`Constants.easConfig` or `extra.eas`) and
+  reports `no-project-id` until then — never a guessed id.
+- Push credentials (EAS): FCM `google-services.json` for Android,
+  APNs key for iOS. And server-side, the Phase 7 push provider is
+  still a fail-loud stub: registering device rows does not deliver
+  anything until a real Expo/FCM sender + credentials exist.
+
+**Guarded require, verified:** the provider loads the module with
+`require('expo-notifications')` inside try/catch. Metro treats a
+require in a try block as an optional dependency: `expo export
+--platform web` bundles successfully today, and the bundled Metro
+runtime throws `Requiring unknown module … [unknown optional
+import]` for the missing package, which the catch turns into
+`unavailable / module-missing`. So the real registration code path
+(permission check/request, Android `default` channel at MAX
+importance, `getExpoPushTokenAsync({ projectId })`, rotation
+listener) is in the bundle and activates when the package lands;
+today every flow degrades silently and **no token is ever
+invented** — the coordinator only calls `PUT /me/devices` with a
+provider-issued token, and the unavailable/denied unit tests
+assert zero registrar calls.
+
+### 2.2 Decisions where the roadmap was silent
+
+- **Permission timing is a state machine, not a call site
+  convention** (`src/lib/push.ts`): triggers are typed
+  `'first-order' | 'first-assignment' | 'settings'` — there is no
+  install/login trigger to call by mistake. `requestPushPermission`
+  on the app provider is the hook T10.04 (first order) and T10.07
+  (first assignment) call; the home-shell notifications row is the
+  settings path. Denial is final for automatic triggers; only an
+  explicit settings tap re-asks. On login, registration syncs
+  **only if permission was already granted** (`currentToken` never
+  prompts).
+- **Logout ordering:** `DELETE /me/devices` first, while the
+  access token is still valid; then `POST /auth/logout` carrying
+  `{ refreshToken, pushToken }` as a second chance (the API
+  unregisters owner-only there — also the fallback for stacks that
+  strip DELETE bodies); then the local session ends. A failed
+  unregister never blocks logout (`performSignOut`, unit-tested).
+  Session _expiry_ cannot unregister (no valid token); the row is
+  reassigned on the next login or pruned server-side (20-device
+  cap) — recorded, not hidden.
+- **Dedupe keyed by user + token + platform.** Repeat syncs are
+  no-ops; a different user signing in on a shared phone
+  re-registers so the API reassigns the row. Rotation registers
+  the new token first, then best-effort deletes the old row.
+  Registrar failures are silent and retried on next sync; tokens
+  are never logged.
+- **`PUT /me/devices` accepts only `{ pushToken, platform }`**
+  (strict schema, T2.16) — app version/locale cannot ride there.
+  They travel truthfully in the verify body's `deviceInfo`
+  (`"android · E-Tarkari 1.0.0 · ne"`, from `Platform.OS` /
+  Expo config / active locale). Platform mapping is exactly the
+  API enum `ios|android|web`; anything else registers nothing.
+  Web reports `unsupported-platform` (no service worker/VAPID
+  setup) even though the API enum has `web`.
+- **Existing-account signup semantics are the API's, surfaced
+  honestly.** A signup code for an existing phone is never sent
+  (identical request body; verify answers `OTP_INVALID` — no
+  `PHONE_TAKEN`/role leak). If the account appears between request
+  and verify, the API logs into it with its existing role; the app
+  compares against the chosen role and the home shell shows
+  `mobile.existingAccountNotice` once instead of silently landing
+  a would-be rider in the customer home.
+- **Validation mirrors the API** (`src/lib/auth-flow.ts`): any
+  Nepali mobile spelling, **Devanagari digits converted
+  client-side** for phone and code (the API speaks ASCII; the web
+  store does the same — T10.01's shell rejected Devanagari phone
+  input and stripped Devanagari code digits). The normalized
+  E.164 phone is what travels. Signup name 2–100 trimmed with
+  inline errors, checked before a code is requested so a shape
+  error never burns a code. `OTP_INVALID` clears the code and,
+  after repeat failures, shows a hint — the API deliberately does
+  not distinguish wrong/expired/exhausted/never-sent, so neither
+  does the app. `RATE_LIMITED`/`OTP_LOCKED` retry-after extends
+  the resend countdown; `ACCOUNT_SUSPENDED` returns to the phone
+  step. Role choice exists only on signup.
+- **Cold start → login, with honest copy** (`mobile.coldStartNote`)
+  while tokens are memory-only (§1.1); remove the note when
+  secure store lands. Session restore (when it exists) also syncs
+  device registration.
+- **Profile basics on both home shells:** name, masked phone as
+  the API returns it, role, notifications state (on / deferred
+  explainer / denied-with-settings-guidance / unavailable in this
+  build), language toggle, version, logout. 13 new `mobile.*`
+  keys, en+ne, Nepali machine-written (T11.08).
+
+### 2.3 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **64 passed** (30 foundation + 34 new in
+  `src/lib/auth-push.test.ts` — phone spellings incl. Devanagari,
+  code sanitizing, name rules, login-flow reducer, error-action
+  mapping, sign-out ordering/failure tolerance, permission state
+  machine, token shape, coordinator login-sync/dedupe/user-switch/
+  deferred-ask/rotation/logout/unavailable-never-registers/retry
+  with fakes, Expo provider against a fake module incl.
+  module-missing loader, no-project-id, simulator, web, malformed
+  token).
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne).
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export --platform
+web` bundles all routes with the guarded require (stub-throw
+  verified in the bundle, §2.1). Native bundle not attempted.
+- HTTP smoke of the exact calls the app makes, fresh phones, dev
+  API on :4000, clearly-marked test push tokens, device rows
+  asserted in the DB (DELETE is always 204 by design): **30/30** —
+  config gate; customer signup (wrong OTP 401, short-name 422
+  before code consumed, same code then succeeds, masked phone);
+  `PUT /me/devices` 200 without token echo + DB row, idempotent
+  re-PUT (1 row), bad platform/whitespace token 422, unauth 401;
+  DELETE 204 + row gone; app logout sequence (unregister →
+  logout with pushToken → row gone, refresh 401, access 401);
+  existing-account signup (identical request body, verify
+  `OTP_INVALID`); login returns existing customer role; rider
+  signup + iOS device row + logout-with-pushToken unregister +
+  refresh 401; shared-phone token reassignment to the customer.
+- Not verified: on-device permission prompt and real Expo token
+  issuance (package absent), push delivery (server provider stub,
+  no credentials), native rendering/bundle.

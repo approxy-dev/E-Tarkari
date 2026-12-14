@@ -1,8 +1,9 @@
-import { normalizeNepaliPhone } from '@etarkari/shared/constants';
-import { useEffect, useRef, useState } from 'react';
+import { formatNepaliPhone } from '@etarkari/shared/constants';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,103 +18,151 @@ import {
   Screen,
   SecondaryButton,
 } from '../../src/components/ui';
-import { getApiClient } from '../../src/lib/api';
+import { appVersion, getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
+import {
+  authErrorAction,
+  deviceInfoString,
+  fullNameProblem,
+  initialLoginFlow,
+  loginFlowReducer,
+  normalizeCodeInput,
+  normalizePhoneInput,
+  sanitizeCodeInput,
+  type AuthMode,
+  type AuthRole,
+} from '../../src/lib/auth-flow';
 import { renderApiError } from '../../src/lib/errors';
 import { theme, TOUCH_TARGET } from '../../src/lib/theme';
 
 /**
- * Phone OTP login/signup (T10.01 foundation; device registration is
- * T10.02). One screen, two steps: phone (+ name/role for signup),
- * then the 6-digit code. Role choice exists only for signup —
- * login's role comes from the account, and the root guard routes
- * by it. Errors render from error codes (lib/errors.ts); the code
+ * Phone OTP login/signup (T10.01 shell, completed in T10.02). One
+ * screen, two steps: phone (+ name/role for signup), then the
+ * 6-digit code. Role choice exists only for signup — login's role
+ * comes from the account, and the root guard routes by it. If
+ * signup lands in an existing account with a different role, the
+ * home shell says so (existingAccountNotice).
+ *
+ * Validation mirrors the API (auth-flow.ts): any Nepali mobile
+ * spelling including Devanagari digits, name 2–100 on signup, code
+ * exactly 6 digits. The normalized phone and ASCII code are what
+ * travel; errors render from error codes (lib/errors.ts). The code
  * and phone are never logged.
+ *
+ * Cold start lands here because tokens are memory-only until
+ * expo-secure-store lands (token-store.ts); the note under the form
+ * says so honestly instead of pretending a session was lost.
  */
-
-type Mode = 'login' | 'signup';
-type Role = 'customer' | 'rider';
 
 export default function LoginScreen() {
   const { t, locale, signIn, sessionExpiredNotice, clearSessionExpiredNotice } = useApp();
-  const [mode, setMode] = useState<Mode>('login');
-  const [role, setRole] = useState<Role>('customer');
+  const [flow, dispatch] = useReducer(loginFlowReducer, initialLoginFlow);
+  const [role, setRole] = useState<AuthRole>('customer');
   const [fullName, setFullName] = useState('');
+  const [nameTouched, setNameTouched] = useState(false);
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
-  const [step, setStep] = useState<'phone' | 'code'>('phone');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resendIn, setResendIn] = useState(0);
+  const [showCodeHint, setShowCodeHint] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearInterval(timer.current);
-    },
-    [],
-  );
+  const { mode, step, busy, resendInSeconds } = flow;
 
-  const startResendCountdown = (seconds: number) => {
-    setResendIn(seconds);
-    if (timer.current !== null) clearInterval(timer.current);
-    timer.current = setInterval(() => {
-      setResendIn((value) => {
-        if (value <= 1 && timer.current !== null) clearInterval(timer.current);
-        return Math.max(0, value - 1);
-      });
-    }, 1000);
+  useEffect(() => {
+    timer.current = setInterval(() => dispatch({ type: 'tick' }), 1000);
+    return () => {
+      if (timer.current !== null) clearInterval(timer.current);
+    };
+  }, []);
+
+  const normalizedPhone = normalizePhoneInput(phone);
+  const phoneValid = normalizedPhone !== null;
+  const nameProblem = mode === 'signup' ? fullNameProblem(fullName) : null;
+  const normalizedCode = normalizeCodeInput(code);
+
+  const setMode = (next: AuthMode) => {
+    dispatch({ type: 'setMode', mode: next });
+    setCode('');
+    setError(null);
+    setShowCodeHint(false);
+    setNameTouched(false);
   };
 
-  const normalizedPhone = normalizeNepaliPhone(phone);
-  const phoneValid = normalizedPhone !== null;
-  const nameValid = mode === 'login' || fullName.trim().length >= 2;
-
   const sendCode = async () => {
-    if (!phoneValid || !nameValid || busy) return;
-    setBusy(true);
+    if (!phoneValid || normalizedPhone === null || busy) return;
+    if (nameProblem !== null) {
+      setNameTouched(true);
+      return;
+    }
+    dispatch({ type: 'requestStarted' });
     setError(null);
+    setShowCodeHint(false);
     clearSessionExpiredNotice();
     try {
       const result = await getApiClient().operations.requestOtp({
-        body: { phone, purpose: mode, language: locale },
+        body: { phone: normalizedPhone, purpose: mode, language: locale },
       });
-      setStep('code');
-      startResendCountdown(result.resendAfterSeconds);
+      setCode('');
+      dispatch({ type: 'codeSent', resendAfterSeconds: result.resendAfterSeconds });
     } catch (caught) {
-      setError(renderApiError(caught, locale).message);
-    } finally {
-      setBusy(false);
+      const rendered = renderApiError(caught, locale);
+      setError(rendered.message);
+      dispatch({ type: 'requestFailed', retryAfterSeconds: rendered.retryAfterSeconds });
     }
   };
 
   const verify = async () => {
-    if (code.length !== 6 || busy) return;
-    setBusy(true);
+    if (normalizedCode === null || normalizedPhone === null || busy) return;
+    dispatch({ type: 'verifyStarted' });
     setError(null);
+    const deviceInfo = deviceInfoString({
+      platform: Platform.OS,
+      appVersion: appVersion(),
+      locale,
+    });
     try {
       const auth = await getApiClient().operations.verifyOtp({
         body:
           mode === 'signup'
             ? {
-                phone,
-                code,
+                phone: normalizedPhone,
+                code: normalizedCode,
                 purpose: 'signup',
                 role,
                 fullName: fullName.trim(),
                 preferredLanguage: locale,
-                deviceInfo: Platform.OS,
+                deviceInfo,
               }
-            : { phone, code, purpose: 'login', deviceInfo: Platform.OS },
+            : { phone: normalizedPhone, code: normalizedCode, purpose: 'login', deviceInfo },
       });
-      await signIn(auth);
-      // The root guard routes by role from here.
+      await signIn(auth, mode === 'signup' ? role : undefined);
+      // The root guard routes by role from here. Device registration
+      // syncs inside signIn, only if push permission already exists.
     } catch (caught) {
-      setError(renderApiError(caught, locale).message);
-    } finally {
-      setBusy(false);
+      const rendered = renderApiError(caught, locale);
+      const action = authErrorAction(rendered, flow.failedAttempts);
+      setError(rendered.message);
+      setShowCodeHint(action.showCodeHint);
+      if (action.clearCode) setCode('');
+      dispatch({
+        type: 'verifyFailed',
+        code: rendered.code,
+        retryAfterSeconds: rendered.retryAfterSeconds,
+      });
+      if (action.goToPhoneStep) dispatch({ type: 'changePhone' });
     }
   };
+
+  const nameError =
+    nameTouched && nameProblem !== null
+      ? t(
+          nameProblem === 'required'
+            ? 'validation.requiredField'
+            : nameProblem === 'tooShort'
+              ? 'validation.tooShort'
+              : 'validation.tooLong',
+        )
+      : null;
 
   return (
     <Screen>
@@ -129,13 +178,18 @@ export default function LoginScreen() {
           <Text style={styles.subtitle}>
             {step === 'phone'
               ? t('web.auth.subtitle')
-              : t('web.auth.codeSentTo', { phone: normalizedPhone ?? phone })}
+              : t('web.auth.codeSentTo', {
+                  phone: normalizedPhone !== null ? formatNepaliPhone(normalizedPhone) : phone,
+                })}
           </Text>
 
           {sessionExpiredNotice && step === 'phone' ? (
             <ErrorBanner message={t('auth.sessionExpired')} />
           ) : null}
           {error !== null ? <ErrorBanner message={error} /> : null}
+          {showCodeHint && step === 'code' ? (
+            <Text style={styles.hint}>{t('mobile.codeHint')}</Text>
+          ) : null}
 
           {step === 'phone' ? (
             <>
@@ -171,12 +225,15 @@ export default function LoginScreen() {
                   <TextInput
                     accessibilityLabel={t('web.auth.fullName')}
                     autoComplete="name"
+                    maxLength={100}
+                    onBlur={() => setNameTouched(true)}
                     onChangeText={setFullName}
                     placeholder={t('web.auth.fullNamePlaceholder')}
                     placeholderTextColor={theme.muted}
                     style={styles.input}
                     value={fullName}
                   />
+                  {nameError !== null ? <Text style={styles.fieldError}>{nameError}</Text> : null}
                 </>
               ) : null}
 
@@ -200,9 +257,10 @@ export default function LoginScreen() {
               <PrimaryButton
                 label={busy ? t('web.auth.sending') : t('auth.sendOtp')}
                 onPress={() => void sendCode()}
-                disabled={!phoneValid || !nameValid}
+                disabled={!phoneValid}
                 busy={busy}
               />
+              <Text style={styles.hint}>{t('mobile.coldStartNote')}</Text>
             </>
           ) : (
             <>
@@ -213,29 +271,35 @@ export default function LoginScreen() {
                 inputMode="numeric"
                 keyboardType="number-pad"
                 maxLength={6}
-                onChangeText={(value) => setCode(value.replace(/\D/g, ''))}
+                onChangeText={(value) => setCode(sanitizeCodeInput(value))}
                 placeholder="••••••"
                 placeholderTextColor={theme.muted}
                 style={[styles.input, styles.codeInput]}
+                textContentType="oneTimeCode"
                 value={code}
               />
               <PrimaryButton
                 label={busy ? t('web.auth.verifying') : t('auth.verify')}
                 onPress={() => void verify()}
-                disabled={code.length !== 6}
+                disabled={normalizedCode === null}
                 busy={busy}
               />
               <SecondaryButton
-                label={resendIn > 0 ? t('auth.resendIn', { seconds: resendIn }) : t('auth.resend')}
+                label={
+                  resendInSeconds > 0
+                    ? t('auth.resendIn', { seconds: resendInSeconds })
+                    : t('auth.resend')
+                }
                 onPress={() => void sendCode()}
-                disabled={resendIn > 0 || busy}
+                disabled={resendInSeconds > 0 || busy}
               />
               <SecondaryButton
                 label={t('web.auth.changePhone')}
                 onPress={() => {
-                  setStep('phone');
+                  dispatch({ type: 'changePhone' });
                   setCode('');
                   setError(null);
+                  setShowCodeHint(false);
                 }}
                 disabled={busy}
               />
@@ -259,15 +323,21 @@ function ModeButton({
   onPress: () => void;
 }) {
   return (
-    <Text
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.modeButton, selected && styles.modeButtonSelected]}
+      style={({ pressed }) => [
+        styles.modeButton,
+        selected && styles.modeButtonSelected,
+        pressed && styles.modeButtonPressed,
+      ]}
     >
-      {label}
-    </Text>
+      <Text style={[styles.modeButtonText, selected && styles.modeButtonTextSelected]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -277,7 +347,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
   label: { fontSize: 15, fontWeight: '600', color: theme.ink },
-  hint: { fontSize: 14, color: theme.muted },
+  hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  fieldError: { fontSize: 14, color: theme.danger },
   input: {
     minHeight: TOUCH_TARGET,
     borderWidth: 1.5,
@@ -296,16 +367,15 @@ const styles = StyleSheet.create({
     borderColor: theme.border,
     borderRadius: 12,
     backgroundColor: theme.card,
-    color: theme.ink,
-    fontSize: 15,
-    fontWeight: '600',
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 12,
-    overflow: 'hidden',
   },
   modeButtonSelected: {
     borderColor: theme.primary,
     backgroundColor: theme.primary,
-    color: theme.onPrimary,
   },
+  modeButtonPressed: { opacity: 0.85 },
+  modeButtonText: { color: theme.ink, fontSize: 15, fontWeight: '600' },
+  modeButtonTextSelected: { color: theme.onPrimary },
 });

@@ -10,7 +10,15 @@ import {
   type ReactNode,
 } from 'react';
 import { Platform } from 'react-native';
-import { apiBaseUrl, appVersion, getApiClient, registerSessionHooks, setAccessToken } from './api';
+import {
+  apiBaseUrl,
+  appVersion,
+  easProjectId,
+  getApiClient,
+  registerSessionHooks,
+  setAccessToken,
+} from './api';
+import { performSignOut, signupRoleMismatch, type AuthRole } from './auth-flow';
 import { decideConfigGate, type AppConfig, type ConfigGateDecision } from './config-gate';
 import {
   DEFAULT_LOCALE,
@@ -20,6 +28,14 @@ import {
   type Locale,
   type Translator,
 } from './i18n';
+import { ExpoPushTokenProvider, loadExpoNotificationsModule } from './expo-push-provider';
+import {
+  DeviceRegistrationCoordinator,
+  devicePlatformFor,
+  type PushPromptState,
+  type PushPromptTrigger,
+  type RegistrationOutcome,
+} from './push';
 import type { SessionStatus } from './routing';
 import { SessionRefreshCoordinator, type RefreshOutcome } from './session-refresh';
 import { tokenStore, type StoredSession } from './token-store';
@@ -36,9 +52,18 @@ import { tokenStore, type StoredSession } from './token-store';
  * coordinator for a new episode. A 401 anywhere refreshes once via
  * the coordinator and replays (session-refresh.ts); a refused
  * refresh clears the session and raises `sessionExpiredNotice` so
- * the login screen can say why. Explicit logout calls
- * `POST /auth/logout` best-effort (the local session ends either
- * way) and clears storage.
+ * the login screen can say why.
+ *
+ * Device registration (T10.02, push.ts): sign-in syncs the push
+ * token only when permission was already granted — the prompt
+ * itself is deferred to the first order/assignment
+ * (`requestPushPermission`, called by T10.04/T10.07) or the
+ * settings toggle. Logout unregisters the device while still
+ * authenticated, then revokes the session (which also carries the
+ * push token as a second chance); neither failure blocks the local
+ * sign-out. Today `expo-notifications` is not installed, so the
+ * provider reports unavailable and all of this degrades silently —
+ * no token is ever invented (docs/phase10-notes.md §2).
  */
 
 export type MobileUser = StoredSession['user'];
@@ -56,8 +81,22 @@ interface AppState {
   user: MobileUser | null;
   sessionExpiredNotice: boolean;
   clearSessionExpiredNotice: () => void;
-  signIn: (auth: ApiSchema<'MobileAuthResponse'>) => Promise<void>;
+  /**
+   * Signup landed in an existing account with a different role
+   * (the API logs into the existing account instead of creating
+   * the requested one); the home shell says so once.
+   */
+  existingAccountNotice: boolean;
+  clearExistingAccountNotice: () => void;
+  signIn: (auth: ApiSchema<'MobileAuthResponse'>, expectedRole?: AuthRole) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deferred push-permission state (push.ts); never prompts at login. */
+  pushPromptState: PushPromptState;
+  /**
+   * The deferred ask: T10.04 calls with 'first-order', T10.07 with
+   * 'first-assignment', the settings toggle with 'settings'.
+   */
+  requestPushPermission: (trigger: PushPromptTrigger) => Promise<RegistrationOutcome>;
 }
 
 const AppContext = createContext<AppState | null>(null);
@@ -79,7 +118,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>('loading');
   const [user, setUser] = useState<MobileUser | null>(null);
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState(false);
+  const [existingAccountNotice, setExistingAccountNotice] = useState(false);
+  const [pushPromptState, setPushPromptState] = useState<PushPromptState>('not-asked');
   const sessionRef = useRef<StoredSession | null>(null);
+
+  const pushCoordinatorRef = useRef<DeviceRegistrationCoordinator | null>(null);
+  pushCoordinatorRef.current ??= new DeviceRegistrationCoordinator(
+    new ExpoPushTokenProvider({
+      notifications: loadExpoNotificationsModule(),
+      platform: devicePlatformFor(Platform.OS),
+      projectId: easProjectId(),
+      // expo-device is not installed either; unknown is honest and
+      // a simulator token failure surfaces as provider-error.
+      isDevice: null,
+    }),
+    {
+      register: (body) => getApiClient().operations.registerDevice({ body }),
+      unregister: (body) => getApiClient().operations.unregisterDevice({ body }),
+    },
+    devicePlatformFor(Platform.OS),
+  );
+  const pushCoordinator = pushCoordinatorRef.current;
+
+  const syncPushOnLogin = useCallback(
+    (userId: string) => {
+      // Fire-and-forget: push registration must never delay or
+      // break sign-in, and degrades silently when unavailable.
+      void pushCoordinator.syncOnLogin(userId).then(() => {
+        setPushPromptState(pushCoordinator.pushPromptState);
+      });
+    },
+    [pushCoordinator],
+  );
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
@@ -112,14 +182,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const retryConfig = useCallback(() => setConfigAttempt((n) => n + 1), []);
 
-  const endSession = useCallback(async (expired: boolean) => {
-    sessionRef.current = null;
-    setAccessToken(null);
-    setUser(null);
-    setSessionStatus('signed-out');
-    if (expired) setSessionExpiredNotice(true);
-    await tokenStore.clear();
-  }, []);
+  const endSession = useCallback(
+    async (expired: boolean) => {
+      // On expiry there is no valid access token left to unregister
+      // the device with; the row is reassigned on the next login or
+      // pruned server-side. Explicit logout unregisters first.
+      pushCoordinator.reset();
+      setPushPromptState(pushCoordinator.pushPromptState);
+      setExistingAccountNotice(false);
+      sessionRef.current = null;
+      setAccessToken(null);
+      setUser(null);
+      setSessionStatus('signed-out');
+      if (expired) setSessionExpiredNotice(true);
+      await tokenStore.clear();
+    },
+    [pushCoordinator],
+  );
 
   const coordinatorRef = useRef<SessionRefreshCoordinator | null>(null);
   coordinatorRef.current ??= new SessionRefreshCoordinator(() => {
@@ -178,43 +257,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccessToken(stored.accessToken);
       setUser(stored.user);
       setSessionStatus('signed-in');
+      syncPushOnLogin(stored.user.id);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [syncPushOnLogin]);
 
-  const signIn = useCallback(async (auth: ApiSchema<'MobileAuthResponse'>) => {
-    const session: StoredSession = {
-      accessToken: auth.accessToken,
-      refreshToken: auth.refreshToken,
-      accessExpiresAt: Date.now() + auth.expiresIn * 1000,
-      user: auth.user,
-    };
-    sessionRef.current = session;
-    setAccessToken(session.accessToken);
-    setUser(session.user);
-    setSessionStatus('signed-in');
-    setSessionExpiredNotice(false);
-    coordinatorRef.current?.reset();
-    setLocaleState(auth.user.preferredLanguage);
-    await tokenStore.save(session);
-  }, []);
+  const signIn = useCallback(
+    async (auth: ApiSchema<'MobileAuthResponse'>, expectedRole?: AuthRole) => {
+      const session: StoredSession = {
+        accessToken: auth.accessToken,
+        refreshToken: auth.refreshToken,
+        accessExpiresAt: Date.now() + auth.expiresIn * 1000,
+        user: auth.user,
+      };
+      sessionRef.current = session;
+      setAccessToken(session.accessToken);
+      setUser(session.user);
+      setSessionStatus('signed-in');
+      setSessionExpiredNotice(false);
+      coordinatorRef.current?.reset();
+      setLocaleState(auth.user.preferredLanguage);
+      setExistingAccountNotice(
+        expectedRole !== undefined && signupRoleMismatch(expectedRole, auth.user.role),
+      );
+      await tokenStore.save(session);
+      syncPushOnLogin(auth.user.id);
+    },
+    [syncPushOnLogin],
+  );
 
   const signOut = useCallback(async () => {
     const current = sessionRef.current;
     coordinatorRef.current?.reset();
-    if (current !== null) {
-      try {
+    // Captured before unregistering: the logout body carries the
+    // token too, so the API unregisters it there if the DELETE
+    // failed (owner-only, idempotent either way).
+    const pushToken = pushCoordinator.registeredToken;
+    await performSignOut({
+      unregisterDevice: async () => {
+        await pushCoordinator.unregisterForLogout();
+      },
+      logout: async () => {
+        if (current === null) return;
         await getApiClient().operations.logout({
-          body: { refreshToken: current.refreshToken },
+          body: {
+            refreshToken: current.refreshToken,
+            ...(pushToken !== null ? { pushToken } : {}),
+          },
         });
-      } catch {
-        // Best-effort: the local session ends regardless of the wire.
-      }
-    }
-    await endSession(false);
-  }, [endSession]);
+      },
+      endLocalSession: () => endSession(false),
+    });
+  }, [endSession, pushCoordinator]);
+
+  const requestPushPermission = useCallback(
+    async (trigger: PushPromptTrigger): Promise<RegistrationOutcome> => {
+      const outcome = await pushCoordinator.promptAndRegister(trigger);
+      setPushPromptState(pushCoordinator.pushPromptState);
+      return outcome;
+    },
+    [pushCoordinator],
+  );
 
   const gate = useMemo(
     () => decideConfigGate(configInput, appVersion(), Platform.OS),
@@ -234,8 +339,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       user,
       sessionExpiredNotice,
       clearSessionExpiredNotice: () => setSessionExpiredNotice(false),
+      existingAccountNotice,
+      clearExistingAccountNotice: () => setExistingAccountNotice(false),
       signIn,
       signOut,
+      pushPromptState,
+      requestPushPermission,
     }),
     [
       locale,
@@ -247,8 +356,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessionStatus,
       user,
       sessionExpiredNotice,
+      existingAccountNotice,
       signIn,
       signOut,
+      pushPromptState,
+      requestPushPermission,
     ],
   );
 
