@@ -81,6 +81,8 @@ function build(options: { existing?: UploadRow | null } = {}): Fakes {
     openReadStream: vi.fn(async () => ({ stream: Readable.from([PNG_HEAD]), sizeBytes: 108 })),
     deleteObject: vi.fn(async () => undefined),
     publicUrl: vi.fn((key: string) => `/api/v1/uploads/${key}`),
+    createSignedDownloadUrl: vi.fn(async () => ({ url: '/signed', expiresAt: new Date() })),
+    verifySignedDownload: vi.fn(async () => true),
   };
   const db = {
     withTx: async <T>(_actor: string | null, fn: (client: TxClient) => Promise<T>) =>
@@ -243,5 +245,66 @@ describe('UploadsService.publicFile', () => {
       service.publicFile('return_photo', '44444444-4444-4444-8444-444444444444.png'),
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(repo.findConfirmedByKey).not.toHaveBeenCalled();
+  });
+});
+
+describe('UploadsService.signedFile (T6.02)', () => {
+  const adminId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const key = 'rider_document/44444444-4444-4444-8444-444444444444.pdf';
+  const fileName = '44444444-4444-4444-8444-444444444444.pdf';
+  const grant = {
+    expires: String(Math.floor(Date.now() / 1000) + 120),
+    actor: adminId,
+    signature: 'a'.repeat(64),
+  };
+
+  it('serves a genuine grant and audits the download under the minting admin', async () => {
+    const confirmedRow = row({
+      purpose: 'rider_document',
+      storage_key: key,
+      content_type: 'application/pdf',
+      status: 'confirmed',
+      confirmed_at: new Date(),
+    });
+    const { service, audit } = build({ existing: confirmedRow });
+    const file = await service.signedFile('rider_document', fileName, grant);
+    expect(file.purpose).toBe('rider_document');
+    const event = audit.record.mock.calls[0]?.[1] as {
+      action: string;
+      actorUserId: string;
+      data: unknown;
+    };
+    expect(event.action).toBe('upload.download');
+    expect(event.actorUserId).toBe(adminId);
+    expect(JSON.stringify(event.data)).not.toContain(grant.signature);
+    expect(JSON.stringify(event.data)).not.toContain(key);
+  });
+
+  it('expired/tampered grants, public purposes and malformed actors are one 404', async () => {
+    const confirmedRow = row({
+      purpose: 'rider_document',
+      storage_key: key,
+      content_type: 'application/pdf',
+      status: 'confirmed',
+      confirmed_at: new Date(),
+    });
+    const bad = build({ existing: confirmedRow });
+    bad.storage.verifySignedDownload.mockResolvedValue(false);
+    await expect(bad.service.signedFile('rider_document', fileName, grant)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    expect(bad.audit.record).not.toHaveBeenCalled();
+
+    const { service, storage } = build({ existing: confirmedRow });
+    await expect(
+      service.signedFile('product_image', '44444444-4444-4444-8444-444444444444.png', grant),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      service.signedFile('rider_document', fileName, { ...grant, actor: 'not-a-uuid' }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      service.signedFile('rider_document', fileName, { expires: 'soon' }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(storage.verifySignedDownload).not.toHaveBeenCalled();
   });
 });

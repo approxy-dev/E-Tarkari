@@ -8,11 +8,14 @@ import { Injectable } from '@nestjs/common';
 // Value import: injected class, decorator metadata (ADR 0002).
 import { AppConfig } from '../config/config.module.js';
 import { Errors } from '../common/errors/app-error.js';
-import type {
-  StoragePort,
-  StoredObjectStat,
-  StoredObjectStream,
-  UploadTarget,
+import { hmacSha256Hex, timingSafeEqualHex } from '../crypto/hex.js';
+import {
+  SIGNED_DOWNLOAD_MAX_TTL_SECONDS,
+  type SignedDownloadUrl,
+  type StoragePort,
+  type StoredObjectStat,
+  type StoredObjectStream,
+  type UploadTarget,
 } from './storage.port.js';
 import {
   isPublicPurpose,
@@ -49,7 +52,7 @@ export class LocalStorageAdapter implements StoragePort {
   readonly name = 'local' as const;
   private readonly root: string;
 
-  constructor(config: AppConfig) {
+  constructor(private readonly config: AppConfig) {
     // Relative roots resolve against the process working directory,
     // which is where the operator who set the variable was standing.
     this.root = path.resolve(config.STORAGE_LOCAL_DIR);
@@ -183,6 +186,87 @@ export class LocalStorageAdapter implements StoragePort {
     if (!isPublicPurpose(purpose)) return null;
     if (!parseStorageKey(storageKey)) return null;
     return `/api/v1/uploads/${storageKey}`;
+  }
+
+  /**
+   * Mints the local signed download URL (T6.02):
+   * `/api/v1/uploads/signed/<key>?expires=<unix>&actor=<uuid>&signature=<hmac>`.
+   *
+   * The signature is `HMAC-SHA256(HMAC_KEY,
+   * "signed-download|v1|<key>|<expires>|<actor>")` — domain-separated
+   * from every other HMAC use (OTP, rider identity hashes), and
+   * binding the minting admin so the download audit can name who
+   * the capability was minted for even though the fetch itself is
+   * unauthenticated. A missing `HMAC_KEY` fails loud through
+   * `requireSecret`, like every other signing path; there is no
+   * unsigned fallback. The URL is a bearer capability for a
+   * private document: callers never log it (the logger also strips
+   * query strings), and the TTL cap is enforced here, not trusted
+   * to the caller.
+   */
+  async createSignedDownloadUrl(input: {
+    storageKey: string;
+    purpose: UploadPurpose;
+    actorUserId: string;
+    expiresAt: Date;
+  }): Promise<SignedDownloadUrl> {
+    const parsed = parseStorageKey(input.storageKey);
+    if (!parsed || parsed.purpose !== input.purpose || isPublicPurpose(input.purpose)) {
+      throw Errors.notFound('upload');
+    }
+    const expiresUnix = Math.floor(input.expiresAt.getTime() / 1000);
+    const nowUnix = Math.floor(Date.now() / 1000);
+    if (
+      !Number.isFinite(expiresUnix) ||
+      expiresUnix <= nowUnix ||
+      expiresUnix - nowUnix > SIGNED_DOWNLOAD_MAX_TTL_SECONDS
+    ) {
+      throw Errors.validation([{ field: 'expiresAt', rule: 'signed_url_ttl' }]);
+    }
+    const signature = this.signDownload(input.storageKey, expiresUnix, input.actorUserId);
+    const query = new URLSearchParams({
+      expires: String(expiresUnix),
+      actor: input.actorUserId,
+      signature,
+    });
+    return {
+      url: `/api/v1/uploads/signed/${input.storageKey}?${query.toString()}`,
+      expiresAt: new Date(expiresUnix * 1000),
+    };
+  }
+
+  /**
+   * Verifies a presented signed grant. Expired, tampered and
+   * malformed are one `false` (the caller 404s); the comparison is
+   * constant-time. No filesystem or DB touch happens here — a
+   * forged grant costs one HMAC, nothing more.
+   */
+  async verifySignedDownload(input: {
+    storageKey: string;
+    actorUserId: string;
+    expiresAt: number;
+    signature: string;
+    now?: Date;
+  }): Promise<boolean> {
+    const parsed = parseStorageKey(input.storageKey);
+    if (!parsed || isPublicPurpose(parsed.purpose)) return false;
+    if (!Number.isInteger(input.expiresAt)) return false;
+    const nowUnix = Math.floor((input.now ?? new Date()).getTime() / 1000);
+    if (input.expiresAt <= nowUnix) return false;
+    // A grant minted further out than the cap was not minted here,
+    // however good its signature looks (key compromise aside, the
+    // cap is the policy).
+    if (input.expiresAt - nowUnix > SIGNED_DOWNLOAD_MAX_TTL_SECONDS) return false;
+    const expected = this.signDownload(input.storageKey, input.expiresAt, input.actorUserId);
+    return timingSafeEqualHex(expected, input.signature.toLowerCase());
+  }
+
+  /** The signed-download HMAC. The key never leaves config. */
+  private signDownload(storageKey: string, expiresUnix: number, actorUserId: string): string {
+    return hmacSha256Hex(
+      this.config.requireSecret('HMAC_KEY'),
+      `signed-download|v1|${storageKey}|${expiresUnix}|${actorUserId}`,
+    );
   }
 
   /**

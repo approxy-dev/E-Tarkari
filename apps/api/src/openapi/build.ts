@@ -16,6 +16,7 @@ import { registerVariantsPaths } from './paths/variants.paths.js';
 import { registerCatalogPaths } from './paths/catalog.paths.js';
 import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
+import { registerAdminRidersPaths } from './paths/admin-riders.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
 import { registerFavoritesPaths } from './paths/favorites.paths.js';
 import { registerCartPaths } from './paths/cart.paths.js';
@@ -114,6 +115,7 @@ function ensurePathsRegistered(): void {
   registerInventoryPaths(registry);
   registerBatchPaths(registry);
   registerAdminStoresPaths(registry);
+  registerAdminRidersPaths(registry);
   registerFavoritesPaths(registry);
   registerCartPaths(registry);
   registerCheckoutPaths(registry);

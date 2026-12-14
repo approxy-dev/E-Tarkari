@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
 import pino from 'pino';
 import { describe, expect, it } from 'vitest';
-import { buildLoggerConfig, redactPaths } from './logger.config.js';
+import { buildLoggerConfig, redactPaths, serializeRequestForLog } from './logger.config.js';
 
 /**
  * These tests run a real pino instance with the real redaction configuration and
@@ -136,6 +136,34 @@ describe('log redaction', () => {
     );
 
     expect(text()).not.toContain('SENTINEL-session-cookie');
+  });
+
+  it('strips query strings (signed URLs) from the logged request', () => {
+    // The signed-download capability lives in the query string
+    // (T6.02); pino's default serializer would log it verbatim.
+    const serialized = serializeRequestForLog({
+      id: 'req-1',
+      method: 'GET',
+      url: '/api/v1/uploads/signed/rider_document/abc.pdf?expires=1&actor=u1&signature=SENTINEL-signature',
+      headers: { referer: 'https://console.example.invalid/x?signature=SENTINEL-signature' },
+      socket: { remoteAddress: '198.51.100.1', remotePort: 443 },
+    });
+    expect(serialized.url).toBe('/api/v1/uploads/signed/rider_document/abc.pdf');
+    expect(JSON.stringify(serialized)).not.toContain('expires=');
+    // And through the real logger, redaction still covers the
+    // referer header and any signedUrl a service might log.
+    const { logger, text } = makeLogger();
+    logger.info(
+      {
+        req: {
+          url: '/api/v1/uploads/signed/rider_document/abc.pdf',
+          headers: { referer: 'https://x.invalid/?signature=SENTINEL-signature' },
+        },
+        document: { signedUrl: '/api/v1/uploads/signed/x?signature=SENTINEL-signature' },
+      },
+      'request',
+    );
+    expect(text()).not.toContain('SENTINEL-signature');
   });
 
   it('covers the fields the auth endpoints actually receive', () => {

@@ -15,6 +15,11 @@ const REDACT_PATHS = [
   'req.headers.cookie',
   'req.headers["x-api-key"]',
   'req.headers["x-csrf-token"]',
+  // A referer can carry a signed download URL (T6.02) or another
+  // capability link the browser followed; the path alone is kept
+  // by the request serializer below, headers get no such surgery.
+  'req.headers.referer',
+  'req.headers.referrer',
   'res.headers["set-cookie"]',
 
   // Request bodies. These arrive on the auth routes and are the highest-risk
@@ -63,7 +68,42 @@ const REDACT_PATHS = [
   '*.licenseNumber',
   '*.vehicleNumber',
   '*.phone',
+  // Signed private-document URLs are bearer capabilities (T6.02):
+  // a service logging a response shape must not mint a log line
+  // that can fetch a KYC document for five minutes.
+  '*.signedUrl',
+  '*.signature',
 ];
+
+/**
+ * The request as it may appear in a log line: id, method, path,
+ * headers, remote address — with the query string stripped from
+ * the URL. Query strings carry capabilities and personal data in
+ * this API (signed download signatures, T6.02; search terms;
+ * cursors), and pino's default serializer logs `req.url`
+ * verbatim, so redaction paths alone cannot keep a signed URL
+ * out of the log. The path is the diagnostically useful part;
+ * parameters are the caller's business. Exported for the test.
+ */
+export function serializeRequestForLog(req: {
+  id?: unknown;
+  method?: string;
+  url?: string;
+  headers?: Record<string, unknown>;
+  remoteAddress?: string;
+  remotePort?: number;
+  socket?: { remoteAddress?: string; remotePort?: number };
+}): Record<string, unknown> {
+  const url = typeof req.url === 'string' ? req.url.split('?')[0] : req.url;
+  return {
+    id: req.id,
+    method: req.method,
+    url,
+    headers: req.headers,
+    remoteAddress: req.remoteAddress ?? req.socket?.remoteAddress,
+    remotePort: req.remotePort ?? req.socket?.remotePort,
+  };
+}
 
 /**
  * pino log configuration. Redaction is mandatory (Playbook 2.2 #2): tokens,
@@ -76,6 +116,7 @@ const REDACT_PATHS = [
 export function buildLoggerConfig(options: { level: string; pretty: boolean }): Params {
   return {
     pinoHttp: {
+      serializers: { req: serializeRequestForLog },
       level: options.level,
       genReqId: (req: IncomingMessage, res: ServerResponse) => {
         // An inbound id is honoured only if it is safe to echo into a header

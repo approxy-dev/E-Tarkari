@@ -314,6 +314,76 @@ export class UploadsService {
   }
 
   /**
+   * `GET /uploads/signed/:purpose/:fileName` (T6.02): a private
+   * document fetched with a short-lived signed URL, minted for an
+   * admin by the KYC review detail read. The signature — over the
+   * key, the expiry and the minting admin — is the credential, so
+   * the route is public and the fetch needs no session (an
+   * `<img>`/PDF viewer in the console cannot send a bearer
+   * token). Expired, tampered, malformed and absent are the one
+   * 404; public purposes are refused here too (they have the
+   * public route, and a signed URL must never become a second,
+   * unaudited way to fetch imagery). A successful fetch is
+   * audited as `upload.download` under the minting admin, exactly
+   * like the authenticated admin download — the capability is
+   * short-lived, the record of its use is not. The signature and
+   * URL are never logged or audited.
+   */
+  async signedFile(
+    purpose: string,
+    fileName: string,
+    grant: { expires?: string; actor?: string; signature?: string },
+    options: { ip?: string | null } = {},
+  ): Promise<UploadDownload> {
+    const storageKey = `${purpose}/${fileName}`;
+    const parsed = parseStorageKey(storageKey);
+    const expires = Number(grant.expires);
+    if (
+      parsed === null ||
+      parsed.purpose !== purpose ||
+      isPublicPurpose(parsed.purpose) ||
+      grant.actor === undefined ||
+      !UUID_SHAPE.test(grant.actor) ||
+      grant.signature === undefined ||
+      !Number.isInteger(expires)
+    ) {
+      throw Errors.notFound('upload');
+    }
+    const genuine = await this.storage.verifySignedDownload({
+      storageKey,
+      actorUserId: grant.actor,
+      expiresAt: expires,
+      signature: grant.signature,
+    });
+    if (!genuine) throw Errors.notFound('upload');
+    const row = await this.db.withTx(grant.actor, (client) =>
+      this.repo.findConfirmedByKey(client, storageKey),
+    );
+    if (row === null || isPublicPurpose(row.purpose)) throw Errors.notFound('upload');
+    const opened = await this.storage.openReadStream(row.storage_key);
+    if (opened === null) {
+      this.logger.error(`confirmed upload ${row.id} has no stored object`);
+      throw Errors.internal('confirmed upload object is missing');
+    }
+    try {
+      await this.db.withTx(grant.actor, (client) =>
+        this.audit.record(client, {
+          actorUserId: grant.actor as string,
+          action: AUDIT_ACTIONS.uploadDownload,
+          entityType: 'upload',
+          entityId: row.id,
+          data: { purpose: row.purpose, ownerUserId: row.owner_user_id, via: 'signed_url' },
+          ip: options.ip ?? null,
+        }),
+      );
+    } catch (error) {
+      opened.stream.destroy();
+      throw error;
+    }
+    return this.toDownload(row, opened);
+  }
+
+  /**
    * The attach check for T3.03+ modules: the fileKey names a confirmed
    * upload owned by this user for exactly this purpose, or the attach
    * is a 422. Pass the caller's transaction client so the check and

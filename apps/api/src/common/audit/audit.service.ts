@@ -464,6 +464,35 @@ export const AUDIT_ACTIONS = {
    * location or a document file key.
    */
   riderUpdate: 'rider.update',
+  /**
+   * An admin approved a rider's KYC (T6.02). The DB trigger
+   * snapshots the status flip as `riders.update` (entity `riders`,
+   * full old/new row, identity columns redacted) and cannot carry
+   * the reason; this API row is the decision record beside it —
+   * the `store.approve` pairing, not a double-write. Data:
+   * from/to KYC status, the optional reason — never an identity
+   * number (not even masked), a document file key or a signed URL.
+   */
+  riderKycApprove: 'rider.kyc_approve',
+  /**
+   * An admin rejected (or revoked) a rider's KYC (T6.02); same
+   * trigger pairing as `riderKycApprove`. The required reason is
+   * also stored on the rider row (`kyc_rejection_reason`) where
+   * the rider reads it; the audit copy is the immutable record.
+   * Data: from/to KYC status, rider availability before/after
+   * (rejection forces `offline`), the reason.
+   */
+  riderKycReject: 'rider.kyc_reject',
+  /**
+   * An admin reviewed one KYC document (T6.02). `rider_documents`
+   * has no DB trigger, so this row is the only actor record; when
+   * the review also returns an approved profile to `pending`, the
+   * trigger's `riders.update` beside it carries that status diff.
+   * Data: document type, from/to document status, whether the
+   * profile KYC was reset, the reason when rejected — never the
+   * file key or a signed URL.
+   */
+  riderDocumentReview: 'rider.document_review',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

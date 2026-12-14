@@ -137,7 +137,9 @@
     "CITIZENSHIP_TAKEN": "That citizenship number is already registered. Check the number and try again.",
     "DRIVING_LICENSE_TAKEN": "That driving license number is already registered. Check the number and try again.",
     "VEHICLE_NUMBER_TAKEN": "That vehicle number is already registered. Check the number and try again.",
-    "RIDER_ALREADY_ONBOARDED": "You already have a rider profile. You can update it instead."
+    "RIDER_ALREADY_ONBOARDED": "You already have a rider profile. You can update it instead.",
+    "KYC_STATUS_CONFLICT": "This rider's current KYC status does not allow that change.",
+    "KYC_DOCUMENTS_INCOMPLETE": "The required KYC documents are not all present and accepted yet."
   },
   "units": {
     "kg": "kg",

@@ -14,8 +14,16 @@ import { generateStorageKey } from './upload-policy.js';
  * and the S3 stub failing loudly with its requirements list.
  */
 
+const HMAC_KEY = 'test-hmac-key-at-least-32-bytes-long-value';
+
 function fakeConfig(overrides: Record<string, unknown>): AppConfig {
-  return overrides as unknown as AppConfig;
+  return {
+    requireSecret: (name: string) => {
+      if (name !== 'HMAC_KEY') throw new Error(`unexpected secret ${name}`);
+      return HMAC_KEY;
+    },
+    ...overrides,
+  } as unknown as AppConfig;
 }
 
 describe('LocalStorageAdapter', () => {
@@ -99,6 +107,91 @@ describe('LocalStorageAdapter', () => {
     }
   });
 
+  it('mints signed private download URLs that verify until expiry, not after or tampered', async () => {
+    const key = generateStorageKey('rider_document', 'application/pdf');
+    const actor = '11111111-1111-4111-8111-111111111111';
+    const minted = await adapter.createSignedDownloadUrl({
+      storageKey: key,
+      purpose: 'rider_document',
+      actorUserId: actor,
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+    });
+    expect(minted.url.startsWith(`/api/v1/uploads/signed/${key}?`)).toBe(true);
+    const params = new URLSearchParams(minted.url.split('?')[1]);
+    const expires = Number(params.get('expires'));
+    const signature = params.get('signature') as string;
+    expect(params.get('actor')).toBe(actor);
+    // TTL is at most five minutes (roadmap §8).
+    expect(expires - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(300);
+
+    const grant = { storageKey: key, actorUserId: actor, expiresAt: expires, signature };
+    await expect(adapter.verifySignedDownload(grant)).resolves.toBe(true);
+    // Expired: one second past the deadline is dead.
+    await expect(
+      adapter.verifySignedDownload({ ...grant, now: new Date((expires + 1) * 1000) }),
+    ).resolves.toBe(false);
+    // Tampered signature, actor, expiry and key are all the same false.
+    const flipped = (signature.startsWith('0') ? '1' : '0') + signature.slice(1);
+    await expect(adapter.verifySignedDownload({ ...grant, signature: flipped })).resolves.toBe(
+      false,
+    );
+    await expect(
+      adapter.verifySignedDownload({
+        ...grant,
+        actorUserId: '22222222-2222-4222-8222-222222222222',
+      }),
+    ).resolves.toBe(false);
+    await expect(adapter.verifySignedDownload({ ...grant, expiresAt: expires + 60 })).resolves.toBe(
+      false,
+    );
+    await expect(
+      adapter.verifySignedDownload({
+        ...grant,
+        storageKey: generateStorageKey('rider_document', 'application/pdf'),
+      }),
+    ).resolves.toBe(false);
+    await expect(adapter.verifySignedDownload({ ...grant, signature: 'garbage' })).resolves.toBe(
+      false,
+    );
+  });
+
+  it('refuses to sign public purposes, mismatched keys and over-long TTLs', async () => {
+    const actor = '11111111-1111-4111-8111-111111111111';
+    const soon = new Date(Date.now() + 60 * 1000);
+    await expect(
+      adapter.createSignedDownloadUrl({
+        storageKey: generateStorageKey('product_image', 'image/jpeg'),
+        purpose: 'product_image',
+        actorUserId: actor,
+        expiresAt: soon,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      adapter.createSignedDownloadUrl({
+        storageKey: generateStorageKey('rider_document', 'application/pdf'),
+        purpose: 'return_photo',
+        actorUserId: actor,
+        expiresAt: soon,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    await expect(
+      adapter.createSignedDownloadUrl({
+        storageKey: generateStorageKey('rider_document', 'application/pdf'),
+        purpose: 'rider_document',
+        actorUserId: actor,
+        expiresAt: new Date(Date.now() + 6 * 60 * 1000),
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 });
+    await expect(
+      adapter.createSignedDownloadUrl({
+        storageKey: generateStorageKey('rider_document', 'application/pdf'),
+        purpose: 'rider_document',
+        actorUserId: actor,
+        expiresAt: new Date(Date.now() - 1000),
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 });
+  });
+
   it('mints public URLs only for public purposes', () => {
     const publicKey = generateStorageKey('product_image', 'image/webp');
     expect(adapter.publicUrl(publicKey, 'product_image')).toBe(`/api/v1/uploads/${publicKey}`);
@@ -125,6 +218,20 @@ describe('S3StorageAdapter (stub)', () => {
       () => adapter.readPrefix('product_image/x.jpg', 8),
       () => adapter.openReadStream('product_image/x.jpg'),
       () => adapter.deleteObject('product_image/x.jpg'),
+      () =>
+        adapter.createSignedDownloadUrl({
+          storageKey: 'rider_document/x.pdf',
+          purpose: 'rider_document',
+          actorUserId: '11111111-1111-4111-8111-111111111111',
+          expiresAt: new Date(),
+        }),
+      () =>
+        adapter.verifySignedDownload({
+          storageKey: 'rider_document/x.pdf',
+          actorUserId: '11111111-1111-4111-8111-111111111111',
+          expiresAt: 0,
+          signature: 'x',
+        }),
     ];
     for (const attempt of attempts) {
       await expect(attempt()).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });

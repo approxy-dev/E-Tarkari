@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   Req,
   Res,
   StreamableFile,
@@ -122,6 +123,16 @@ export class UploadsController {
 }
 
 /**
+ * `GET /uploads/signed/:purpose/:fileName` (T6.02) lives on the
+ * public controller below beside the public file route: the
+ * signed URL is the credential, so there is no session to check.
+ * It is in the role-matrix allowlist on purpose, with the
+ * signature/expiry judgement in the service — expired, tampered
+ * and absent are the one 404, and a successful private fetch is
+ * audited under the admin the URL was minted for.
+ */
+
+/**
  * `GET /uploads/:purpose/:fileName`: confirmed public-purpose files,
  * no authentication. This is the one new public route of T3.02 and it
  * is in the role-matrix allowlist on purpose: catalog imagery must
@@ -136,6 +147,26 @@ export class UploadsController {
 @Public()
 export class PublicUploadsController {
   constructor(private readonly uploads: UploadsService) {}
+
+  @Get('signed/:purpose/:fileName')
+  @RateLimit(RATE_LIMITS.signedDownloadReads)
+  async signedFile(
+    @Param('purpose') purpose: string,
+    @Param('fileName') fileName: string,
+    @Query('expires') expires: string | undefined,
+    @Query('actor') actor: string | undefined,
+    @Query('signature') signature: string | undefined,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const file = await this.uploads.signedFile(
+      purpose,
+      fileName,
+      { expires, actor, signature },
+      { ip: clientIp(request) },
+    );
+    return toStreamableFile(file, response, 'private, no-store');
+  }
 
   @Get(':purpose/:fileName')
   async publicFile(

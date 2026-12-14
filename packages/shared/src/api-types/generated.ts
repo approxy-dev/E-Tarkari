@@ -55,6 +55,24 @@ export interface paths {
   "/api/v1/admin/reports/payments": {
     get: operations["getAdminPaymentsReport"];
   };
+  "/api/v1/admin/riders": {
+    get: operations["listAdminRiders"];
+  };
+  "/api/v1/admin/riders/{id}": {
+    get: operations["getAdminRider"];
+  };
+  "/api/v1/admin/riders/{id}/commission": {
+    patch: operations["adminUpdateRiderCommission"];
+  };
+  "/api/v1/admin/riders/{id}/documents/{docType}": {
+    patch: operations["adminReviewRiderDocument"];
+  };
+  "/api/v1/admin/riders/{id}/kyc/approve": {
+    post: operations["adminApproveRiderKyc"];
+  };
+  "/api/v1/admin/riders/{id}/kyc/reject": {
+    post: operations["adminRejectRiderKyc"];
+  };
   "/api/v1/admin/stores": {
     get: operations["listAdminStores"];
   };
@@ -379,6 +397,9 @@ export interface paths {
   "/api/v1/stores/{slug}": {
     get: operations["getStoreBySlug"];
   };
+  "/api/v1/uploads/signed/{purpose}/{fileName}": {
+    get: operations["getSignedUpload"];
+  };
   "/api/v1/uploads/{purpose}/{fileName}": {
     get: operations["getPublicUpload"];
   };
@@ -583,6 +604,170 @@ export interface components {
       nextCursor: string | null;
     };
     /**
+     * The admin rider detail: the summary plus documents with signed URLs.
+     */
+    AdminRiderDetail: components["schemas"]["AdminRiderSummary"] & ({
+      /**
+       * Attached documents, each with a fresh signed URL.
+       */
+      documents: Array<components["schemas"]["AdminRiderDocument"]>;
+    });
+    /**
+     * One KYC document with its signed, expiring download URL.
+     */
+    AdminRiderDocument: {
+      /**
+       * ISO 8601 timestamp of the current attachment.
+       */
+      createdAt: string;
+      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+      /**
+       * ISO 8601 timestamp, when reviewed.
+       */
+      reviewedAt: string | null;
+      reviewedBy: string | null;
+      /**
+       * Short-lived signed download URL for the document bytes, minted for this read and expiring within five minutes. A bearer capability: never log, store or share it. Null when the upload row is gone. There is no public URL.
+       */
+      signedUrl: string | null;
+      /**
+       * ISO 8601 expiry of `signedUrl`, at most five minutes out.
+       */
+      signedUrlExpiresAt: string | null;
+      /**
+       * Per-document review status.
+       */
+      status: "pending" | "approved" | "rejected" | "expired";
+      uploadId: string | null;
+    };
+    /**
+     * Admin rider list query. Pages are oldest first (`createdAt`, then `id`) — a KYC queue is worked front to back.
+     */
+    AdminRiderListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Only riders in this KYC status. Omit for every rider; `kycStatus=pending` is the review queue.
+       */
+      kycStatus?: "pending" | "approved" | "rejected" | "expired";
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only riders in this availability status.
+       */
+      status?: "offline" | "online" | "busy";
+      vehicleType?: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    /**
+     * One keyset page of riders, oldest first.
+     */
+    AdminRiderListResponse: {
+      items: Array<components["schemas"]["AdminRiderSummary"]>;
+      /**
+       * Cursor for the next page, or null on the last page.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One rider as an admin sees them, without document URLs. List items and every KYC/commission mutation answer this shape.
+     */
+    AdminRiderSummary: {
+      addressText: string;
+      /**
+       * Citizenship number, masked to the last four: `****1234`. Never the full number, for admins either. Null only when the stored ciphertext cannot be decrypted (seeded demo rows).
+       */
+      citizenshipNumberMasked: string | null;
+      /**
+       * ISO 8601 timestamp.
+       */
+      createdAt: string;
+      /**
+       * Attached KYC documents, 0–5.
+       */
+      documentCount: number;
+      /**
+       * The rider profile id (distinct from the user id).
+       */
+      id: string;
+      /**
+       * Why KYC was rejected, when it was; the rider sees this too.
+       */
+      kycRejectionReason: string | null;
+      /**
+       * ISO 8601 decision time, when decided.
+       */
+      kycReviewedAt: string | null;
+      /**
+       * The deciding admin, when decided.
+       */
+      kycReviewedBy: string | null;
+      kycStatus: "pending" | "approved" | "rejected" | "expired";
+      /**
+       * Home latitude.
+       */
+      latitude: number;
+      /**
+       * License expiry date, `YYYY-MM-DD`.
+       */
+      licenseExpiry: string;
+      /**
+       * License number, masked to the last four: `****1234`. Never the full number, for admins either. Null only when the stored ciphertext cannot be decrypted (seeded demo rows).
+       */
+      licenseNumberMasked: string | null;
+      /**
+       * Home longitude.
+       */
+      longitude: number;
+      /**
+       * Required documents not yet attached (`nid_front` and `license` are required for approval). Empty does not guarantee approval: a rejected required document also blocks it.
+       */
+      missingRequiredDocuments: Array<"nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie">;
+      /**
+       * Flat per-delivery bonus in NPR, decimal string.
+       */
+      perDeliveryBonus: string;
+      /**
+       * Maintained review average, decimal string.
+       */
+      ratingAvg: string;
+      ratingCount: number;
+      /**
+       * Percentage of the delivery fee the rider keeps, decimal string.
+       */
+      riderCommissionRate: string;
+      /**
+       * Availability.
+       */
+      status: "offline" | "online" | "busy";
+      totalDeliveries: number;
+      /**
+       * ISO 8601 timestamp.
+       */
+      updatedAt: string;
+      user: components["schemas"]["AdminRiderUser"];
+      /**
+       * Canonical compact vehicle number.
+       */
+      vehicleNumber: string;
+      vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    /**
+     * The rider account’s facts.
+     */
+    AdminRiderUser: {
+      fullName: string;
+      id: string;
+      /**
+       * E.164. Shown to admins so they can reach the rider.
+       */
+      phone: string;
+      status: "pending_verification" | "active" | "suspended" | "deleted";
+    };
+    /**
      * Admin store list query. Pages are oldest first (`createdAt`, then `id`) — an approval queue is worked front to back. Soft-deleted stores never appear.
      */
     AdminStoreListQuery: {
@@ -680,6 +865,15 @@ export interface components {
        * Optional note stored as the review note — the customer sees it on the return detail.
        */
       note?: string;
+    };
+    /**
+     * Approve KYC from `pending`, `rejected` or `expired`. Requires the `nid_front` and `license` documents attached and not rejected, and a license expiry still in the future; otherwise 422 `KYC_DOCUMENTS_INCOMPLETE` naming what is missing. Approving an already-approved rider is 409 `KYC_STATUS_CONFLICT`. Approval never puts the rider online. The body may be empty; `reason` is optional and recorded in the audit log when sent.
+     */
+    ApproveRiderKycBody: {
+      /**
+       * Why the decision is being made. Recorded in the audit log (and, for a KYC rejection, shown to the rider), so it must not contain secrets.
+       */
+      reason?: string;
     };
     /**
      * Approve a `pending` store, reinstate a `suspended` one, or reopen a `closed` one. Sets `approvedBy`/`approvedAt` to the acting admin and now; the store stays closed (`isOpen` false) until the owner opens it. Approving an already-`approved` store is 409 `STORE_STATUS_CONFLICT`. The body may be empty; `reason` is optional here and recorded in the audit log when sent.
@@ -2149,7 +2343,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE.
        */
       code: string;
       /**
@@ -3839,6 +4033,15 @@ export interface components {
       reason: string;
     };
     /**
+     * Reject KYC from `pending`, `approved` (revocation) or `expired`, forcing the rider `offline` in the same statement. Rejecting an already-rejected rider is 409 `KYC_STATUS_CONFLICT`. `reason` is required, stored on the profile and shown to the rider.
+     */
+    RejectRiderKycBody: {
+      /**
+       * Why the decision is being made. Recorded in the audit log (and, for a KYC rejection, shown to the rider), so it must not contain secrets.
+       */
+      reason: string;
+    };
+    /**
      * The fresh cart built from the source order (the cart envelope), plus what was skipped and whether a previous cart was replaced. Any source status reorders — cancelled and replacement orders included; a replacement’s lines become a normally-priced cart.
      */
     ReorderResponse: {
@@ -4183,6 +4386,19 @@ export interface components {
       limit?: number | null;
     };
     /**
+     * Review one attached document. `reason` is required when rejecting and recorded in the audit log. Moving a document out of `approved` on an approved profile returns the profile to `pending` and forces the rider offline; approving a document never auto-approves the profile.
+     */
+    ReviewRiderDocumentBody: {
+      /**
+       * Why the decision is being made. Recorded in the audit log (and, for a KYC rejection, shown to the rider), so it must not contain secrets.
+       */
+      reason?: string;
+      /**
+       * The document’s new review status. `expired` is not an admin decision (licence expiry is a job, T6.03). Setting the status it already has is 409 `KYC_STATUS_CONFLICT`.
+       */
+      status: "pending" | "approved" | "rejected";
+    };
+    /**
      * One attached KYC document. Private: no file key, no public URL.
      */
     RiderDocument: {
@@ -4199,6 +4415,23 @@ export interface components {
        * The confirmed `rider_document` upload holding the bytes, downloadable by the owner or an admin through `/me/uploads/:id/download`. Null only if the upload row is gone. There is no public URL.
        */
       uploadId: string | null;
+    };
+    /**
+     * The reviewed document and the profile state it left behind.
+     */
+    RiderDocumentReviewResponse: {
+      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+      reviewedAt: string | null;
+      reviewedBy: string | null;
+      /**
+       * The profile KYC status after the review (may have reset to `pending`).
+       */
+      riderKycStatus: "pending" | "approved" | "rejected" | "expired";
+      /**
+       * The rider availability after the review.
+       */
+      riderStatus: "offline" | "online" | "busy";
+      status: "pending" | "approved" | "rejected" | "expired";
     };
     /**
      * The caller’s rider profile. Identity numbers are masked last-4 only.
@@ -5071,6 +5304,19 @@ export interface components {
       vehicleType?: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
     };
     /**
+     * Edit a rider’s commission config; at least one field is required. Allowed in any KYC status, so terms can be agreed before approval. A changed value is audited by the DB trigger (`riders.update`); sending the current values is a no-op success.
+     */
+    UpdateRiderCommissionBody: {
+      /**
+       * Flat per-delivery bonus in NPR, decimal string, 0–10000.
+       */
+      perDeliveryBonus?: string;
+      /**
+       * Percentage of the net delivery fee the rider keeps, decimal string 0–100. Seeded from `default_rider_commission_pct` at onboarding; this edit is per-rider.
+       */
+      riderCommissionRate?: string;
+    };
+    /**
      * Partial store update (owner or admin; staff are read-only). At least one field is required; `latitude` and `longitude` move together. The slug may change only while the store is `pending` (an admin may always change it); `commissionRate` is admin-only. Optional fields accept `null` to clear.
      */
     UpdateStoreBody: {
@@ -5822,6 +6068,95 @@ export interface operations {
     };
   };
   /**
+   * Approve a rider’s KYC
+   *
+   * Admin only. `pending`/`rejected`/`expired` → `approved`; approving an approved rider is 409. Requires the `nid_front` and `license` documents attached and not rejected and a licence expiry still in the future, otherwise 422. Stamps the reviewer, clears any rejection reason, and never puts the rider online. An optional `reason` is recorded in the audit log (`rider.kyc_approve`). Cookie-authenticated callers must send the CSRF header.
+   */
+  adminApproveRiderKyc: {
+    parameters: {
+      path: {
+        /**
+         * The rider profile id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApproveRiderKycBody"];
+      };
+    };
+    responses: {
+      /**
+       * The approved rider.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderSummary"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider profile.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `KYC_STATUS_CONFLICT`: the rider’s current KYC status does not allow this decision (params carry `fromStatus`/`toStatus`).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `VALIDATION_ERROR` or `KYC_DOCUMENTS_INCOMPLETE`: required documents are missing/rejected (params name them) or the licence has expired. Nothing changed.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Approve, reinstate or reopen a store
    *
    * Admin only. `pending` → `approved` (first approval), `suspended` → `approved` (reinstate), `closed` → `approved` (reopen). Sets `approvedBy`/`approvedAt`; the store stays closed until the owner opens it. Approving an already-approved store is 409. An optional `reason` is recorded in the audit log (`store.approve`).
@@ -6000,6 +6335,188 @@ export interface operations {
     };
   };
   /**
+   * Reject (or revoke) a rider’s KYC
+   *
+   * Admin only. `pending`/`approved`/`expired` → `rejected`, forcing the rider `offline` in the same statement; rejecting a rejected rider is 409. `reason` is required, stored on the profile, shown to the rider on `GET /me/rider`, and audited (`rider.kyc_reject`). Cookie-authenticated callers must send the CSRF header.
+   */
+  adminRejectRiderKyc: {
+    parameters: {
+      path: {
+        /**
+         * The rider profile id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RejectRiderKycBody"];
+      };
+    };
+    responses: {
+      /**
+       * The rejected rider, offline.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderSummary"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider profile.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `KYC_STATUS_CONFLICT`: the rider’s current KYC status does not allow this decision (params carry `fromStatus`/`toStatus`).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Review one KYC document
+   *
+   * Admin only. Sets one attached document to `pending`, `approved` or `rejected` (`reason` required when rejecting, audited as `rider.document_review`); the status it already has is 409, and a document type never attached is 404. Moving a document out of `approved` on an approved profile returns the profile to `pending` and forces the rider offline; approving a document never auto-approves the profile. Cookie-authenticated callers must send the CSRF header.
+   */
+  adminReviewRiderDocument: {
+    parameters: {
+      path: {
+        /**
+         * Which KYC document this is; one per type.
+         */
+        docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+        /**
+         * The rider profile id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReviewRiderDocumentBody"];
+      };
+    };
+    responses: {
+      /**
+       * The reviewed document and profile state.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderDocumentReviewResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider, or no such document attached.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `KYC_STATUS_CONFLICT`: the rider’s current KYC status does not allow this decision (params carry `fromStatus`/`toStatus`).
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Suspend an approved store
    *
    * Admin only. `approved` → `suspended`, forcing `isOpen` false in the same statement. The store disappears from public discovery, the shelf and delivery quotes (404, like a missing store). Suspending from any other status is 409 — a pending application is closed, not suspended. `reason` is required and audited (`store.suspend`).
@@ -6058,6 +6575,87 @@ export interface operations {
        * `STORE_STATUS_CONFLICT`: the store’s current status does not allow this transition (params carry `fromStatus`/`toStatus`).
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Edit a rider’s commission config
+   *
+   * Admin only. `riderCommissionRate` is a decimal-string percentage 0–100 and `perDeliveryBonus` a decimal-string NPR amount 0–10000; at least one is required. Allowed in any KYC status. A changed value is audited by the DB trigger (`riders.update`); sending the current values is a no-op success. Cookie-authenticated callers must send the CSRF header.
+   */
+  adminUpdateRiderCommission: {
+    parameters: {
+      path: {
+        /**
+         * The rider profile id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateRiderCommissionBody"];
+      };
+    };
+    responses: {
+      /**
+       * The rider with the new commission config.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderSummary"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider profile.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -9803,6 +10401,74 @@ export interface operations {
     };
   };
   /**
+   * Get one rider with signed document URLs (admin)
+   *
+   * Admin only. The full profile with masked identity numbers and each attached document carrying a signed download URL minted for this read, expiring within five minutes and bound to the requesting admin. The URL is a bearer capability — never log or share it; fetching it is audited. There is no public URL.
+   */
+  getAdminRider: {
+    parameters: {
+      path: {
+        /**
+         * The rider profile id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The rider with documents and signed URLs.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderDetail"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider profile.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one store (admin)
    *
    * Admin only. Full profile plus owner and product/staff counts.
@@ -10729,6 +11395,78 @@ export interface operations {
       503: {
         content: {
           "application/json": components["schemas"]["Readiness"];
+        };
+      };
+    };
+  };
+  /**
+   * Fetch a private file with a signed URL
+   *
+   * No session: the signed URL itself is the credential (minted for an admin by the KYC review detail read, expiring within five minutes, bound to the minting admin). Expired, tampered, malformed and absent grants all answer the same 404; public purposes are refused here. A successful fetch is audited under the minting admin and served no-store.
+   */
+  getSignedUpload: {
+    parameters: {
+      path: {
+        /**
+         * The <uuid>.<ext> segment of the fileKey.
+         */
+        fileName: string;
+        /**
+         * The private purpose segment of the fileKey.
+         */
+        purpose: string;
+      };
+      query: {
+        /**
+         * The admin the URL was minted for.
+         */
+        actor: string;
+        /**
+         * Unix expiry seconds, as minted.
+         */
+        expires: string;
+        /**
+         * The HMAC signature, as minted.
+         */
+        signature: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The file bytes, with the verified content type.
+       */
+      200: {
+        content: {
+          "application/pdf": string;
+          "image/jpeg": string;
+          "image/png": string;
+          "image/webp": string;
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such upload for this caller. Another user’s upload id answers identically, so existence is not revealed.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
         };
       };
     };
@@ -12020,6 +12758,87 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["AdminRefundListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List riders (admin KYC queue)
+   *
+   * Admin only. Keyset pages oldest first; `kycStatus=pending` is the review queue in onboarding order, filterable further by availability and vehicle type. Identity numbers are masked last-4 (null for undecryptable seed rows); no document URLs are minted for a list.
+   */
+  listAdminRiders: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Only riders in this KYC status. Omit for every rider; `kycStatus=pending` is the review queue.
+         */
+        kycStatus?: "pending" | "approved" | "rejected" | "expired";
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only riders in this availability status.
+         */
+        status?: "offline" | "online" | "busy";
+        vehicleType?: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of riders.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderListResponse"];
         };
       };
       /**
@@ -17282,9 +18101,13 @@ export const OPERATION_ROUTES = {
   addCartItem: { method: "POST", path: "/api/v1/me/cart/items" },
   addFavorite: { method: "PUT", path: "/api/v1/me/favorites/{productId}" },
   addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
+  adminApproveRiderKyc: { method: "POST", path: "/api/v1/admin/riders/{id}/kyc/approve" },
   adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
   adminCloseStore: { method: "POST", path: "/api/v1/admin/stores/{id}/close" },
+  adminRejectRiderKyc: { method: "POST", path: "/api/v1/admin/riders/{id}/kyc/reject" },
+  adminReviewRiderDocument: { method: "PATCH", path: "/api/v1/admin/riders/{id}/documents/{docType}" },
   adminSuspendStore: { method: "POST", path: "/api/v1/admin/stores/{id}/suspend" },
+  adminUpdateRiderCommission: { method: "PATCH", path: "/api/v1/admin/riders/{id}/commission" },
   adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
   approveStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/approve" },
@@ -17334,6 +18157,7 @@ export const OPERATION_ROUTES = {
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
   getAdminPaymentsReport: { method: "GET", path: "/api/v1/admin/reports/payments" },
   getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
+  getAdminRider: { method: "GET", path: "/api/v1/admin/riders/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
   getCart: { method: "GET", path: "/api/v1/me/cart" },
@@ -17350,6 +18174,7 @@ export const OPERATION_ROUTES = {
   getPublicProduct: { method: "GET", path: "/api/v1/products/{id}" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
+  getSignedUpload: { method: "GET", path: "/api/v1/uploads/signed/{purpose}/{fileName}" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreBatch: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   getStoreBySlug: { method: "GET", path: "/api/v1/stores/{slug}" },
@@ -17368,6 +18193,7 @@ export const OPERATION_ROUTES = {
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
   listAdminRefunds: { method: "GET", path: "/api/v1/admin/refunds" },
+  listAdminRiders: { method: "GET", path: "/api/v1/admin/riders" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },

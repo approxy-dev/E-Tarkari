@@ -111,6 +111,11 @@ const PUBLIC_ALLOWLIST = [
   // T3.02: confirmed public-purpose imagery for anonymous shoppers.
   // Private purposes answer the same 404 as absent keys on this route.
   'GET /api/v1/uploads/{purpose}/{fileName}',
+  // T6.02: a private document fetched with a short-lived signed
+  // URL minted for an admin; the signature is the credential, so
+  // there is no session — expired/tampered/absent are one 404 and
+  // a successful fetch is audited under the minting admin.
+  'GET /api/v1/uploads/signed/{purpose}/{fileName}',
   // T3.04: anonymous shoppers quote approved stores before login;
   // pending/suspended/closed/missing stores answer the same 404.
   'GET /api/v1/stores/{id}/delivery-quote',
@@ -400,6 +405,18 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/me/rider': 404,
   'PATCH /api/v1/me/rider': 422,
   'PUT /api/v1/me/rider/documents/{docType}': 422,
+  // T6.02 admin KYC review (admin only). Empty body: the queue is
+  // a valid first page (200); approve accepts an empty body so the
+  // dummy rider 404s; reject/document-review/commission require
+  // bodies, so validation refuses first (422). The dummy docType
+  // segment is a uuid, not a document type, but the body check
+  // answers before the service judges it.
+  'GET /api/v1/admin/riders': 200,
+  'GET /api/v1/admin/riders/{id}': 404,
+  'POST /api/v1/admin/riders/{id}/kyc/approve': 404,
+  'POST /api/v1/admin/riders/{id}/kyc/reject': 422,
+  'PATCH /api/v1/admin/riders/{id}/documents/{docType}': 422,
+  'PATCH /api/v1/admin/riders/{id}/commission': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

@@ -43,6 +43,21 @@ export interface StoredObjectStream {
   sizeBytes: number;
 }
 
+/**
+ * The longest a signed private-download URL may live (T6.02,
+ * roadmap §8: "signed URLs expire ≤ 5 min"). Adapters refuse to
+ * mint past this, so no caller can quietly widen the window a
+ * leaked KYC-document URL stays usable.
+ */
+export const SIGNED_DOWNLOAD_MAX_TTL_SECONDS = 5 * 60;
+
+/** A minted signed download: the capability URL and when it dies. */
+export interface SignedDownloadUrl {
+  /** API-relative (local) or absolute (S3 presigned). A bearer capability: never log it. */
+  url: string;
+  expiresAt: Date;
+}
+
 export interface StoragePort {
   readonly name: 'local' | 's3';
 
@@ -91,4 +106,43 @@ export interface StoragePort {
    * get a public URL from any layer.
    */
   publicUrl(storageKey: string, purpose: UploadPurpose): string | null;
+
+  /**
+   * Mints a short-lived signed download URL for a **private** object
+   * (T6.02 KYC review). The URL is a bearer capability — whoever
+   * holds it may fetch the bytes until it expires — so the TTL is
+   * capped at {@link SIGNED_DOWNLOAD_MAX_TTL_SECONDS}, the minting
+   * actor is bound into the signature (the download audit names
+   * them), and callers must never log or audit the URL itself.
+   * Public purposes are refused: they already have a public URL,
+   * and signing one would only teach clients to treat imagery as
+   * private. The S3 stub throws `NOT_IMPLEMENTED` (presigned GET
+   * is T11.04 work, listed in its requirements).
+   */
+  createSignedDownloadUrl(input: {
+    storageKey: string;
+    purpose: UploadPurpose;
+    actorUserId: string;
+    expiresAt: Date;
+  }): Promise<SignedDownloadUrl>;
+
+  /**
+   * Whether a presented signed-download grant is genuine and live:
+   * signature intact over key/expiry/actor and expiry still ahead.
+   * Every failure — expired, tampered, malformed — is the same
+   * `false`; the caller answers one 404 so the route is not an
+   * oracle for which part was wrong. Only adapters whose signed
+   * URLs point back at this API can verify (local); the S3 stub
+   * throws, because its URLs will point at the bucket and this
+   * route will have nothing to verify.
+   */
+  verifySignedDownload(input: {
+    storageKey: string;
+    actorUserId: string;
+    /** Unix seconds, as minted into the URL. */
+    expiresAt: number;
+    signature: string;
+    /** Injectable clock for tests; defaults to now. */
+    now?: Date;
+  }): Promise<boolean>;
 }

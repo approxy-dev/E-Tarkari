@@ -514,6 +514,35 @@ export const RATE_LIMITS = {
   },
   /** Rider profile read (T6.01): per user at the order-read bound; the client polls it while KYC is pending. */
   riderProfileReads: { bucket: 'riderProfileReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Admin KYC decisions (T6.02): approve/reject, per-document
+   * review and commission edits share one per-user bucket, sized
+   * like admin offer decisions — a queue is worked in dozens, and
+   * the bound stops a stolen admin session flipping KYC states or
+   * commission rates in a loop.
+   */
+  adminRiderMutations: {
+    bucket: 'adminRiderMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Admin rider reads (T6.02): the KYC queue and the detail read,
+   * which mints signed document URLs — tighter than the other
+   * admin queue reads (120/min) because each detail answer is a
+   * bundle of short-lived capabilities for private documents.
+   * 60/min still lets a reviewer work a queue without waiting.
+   */
+  adminRiderReads: { bucket: 'adminRiderReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Signed private-document downloads (T6.02): per IP, because the
+   * fetch is unauthenticated (the signature is the credential) and
+   * there is no user to key on. A reviewer opening every document
+   * on a detail page is a handful of fetches; 60/min bounds
+   * guessing and replay loops from one address.
+   */
+  signedDownloadReads: { bucket: 'signedDownloadReads', key: 'ip', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -271,3 +271,357 @@ export const AttachRiderDocumentBodySchema = registry.register(
     }),
 );
 export type AttachRiderDocumentBody = z.infer<typeof AttachRiderDocumentBodySchema>;
+
+/**
+ * Admin KYC review schemas (T6.02), recorded in
+ * `docs/phase6-notes.md` §2.
+ *
+ * Decisions where the roadmap was silent:
+ *
+ *   - **Admins see masked identity numbers only**, exactly like
+ *     the rider: `****1234`, never the full number. Reviewing a
+ *     document image against the last four plus the name/photo is
+ *     the check; a full-number field would be a standing leak in
+ *     every console session, log and screenshot. The masked field
+ *     is nullable here (unlike the rider's own profile): the
+ *     seeded demo riders carry dummy ciphertext bytes, and an
+ *     undecryptable row must answer `null`, not 500 the queue.
+ *   - **Documents carry a signed URL only on the detail read**,
+ *     minted per read, expiring within five minutes, `null` when
+ *     the upload row is gone. List and mutation answers are the
+ *     summary shape with no document URLs at all — a queue page
+ *     must not become a bundle of capabilities.
+ *   - **Commission/bonus are decimal strings** (roadmap §3 rule
+ *     10): the rate is a NUMERIC(5,2) percentage 0–100, the bonus
+ *     a NUMERIC(12,2) NPR amount with a sanity cap the service
+ *     enforces.
+ */
+
+const adminReasonSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .openapi({
+    description:
+      'Why the decision is being made. Recorded in the audit log (and, ' +
+      'for a KYC rejection, shown to the rider), so it must not contain secrets.',
+  });
+
+export const AdminRiderListQuerySchema = registry.register(
+  'AdminRiderListQuery',
+  z
+    .object({
+      kycStatus: z
+        .enum(KYC_STATUSES)
+        .optional()
+        .openapi({
+          description:
+            'Only riders in this KYC status. Omit for every rider; ' +
+            '`kycStatus=pending` is the review queue.',
+        }),
+      status: z
+        .enum(RIDER_STATUSES)
+        .optional()
+        .openapi({ description: 'Only riders in this availability status.' }),
+      vehicleType: z.enum(VEHICLE_TYPES).optional(),
+      cursor: z
+        .string()
+        .min(1)
+        .max(512)
+        .optional()
+        .openapi({
+          description:
+            'Opaque keyset cursor from a previous response’s `nextCursor`. ' +
+            'Omit for the first page; never construct one.',
+        }),
+      limit: z.coerce.number().int().optional().openapi({
+        description: 'Page size, default 20, clamped to 1–100.',
+        example: 20,
+      }),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Admin rider list query. Pages are oldest first (`createdAt`, then ' +
+        '`id`) — a KYC queue is worked front to back.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderListQuery = z.infer<typeof AdminRiderListQuerySchema>;
+
+/** The rider's account as an admin reviewing KYC sees it. */
+export const AdminRiderUserSchema = registry.register(
+  'AdminRiderUser',
+  z
+    .object({
+      id: z.string().uuid(),
+      fullName: z.string(),
+      phone: z.string().describe('E.164. Shown to admins so they can reach the rider.'),
+      status: z.enum(['pending_verification', 'active', 'suspended', 'deleted']),
+    })
+    .openapi({ description: 'The rider account’s facts.', additionalProperties: false }),
+);
+export type AdminRiderUser = z.infer<typeof AdminRiderUserSchema>;
+
+const maskedNullableSchema = (label: string) =>
+  z
+    .string()
+    .nullable()
+    .describe(
+      `${label} number, masked to the last four: \`****1234\`. Never the ` +
+        'full number, for admins either. Null only when the stored ' +
+        'ciphertext cannot be decrypted (seeded demo rows).',
+    );
+
+export const AdminRiderSummarySchema = registry.register(
+  'AdminRiderSummary',
+  z
+    .object({
+      id: z.string().uuid().describe('The rider profile id (distinct from the user id).'),
+      user: AdminRiderUserSchema,
+      addressText: z.string(),
+      latitude: z.number().describe('Home latitude.'),
+      longitude: z.number().describe('Home longitude.'),
+      citizenshipNumberMasked: maskedNullableSchema('Citizenship'),
+      licenseNumberMasked: maskedNullableSchema('License'),
+      licenseExpiry: z.string().describe('License expiry date, `YYYY-MM-DD`.'),
+      vehicleType: z.enum(VEHICLE_TYPES),
+      vehicleNumber: z.string().describe('Canonical compact vehicle number.'),
+      kycStatus: z.enum(KYC_STATUSES),
+      kycRejectionReason: z
+        .string()
+        .nullable()
+        .describe('Why KYC was rejected, when it was; the rider sees this too.'),
+      kycReviewedBy: z.string().uuid().nullable().describe('The deciding admin, when decided.'),
+      kycReviewedAt: z.string().nullable().describe('ISO 8601 decision time, when decided.'),
+      status: z.enum(RIDER_STATUSES).describe('Availability.'),
+      riderCommissionRate: z
+        .string()
+        .describe('Percentage of the delivery fee the rider keeps, decimal string.'),
+      perDeliveryBonus: z.string().describe('Flat per-delivery bonus in NPR, decimal string.'),
+      ratingAvg: z.string().describe('Maintained review average, decimal string.'),
+      ratingCount: z.number().int(),
+      totalDeliveries: z.number().int(),
+      documentCount: z.number().int().describe('Attached KYC documents, 0–5.'),
+      missingRequiredDocuments: z
+        .array(z.enum(RIDER_DOC_TYPES))
+        .describe(
+          'Required documents not yet attached (`nid_front` and `license` ' +
+            'are required for approval). Empty does not guarantee approval: ' +
+            'a rejected required document also blocks it.',
+        ),
+      createdAt: z.string().describe('ISO 8601 timestamp.'),
+      updatedAt: z.string().describe('ISO 8601 timestamp.'),
+    })
+    .openapi({
+      description:
+        'One rider as an admin sees them, without document URLs. List ' +
+        'items and every KYC/commission mutation answer this shape.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderSummary = z.infer<typeof AdminRiderSummarySchema>;
+
+export const AdminRiderDocumentSchema = registry.register(
+  'AdminRiderDocument',
+  z
+    .object({
+      docType: z.enum(RIDER_DOC_TYPES),
+      status: z.enum(KYC_STATUSES).describe('Per-document review status.'),
+      uploadId: z.string().uuid().nullable(),
+      reviewedBy: z.string().uuid().nullable(),
+      reviewedAt: z.string().nullable().describe('ISO 8601 timestamp, when reviewed.'),
+      signedUrl: z
+        .string()
+        .nullable()
+        .describe(
+          'Short-lived signed download URL for the document bytes, minted ' +
+            'for this read and expiring within five minutes. A bearer ' +
+            'capability: never log, store or share it. Null when the ' +
+            'upload row is gone. There is no public URL.',
+        ),
+      signedUrlExpiresAt: z
+        .string()
+        .nullable()
+        .describe('ISO 8601 expiry of `signedUrl`, at most five minutes out.'),
+      createdAt: z.string().describe('ISO 8601 timestamp of the current attachment.'),
+    })
+    .openapi({
+      description: 'One KYC document with its signed, expiring download URL.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderDocument = z.infer<typeof AdminRiderDocumentSchema>;
+
+export const AdminRiderDetailSchema = registry.register(
+  'AdminRiderDetail',
+  AdminRiderSummarySchema.extend({
+    documents: z
+      .array(AdminRiderDocumentSchema)
+      .describe('Attached documents, each with a fresh signed URL.'),
+  }).openapi({
+    description: 'The admin rider detail: the summary plus documents with signed URLs.',
+    additionalProperties: false,
+  }),
+);
+export type AdminRiderDetail = z.infer<typeof AdminRiderDetailSchema>;
+
+export const AdminRiderListResponseSchema = registry.register(
+  'AdminRiderListResponse',
+  z
+    .object({
+      items: z.array(AdminRiderSummarySchema),
+      nextCursor: z
+        .string()
+        .nullable()
+        .describe('Cursor for the next page, or null on the last page.'),
+    })
+    .openapi({
+      description: 'One keyset page of riders, oldest first.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderListResponse = z.infer<typeof AdminRiderListResponseSchema>;
+
+export const ApproveRiderKycBodySchema = registry.register(
+  'ApproveRiderKycBody',
+  z
+    .object({ reason: adminReasonSchema.optional() })
+    .strict()
+    .openapi({
+      description:
+        'Approve KYC from `pending`, `rejected` or `expired`. Requires the ' +
+        '`nid_front` and `license` documents attached and not rejected, ' +
+        'and a license expiry still in the future; otherwise 422 ' +
+        '`KYC_DOCUMENTS_INCOMPLETE` naming what is missing. Approving an ' +
+        'already-approved rider is 409 `KYC_STATUS_CONFLICT`. Approval ' +
+        'never puts the rider online. The body may be empty; `reason` is ' +
+        'optional and recorded in the audit log when sent.',
+      additionalProperties: false,
+    }),
+);
+export type ApproveRiderKycBody = z.infer<typeof ApproveRiderKycBodySchema>;
+
+export const RejectRiderKycBodySchema = registry.register(
+  'RejectRiderKycBody',
+  z
+    .object({ reason: adminReasonSchema })
+    .strict()
+    .openapi({
+      description:
+        'Reject KYC from `pending`, `approved` (revocation) or `expired`, ' +
+        'forcing the rider `offline` in the same statement. Rejecting an ' +
+        'already-rejected rider is 409 `KYC_STATUS_CONFLICT`. `reason` is ' +
+        'required, stored on the profile and shown to the rider.',
+      additionalProperties: false,
+    }),
+);
+export type RejectRiderKycBody = z.infer<typeof RejectRiderKycBodySchema>;
+
+export const ReviewRiderDocumentBodySchema = registry.register(
+  'ReviewRiderDocumentBody',
+  z
+    .object({
+      status: z.enum(['pending', 'approved', 'rejected']).openapi({
+        description:
+          'The document’s new review status. `expired` is not an admin ' +
+          'decision (licence expiry is a job, T6.03). Setting the status ' +
+          'it already has is 409 `KYC_STATUS_CONFLICT`.',
+      }),
+      reason: adminReasonSchema.optional(),
+    })
+    .strict()
+    .superRefine((body, ctx) => {
+      if (body.status === 'rejected' && body.reason === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['reason'], params: { rule: 'required' } });
+      }
+    })
+    .openapi({
+      description:
+        'Review one attached document. `reason` is required when rejecting ' +
+        'and recorded in the audit log. Moving a document out of ' +
+        '`approved` on an approved profile returns the profile to ' +
+        '`pending` and forces the rider offline; approving a document ' +
+        'never auto-approves the profile.',
+      additionalProperties: false,
+    }),
+);
+export type ReviewRiderDocumentBody = z.infer<typeof ReviewRiderDocumentBodySchema>;
+
+export const RiderDocumentReviewResponseSchema = registry.register(
+  'RiderDocumentReviewResponse',
+  z
+    .object({
+      docType: z.enum(RIDER_DOC_TYPES),
+      status: z.enum(KYC_STATUSES),
+      reviewedBy: z.string().uuid().nullable(),
+      reviewedAt: z.string().nullable(),
+      riderKycStatus: z
+        .enum(KYC_STATUSES)
+        .describe('The profile KYC status after the review (may have reset to `pending`).'),
+      riderStatus: z.enum(RIDER_STATUSES).describe('The rider availability after the review.'),
+    })
+    .openapi({
+      description: 'The reviewed document and the profile state it left behind.',
+      additionalProperties: false,
+    }),
+);
+export type RiderDocumentReviewResponse = z.infer<typeof RiderDocumentReviewResponseSchema>;
+
+/** A NUMERIC(5,2) percentage as a string, 0–100 (the store commission shape). */
+const riderCommissionRateSchema = z
+  .string()
+  .trim()
+  .superRefine((value, ctx) => {
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(value) || Number(value) > 100) {
+      ctx.addIssue({ code: 'custom', params: { rule: 'commission_range' } });
+    }
+  })
+  .openapi({
+    description:
+      'Percentage of the net delivery fee the rider keeps, decimal ' +
+      'string 0–100. Seeded from `default_rider_commission_pct` at ' +
+      'onboarding; this edit is per-rider.',
+    example: '80.00',
+  });
+
+/** A NUMERIC(12,2) bonus as a string, 0–10000 NPR (sanity cap, §2 notes). */
+const perDeliveryBonusSchema = z
+  .string()
+  .trim()
+  .superRefine((value, ctx) => {
+    if (!/^\d{1,10}(\.\d{1,2})?$/.test(value)) {
+      ctx.addIssue({ code: 'custom', params: { rule: 'money_format' } });
+    } else if (Number(value) > 10000) {
+      ctx.addIssue({ code: 'custom', params: { rule: 'bonus_range' } });
+    }
+  })
+  .openapi({
+    description: 'Flat per-delivery bonus in NPR, decimal string, 0–10000.',
+    example: '5.00',
+  });
+
+export const UpdateRiderCommissionBodySchema = registry.register(
+  'UpdateRiderCommissionBody',
+  z
+    .object({
+      riderCommissionRate: riderCommissionRateSchema.optional(),
+      perDeliveryBonus: perDeliveryBonusSchema.optional(),
+    })
+    .strict()
+    .superRefine((body, ctx) => {
+      if (body.riderCommissionRate === undefined && body.perDeliveryBonus === undefined) {
+        ctx.addIssue({ code: 'custom', path: [], params: { rule: 'required' } });
+      }
+    })
+    .openapi({
+      description:
+        'Edit a rider’s commission config; at least one field is required. ' +
+        'Allowed in any KYC status, so terms can be agreed before ' +
+        'approval. A changed value is audited by the DB trigger ' +
+        '(`riders.update`); sending the current values is a no-op success.',
+      additionalProperties: false,
+    }),
+);
+export type UpdateRiderCommissionBody = z.infer<typeof UpdateRiderCommissionBodySchema>;

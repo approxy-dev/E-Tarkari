@@ -39,7 +39,11 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * T6.01 `rider.update` action (the riders DB trigger owns insert
  * and kyc/commission/bonus/expiry/vehicle-number updates, so only
  * non-trigger profile changes and document attaches are
- * API-written; there is no `rider.onboard`).
+ * API-written; there is no `rider.onboard`) and the T6.02 KYC
+ * decision actions (`rider.kyc_approve`/`rider.kyc_reject` carry
+ * the reason beside the trigger's `riders.update` snapshot;
+ * `rider.document_review` is the only record a document review
+ * has, `rider_documents` carrying no trigger).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -90,6 +94,9 @@ describe('AUDIT_ACTIONS catalog', () => {
         'order.reorder',
         'review.create',
         'rider.update',
+        'rider.kyc_approve',
+        'rider.kyc_reject',
+        'rider.document_review',
         'category.deactivate',
         'category.update',
         'product.create',

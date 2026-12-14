@@ -218,3 +218,183 @@ files; the Redis contract), API e2e 1087 passed (44 files),
 shared 85 passed, `shared:check-i18n` 75 codes en+ne,
 `openapi:check` and `check:api-types` clean (110 paths, 155
 operations). No migration, so no `db:verify`.
+
+---
+
+## 2. T6.02 — KYC review (admin)
+
+No migration: `riders` already carries `kyc_reviewed_by/at`,
+`kyc_rejection_reason` and the commission columns, and
+`rider_documents` already carries per-document `status` +
+review stamps. `src/modules/admin/admin-riders.*` (controller,
+service, repository, rules), six admin operations:
+`GET /admin/riders?kycStatus=&status=&vehicleType=` (keyset,
+oldest first), `GET /admin/riders/:id`,
+`POST /admin/riders/:id/kyc/approve`,
+`POST /admin/riders/:id/kyc/reject`,
+`PATCH /admin/riders/:id/documents/:docType`,
+`PATCH /admin/riders/:id/commission` — plus one signed-download
+operation the detail read's URLs resolve through,
+`GET /uploads/signed/:purpose/:fileName` (§2.2). Two new error
+codes (77 codes): `KYC_STATUS_CONFLICT` (409) and
+`KYC_DOCUMENTS_INCOMPLETE` (422), en+ne. OpenAPI regenerated
+(117 paths, 162 operations) with the shared client; role matrix
+gained the six admin answers and the signed route on the public
+allowlist. Rate limits `adminRiderMutations` 60/15 min,
+`adminRiderReads` 60/min (the detail mints capabilities, so
+tighter than the other admin queue reads) and
+`signedDownloadReads` 60/min per IP. CSRF on every mutation.
+
+### 2.1 Decisions, transitions, required documents
+
+Admins see **masked identity numbers only** (`****1234`), exactly
+like the rider — there is no full-number field for any role.
+The admin masked fields are nullable: the seeded demo riders
+carry dummy ciphertext bytes (`\x1101` etc.), and an
+undecryptable row answers `null` (warned once per rider/column,
+naming only the rider id) instead of 500ing the queue. The
+rider's own `GET /me/rider` for a seed row still cannot render —
+that profile schema's masked fields are non-nullable by design;
+seed accounts are demo data, and relaxing the rider contract
+for them was refused.
+
+Transitions (`admin-riders.rules.ts`, enforced under the rider
+row lock, the store-approval precedent): approve from
+`pending`/`rejected`/`expired`, reject from
+`pending`/`approved`/`expired` (rejecting an approved rider is
+revocation and forces `offline` in the same UPDATE, busy
+included — an emergency stop that waits for a delivery is not a
+stop). Same-state repeats are 409 `KYC_STATUS_CONFLICT` with
+`fromStatus`/`toStatus`, never idempotent re-stamps: the
+original reviewer/reason are facts to keep. Approval never puts
+the rider online; rejection's required reason is stored on the
+profile and visible on `GET /me/rider`.
+
+Required documents for approval: **`nid_front` + `license`**
+present and not rejected. No setting or column names a required
+set, so this is the recorded decision — the two identity facts
+onboarding collects numbers for. `nid_back`,
+`vehicle_registration` and `selfie` are optional (a bicycle
+rider has no registration to show; §1.1's `vehicle_number` trap
+is unchanged). Missing/rejected answers 422
+`KYC_DOCUMENTS_INCOMPLETE` with `missingDocuments` /
+`rejectedDocuments` params and per-document `fields`, so the
+console can point at each gap. A required document still
+`pending` does not block — the profile decision is the review.
+Approval also refuses a lapsed `license_expiry` (422 field
+error), so approving from `expired` cannot resurrect an expired
+licence; the rider renews via PATCH, which re-pends (§1.2).
+
+Per-document review is
+`PATCH /admin/riders/:id/documents/:docType`
+`{status: pending|approved|rejected, reason?}` — `expired` is
+not an admin decision (the T6.03 job owns it), reason is
+required when rejecting (audit only; there is no rider-visible
+per-document reason column), same-status is 409, unattached is
+404, unknown type is 422. Moving a document out of `approved`
+under an approved profile returns the profile to `pending`,
+clears the review stamps/reason and forces `offline` in the
+same transaction; approving a document never auto-approves the
+profile. The answer is the document plus the profile state it
+left behind, not a fresh signed-URL bundle.
+
+Commission edit is `PATCH /admin/riders/:id/commission`
+`{riderCommissionRate?, perDeliveryBonus?}` (at least one):
+decimal strings, rate 0–100 (the column CHECK), bonus 0–10000
+NPR (a sanity cap — a five-figure per-delivery bonus is a typo,
+not a policy; the column itself allows more, so raising the cap
+is a schema decision if operations ever mean it). Allowed in
+any KYC status; current values are a no-op success. List and
+mutation answers are the summary shape (account facts, masked
+numbers, review stamps, document count, missing-required list)
+with **no document URLs**; only the detail read mints them.
+
+### 2.2 Signed document URLs
+
+The storage port had no signed-download support, so T6.02 adds
+`createSignedDownloadUrl` / `verifySignedDownload` to
+`StoragePort` (TTL cap `SIGNED_DOWNLOAD_MAX_TTL_SECONDS = 300`
+enforced by the adapter, not trusted to callers; public
+purposes refused — they already have a public URL). The local
+adapter mints
+`/api/v1/uploads/signed/<key>?expires=<unix>&actor=<adminId>&signature=<hmac>`
+where the signature is
+`HMAC-SHA256(HMAC_KEY, "signed-download|v1|<key>|<expires>|<actor>")`
+— domain-separated from OTP/identity HMACs, actor-bound so the
+fetch audit names the minting admin, missing `HMAC_KEY` failing
+loud through `requireSecret`. The S3 adapter throws
+`NOT_IMPLEMENTED` for both methods (presigned GET stays T11.04,
+already in its requirements list); with `STORAGE_PROVIDER=s3`
+an admin detail read over attached documents therefore fails
+loud rather than minting a URL nothing can serve.
+
+The fetch route is public by design — the signature is the
+credential, and a console `<img>`/PDF viewer cannot send a
+bearer token — so it sits on the role-matrix public allowlist
+with the judgement in the service: expired, tampered, malformed,
+public-purpose and absent are the one 404, and a genuine fetch
+is audited as `upload.download` under the minting admin
+(`via: signed_url`), served `private, no-store`, exactly like
+the authenticated admin download. The detail read mints per
+read, never cached, `null` when the upload row is gone (the
+signed route serves confirmed uploads; a dead link helps
+nobody). Signed URLs are bearer capabilities and are never
+logged or audited: the pino request serializer now strips query
+strings from the logged URL (the default serializer logged
+`req.url` verbatim — redaction paths alone could not keep a
+signature out), `referer`/`referrer` headers are redacted, and
+`*.signedUrl` / `*.signature` joined the redaction paths.
+
+### 2.3 Audit ownership
+
+`trg_audit_riders_u` fires on the KYC flip (and on commission/
+bonus changes) as `riders.update` with the full row diff and
+identity columns redacted, so — §3 rule 8, the `store.approve`
+pairing — the API writes only the decision record the trigger
+cannot carry: `rider.kyc_approve` / `rider.kyc_reject` (entity
+`rider`, from/to status, reason, availability before/after on
+reject). Per-document review writes `rider.document_review`
+(`rider_documents` has no trigger; when it also resets the
+profile, the trigger's `riders.update` beside it carries that
+diff). Commission edits write no API row at all — the trigger
+already carries old/new values and there is no reason to record
+(the store commission precedent); a same-value edit writes
+nothing. No payload carries an identity number (not even
+masked), a file key or a signed URL. E2E counts the rows.
+
+### 2.4 Tests and verification
+
+New: `admin-riders.rules.test.ts` (5: transition table,
+required-document verdicts), `admin-riders.service.test.ts`
+(12: non-admin/404, masked-or-null, signed URLs on detail only,
+approve + audit, missing/rejected 422s, lapsed licence,
+same-state 409s, reject forcing offline, document review +
+profile reset, commission with no API audit row), storage
+adapter signed-URL tests (mint/verify, expiry, tamper of
+signature/actor/expiry/key, TTL and public-purpose refusal, S3
+stub), uploads signed-file tests (genuine grant audited under
+the minting admin; bad grants one 404), logger query-stripping
+test, audit catalog entries, role-matrix entries, shared
+dispatch count 155 → 162, and
+`test/admin-riders.e2e.test.ts` (8 tests: queue listing/filters
+and non-admin 403, missing-document 422 + gate refusal, signed
+URL fetch/tamper/expiry/audit, per-document review blocking
+approval, commission bounds + profile reflection + trigger-only
+audit, approve passing `requireKycApproved` and the DB online
+check then reject forcing offline with the reason on
+`GET /me/rider`, document un-approve resetting the profile,
+seeded dummy-ciphertext rider reading masked-null). No new
+DB-error prose: the decision paths pre-check state under the
+row lock, and the existing `chk_online_requires_kyc` →
+`KYC_REQUIRED` mapping (§1.5) is the backstop.
+
+Verification, exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 2731 passed / 19 skipped (185
+files; the Redis contract), API e2e 1131 passed (45 files),
+shared 85 passed, `shared:check-i18n` 77 codes en+ne,
+`openapi:check` and `check:api-types` clean (117 paths, 162
+operations). The test database was recreated
+(`pnpm db:test-create`) before the API and e2e gates: the
+accumulated rows from earlier runs had pushed the categories
+suite past its 100-row page, an unrelated pre-existing
+fragility. No migration, so no `db:verify`.

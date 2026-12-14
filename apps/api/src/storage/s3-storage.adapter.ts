@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { AppConfig } from '../config/config.module.js';
 import { Errors } from '../common/errors/app-error.js';
 import type {
+  SignedDownloadUrl,
   StoragePort,
   StoredObjectStat,
   StoredObjectStream,
@@ -64,6 +65,14 @@ export class S3StorageAdapter implements StoragePort {
   }
 
   async deleteObject(): Promise<void> {
+    throw this.notImplemented();
+  }
+
+  async createSignedDownloadUrl(): Promise<SignedDownloadUrl> {
+    throw this.notImplemented();
+  }
+
+  async verifySignedDownload(): Promise<boolean> {
     throw this.notImplemented();
   }
 

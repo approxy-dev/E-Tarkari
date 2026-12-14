@@ -124,6 +124,13 @@ export const ERROR_CODES = [
   'DRIVING_LICENSE_TAKEN',
   'VEHICLE_NUMBER_TAKEN',
   'RIDER_ALREADY_ONBOARDED',
+  // KYC review (T6.02): an approve/reject/document decision the
+  // current KYC status forbids (409, like STORE_STATUS_CONFLICT),
+  // and approval attempted before the required documents are all
+  // present and un-rejected (422; params name the missing/rejected
+  // document types so the console can point at them).
+  'KYC_STATUS_CONFLICT',
+  'KYC_DOCUMENTS_INCOMPLETE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -288,6 +295,10 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   DRIVING_LICENSE_TAKEN: 409,
   VEHICLE_NUMBER_TAKEN: 409,
   RIDER_ALREADY_ONBOARDED: 409,
+  // T6.02: illegal KYC transition 409; incomplete required
+  // documents at approval 422 (fixable by attaching/replacing).
+  KYC_STATUS_CONFLICT: 409,
+  KYC_DOCUMENTS_INCOMPLETE: 422,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

@@ -3,6 +3,9 @@ import { SessionModule } from '../../auth/session.module.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { StorageModule } from '../../storage/storage.module.js';
 import { UsersModule } from '../users/users.module.js';
+import { AdminRidersController } from './admin-riders.controller.js';
+import { AdminRidersRepository } from './admin-riders.repository.js';
+import { AdminRidersService } from './admin-riders.service.js';
 import { AdminStoresController } from './admin-stores.controller.js';
 import { AdminStoresRepository } from './admin-stores.repository.js';
 import { AdminStoresService } from './admin-stores.service.js';
@@ -10,15 +13,24 @@ import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
 
 /**
- * Admin surfaces: user management (T2.15) and store approval
- * (T3.10). Imports `UsersModule` for the shared `UsersRepository`,
- * `SessionModule` for revocation and audit, and `StorageModule` for
- * the port that derives store image URLs in admin responses.
- * `DbModule` is global.
+ * Admin surfaces: user management (T2.15), store approval
+ * (T3.10) and rider KYC review (T6.02). Imports `UsersModule`
+ * for the shared `UsersRepository`, `SessionModule` for
+ * revocation and audit, and `StorageModule` for the port that
+ * derives store image URLs and mints signed KYC document URLs
+ * in admin responses. `DbModule` and `CryptoModule` (masked
+ * identity numbers) are global.
  */
 @Module({
   imports: [UsersModule, SessionModule, StorageModule],
-  controllers: [AdminUsersController, AdminStoresController],
-  providers: [AdminUsersService, AdminStoresRepository, AdminStoresService, CsrfGuard],
+  controllers: [AdminUsersController, AdminStoresController, AdminRidersController],
+  providers: [
+    AdminUsersService,
+    AdminStoresRepository,
+    AdminStoresService,
+    AdminRidersRepository,
+    AdminRidersService,
+    CsrfGuard,
+  ],
 })
 export class AdminModule {}

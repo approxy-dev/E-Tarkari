@@ -232,4 +232,50 @@ export function registerUploadsPaths(registry: OpenAPIRegistry): void {
       ...COMMON_ERROR_RESPONSES,
     },
   });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('uploads', 'signed/{purpose}/{fileName}'),
+    operationId: 'getSignedUpload',
+    summary: 'Fetch a private file with a signed URL',
+    description:
+      'No session: the signed URL itself is the credential (minted ' +
+      'for an admin by the KYC review detail read, expiring within ' +
+      'five minutes, bound to the minting admin). Expired, tampered, ' +
+      'malformed and absent grants all answer the same 404; public ' +
+      'purposes are refused here. A successful fetch is audited ' +
+      'under the minting admin and served no-store.',
+    tags: ['uploads'],
+    'x-roles': ['public'],
+    request: {
+      params: z.object({
+        purpose: z.string().openapi({
+          description: 'The private purpose segment of the fileKey.',
+          example: 'rider_document',
+        }),
+        fileName: z.string().openapi({
+          description: 'The <uuid>.<ext> segment of the fileKey.',
+          example: '0f8fad5b-d9cb-469f-a165-70867728950e.pdf',
+        }),
+      }),
+      query: z.object({
+        expires: z.string().openapi({ description: 'Unix expiry seconds, as minted.' }),
+        actor: z.string().uuid().openapi({ description: 'The admin the URL was minted for.' }),
+        signature: z.string().openapi({ description: 'The HMAC signature, as minted.' }),
+      }),
+    },
+    responses: {
+      200: {
+        description: 'The file bytes, with the verified content type.',
+        content: {
+          'image/jpeg': { schema: z.string().openapi({ format: 'binary' }) },
+          'image/png': { schema: z.string().openapi({ format: 'binary' }) },
+          'image/webp': { schema: z.string().openapi({ format: 'binary' }) },
+          'application/pdf': { schema: z.string().openapi({ format: 'binary' }) },
+        },
+      },
+      404: NOT_FOUND_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
 }
