@@ -432,6 +432,38 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps dispatch guard prose and uniques (T6.04)', () => {
+    // guard_rider_assignment / apply_assignment_accept (0001)
+    // sentences, verbatim — one test per message. Every flavour
+    // of "this offer cannot be taken" is the one 409, including
+    // the accept race loser's 'no longer available'.
+    const prose: Array<[string, string]> = [
+      [
+        'order 11111111-1111-4111-8111-111111111111 is not waiting for a rider',
+        'ASSIGNMENT_NOT_AVAILABLE',
+      ],
+      [
+        'order 11111111-1111-4111-8111-111111111111 is no longer available',
+        'ASSIGNMENT_NOT_AVAILABLE',
+      ],
+      ['the offer has expired', 'ASSIGNMENT_NOT_AVAILABLE'],
+      ['assignment is already rejected', 'ASSIGNMENT_NOT_AVAILABLE'],
+      ['assignment is already expired', 'ASSIGNMENT_NOT_AVAILABLE'],
+      ['assignment is already cancelled', 'ASSIGNMENT_NOT_AVAILABLE'],
+      ['an accepted assignment can only be cancelled', 'ASSIGNMENT_NOT_AVAILABLE'],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    // The partial uniques are the other race backstop; the
+    // open-offer one must not fall into the generic offer row.
+    for (const constraint of ['uq_one_accepted_rider', 'uq_one_open_offer']) {
+      expect(mapDbError({ code: '23505', constraint }).code, constraint).toBe(
+        'ASSIGNMENT_NOT_AVAILABLE',
+      );
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

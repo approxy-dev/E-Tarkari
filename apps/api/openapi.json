@@ -164,7 +164,9 @@
     "KYC_STATUS_CONFLICT": 409,
     "KYC_DOCUMENTS_INCOMPLETE": 422,
     "RIDER_BUSY": 409,
-    "LOCATION_REQUIRED": 422
+    "LOCATION_REQUIRED": 422,
+    "ASSIGNMENT_NOT_AVAILABLE": 409,
+    "RIDER_OFFLINE": 409
   },
   "components": {
     "securitySchemes": {
@@ -315,6 +317,21 @@
         ],
         "description": "One saved delivery address.",
         "additionalProperties": false
+      },
+      "AdminAssignOrderBody": {
+        "type": "object",
+        "properties": {
+          "riderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider to assign. Must be KYC-approved and online — the database guard admits no override, so an offline rider must go online first."
+          }
+        },
+        "required": [
+          "riderId"
+        ],
+        "additionalProperties": false,
+        "description": "Admin manual dispatch fallback for a ready order."
       },
       "AdminOfferListQuery": {
         "type": "object",
@@ -4481,7 +4498,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE."
           },
           "messageKey": {
             "type": "string",
@@ -9239,6 +9256,223 @@
         ],
         "additionalProperties": false,
         "description": "Review one attached document. `reason` is required when rejecting and recorded in the audit log. Moving a document out of `approved` on an approved profile returns the profile to `pending` and forces the rider offline; approving a document never auto-approves the profile."
+      },
+      "RiderAssignment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "riderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offered",
+              "accepted",
+              "rejected",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "offeredAt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 time the offer was accepted or rejected, or null."
+          },
+          "orderStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "preparing",
+              "ready_for_pickup",
+              "rider_assigned",
+              "picked_up",
+              "delivered",
+              "cancelled"
+            ],
+            "description": "The order’s status after the call (`rider_assigned` on accept)."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "riderId",
+          "status",
+          "offeredAt",
+          "expiresAt",
+          "respondedAt",
+          "orderStatus"
+        ],
+        "description": "One assignment after an accept, reject or admin manual assign. Pickup and drop details are the current-order read (T6.06).",
+        "additionalProperties": false
+      },
+      "RiderAssignmentOffer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The assignment (offer) id to accept or reject."
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offered",
+              "accepted",
+              "rejected",
+              "expired",
+              "cancelled"
+            ],
+            "description": "Always `offered` in this list."
+          },
+          "offeredAt": {
+            "type": "string",
+            "description": "ISO 8601 time the offer was made."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "ISO 8601 time the offer lapses (30 seconds after it was made)."
+          },
+          "store": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "nameEn": {
+                "type": "string"
+              },
+              "nameNe": {
+                "type": "string"
+              },
+              "addressText": {
+                "type": "string",
+                "description": "The store address, for the pickup."
+              },
+              "latitude": {
+                "type": "number"
+              },
+              "longitude": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "nameEn",
+              "nameNe",
+              "addressText",
+              "latitude",
+              "longitude"
+            ],
+            "additionalProperties": false
+          },
+          "pickupDistanceM": {
+            "type": "integer",
+            "description": "Metres from the rider’s current pin to the store, rounded."
+          },
+          "deliveryDistanceM": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Metres from the store to the customer (the order’s delivery snapshot), or null when it was not recorded. No customer address or pin is disclosed before acceptance."
+          },
+          "riderFeeEstimate": {
+            "type": "string",
+            "description": "What the rider earns for this delivery, NPR decimal string: the gross delivery fee at the rider’s commission rate plus the per-delivery bonus — the same formula the DB snapshots as `rider_fee` at delivery."
+          },
+          "orderTotal": {
+            "type": "string",
+            "description": "The order total, NPR decimal string (the COD amount to collect)."
+          },
+          "paymentMethod": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "itemCount": {
+            "type": "integer",
+            "description": "How many order lines to collect."
+          },
+          "readyAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 time the store marked the order ready."
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "orderNumber",
+          "status",
+          "offeredAt",
+          "expiresAt",
+          "store",
+          "pickupDistanceM",
+          "deliveryDistanceM",
+          "riderFeeEstimate",
+          "orderTotal",
+          "paymentMethod",
+          "itemCount",
+          "readyAt"
+        ],
+        "description": "One open dispatch offer. Carries no customer name, phone, address or drop location — those follow acceptance.",
+        "additionalProperties": false
+      },
+      "RiderAssignmentOffers": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderAssignmentOffer"
+            },
+            "description": "Open, unexpired offers, soonest to expire first (at most 50)."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The rider’s open dispatch offers.",
+        "additionalProperties": false
       },
       "RiderAvailability": {
         "type": "object",
@@ -32392,6 +32626,435 @@
           },
           "404": {
             "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/assignments": {
+      "get": {
+        "operationId": "listRiderAssignments",
+        "summary": "List my open dispatch offers",
+        "description": "Rider role only; 404 before onboarding. Open, unexpired offers made to the caller, soonest to expire first (at most 50). Offers live 30 seconds and are made to the nearest online KYC-approved riders when an order becomes ready; poll while online. Each offer carries the store, pickup and delivery distances and the fee estimate — no customer name, phone, address or drop location before acceptance.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The open offers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAssignmentOffers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/assignments/{id}/accept": {
+      "post": {
+        "operationId": "acceptRiderAssignment",
+        "summary": "Accept a dispatch offer",
+        "description": "Rider role only. Accepting assigns the order to the caller, marks them busy and cancels the other open offers, atomically. The loser of an accept race, an expired offer and an already-decided offer are the one 409 `ASSIGNMENT_NOT_AVAILABLE` (params name the status); drop the card. Re-accepting your own live assignment is an idempotent success. Another rider’s assignment is 404. No body. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assignment (offer) id."
+            },
+            "required": true,
+            "description": "The assignment (offer) id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted; the order is `rider_assigned`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` for other roles; `KYC_REQUIRED` when KYC is no longer approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such assignment for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ASSIGNMENT_NOT_AVAILABLE`: the offer expired, was decided, or another rider took the order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/assignments/{id}/reject": {
+      "post": {
+        "operationId": "rejectRiderAssignment",
+        "summary": "Reject a dispatch offer",
+        "description": "Rider role only. Rejecting immediately re-offers the order to the next-nearest eligible riders in the same transaction. An already-decided offer is 409 `ASSIGNMENT_NOT_AVAILABLE`; re-rejecting your own rejection is an idempotent success. Another rider’s assignment is 404. No body. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The assignment (offer) id."
+            },
+            "required": true,
+            "description": "The assignment (offer) id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rejected; the order was re-dispatched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such assignment for this rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ASSIGNMENT_NOT_AVAILABLE`: the offer was already decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/orders/{id}/assign": {
+      "post": {
+        "operationId": "adminAssignOrder",
+        "summary": "Manually assign a ready order to a rider",
+        "description": "Admin only. The dispatch fallback: creates an already-accepted assignment through the same database guards a rider accept passes — the order becomes `rider_assigned`, the rider busy, open offers cancelled. There is no availability override: the rider must be KYC-approved (403 `KYC_REQUIRED`) and online (409 `RIDER_OFFLINE`, or `RIDER_BUSY` mid-delivery), so an offline rider must go online first. A rider who rejected or let lapse this order’s offer may still be assigned. An order not waiting for a rider is 409 `INVALID_ORDER_STATE`. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The ready order to assign."
+            },
+            "required": true,
+            "description": "The ready order to assign.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAssignOrderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Assigned; the order is `rider_assigned`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` for other roles; `KYC_REQUIRED` when the rider is not KYC-approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order, or no such rider.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`INVALID_ORDER_STATE` when the order is not waiting for a rider; `RIDER_OFFLINE` / `RIDER_BUSY` when the rider cannot take it.",
             "content": {
               "application/json": {
                 "schema": {

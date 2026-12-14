@@ -226,10 +226,24 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // same code, not a 500. 'rider is not available …' must precede
   // the ITEM_UNAVAILABLE row above in spirit — that row already
   // excludes a leading 'rider', so the patterns cannot overlap.
-  // Assignment/order-waiting prose ('order % is not waiting for a
-  // rider', 'the offer has expired') is T6.04's, with its code.
   [/rider is not KYC-approved/i, 'KYC_REQUIRED'],
   [/rider is not available \(must be KYC-approved and online\)/i, 'KYC_REQUIRED'],
+  // Dispatch prose (T6.04, G3): guard_rider_assignment and
+  // apply_assignment_accept (0001), verbatim. The dispatch
+  // service pre-checks every one of these under row locks and
+  // answers ASSIGNMENT_NOT_AVAILABLE with status params first;
+  // these rows are the race backstops — above all the accept
+  // race's loser, whose UPDATE blocks on the winner's order row
+  // and then raises 'order % is no longer available' from the
+  // accept trigger (or trips uq_one_accepted_rider below). One
+  // code for every flavour: the offer cannot be taken, drop the
+  // card. 'order % is not waiting for a rider' is the insert
+  // guard (dispatch/admin-assign against a decided order).
+  [/order .* is not waiting for a rider/i, 'ASSIGNMENT_NOT_AVAILABLE'],
+  [/order .* is no longer available/i, 'ASSIGNMENT_NOT_AVAILABLE'],
+  [/the offer has expired/i, 'ASSIGNMENT_NOT_AVAILABLE'],
+  [/assignment is already/i, 'ASSIGNMENT_NOT_AVAILABLE'],
+  [/an accepted assignment can only be cancelled/i, 'ASSIGNMENT_NOT_AVAILABLE'],
 ];
 
 /**
@@ -312,6 +326,12 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // writers, so reaching these means a writer outside that lock;
   // a 422 the client can retry beats a 500.
   [/uq_active_cart|cart_items_cart_id_variant_id_key/i, 'VALIDATION_ERROR'],
+  // Dispatch uniques (T6.04): a second accepted assignment for
+  // one order (the accept race's other backstop) and a duplicate
+  // open offer to the same rider. Both are the lost-race 409.
+  // Ahead of the offers block below: 'uq_one_open_offer' contains
+  // 'offer' and would otherwise answer COUPON_INVALID.
+  [/uq_one_accepted_rider|uq_one_open_offer/i, 'ASSIGNMENT_NOT_AVAILABLE'],
   // Offers CRUD (T4.06): the global code unique is its own 409;
   // the offer CHECKs are validation backstops. Both must precede
   // the generic offer row below, which is the redemption guard's.

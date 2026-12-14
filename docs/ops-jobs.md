@@ -17,6 +17,7 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 | `upload-cleanup`       | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                                                                                                            |
 | `batch-expiry`         | daily        | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09)                                                                                            |
 | `cart-cleanup`         | daily        | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                                                                                                                       |
+| `assignment-expiry`    | every 15 s   | flip stale `offered` `rider_assignments` (30 s offers) to `expired` and re-offer each still-ready order to the next riders, auditing `assignment.expire`/`assignment.offer` per row; at most 100 orders per run, rerun no-op (T6.04)                            |
 | `order-expiry`         | every minute | auto-cancel `pending` orders past the `order_accept_timeout_minutes` accept deadline (seeded 30, migration 0007) with reason `store_timeout`, auditing `order.auto_cancel` per order; stock/coupon release and prepaid refunds are the DB trigger's (T4.10)     |
 | `rider-licence-expiry` | daily        | flip `approved` riders whose `license_expiry` is on/before today (Asia/Kathmandu) to `offline` + `kyc_status='expired'` (licence document to `expired` too), auditing `rider.license_expired` per rider; pending/rejected riders untouched, rerun no-op (T6.03) |
 | `money-reconciliation` | daily        | read-only checks: per-order `payments`/`refunds` vs `orders.payment_status`, wallet ledger sums vs balances, refunds pending > 48 h; alert on findings, never auto-fix (T5.09)                                                                                  |
@@ -41,7 +42,8 @@ worker.
   instances would run every job twice. Production cannot be in this mode:
   the env schema refuses production without `REDIS_URL`.
 
-First runs after boot are staggered (order-expiry ~30 s, drift-check
+First runs after boot are staggered (assignment-expiry ~15 s,
+order-expiry ~30 s, drift-check
 ~1 min, otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup
 ~7 min, batch-expiry ~8 min, cart-cleanup ~9 min,
 rider-licence-expiry ~11 min, money-reconciliation ~10 min) rather than a full
@@ -54,6 +56,7 @@ first. The jobs are idempotent; an extra run is harmless.
 Every run logs `job <name> started`, then
 `job <name> finished rows=<n> durationMs=<ms>` (drift-check adds
 `drift=<n>`, batch-expiry `expired=<n>`, cart-cleanup `abandoned=<n>`,
+assignment-expiry `expired=<n> reoffered=<n> failed=<n>`,
 order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`,
 rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMismatches=<n> walletMismatches=<n> staleRefunds=<n>`), or
 `job <name> failed durationMs=<ms>: <error>` at `error`.
@@ -67,6 +70,16 @@ rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMism
   stock was sitting on a shelf. The job writes no spoilage movement
   (G8) — each flip's `batch.expire` audit row carries the remainder,
   and the store reconciles stock by hand.
+- A non-zero assignment-expiry count additionally logs at
+  `warn` with the expired/re-offered counts. Each flip audits
+  `assignment.expire` (actor null) and each re-offer
+  `assignment.offer`; an order whose offers are spent (fifteen
+  total) or that nobody is in radius for stays
+  `ready_for_pickup` for the admin manual assign — the
+  stale-ready alert is T6.10. One order failing to expire does
+  not fail the run — it counts as `failed`, logs at `error`
+  with the order id, stays offered, and the next run (15
+  seconds later) retries it.
 - A non-zero order-expiry count additionally logs at `warn` with
   the count and timeout: a store let orders die unaccepted, which
   is operator-visible. Each cancellation audits `order.auto_cancel`
@@ -130,8 +143,9 @@ it is removed there.
 
 ### Adding a job
 
-Stale-offer-expiry lands with dispatch (T6.04/T6.10); licence
-expiry landed at T6.03. To add a job: add a definition in
+Stale-offer-expiry landed with dispatch (T6.04) and licence
+expiry at T6.03; the stale `ready_for_pickup` alert and rider
+location staleness are T6.10. To add a job: add a definition in
 `apps/api/src/modules/jobs/maintenance-jobs.ts` (name, interval, idempotent
 `run`), and it is scheduled by both runners with the same logging. A job
 that needs DDL or the owner role does not belong there — see below.

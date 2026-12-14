@@ -141,7 +141,9 @@
     "KYC_STATUS_CONFLICT": "This rider's current KYC status does not allow that change.",
     "KYC_DOCUMENTS_INCOMPLETE": "The required KYC documents are not all present and accepted yet.",
     "RIDER_BUSY": "You cannot change availability while a delivery is in progress. Finish or drop the delivery first.",
-    "LOCATION_REQUIRED": "A current location is required to go online. Turn on location and try again."
+    "LOCATION_REQUIRED": "A current location is required to go online. Turn on location and try again.",
+    "ASSIGNMENT_NOT_AVAILABLE": "This delivery offer is no longer available. It may have expired or another rider took it.",
+    "RIDER_OFFLINE": "That rider is offline and cannot be assigned. Ask them to go online first."
   },
   "units": {
     "kg": "kg",

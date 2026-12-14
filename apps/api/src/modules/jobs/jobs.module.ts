@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuditService } from '../../common/audit/audit.service.js';
 import { StorageModule } from '../../storage/storage.module.js';
+import { DispatchRepository } from '../riders/dispatch.repository.js';
+import { DispatchService } from '../riders/dispatch.service.js';
 import { JobsService } from './jobs.service.js';
 import {
   DRIFT_ALERT_HOOK,
@@ -33,6 +35,10 @@ import {
     // SessionModule (which would drag the auth graph into jobs).
     // The batch-expiry job audits each flip (T3.09).
     AuditService,
+    // Likewise stateless: the assignment-expiry job's dispatch
+    // work (T6.04) without importing the riders module graph.
+    DispatchRepository,
+    DispatchService,
     MaintenanceJobs,
     JobsService,
   ],

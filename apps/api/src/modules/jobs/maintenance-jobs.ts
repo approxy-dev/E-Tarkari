@@ -6,6 +6,8 @@ import { DbService } from '../../db/db.service.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import { kathmanduDate } from '../batches/batch-rules.js';
 import { runMoneyReconciliation, type MoneyReconciliation } from '../payments/reconciliation.js';
+import { DispatchRepository } from '../riders/dispatch.repository.js';
+import { DispatchService } from '../riders/dispatch.service.js';
 import type { JobDefinition, JobResult } from './job-runner.js';
 import {
   ORDER_EXPIRY_BATCH_LIMIT,
@@ -16,10 +18,10 @@ import {
 /**
  * The maintenance jobs themselves (T2.17, upload expiry added T3.02,
  * batch expiry T3.09, stale-cart abandonment T4.04, order expiry
- * T4.10, money reconciliation T5.09): three cleanups, two
- * reconciliation checks and three lifecycle flips, as plain
- * functions over the database (plus the storage port for upload
- * bytes).
+ * T4.10, money reconciliation T5.09, licence expiry T6.03,
+ * assignment expiry T6.04): three cleanups, two reconciliation
+ * checks and four lifecycle flips, as plain functions over the
+ * database (plus the storage port for upload bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
  * this file decides *what*, and the same definitions run under BullMQ in
@@ -66,6 +68,8 @@ export const ORDER_EXPIRY_JOB = 'order-expiry';
 export const MONEY_RECONCILIATION_JOB = 'money-reconciliation';
 /** Approved riders past licence expiry go offline + `expired`, daily (T6.03). */
 export const RIDER_LICENCE_EXPIRY_JOB = 'rider-licence-expiry';
+/** Stale dispatch offers flip to `expired` and re-offer, every 15 s (T6.04). */
+export const ASSIGNMENT_EXPIRY_JOB = 'assignment-expiry';
 
 /**
  * Where a non-zero drift count is reported.
@@ -166,13 +170,19 @@ export class MaintenanceJobs {
     @Optional()
     @Inject(MONEY_RECONCILIATION_ALERT_HOOK)
     moneyAlert?: MoneyReconciliationAlertHook,
+    // Optional for the same reason; the fallback is the real
+    // dispatch service over this database, so assignment expiry
+    // works even in a bare harness. JobsModule provides it.
+    @Optional() dispatch?: DispatchService,
   ) {
     this.audit = audit ?? new AuditService();
     this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
+    this.dispatch = dispatch ?? new DispatchService(db, new DispatchRepository(), this.audit);
   }
 
   private readonly audit: AuditService;
   private readonly moneyAlert: MoneyReconciliationAlertHook;
+  private readonly dispatch: DispatchService;
 
   /**
    * The job definitions, in schedule order.
@@ -244,6 +254,22 @@ export class MaintenanceJobs {
         intervalMs: 60 * 1000,
         initialDelayMs: 30 * 1000,
         run: () => this.expirePendingOrders(clock()),
+      },
+      {
+        name: ASSIGNMENT_EXPIRY_JOB,
+        // Every 15 seconds: offers live 30 seconds, so a lapsed
+        // round is flipped and re-offered to the next riders
+        // within one interval of expiring — the finest cadence
+        // either runner needs to honour (BullMQ repeat and the
+        // in-process timer both take the interval as-is). The
+        // scan is the partial offered-expiry index (0012) and a
+        // run re-judges at most 100 orders, so the cadence is
+        // cheap. First run 15 s after boot, ahead of
+        // order-expiry, so offers that lapsed while the API was
+        // down are replaced before anything else reports.
+        intervalMs: 15 * 1000,
+        initialDelayMs: 15 * 1000,
+        run: () => this.expireAssignments(clock()),
       },
       {
         name: RIDER_LICENCE_EXPIRY_JOB,
@@ -754,6 +780,24 @@ export class MaintenanceJobs {
       );
     }
     return { rowsAffected: expired, detail: `expired=${expired}` };
+  }
+
+  /**
+   * Flips stale dispatch offers to `expired` and re-offers each
+   * still-waiting order to the next riders (T6.04). The work is
+   * `DispatchService.expireStaleOffers` — per order, null actor,
+   * under the order row lock, auditing `assignment.expire` per
+   * flip and `assignment.offer` per re-offer — so the job and
+   * the reject path share one re-dispatch implementation. This
+   * wrapper only shapes the finish-log result. Idempotent: a
+   * rerun flips nothing the first run took.
+   */
+  async expireAssignments(nowMs: number): Promise<JobResult> {
+    const { expired, reoffered, failed } = await this.dispatch.expireStaleOffers(nowMs);
+    return {
+      rowsAffected: expired,
+      detail: `expired=${expired} reoffered=${reoffered} failed=${failed}`,
+    };
   }
 
   /**

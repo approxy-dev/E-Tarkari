@@ -4,6 +4,8 @@ import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { CartModule } from '../cart/cart.module.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
 import { OffersModule } from '../offers/offers.module.js';
+import { DispatchRepository } from '../riders/dispatch.repository.js';
+import { DispatchService } from '../riders/dispatch.service.js';
 import { OrdersController } from './orders.controller.js';
 import { OrdersRepository } from './orders.repository.js';
 import { OrdersService } from './orders.service.js';
@@ -23,7 +25,9 @@ import { StoreOrdersService } from './store-orders.service.js';
  * both details render the same snapshot rows. `CartModule`
  * supplies the cart mechanics reorder's fresh cart is built with
  * (replace/abandon, envelope rendering) inside the reorder
- * transaction.
+ * transaction. The stateless `DispatchService` (T6.04) is
+ * provided here directly so the store `ready` transition can
+ * dispatch synchronously inside its transaction.
  */
 @Module({
   imports: [CartModule, CheckoutModule, OffersModule, SessionModule],
@@ -33,6 +37,8 @@ import { StoreOrdersService } from './store-orders.service.js';
     OrdersService,
     StoreOrdersRepository,
     StoreOrdersService,
+    DispatchRepository,
+    DispatchService,
     CsrfGuard,
   ],
   exports: [OrdersService],

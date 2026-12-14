@@ -566,6 +566,43 @@ export const RATE_LIMITS = {
    * bounds current-location writes, not retained rows.
    */
   riderLocationPings: { bucket: 'riderLocationPings', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Dispatch offer reads (T6.04): per user. Offers live 30 s and
+   * push is Phase 7, so the rider client polls this while online
+   * — every 5 s is 12/min; 120/min is the location-ping bound,
+   * an order of magnitude of headroom that still caps a stuck
+   * poll loop. The answer is the caller's own offers only.
+   */
+  riderAssignmentReads: {
+    bucket: 'riderAssignmentReads',
+    key: 'user',
+    limit: 120,
+    windowSeconds: 60,
+  },
+  /**
+   * Dispatch accept/reject (T6.04): per user. A rider answers a
+   * handful of offers an hour; 60/15 min absorbs double-taps and
+   * flaky-network retries while bounding accept/reject churn
+   * (each reject also re-dispatches, writing fresh offers).
+   */
+  riderAssignmentMutations: {
+    bucket: 'riderAssignmentMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Admin manual assign (T6.04): per user, sized like the other
+   * admin decision buckets — a fallback worked by hand when
+   * dispatch found nobody, not a loop a stolen session should
+   * be able to assign orders through.
+   */
+  adminDispatchMutations: {
+    bucket: 'adminDispatchMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

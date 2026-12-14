@@ -32,16 +32,20 @@ import {
   type RiderAvailability,
   type RiderLocationBody,
   type RiderLocationResponse,
+  type RiderAssignment,
+  type RiderAssignmentOffers,
   type RiderOnlineBody,
   type RiderProfile,
   type UpdateRiderBody,
 } from '../../openapi/schemas/rider.schema.js';
+import { DispatchService } from './dispatch.service.js';
 import { RidersService } from './riders.service.js';
 
 /**
- * `/me/rider` (T6.01, availability + location T6.03): rider
- * onboarding, the caller's own KYC profile, and going
- * online/offline with location pings. Rider-only at the class level — the role is chosen at
+ * `/me/rider` (T6.01, availability + location T6.03, dispatch
+ * offers T6.04): rider onboarding, the caller's own KYC profile,
+ * going online/offline with location pings, and the open
+ * dispatch offers made to the caller. Rider-only at the class level — the role is chosen at
  * OTP signup (T2.12) and onboarding does not grant it, so a
  * customer/store/admin caller is 403 here. Unsafe methods carry
  * `CsrfGuard` for cookie-authenticated callers; bearer callers are
@@ -51,7 +55,10 @@ import { RidersService } from './riders.service.js';
 @Controller('me/rider')
 @Roles('rider')
 export class RidersController {
-  constructor(private readonly riders: RidersService) {}
+  constructor(
+    private readonly riders: RidersService,
+    private readonly dispatch: DispatchService,
+  ) {}
 
   @Post()
   @HttpCode(201)
@@ -126,5 +133,35 @@ export class RidersController {
     @Body(new ZodValidationPipe(RiderLocationBodySchema)) body: RiderLocationBody,
   ): Promise<RiderLocationResponse> {
     return this.riders.recordLocation(caller, body);
+  }
+
+  @Get('assignments')
+  @RateLimit(RATE_LIMITS.riderAssignmentReads)
+  listAssignments(@CurrentUser() caller: AuthenticatedUser): Promise<RiderAssignmentOffers> {
+    return this.dispatch.listMine(caller);
+  }
+
+  @Post('assignments/:id/accept')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAssignmentMutations)
+  acceptAssignment(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Req() request: Request,
+  ): Promise<RiderAssignment> {
+    return this.dispatch.accept(caller, id, { ip: clientIp(request) });
+  }
+
+  @Post('assignments/:id/reject')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAssignmentMutations)
+  rejectAssignment(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Req() request: Request,
+  ): Promise<RiderAssignment> {
+    return this.dispatch.reject(caller, id, { ip: clientIp(request) });
   }
 }

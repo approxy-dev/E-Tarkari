@@ -28,6 +28,7 @@ import { registerRefundsPaths } from './paths/refunds.paths.js';
 import { registerPaymentsReportPaths } from './paths/payments-report.paths.js';
 import { registerReturnsPaths } from './paths/returns.paths.js';
 import { registerReviewsPaths } from './paths/reviews.paths.js';
+import { registerDispatchPaths } from './paths/dispatch.paths.js';
 import { registerRiderPaths } from './paths/rider.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
@@ -128,6 +129,7 @@ function ensurePathsRegistered(): void {
   registerReturnsPaths(registry);
   registerReviewsPaths(registry);
   registerRiderPaths(registry);
+  registerDispatchPaths(registry);
   pathsRegistered = true;
 }
 

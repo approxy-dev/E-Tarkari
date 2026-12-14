@@ -424,6 +424,13 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/me/rider/online': 404,
   'POST /api/v1/me/rider/offline': 404,
   'POST /api/v1/me/rider/location': 422,
+  // T6.04 dispatch. The matrix rider has not onboarded, so the
+  // offer list and accept/reject answer the not-onboarded 404;
+  // the admin assign's empty body lacks the rider id (422).
+  'GET /api/v1/me/rider/assignments': 404,
+  'POST /api/v1/me/rider/assignments/{id}/accept': 404,
+  'POST /api/v1/me/rider/assignments/{id}/reject': 404,
+  'POST /api/v1/admin/orders/{id}/assign': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

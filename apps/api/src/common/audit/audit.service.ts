@@ -516,6 +516,42 @@ export const AUDIT_ACTIONS = {
    * Data: licence expiry date, availability/KYC before and after.
    */
   riderLicenseExpired: 'rider.license_expired',
+  /**
+   * A ready order was offered to a rider (T6.04). There is no DB
+   * audit trigger on `rider_assignments`, so the API owns all
+   * four assignment events — no pairing, no double-write. The
+   * actor names the cause: the store user whose `ready`
+   * transition dispatched synchronously, the rejecting rider
+   * whose reject re-dispatched, or null for the expiry job.
+   * Data: order id/number, rider id, store id, how the offer
+   * arose (`via`), the radius judged — never a rider or customer
+   * location, distance, phone or address.
+   */
+  assignmentOffer: 'assignment.offer',
+  /**
+   * An offer was accepted (T6.04) — by the rider, or by an admin
+   * manual assign (`via: 'admin_manual'`, actor the admin; the
+   * assignment row is created already-accepted, so there is no
+   * separate offer row for it). The DB trigger assigned the
+   * order, busied the rider and cancelled the other open offers
+   * in the same transaction; this row is the actor record.
+   * Data: order id/number, rider id, store id, `via`.
+   */
+  assignmentAccept: 'assignment.accept',
+  /**
+   * A rider rejected an offer (T6.04); the re-dispatch it
+   * triggered audits its own `assignment.offer` rows beside
+   * this one, carrying `via: 'reject_redispatch'`. Data: order
+   * id/number, rider id, store id.
+   */
+  assignmentReject: 'assignment.reject',
+  /**
+   * The expiry job flipped a stale offer to `expired` (T6.04),
+   * actor null. The re-offers it triggered audit their own
+   * `assignment.offer` rows. Data: order id/number, rider id,
+   * store id, the expiry that passed.
+   */
+  assignmentExpire: 'assignment.expire',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -526,7 +562,8 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
- * `review` at T5.08, `rider` at T6.01). Note the DB triggers write entity_type
+ * `review` at T5.08, `rider` at T6.01,
+ * `assignment` at T6.04). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -546,7 +583,8 @@ export type AuditEntityType =
   | 'refund'
   | 'return'
   | 'review'
-  | 'rider';
+  | 'rider'
+  | 'assignment';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

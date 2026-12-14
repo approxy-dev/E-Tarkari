@@ -3,6 +3,7 @@ import type { DbService, TxClient, TxOptions } from '../../db/db.service.js';
 import type { StoragePort } from '../../storage/storage.port.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import {
+  ASSIGNMENT_EXPIRY_JOB,
   BATCH_EXPIRY_JOB,
   CART_CLEANUP_JOB,
   DRIFT_CHECK_JOB,
@@ -98,7 +99,7 @@ function build(
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the nine jobs with their cadences and staggered first runs', () => {
+  it('registers the ten jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -109,6 +110,7 @@ describe('MaintenanceJobs definitions', () => {
       [BATCH_EXPIRY_JOB, DAY_MS, 8 * 60 * 1000],
       [CART_CLEANUP_JOB, DAY_MS, 9 * 60 * 1000],
       [ORDER_EXPIRY_JOB, 60 * 1000, 30 * 1000],
+      [ASSIGNMENT_EXPIRY_JOB, 15 * 1000, 15 * 1000],
       [RIDER_LICENCE_EXPIRY_JOB, DAY_MS, 11 * 60 * 1000],
       [MONEY_RECONCILIATION_JOB, DAY_MS, 10 * 60 * 1000],
     ]);

@@ -138,6 +138,16 @@ export const ERROR_CODES = [
   // KYC_DOCUMENTS_INCOMPLETE — params carry the freshness bound).
   'RIDER_BUSY',
   'LOCATION_REQUIRED',
+  // Dispatch (T6.04): an offer that can no longer be taken — the
+  // accept race's loser, an expired/cancelled/rejected offer, or
+  // an order another rider (or an admin assign) already took.
+  // One code for every flavour, params name the assignment/order
+  // status, so the rider client just drops the card. An admin
+  // manual assign to an offline rider is its own conflict: the
+  // DB guard requires online and there is no override (the
+  // rider must go online; busy keeps RIDER_BUSY above).
+  'ASSIGNMENT_NOT_AVAILABLE',
+  'RIDER_OFFLINE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -310,6 +320,9 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // fixable by the client sending a fresh ping.
   RIDER_BUSY: 409,
   LOCATION_REQUIRED: 422,
+  // T6.04: both conflicts with current state, like RIDER_BUSY.
+  ASSIGNMENT_NOT_AVAILABLE: 409,
+  RIDER_OFFLINE: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

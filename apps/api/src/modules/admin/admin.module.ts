@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { SessionModule } from '../../auth/session.module.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
 import { StorageModule } from '../../storage/storage.module.js';
+import { DispatchRepository } from '../riders/dispatch.repository.js';
+import { DispatchService } from '../riders/dispatch.service.js';
 import { UsersModule } from '../users/users.module.js';
+import { AdminDispatchController } from './admin-dispatch.controller.js';
 import { AdminRidersController } from './admin-riders.controller.js';
 import { AdminRidersRepository } from './admin-riders.repository.js';
 import { AdminRidersService } from './admin-riders.service.js';
@@ -14,7 +17,9 @@ import { AdminUsersService } from './admin-users.service.js';
 
 /**
  * Admin surfaces: user management (T2.15), store approval
- * (T3.10) and rider KYC review (T6.02). Imports `UsersModule`
+ * (T3.10), rider KYC review (T6.02) and manual dispatch assign
+ * (T6.04; the stateless `DispatchService` is provided here
+ * directly, the jobs module's AuditService pattern). Imports `UsersModule`
  * for the shared `UsersRepository`, `SessionModule` for
  * revocation and audit, and `StorageModule` for the port that
  * derives store image URLs and mints signed KYC document URLs
@@ -23,13 +28,20 @@ import { AdminUsersService } from './admin-users.service.js';
  */
 @Module({
   imports: [UsersModule, SessionModule, StorageModule],
-  controllers: [AdminUsersController, AdminStoresController, AdminRidersController],
+  controllers: [
+    AdminUsersController,
+    AdminStoresController,
+    AdminRidersController,
+    AdminDispatchController,
+  ],
   providers: [
     AdminUsersService,
     AdminStoresRepository,
     AdminStoresService,
     AdminRidersRepository,
     AdminRidersService,
+    DispatchRepository,
+    DispatchService,
     CsrfGuard,
   ],
 })

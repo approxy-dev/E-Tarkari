@@ -13,6 +13,7 @@ import type {
   WeighOrderItemRequest,
 } from '../../openapi/schemas/orders.schema.js';
 import { formatMilli } from '../cart/cart.rules.js';
+import { DispatchService } from '../riders/dispatch.service.js';
 import { ownershipFailure } from '../ownership/ownership.service.js';
 import { quantityToMilli } from '../products/variant-rules.js';
 import {
@@ -61,6 +62,14 @@ import {
  * Audit rows sit beside history, not instead of it (the
  * `order.cancel` pairing); `order.weigh` is the only actor
  * record weighing has.
+ *
+ * `ready` also dispatches (T6.04): the offers to the nearest
+ * online riders are inserted synchronously in this transaction,
+ * after the transition, so the order and its offers commit
+ * together. The `assignment.offer` audit actor is this caller —
+ * the store user whose transition caused the dispatch — while
+ * the transaction's `app.user_id` is likewise theirs, so the
+ * status history and the offers name the same actor.
  */
 
 const AUDIT_BY_ACTION: Readonly<Record<StoreOrderAction, AuditAction>> = {
@@ -77,6 +86,7 @@ export class StoreOrdersService {
     private readonly repo: StoreOrdersRepository,
     private readonly ordersRepo: OrdersRepository,
     private readonly audit: AuditService,
+    private readonly dispatch: DispatchService,
   ) {}
 
   /** `GET /stores/:id/orders`: the queue, pending-priority oldest first. */
@@ -191,6 +201,17 @@ export class StoreOrdersService {
           throw new AppError('INVALID_ORDER_STATE', {
             fromStatus: locked.status,
             toStatus: rule.to,
+          });
+        }
+        if (action === 'ready') {
+          // Push dispatch, synchronously in this transaction
+          // (T6.04): the order is ready and offered atomically,
+          // or neither. Finding no rider is not an error — the
+          // order waits for the pull listing / admin assign.
+          await this.dispatch.offerReadyOrder(client, orderId, {
+            actorUserId: caller.id,
+            via: 'ready',
+            ip: options.ip ?? null,
           });
         }
         const row = await this.repo.findStoreOrderDetail(storeId, orderId, client);

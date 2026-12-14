@@ -564,3 +564,225 @@ shared 85 passed, `shared:check-i18n` 79 codes en+ne,
 operations). The test database was recreated
 (`pnpm db:test-create`) before the API and e2e gates, as in
 T6.02. No migration, so no `db:verify`.
+
+---
+
+## 4. T6.04 — Dispatch (push model)
+
+Migration `0012_dispatch.sql`: seeds `dispatch_radius_m` at
+5000 (the `available_orders_for_rider` default, so push and
+the T6.05 pull listing cover the same ground) with the 0007
+`ON CONFLICT DO NOTHING` pattern, and adds the partial
+`idx_assign_offered_expiry` for the expiry scan. Nothing else
+needed schema: `rider_assignments`, `guard_rider_assignment`
+and `apply_assignment_accept` already do the atomic work, and
+`app_backend` already holds the assignment writes (verified by
+the hardening suite and by every e2e below running as that
+role). `src/modules/riders/dispatch.*` (rules, repository,
+service) plus an admin controller; four operations:
+`GET /me/rider/assignments`,
+`POST /me/rider/assignments/:id/accept|reject`,
+`POST /admin/orders/:id/assign` (201). Two new error codes
+(81 codes): `ASSIGNMENT_NOT_AVAILABLE` and `RIDER_OFFLINE`
+(both 409, en+ne). OpenAPI regenerated (124 paths, 169
+operations) with the shared client; role matrix gained the
+four answers (not-onboarded list/accept/reject 404, empty
+assign body 422). Rate limits `riderAssignmentReads` 120/min,
+`riderAssignmentMutations` 60/15 min and
+`adminDispatchMutations` 60/15 min per user. CSRF on every
+mutation.
+
+Schema ground truth first: the insert guard demands a
+`ready_for_pickup` order with no rider and a KYC-approved,
+`online` rider; the update guard refuses terminal rows and an
+accept past `expires_at` (`the offer has expired`), and stamps
+`responded_at`; the accept trigger assigns the order
+(`rider_assigned`), busies the rider and cancels the other
+open offers, raising `order % is no longer available` when the
+order was already taken. `uq_one_accepted_rider` and
+`uq_one_open_offer` are the partial uniques behind both. The
+fee estimate is the delivery snapshot's formula verbatim —
+`round(delivery_fee * rider_commission_rate / 100, 2) +
+per_delivery_bonus` on the gross fee, the
+`available_orders_for_rider` expression — so estimate and
+eventual `rider_fee` cannot drift unless the rate is edited
+in between. There is no audit trigger on
+`rider_assignments`.
+
+### 4.1 Synchronous dispatch, candidates, caps
+
+Dispatch is **synchronous in the ready transaction**: the
+store `ready` transition inserts the offers after the status
+flip, before commit, so a ready order and its offers exist
+together or not at all — no outbox, no undispatched window.
+Finding no rider is not an error; the order waits. Push
+notification is Phase 7, so offers are pull-read: the rider
+client polls `GET /me/rider/assignments` while online (the
+120/min bucket is sized for a 5-second poll with headroom).
+The `assignment.offer` audit actor is the store user whose
+transition caused the dispatch, and the transaction's
+`app.user_id` is likewise theirs, so status history and offers
+name the same actor; reject re-dispatch audits under the
+rejecting rider, expiry under null.
+
+Candidates, nearest first (`ST_DWithin` on geography, served
+by `idx_riders_online_location`), locked `FOR UPDATE` so an
+offline/KYC flip cannot race the insert guard — it waits,
+then cancels the offer it finds: KYC-approved, licence
+unexpired (the T6.03 line), `online`, pin at most **5 minutes**
+old (the going-online freshness bound; T6.10 forces offline
+at ten), within `dispatch_radius_m` of the store, carrying no
+active delivery (the `busy` status is the judge, the order
+check is the belt), and **never previously assigned this
+order in any status** — a rider who rejected, let lapse or
+was cancelled is not re-asked, which is what bounds the loop.
+The radius setting is judged on every dispatch (integer
+100–50000, else the seeded 5000; the order-expiry pattern).
+
+Caps: **5 open offers** per order, **15 total** (three full
+rounds), each living **30 seconds** (`expires_at` computed
+from the DB clock, the clock the guard compares accepts
+against). Reject and expiry top the open round back up to
+five from the next-nearest riders. A spent order is not
+re-offered: it stays `ready_for_pickup` for the admin assign,
+the T6.05 pull listing and the T6.10 stale-ready alert. The
+T6.06 drop path will reuse `offerReadyOrder`; the rider who
+dropped is excluded by the prior-assignment rule (their
+accepted row is cancelled by the drop trigger), and only an
+admin assign can put them back on it.
+
+### 4.2 The accept race: lock order, one code
+
+Every dispatch writer locks in one order — **order row, then
+assignment row, then rider rows** — so the accept race
+serialises on the order instead of deadlocking on each
+other's assignments: the loser blocks on the order lock, then
+re-reads its offer as `cancelled` (the winner's trigger
+cancelled it) and answers 409 `ASSIGNMENT_NOT_AVAILABLE` with
+status params. The same code answers an expired offer
+(`reason: 'expired'`, judged by the DB clock), a decided
+offer and an already-taken order; the client just drops the
+card. `withTx` retries (2) cover the residual deadlock
+against an offline flip cancelling the offer mid-accept; the
+re-run re-judges and answers the decided state. The DB prose
+and uniques map to the same code as backstops (§4.4).
+Availability is re-judged at accept — KYC revoked or licence
+lapsed since the offer is 403 `KYC_REQUIRED`, offline/busy is
+the 409 — with the order-transition KYC gate behind it.
+Re-accepting your own live assignment and re-rejecting your
+own rejection are idempotent successes with no second audit
+row (client retries); another rider's assignment is the 404.
+
+### 4.3 Reject, expiry job, admin assign
+
+Reject flips and **re-dispatches in the same transaction**,
+so the order never waits for the job because one rider said
+no. The `assignment-expiry` job runs **every 15 seconds**
+(first run 15 s after boot; BullMQ repeat and the in-process
+timer both take the interval as-is, so no granularity caveat)
+and re-judges per order in its own null-actor transaction
+under the order lock — at most 100 orders a run, one poisoned
+order counts `failed` and retries next run, a rerun flips
+nothing the first took. Stale offers on a since-cancelled
+order flip to `expired` too (cleanup); the offer list and
+accept already refuse such orders, so no cancel-path hook was
+needed. `docs/ops-jobs.md` updated; definitions now ten jobs.
+
+Admin manual assign creates an already-`accepted` assignment
+through the same guards, with **no availability override**:
+the insert guard requires KYC-approved and `online`, and
+weakening it would let an order land on a rider who is not
+working. Pending/rejected/expired KYC is 403 `KYC_REQUIRED`,
+`busy` is 409 `RIDER_BUSY`, `offline` is the new 409
+`RIDER_OFFLINE` — the rider goes online, then the assign
+lands atomically (order assigned, rider busy, open offers
+cancelled, all the trigger's). What an admin _can_ override
+is the offer history: a rider who rejected or let lapse this
+order, and an order past the fifteen-offer cap, are both
+assignable — that is the fallback's point. A non-ready order
+is 409 `INVALID_ORDER_STATE`.
+
+### 4.4 Privacy, audit ownership, error mapping (G3)
+
+An open offer carries the store (public in discovery),
+pickup distance, the store-to-customer delivery distance,
+fee estimate, order total, payment method and item count —
+**no customer name, phone, address text or drop pin** before
+acceptance; the repository never selects them, so they cannot
+leak through a rendering mistake. Post-accept details are
+T6.06's (phone masked until pickup). The list is capped at
+50, soonest to expire first; offers live 30 seconds, so no
+cursor is warranted.
+
+Audit (§3 rule 8): no DB trigger watches
+`rider_assignments`, so the API owns all four events —
+`assignment.offer/accept/reject/expire`, entity `assignment`
+— with ids, order number, store and the dispatch cause
+(`via: ready|reject_redispatch|expiry_redispatch|
+rider_accept|admin_manual`); never a location, distance,
+phone or address. An admin assign writes only the accept row
+(the row is created accepted; there was no offer). Offers
+cancelled as a side effect — winner accepted, rider went
+offline — write no row of their own; the accept/offline row
+is their record.
+
+`db-error-mapper.ts` gained the assignment prose, one unit
+test per message: `order % is not waiting for a rider`,
+`order % is no longer available`, `the offer has expired`,
+`assignment is already %` and `an accepted assignment can
+only be cancelled` → `ASSIGNMENT_NOT_AVAILABLE`, as do
+`uq_one_accepted_rider`/`uq_one_open_offer` (placed ahead of
+the generic offer row, which would otherwise answer
+`COUPON_INVALID` for the open-offer unique). The service
+pre-checks every one under the locks and answers with params
+first; these are the race backstops, above all the accept
+loser's. The guard's conflated `rider is not available (must
+be KYC-approved and online)` keeps its T6.01 `KYC_REQUIRED`
+mapping; the service pre-checks distinguish KYC, offline and
+busy before it can fire.
+
+### 4.5 Tests and verification
+
+New: `dispatch.rules.test.ts` (4: radius bounds/fallback,
+offer caps), `dispatch.service.test.ts` (16: offer audit
+actor/via and no distance in the payload, malformed-radius
+fallback, decided/spent orders offering nothing, list privacy
+shape, accept + audit, race-loser/expired/taken one 409,
+idempotent re-accept, KYC-revoked/offline accept gates,
+foreign-assignment 404, reject re-dispatch, idempotent
+re-reject, admin assign + audit, the three no-override
+refusals, non-ready/non-admin refusals, expiry flip/audit/
+re-offer with a poisoned order isolated, rerun no-op),
+mapper prose/constraints (1 test, 7 messages + 2 uniques),
+audit catalog entries, role-matrix entries, shared dispatch
+count 165 → 169, store-orders harness asserting ready
+dispatches after the transition with the store caller as
+actor, job definitions now ten, `db/tests/0012_dispatch.test.sql`
+(5: seed bounds, re-seed keeps a tuned radius, partial index,
+guard triggers armed, both uniques), and
+`test/dispatch.e2e.test.ts` (5 tests, Kathmandu fixtures so
+other suites' Dhangadhi riders cannot become candidates:
+nearest-eligible-only offers with offline/pending/busy/far/
+stale excluded, 30-second TTL and offer audit actor asserted
+in the DB, fee estimate at the rider's rate, payload without
+customer phone/name; concurrent accepts — one 200, loser 409
+`ASSIGNMENT_NOT_AVAILABLE`, order assigned once, winner busy,
+one accept audit row, winner retry idempotent; five-offer cap,
+reject re-dispatching to the sixth rider, rejecting everyone
+leaving the order ready with six rejected rows and no loop;
+expired offer unlisted and un-acceptable, expiry job flipping
+and re-offering to the next two riders with null-actor expire
+audits, rerun a no-op for the order; admin assign refusing
+pending/offline/busy distinctly, then assigning atomically
+with the `admin_manual` audit, and refusing a decided order).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2811 passed / 19 skipped
+(189 files: unit 1490/19 skipped in 126, integration 139 in
+16, e2e 1182 in 47), shared 85 passed, `shared:check-i18n`
+81 codes en+ne, `openapi:check` and `check:api-types` clean
+(124 paths, 169 operations), `db:verify` clean (12
+migrations, SQL suites 300 passed / 0 failed, hardening 44,
+concurrency 13 — including the DB-level two-riders-accept
+race). The test database was recreated (`pnpm db:test-create`)
+before the e2e gate, as in T6.02/T6.03.

@@ -3,6 +3,7 @@ import type { AuditService } from '../../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
 import type { DbService } from '../../db/db.service.js';
+import type { DispatchService } from '../riders/dispatch.service.js';
 import type { OrderRefundRow, OrdersRepository, PlacedOrderItemRow } from './orders.repository.js';
 import type {
   LockedStoreOrderRow,
@@ -198,13 +199,20 @@ function harness(options: HarnessOptions = {}) {
   const db = {
     withTx: vi.fn(async (_actor: string, work: (client: unknown) => Promise<unknown>) => work({})),
   };
+  const dispatch = {
+    offerReadyOrder: vi.fn(async () => {
+      calls.push('dispatch');
+      return 2;
+    }),
+  };
   const service = new StoreOrdersService(
     db as unknown as DbService,
     repo as unknown as StoreOrdersRepository,
     ordersRepo as unknown as OrdersRepository,
     audit as unknown as AuditService,
+    dispatch as unknown as DispatchService,
   );
-  return { service, repo, ordersRepo, auditEvents, calls };
+  return { service, repo, ordersRepo, auditEvents, calls, dispatch };
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<AppError> {
@@ -403,6 +411,7 @@ describe('store order transitions', () => {
     expect(error.code).toBe('ORDER_ITEMS_UNWEIGHED');
     expect(error.params).toEqual({ unweighedCount: 1 });
     expect(unweighed.repo.transition).not.toHaveBeenCalled();
+    expect(unweighed.dispatch.offerReadyOrder).not.toHaveBeenCalled();
 
     const weighed = harness({
       locked: preparing,
@@ -411,6 +420,15 @@ describe('store order transitions', () => {
     });
     const detail = await weighed.service.transition(OWNER, STORE_ID, ORDER_ID, 'ready', undefined);
     expect(detail.status).toBe('ready_for_pickup');
+    // Ready dispatches synchronously in the same transaction
+    // (T6.04), after the transition, with the store caller as
+    // the offers' audit actor.
+    expect(weighed.calls).toEqual(['transition', 'dispatch']);
+    expect(weighed.dispatch.offerReadyOrder).toHaveBeenCalledWith(expect.anything(), ORDER_ID, {
+      actorUserId: OWNER.id,
+      via: 'ready',
+      ip: null,
+    });
     expect(weighed.auditEvents[0]).toMatchObject({
       action: 'order.ready',
       data: expect.objectContaining({ total: '260.00', refundQueued: null }),

@@ -1,6 +1,9 @@
 import { NEPAL_BOUNDS } from '@etarkari/shared/constants';
 import {
+  ASSIGNMENT_STATUSES,
   KYC_STATUSES,
+  ORDER_STATUSES,
+  PAYMENT_METHODS,
   RIDER_DOC_TYPES,
   RIDER_STATUSES,
   VEHICLE_TYPES,
@@ -757,3 +760,138 @@ export const RiderLocationResponseSchema = registry.register(
     }),
 );
 export type RiderLocationResponse = z.infer<typeof RiderLocationResponseSchema>;
+
+/**
+ * Dispatch schemas (T6.04), recorded in `docs/phase6-notes.md` §4.
+ *
+ * Privacy is the shape: an open offer names the store (public —
+ * discovery shows it), the pickup distance, the store-to-customer
+ * delivery distance and the fee estimate, and nothing of the
+ * customer — no name, phone, address text or drop pin before the
+ * rider has accepted (T6.06 owns the post-accept details, phone
+ * masked until pickup). Money is decimal strings, distances are
+ * whole metres, timestamps ISO 8601.
+ */
+
+export const RiderAssignmentOfferSchema = registry.register(
+  'RiderAssignmentOffer',
+  z
+    .object({
+      id: z.string().uuid().describe('The assignment (offer) id to accept or reject.'),
+      orderId: z.string().uuid(),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      status: z.enum(ASSIGNMENT_STATUSES).describe('Always `offered` in this list.'),
+      offeredAt: z.string().describe('ISO 8601 time the offer was made.'),
+      expiresAt: z
+        .string()
+        .describe('ISO 8601 time the offer lapses (30 seconds after it was made).'),
+      store: z
+        .object({
+          id: z.string().uuid(),
+          nameEn: z.string(),
+          nameNe: z.string(),
+          addressText: z.string().describe('The store address, for the pickup.'),
+          latitude: z.number(),
+          longitude: z.number(),
+        })
+        .openapi({ additionalProperties: false }),
+      pickupDistanceM: z
+        .number()
+        .int()
+        .describe('Metres from the rider’s current pin to the store, rounded.'),
+      deliveryDistanceM: z
+        .number()
+        .int()
+        .nullable()
+        .describe(
+          'Metres from the store to the customer (the order’s delivery ' +
+            'snapshot), or null when it was not recorded. No customer ' +
+            'address or pin is disclosed before acceptance.',
+        ),
+      riderFeeEstimate: z
+        .string()
+        .describe(
+          'What the rider earns for this delivery, NPR decimal string: ' +
+            'the gross delivery fee at the rider’s commission rate plus ' +
+            'the per-delivery bonus — the same formula the DB snapshots ' +
+            'as `rider_fee` at delivery.',
+        ),
+      orderTotal: z
+        .string()
+        .describe('The order total, NPR decimal string (the COD amount to collect).'),
+      paymentMethod: z.enum(PAYMENT_METHODS),
+      itemCount: z.number().int().describe('How many order lines to collect.'),
+      readyAt: z.string().nullable().describe('ISO 8601 time the store marked the order ready.'),
+    })
+    .openapi({
+      description:
+        'One open dispatch offer. Carries no customer name, phone, ' +
+        'address or drop location — those follow acceptance.',
+      additionalProperties: false,
+    }),
+);
+export type RiderAssignmentOffer = z.infer<typeof RiderAssignmentOfferSchema>;
+
+export const RiderAssignmentOffersSchema = registry.register(
+  'RiderAssignmentOffers',
+  z
+    .object({
+      items: z
+        .array(RiderAssignmentOfferSchema)
+        .describe('Open, unexpired offers, soonest to expire first (at most 50).'),
+    })
+    .openapi({
+      description: 'The rider’s open dispatch offers.',
+      additionalProperties: false,
+    }),
+);
+export type RiderAssignmentOffers = z.infer<typeof RiderAssignmentOffersSchema>;
+
+export const RiderAssignmentSchema = registry.register(
+  'RiderAssignment',
+  z
+    .object({
+      id: z.string().uuid(),
+      orderId: z.string().uuid(),
+      orderNumber: z.string().describe('The human order number, as a decimal string.'),
+      riderId: z.string().uuid(),
+      status: z.enum(ASSIGNMENT_STATUSES),
+      offeredAt: z.string(),
+      expiresAt: z.string(),
+      respondedAt: z
+        .string()
+        .nullable()
+        .describe('ISO 8601 time the offer was accepted or rejected, or null.'),
+      orderStatus: z
+        .enum(ORDER_STATUSES)
+        .describe('The order’s status after the call (`rider_assigned` on accept).'),
+    })
+    .openapi({
+      description:
+        'One assignment after an accept, reject or admin manual assign. ' +
+        'Pickup and drop details are the current-order read (T6.06).',
+      additionalProperties: false,
+    }),
+);
+export type RiderAssignment = z.infer<typeof RiderAssignmentSchema>;
+
+export const AdminAssignOrderBodySchema = registry.register(
+  'AdminAssignOrderBody',
+  z
+    .object({
+      riderId: z
+        .string()
+        .uuid()
+        .describe(
+          'The rider to assign. Must be KYC-approved and online — the ' +
+            'database guard admits no override, so an offline rider ' +
+            'must go online first.',
+        ),
+    })
+    .strict()
+    .openapi({
+      description: 'Admin manual dispatch fallback for a ready order.',
+      additionalProperties: false,
+    }),
+);
+export type AdminAssignOrderBody = z.infer<typeof AdminAssignOrderBodySchema>;
