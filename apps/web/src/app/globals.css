@@ -1,9 +1,17 @@
 @import 'tailwindcss';
 
 /*
- * E-Tarkari design tokens (Phase 0 placeholder palette; the full design system
- * lands with the consoles in Phase 6).
- * Radish/greens: a vegetable-market feel that stays professional in a dashboard.
+ * E-Tarkari design tokens (T8.01).
+ *
+ * Brand palette from the Phase 0 shell (radish/greens) plus semantic tokens
+ * components should prefer (`bg-surface`, `text-ink`, `border-line`,
+ * `bg-danger-700`) so a future palette change is one file, not a sweep.
+ *
+ * Light-only for the pilot, deliberately: the shell previously flipped
+ * background/text under `prefers-color-scheme: dark` while components kept
+ * light surfaces, which produced unreadable mixes. A real dark theme needs
+ * a contrast pass over every surface (T8.08 accessibility); until then
+ * `color-scheme: light` keeps form controls and scrollbars consistent.
  */
 @theme {
   --color-brand-50: #f0fdf4;
@@ -19,6 +27,18 @@
 
   --color-accent-500: #e11d48;
   --color-accent-600: #be123c;
+  --color-accent-700: #9f1239;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+
+  /* Semantic surfaces/text (light pilot). */
+  --color-surface: #ffffff;
+  --color-surface-muted: #fafafa;
+  --color-ink: #171717;
+  --color-ink-muted: #525252;
+  --color-line: #e5e5e5;
 
   /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
   --font-sans:
@@ -26,15 +46,12 @@
     sans-serif;
 }
 
-html,
-body {
-  @apply bg-neutral-50 text-neutral-900 antialiased;
-  font-family: var(--font-sans);
+:root {
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  html,
-  body {
-    @apply bg-neutral-950 text-neutral-100;
-  }
+html,
+body {
+  @apply bg-surface-muted text-ink antialiased;
+  font-family: var(--font-sans);
 }

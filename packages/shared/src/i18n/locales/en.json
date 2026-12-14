@@ -359,5 +359,57 @@
       "payment": "Payment problem",
       "other": "Something else"
     }
+  },
+  "web": {
+    "meta": {
+      "title": "E-Tarkari — Fresh vegetables, delivered",
+      "description": "Order fresh vegetables from nearby stores in Nepal, in English or Nepali, with cash on delivery."
+    },
+    "a11y": {
+      "skipToContent": "Skip to main content",
+      "primaryNavigation": "Primary navigation",
+      "languageSwitcher": "Choose language"
+    },
+    "nav": {
+      "home": "Home",
+      "stores": "Stores",
+      "account": "Account",
+      "help": "Help"
+    },
+    "languageNames": {
+      "en": "English",
+      "ne": "नेपाली"
+    },
+    "location": {
+      "deliverTo": "Deliver to",
+      "chooseLocation": "Choose location"
+    },
+    "home": {
+      "heroTitle": "Fresh vegetables, delivered to your door",
+      "heroSubtitle": "Order from stores near you and get it delivered home.",
+      "searchLabel": "Search vegetables or stores",
+      "searchPlaceholder": "Tomato, store name…",
+      "browseStores": "Browse stores",
+      "categoriesTitle": "Categories",
+      "comingSoon": "Coming soon"
+    },
+    "footer": {
+      "tagline": "Fresh vegetable delivery for Nepal.",
+      "rights": "© {year} {appName}. All rights reserved.",
+      "paymentLabel": "Payment methods"
+    },
+    "error": {
+      "title": "Something went wrong",
+      "description": "Please try again. If the problem continues, contact support.",
+      "reference": "Reference: {requestId}"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "description": "The page you are looking for does not exist or has moved.",
+      "home": "Back to home"
+    },
+    "toast": {
+      "regionLabel": "Notifications"
+    }
   }
 }
