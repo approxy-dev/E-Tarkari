@@ -21,6 +21,23 @@ const bool = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 const port = z.coerce.number().int().min(1).max(65535);
 
+/**
+ * An optional provider variable: templates ship `NAME=` empty for
+ * "not configured yet", so empty reads as unset (the required-when-
+ * enabled rules below then name it at boot). A present value must
+ * be non-empty.
+ */
+const optionalNonEmpty = z
+  .union([z.literal(''), z.string().min(1)])
+  .optional()
+  .transform((v) => (v === '' ? undefined : v));
+
+/** `optionalNonEmpty` for URLs. */
+const optionalUrl = z
+  .union([z.literal(''), z.string().url()])
+  .optional()
+  .transform((v) => (v === '' ? undefined : v));
+
 /** A base64 secret that must decode to exactly this many bytes. */
 const base64Key = (bytes: number) =>
   z
@@ -171,9 +188,32 @@ export const envSchema = z
      */
     WEB_ORIGINS: z.string().default('http://localhost:3000'),
 
+    /**
+     * SMS gateway (T11.05). `log` is development only (refused in
+     * production/staging below). `sparrow` is the live Sparrow SMS
+     * adapter (`src/sms/adapters.ts`): selecting it requires
+     * `SMS_API_KEY` (the dashboard API token) and `SMS_SENDER_ID`
+     * (the NTA-approved sender identity), checked below so a
+     * half-configured deployment refuses to boot instead of
+     * failing at the first OTP. `aakash` remains a fail-loud stub:
+     * no Aakash contract was documented for this account, so no
+     * endpoint is invented for it.
+     */
     SMS_PROVIDER: z.enum(['log', 'sparrow', 'aakash']).default('log'),
-    SMS_API_KEY: z.string().optional(),
-    SMS_SENDER_ID: z.string().optional(),
+    /** Sparrow API token from the dashboard. A secret; never logged. */
+    SMS_API_KEY: optionalNonEmpty,
+    /** Sender identity registered with the gateway (Sparrow `from`). */
+    SMS_SENDER_ID: optionalNonEmpty,
+    /**
+     * Sparrow send endpoint. Defaults to the endpoint in Sparrow's
+     * public API guide (`http://api.sparrowsms.com/v2/sms/`).
+     * Sparrow documents plain HTTP; if the account confirms an
+     * HTTPS endpoint, set it here — OTPs and the token should not
+     * travel plaintext when the provider offers TLS (runbook
+     * `docs/runbooks/providers.md` §1). Boot warns in
+     * production/staging while this is `http:`.
+     */
+    SPARROW_BASE_URL: z.string().url().default('http://api.sparrowsms.com/v2/sms/'),
     /** Global daily send cap, all phones. Warns at 80 %, stops at 100 %. */
     SMS_DAILY_BUDGET: z.coerce.number().int().positive().default(500),
     /**
@@ -284,54 +324,107 @@ export const envSchema = z
     S3_SIGNED_DOWNLOAD_TTL_SECONDS: z.coerce.number().int().min(30).max(300).default(300),
 
     /**
-     * Online payment providers (T5.03). Each provider is enabled
-     * separately and defaults to disabled: initiation by a disabled
-     * (or not-yet-implemented) provider answers 501
-     * `NOT_IMPLEMENTED` and rolls back whole, while COD and wallet
-     * keep working. Enabling a provider requires its full
-     * credential set (checked below) so a half-configured deployment
-     * refuses to boot naming each missing variable, instead of
-     * failing at the first checkout. Even enabled with credentials,
-     * the adapters are fail-loud stubs until T11.05 — no endpoint,
-     * signature scheme or credential is ever guessed (the SMS/S3
-     * stub rule), so every value here comes from the provider's
-     * documentation for the actual merchant account.
+     * Online payment providers (T5.03, live adapters T11.05). Each
+     * provider is enabled separately and defaults to disabled:
+     * initiation by a disabled provider answers 501
+     * `NOT_IMPLEMENTED` before any state is written, while COD
+     * and wallet keep working — the COD-only pilot is a valid
+     * deployment. Enabling a provider requires its full
+     * credential set (checked below) so a half-configured
+     * deployment refuses to boot naming each missing variable,
+     * instead of failing at the first checkout. The adapters
+     * implement only the providers' public documented contracts
+     * (eSewa ePay v2, Khalti ePayment; citations in
+     * `docs/phase11-notes.md` §5); every value here still comes
+     * from the actual merchant account — no credential is ever
+     * guessed.
      */
     ESEWA_ENABLED: bool.default(false),
-    /** Merchant/product id issued by eSewa for this account. Never guessed. */
-    ESEWA_MERCHANT_ID: z.string().min(1).optional(),
-    /** Signing secret issued by eSewa for this account. Never guessed. */
-    ESEWA_SECRET_KEY: z.string().min(1).optional(),
-    /** Provider API base URL from eSewa's docs for this account. Never guessed. */
-    ESEWA_BASE_URL: z.string().url().optional(),
-    /** Callback/return URL registered with eSewa for this deployment. */
-    ESEWA_CALLBACK_URL: z.string().url().optional(),
+    /** eSewa product code issued for this merchant account (`product_code`). */
+    ESEWA_MERCHANT_ID: optionalNonEmpty,
+    /** eSewa HMAC signing secret for this account. Never logged. */
+    ESEWA_SECRET_KEY: optionalNonEmpty,
+    /**
+     * ePay v2 form endpoint the customer's browser POSTs the
+     * signed fields to. Documented: sandbox
+     * `https://rc-epay.esewa.com.np/api/epay/main/v2/form`,
+     * production `https://epay.esewa.com.np/api/epay/main/v2/form`.
+     * Explicit config, not derived, so sandbox/production is a
+     * deliberate deployment choice.
+     */
+    ESEWA_FORM_URL: optionalUrl,
+    /**
+     * ePay transaction-status endpoint (server-to-server
+     * confirmation). Documented: sandbox
+     * `https://rc.esewa.com.np/api/epay/transaction/status/`,
+     * production `https://esewa.com.np/api/epay/transaction/status/`.
+     * A different host from the form endpoint, hence its own
+     * variable.
+     */
+    ESEWA_STATUS_URL: optionalUrl,
+    /**
+     * The success return URL sent as `success_url`: this API's
+     * `GET /api/v1/webhooks/payments/esewa/return`. The failure
+     * URL is derived by appending `/failure`. eSewa appends
+     * `?data=<base64>` to the success URL, so it must carry no
+     * query string of its own.
+     */
+    ESEWA_CALLBACK_URL: optionalUrl,
     KHALTI_ENABLED: bool.default(false),
-    /** Merchant id issued by Khalti for this account. Never guessed. */
-    KHALTI_MERCHANT_ID: z.string().min(1).optional(),
-    /** Signing secret issued by Khalti for this account. Never guessed. */
-    KHALTI_SECRET_KEY: z.string().min(1).optional(),
-    /** Provider API base URL from Khalti's docs for this account. Never guessed. */
-    KHALTI_BASE_URL: z.string().url().optional(),
-    /** Callback/return URL registered with Khalti for this deployment. */
-    KHALTI_CALLBACK_URL: z.string().url().optional(),
+    /**
+     * Khalti live secret key from the merchant dashboard (sandbox
+     * keys come from the test dashboard and are also labelled
+     * "live"). Sent as `Authorization: Key <secret>`; never logged.
+     */
+    KHALTI_SECRET_KEY: optionalNonEmpty,
+    /**
+     * Khalti ePayment API base. Documented: sandbox
+     * `https://dev.khalti.com/api/v2`, production
+     * `https://khalti.com/api/v2`. The adapter appends the
+     * documented `/epayment/initiate/` and `/epayment/lookup/`
+     * paths; the refund endpoint lives outside `/v2` on the same
+     * origin.
+     */
+    KHALTI_BASE_URL: optionalUrl,
+    /**
+     * The `return_url` sent at initiation: this API's
+     * `GET /api/v1/webhooks/payments/khalti/return`. Khalti
+     * redirects the customer there with query parameters; the
+     * adapter then confirms by lookup, never by trusting them.
+     */
+    KHALTI_CALLBACK_URL: optionalUrl,
+    /** Storefront URL sent as Khalti's required `website_url`. */
+    KHALTI_WEBSITE_URL: optionalUrl,
+    /**
+     * Optional browser landing page for a finished provider
+     * return (the web storefront). When set, the return routes
+     * answer `302` here with `paymentId` and `outcome` query
+     * parameters instead of the JSON acknowledgement. Unset, the
+     * JSON ack is the answer (mobile WebViews can detect it).
+     */
+    PAYMENT_RETURN_REDIRECT_URL: optionalUrl,
 
     /**
-     * Push provider (T7.07). `log` is the development adapter: it
-     * records that a push would have been sent and delivers
-     * nothing, so it is refused in production/staging below, for
-     * the `SMS_PROVIDER=log` reason. `expo` and `fcm` select the
-     * fail-loud stubs in `src/push/adapters.ts` until T11.05: the
-     * roadmap leaves Expo-vs-direct-FCM/APNs undecided, so both
-     * names exist, neither invents an endpoint or credential, and
-     * a queued push row parks `failed` with a redacted
-     * `push_not_implemented` rather than spinning. There are no
-     * credential variables yet on purpose: naming them before the
-     * provider account exists would guess its contract; the stub
-     * lists what a human must supply, and the variables land with
-     * the real adapter (the payment enable pattern then applies).
+     * Push provider (T7.07, Expo live at T11.05). `log` is the
+     * development adapter: it records that a push would have been
+     * sent and delivers nothing, so it is refused in
+     * production/staging below, for the `SMS_PROVIDER=log`
+     * reason. `expo` is the live Expo Push adapter
+     * (`src/push/adapters.ts`) against Expo's documented public
+     * API; it needs no credential by default, and
+     * `EXPO_ACCESS_TOKEN` is sent when the project has enhanced
+     * push security on. `fcm` remains a fail-loud stub: direct
+     * FCM/APNs needs the Firebase/APNs credentials of an account
+     * that does not exist yet, and Expo is the chosen route.
      */
     PUSH_PROVIDER: z.enum(['log', 'expo', 'fcm']).default('log'),
+    /**
+     * Expo access token for enhanced push security. Optional:
+     * without it the documented API accepts sends for any Expo
+     * push token; with enhanced security enabled on the project,
+     * requests without it are refused. Never logged.
+     */
+    EXPO_ACCESS_TOKEN: optionalNonEmpty,
 
     /** Exactly one instance may run scheduled jobs. */
     RUN_JOBS: bool.default(true),
@@ -386,8 +479,8 @@ export const envSchema = z
           path: ['PUSH_PROVIDER'],
           message:
             'log is not allowed in production or staging: push notifications would ' +
-            'never be delivered. Configure PUSH_PROVIDER=expo or fcm (fail-loud stubs ' +
-            'until T11.05) so the gap is visible, not silent.',
+            'never be delivered. Configure PUSH_PROVIDER=expo (the live Expo adapter) ' +
+            'so the gap is visible, not silent.',
         });
       }
       if (value.STORAGE_PROVIDER === 'local') {
@@ -475,6 +568,37 @@ export const envSchema = z
       }
     }
 
+    // Selecting Sparrow without its token/sender identity is a
+    // boot error in every environment (T11.05), for the S3
+    // reason: OTP delivery is on the login path, and "which
+    // variables are missing" must be answered by the schema, not
+    // rediscovered as a failed login. `aakash` stays a stub and
+    // requires nothing — it refuses loudly at send time instead.
+    if (value.SMS_PROVIDER === 'sparrow') {
+      for (const key of ['SMS_API_KEY', 'SMS_SENDER_ID'] as const) {
+        if (!value[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'is required when SMS_PROVIDER=sparrow',
+          });
+        }
+      }
+      // Plain HTTP is not a boot refusal: Sparrow's public guide
+      // documents it, and refusing would make the documented
+      // integration undeployable if the account has no HTTPS
+      // endpoint. The module boot warning + runbook carry the
+      // decision; see SPARROW_BASE_URL above.
+      const base = new URL(value.SPARROW_BASE_URL);
+      if (base.protocol !== 'https:' && base.protocol !== 'http:') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SPARROW_BASE_URL'],
+          message: 'must be an http(s) URL',
+        });
+      }
+    }
+
     // Enabling a payment provider without its full credential set is
     // a boot error in every environment (T5.03), for the S3 reason:
     // "which variables are missing" is answered by the schema,
@@ -485,15 +609,19 @@ export const envSchema = z
     // when enabled — signed payment traffic and callback payloads
     // do not travel plaintext — except loopback, so a local sandbox
     // harness stays possible.
+    const paymentRequirements = {
+      ESEWA: [
+        'ESEWA_MERCHANT_ID',
+        'ESEWA_SECRET_KEY',
+        'ESEWA_FORM_URL',
+        'ESEWA_STATUS_URL',
+        'ESEWA_CALLBACK_URL',
+      ],
+      KHALTI: ['KHALTI_SECRET_KEY', 'KHALTI_BASE_URL', 'KHALTI_CALLBACK_URL', 'KHALTI_WEBSITE_URL'],
+    } as const;
     for (const provider of ['ESEWA', 'KHALTI'] as const) {
       if (!value[`${provider}_ENABLED`]) continue;
-      const required = [
-        `${provider}_MERCHANT_ID`,
-        `${provider}_SECRET_KEY`,
-        `${provider}_BASE_URL`,
-        `${provider}_CALLBACK_URL`,
-      ] as const;
-      for (const key of required) {
+      for (const key of paymentRequirements[provider]) {
         if (!value[key]) {
           ctx.addIssue({
             code: 'custom',
@@ -502,7 +630,8 @@ export const envSchema = z
           });
         }
       }
-      for (const key of [`${provider}_BASE_URL`, `${provider}_CALLBACK_URL`] as const) {
+      for (const key of paymentRequirements[provider]) {
+        if (!key.endsWith('_URL')) continue;
         const raw = value[key];
         if (!raw) continue;
         const url = new URL(raw);

@@ -51,6 +51,8 @@ function paymentRow(overrides: Partial<PaymentRow> = {}): PaymentRow {
     status: 'pending',
     amount: '290.00',
     provider: 'esewa',
+    provider_ref: null,
+    provider_payload: null,
     created_at: '2026-12-14T00:00:00.000Z',
     paid_at: null,
     ...overrides,
@@ -78,12 +80,18 @@ function harness() {
         }),
     ),
     setOrderPaymentMethod: vi.fn(async () => undefined),
+    attachProviderRef: vi.fn(async () => true),
+    markAttemptFailed: vi.fn(async () => true),
     ownsOrder: vi.fn(async () => true),
     listPayments: vi.fn(async (): Promise<PaymentRow[]> => [paymentRow()]),
   };
   const audit = { record: vi.fn(async () => true) };
   const provider: PaymentProviderPort = {
-    initiate: vi.fn(async () => ({ redirect: null })),
+    isEnabled: vi.fn(() => true),
+    initiate: vi.fn(async (input) => ({
+      redirect: { url: 'https://provider.example.invalid/pay', fields: null },
+      providerRef: `ref-${input.paymentId}`,
+    })),
     verifyCallback: vi.fn(async () => {
       throw new AppError('NOT_IMPLEMENTED');
     }),
@@ -123,7 +131,7 @@ describe('PaymentsService.initiate', () => {
       status: 'pending',
       amount: '290.00',
       provider: 'esewa',
-      redirect: null,
+      redirect: { url: 'https://provider.example.invalid/pay', fields: null },
       paidAt: null,
     });
     expect(repo.insertPayment).toHaveBeenCalledWith(
@@ -146,6 +154,12 @@ describe('PaymentsService.initiate', () => {
       method: 'esewa',
       amount: '290.00',
     });
+    expect(repo.attachProviderRef).toHaveBeenCalledWith(
+      expect.anything(),
+      PAYMENT_ID,
+      `ref-${PAYMENT_ID}`,
+      expect.stringContaining('https://provider.example.invalid/pay'),
+    );
     expect(repo.setOrderPaymentMethod).toHaveBeenCalledWith(expect.anything(), ORDER_ID, 'esewa');
     expect(audit.record).toHaveBeenCalledWith(
       expect.anything(),
@@ -208,16 +222,61 @@ describe('PaymentsService.initiate', () => {
     expect(audit.record).not.toHaveBeenCalled();
   });
 
-  it('reuse re-asks the provider for the redirect; the stub throw propagates (T5.03)', async () => {
+  it('reuse of an unbound attempt runs phase 2; provider failure fails the attempt', async () => {
     const { service, repo, provider } = harness();
     repo.pendingPayments.mockResolvedValue([paymentRow()]);
-    vi.mocked(provider.initiate).mockRejectedValue(new AppError('NOT_IMPLEMENTED'));
+    vi.mocked(provider.initiate).mockRejectedValue(new AppError('PAYMENT_PROVIDER_UNAVAILABLE'));
     await expect(
       service.initiate(CUSTOMER, ORDER_ID, { method: 'esewa' }, 'other-key-0002'),
-    ).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
-    // The pending attempt was not superseded or rewritten on the way out.
+    ).rejects.toMatchObject({ code: 'PAYMENT_PROVIDER_UNAVAILABLE' });
+    // The pending attempt was not superseded; it is marked failed
+    // so a fresh initiation is the retry (two-phase, T11.05).
     expect(repo.supersedePending).not.toHaveBeenCalled();
     expect(repo.insertPayment).not.toHaveBeenCalled();
+    expect(repo.markAttemptFailed).toHaveBeenCalledWith(expect.anything(), PAYMENT_ID);
+  });
+
+  it('reuse of a bound Khalti attempt re-answers the stored payment URL', async () => {
+    const { service, repo, provider } = harness();
+    repo.pendingPayments.mockResolvedValue([
+      paymentRow({
+        method: 'khalti',
+        provider: 'khalti',
+        provider_ref: 'pidx-123',
+        provider_payload: {
+          initiation: {
+            provider_ref: 'pidx-123',
+            redirect_url: 'https://pay.khalti.example.invalid/?pidx=pidx-123',
+          },
+        },
+      }),
+    ]);
+    const result = await service.initiate(
+      CUSTOMER,
+      ORDER_ID,
+      { method: 'khalti' },
+      'other-key-0003',
+    );
+    expect(result.created).toBe(false);
+    expect(result.payment.redirect).toEqual({
+      url: 'https://pay.khalti.example.invalid/?pidx=pidx-123',
+      fields: null,
+    });
+    // No second live link is minted for one obligation.
+    expect(provider.initiate).not.toHaveBeenCalled();
+  });
+
+  it('a disabled provider refuses 501 before writing anything', async () => {
+    const { service, repo, audit, provider } = harness();
+    vi.mocked(provider.isEnabled).mockReturnValue(false);
+    await expect(
+      codeOf(service.initiate(CUSTOMER, ORDER_ID, { method: 'esewa' }, KEY)),
+    ).resolves.toBe('NOT_IMPLEMENTED');
+    expect(repo.insertPayment).not.toHaveBeenCalled();
+    expect(repo.supersedePending).not.toHaveBeenCalled();
+    expect(repo.setOrderPaymentMethod).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+    expect(provider.initiate).not.toHaveBeenCalled();
   });
 
   it('supersedes a stale pending attempt when the total moved or the method changed', async () => {
@@ -296,12 +355,23 @@ describe('PaymentsService.initiate', () => {
     expect(repo.setOrderPaymentMethod).not.toHaveBeenCalled();
   });
 
-  it('a throwing provider port propagates, so the transaction rolls back', async () => {
-    const { service, provider } = harness();
-    vi.mocked(provider.initiate).mockRejectedValue(new AppError('NOT_IMPLEMENTED'));
+  it('a throwing provider port fails the attempt and propagates (two-phase)', async () => {
+    const { service, repo, audit, provider } = harness();
+    vi.mocked(provider.initiate).mockRejectedValue(new AppError('PAYMENT_PROVIDER_UNAVAILABLE'));
     await expect(
       codeOf(service.initiate(CUSTOMER, ORDER_ID, { method: 'esewa' }, KEY)),
-    ).resolves.toBe('NOT_IMPLEMENTED');
+    ).resolves.toBe('PAYMENT_PROVIDER_UNAVAILABLE');
+    // Phase A committed (pending row + method switch); phase B
+    // marks the attempt failed and audits the outcome.
+    expect(repo.insertPayment).toHaveBeenCalled();
+    expect(repo.markAttemptFailed).toHaveBeenCalledWith(expect.anything(), PAYMENT_ID);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'payment.initiate',
+        data: expect.objectContaining({ outcome: 'provider_failed' }),
+      }),
+    );
   });
 
   it('requires the key and a customer caller', async () => {

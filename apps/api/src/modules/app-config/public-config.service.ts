@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { AppConfigResponse } from '@etarkari/shared/api-types';
+import { AppConfig } from '../../config/config.module.js';
 import { DbService } from '../../db/db.service.js';
 
 /**
@@ -18,6 +19,11 @@ import { DbService } from '../../db/db.service.js';
  *  - `cod_enabled` — so checkout can hide COD before placement
  *    refuses it.
  *
+ * `esewaEnabled`/`khaltiEnabled` (T11.05) come from env config,
+ * not the table: whether merchant credentials are configured is
+ * a deployment fact, and clients offer online checkout only
+ * when the matching flag is true.
+ *
  * Read straight from the table rather than cached. It is one
  * indexed primary-key lookup per app launch, and a maintenance
  * switch that takes effect a minute late because of a cache is
@@ -28,7 +34,10 @@ import { DbService } from '../../db/db.service.js';
 export class PublicConfigService {
   private readonly logger = new Logger('PublicConfig');
 
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly config: AppConfig,
+  ) {}
 
   /**
    * Returns the values, or defaults when a key is absent.
@@ -64,6 +73,8 @@ export class PublicConfigService {
       // read's fail-closed rule, so config never promises COD the
       // checkout would refuse.
       codEnabled: !byKey.has('cod_enabled') || byKey.get('cod_enabled') === true,
+      esewaEnabled: this.config.ESEWA_ENABLED,
+      khaltiEnabled: this.config.KHALTI_ENABLED,
     };
   }
 

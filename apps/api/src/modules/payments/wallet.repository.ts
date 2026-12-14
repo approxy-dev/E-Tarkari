@@ -107,7 +107,7 @@ export class WalletRepository {
           provider, idempotency_key)
        VALUES (NULL, $1, 'wallet_topup', $2::payment_method, $3::numeric, 'pending', $2::text, $4)
        RETURNING id, order_id, purpose, method, status,
-                 amount::text AS amount, provider,
+                 amount::text AS amount, provider, provider_ref, provider_payload,
                  to_char(created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
                  to_char(paid_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS paid_at`,
       [topup.userId, topup.method, topup.amount, topup.idempotencyKey],

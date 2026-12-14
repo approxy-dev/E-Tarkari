@@ -20,7 +20,9 @@ import { formatOrderDate } from './orders';
  *
  * Money stays decimal strings (BigInt paisa via `lib/catalog`);
  * figures shown are always the server's. The wallet top-up is a
- * stub until T11.05 (501 `NOT_IMPLEMENTED`, nothing recorded), so
+ * disabled until merchant credentials land (501
+ * `NOT_IMPLEMENTED`, nothing recorded; client handoff is a
+ * follow-up), so
  * this module judges the amount honestly and never invents a
  * success state.
  */
@@ -227,7 +229,7 @@ export const TOPUP_MAX_PAISA = 10_000_000n; // Rs 100,000.00
 /**
  * Judges a top-up amount against the API's contract (decimal
  * string, Rs 10–100,000 per top-up; Devanagari digits accepted).
- * The initiation itself is a 501 stub until T11.05 — the UI
+ * Initiation answers 501 while the provider is disabled — the UI
  * renders the methods disabled coming-soon, and this judgement is
  * what a future enabled form (or a surfaced 501) is checked
  * against, so the amount rules are pinned now, not invented then.

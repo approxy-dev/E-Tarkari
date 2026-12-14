@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 // Value imports: injected classes/tokens, decorator metadata (ADR 0002).
 import { DbService, type Row } from '../../db/db.service.js';
-import { PUSH_PROVIDER, type PushProvider } from '../../push/push-provider.js';
+import { PUSH_PROVIDER, type PushProvider, type PushSendResult } from '../../push/push-provider.js';
 import { SmsService, type SendOutcome } from '../../sms/sms.service.js';
 import { AppError } from '../errors/app-error.js';
 
@@ -270,6 +270,13 @@ export class NotificationDispatchService {
    * are pruned whatever the verdict; no devices — or only dead
    * ones — is `skipped`, because retrying cannot conjure a
    * device. A not-implemented adapter parks the row at once.
+   *
+   * When the provider batches (Expo, T11.05) the whole fan-out
+   * is one call per documented chunk; otherwise devices are
+   * sent one by one. Either way the verdicts are per device,
+   * and every accepted ticket id is persisted (`push_tickets`)
+   * so the receipt job can prune tokens Expo only later reports
+   * dead.
    */
   private async deliverPush(row: ClaimedRow): Promise<RowOutcome> {
     const devices = await this.db.query<DeviceRow>(
@@ -283,31 +290,58 @@ export class NotificationDispatchService {
       return { kind: 'skipped', code: 'no_device_tokens', prunedDevices: 0 };
     }
 
-    let sent = 0;
-    let transientFailures = 0;
-    const deadDeviceIds: string[] = [];
-    for (const device of devices) {
+    const messages = devices.map((device) => ({
+      token: device.push_token,
+      platform: device.platform,
+      title: row.title,
+      body: row.body ?? '',
+      data: row.data ?? {},
+    }));
+
+    let results: Array<PushSendResult | null>;
+    if (this.push.sendBatch) {
       try {
-        const result = await this.push.send({
-          token: device.push_token,
-          platform: device.platform,
-          title: row.title,
-          body: row.body ?? '',
-          data: row.data ?? {},
-        });
-        if (result.status === 'sent') sent += 1;
-        else deadDeviceIds.push(device.id);
+        results = await this.push.sendBatch(messages);
       } catch (error) {
         if (error instanceof AppError && error.code === 'NOT_IMPLEMENTED') {
-          const prunedDevices = await this.pruneDevices(deadDeviceIds);
-          // The adapter cannot succeed on any device; trying the
-          // rest, or retrying the row, only spins.
-          return { kind: 'failed', code: 'push_not_implemented', prunedDevices };
+          return { kind: 'failed', code: 'push_not_implemented', prunedDevices: 0 };
         }
-        transientFailures += 1;
+        // Batch outcome unknown (transport/provider-wide): the
+        // row retries; devices may get a duplicate, the
+        // at-least-once price recorded in the header.
+        return { kind: 'retry', code: 'push_provider_error', prunedDevices: 0 };
+      }
+    } else {
+      results = [];
+      for (const message of messages) {
+        try {
+          results.push(await this.push.send(message));
+        } catch (error) {
+          if (error instanceof AppError && error.code === 'NOT_IMPLEMENTED') {
+            const deadSoFar = devices
+              .filter((_, index) => results[index]?.status === 'invalid_token')
+              .map((device) => device.id);
+            await this.recordTickets(devices, results);
+            const prunedDevices = await this.pruneDevices(deadSoFar);
+            // The adapter cannot succeed on any device; trying
+            // the rest, or retrying the row, only spins.
+            return { kind: 'failed', code: 'push_not_implemented', prunedDevices };
+          }
+          results.push(null);
+        }
       }
     }
 
+    let sent = 0;
+    let transientFailures = 0;
+    const deadDeviceIds: string[] = [];
+    results.forEach((result, index) => {
+      if (result?.status === 'sent') sent += 1;
+      else if (result?.status === 'invalid_token') deadDeviceIds.push(devices[index]!.id);
+      else transientFailures += 1;
+    });
+
+    await this.recordTickets(devices, results);
     const prunedDevices = await this.pruneDevices(deadDeviceIds);
     if (sent > 0) return { kind: 'sent', prunedDevices };
     if (transientFailures === 0) {
@@ -315,6 +349,41 @@ export class NotificationDispatchService {
       return { kind: 'skipped', code: 'invalid_device_tokens', prunedDevices };
     }
     return { kind: 'retry', code: 'push_provider_error', prunedDevices };
+  }
+
+  /**
+   * Persists accepted ticket ids for the receipt job (T11.05).
+   * Only providers that return ticket ids and read receipts
+   * back produce rows; a failure to record loses pruning for
+   * that ticket, never the delivery, so it is logged by count
+   * and swallowed.
+   */
+  private async recordTickets(
+    devices: readonly DeviceRow[],
+    results: ReadonlyArray<PushSendResult | null>,
+  ): Promise<void> {
+    const tickets = results.flatMap((result, index) =>
+      result?.status === 'sent' && result.providerMessageId
+        ? [{ ticketId: result.providerMessageId, deviceId: devices[index]!.id }]
+        : [],
+    );
+    if (tickets.length === 0) return;
+    try {
+      await this.db.withTx(null, async (client) => {
+        for (const ticket of tickets) {
+          await client.query(
+            `INSERT INTO push_tickets (ticket_id, device_token_id)
+             VALUES ($1, $2)
+             ON CONFLICT (ticket_id) DO NOTHING`,
+            [ticket.ticketId, ticket.deviceId],
+          );
+        }
+      });
+    } catch {
+      this.logger.error(
+        `could not record ${tickets.length} push ticket(s); receipt pruning will miss them`,
+      );
+    }
   }
 
   /**

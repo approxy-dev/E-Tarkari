@@ -11,6 +11,7 @@ import {
   MONEY_RECONCILIATION_JOB,
   NOTIFICATION_DISPATCH_JOB,
   ORDER_EXPIRY_JOB,
+  PUSH_RECEIPTS_JOB,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
   RIDER_LICENCE_EXPIRY_JOB,
@@ -105,7 +106,7 @@ function build(
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the thirteen jobs with their cadences and staggered first runs', () => {
+  it('registers the fourteen jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -122,6 +123,7 @@ describe('MaintenanceJobs definitions', () => {
       [RIDER_LICENCE_EXPIRY_JOB, DAY_MS, 11 * 60 * 1000],
       [MONEY_RECONCILIATION_JOB, DAY_MS, 10 * 60 * 1000],
       [NOTIFICATION_DISPATCH_JOB, 15 * 1000, 10 * 1000],
+      [PUSH_RECEIPTS_JOB, 15 * 60 * 1000, 12 * 60 * 1000],
     ]);
   });
 

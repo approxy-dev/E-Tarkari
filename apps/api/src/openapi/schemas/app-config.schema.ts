@@ -35,6 +35,15 @@ export const AppConfigSchema = registry.register(
       codEnabled: z
         .boolean()
         .describe('Whether cash on delivery is offered; checkout hides COD when false.'),
+      esewaEnabled: z
+        .boolean()
+        .describe(
+          'Whether eSewa is enabled with merchant credentials (T11.05); ' +
+            'clients offer eSewa checkout only when true.',
+        ),
+      khaltiEnabled: z
+        .boolean()
+        .describe('Whether Khalti is enabled with merchant credentials (T11.05).'),
     })
     .openapi({
       description: 'Configuration a client reads before authenticating.',

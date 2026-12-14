@@ -20,6 +20,8 @@ import { NotificationService } from './notification.service.js';
 @Module({
   imports: [PushModule, SmsModule],
   providers: [NotificationService, NotificationDispatchService],
-  exports: [NotificationService, NotificationDispatchService],
+  // PushModule re-exported so the jobs module can inject
+  // PushReceiptsService (T11.05) the way it injects the dispatcher.
+  exports: [NotificationService, NotificationDispatchService, PushModule],
 })
 export class NotificationsModule {}

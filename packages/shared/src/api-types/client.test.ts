@@ -93,8 +93,9 @@ describe('createApiClient', () => {
     // (public support info, order issue report), +3 customer web
     // auth operations at T8.02 (OTP verify, refresh, logout),
     // +2 banner-resolution reads at T8.04 (store by id, public
-    // offer by id), +1 cart-list read at T8.05.
-    expect(calls).toHaveLength(227);
+    // offer by id), +1 cart-list read at T8.05, +2 provider
+    // browser-return routes at T11.05.
+    expect(calls).toHaveLength(229);
   });
 
   it('sends the access token as a bearer header, read fresh per call', async () => {

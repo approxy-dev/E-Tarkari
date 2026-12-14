@@ -26,8 +26,11 @@ const prodBase: NodeJS.ProcessEnv = {
   COOKIE_SECURE: 'true',
   SWAGGER_ENABLED: 'false',
   SMS_PROVIDER: 'sparrow',
-  // Production refuses the log push adapter (T7.07), so the
-  // production-shaped base selects a fail-loud stub.
+  // Sparrow boot-requires token + sender id (T11.05).
+  SMS_API_KEY: 'example-sparrow-token',
+  SMS_SENDER_ID: 'ETARKARI',
+  // Production refuses the log push adapter (T7.07); expo is the
+  // live adapter and needs no credential by default.
   PUSH_PROVIDER: 'expo',
   // Production refuses the local storage adapter (T3.02), so the
   // production-shaped base carries the full S3 set.
@@ -592,7 +595,7 @@ describe('validateEnv object storage (T3.02)', () => {
   });
 });
 
-describe('validateEnv payment providers (T5.03)', () => {
+describe('validateEnv payment providers (T5.03, live T11.05)', () => {
   it('defaults both providers to disabled', () => {
     const env = validateEnv({ NODE_ENV: 'development' });
     expect(env.ESEWA_ENABLED).toBe(false);
@@ -606,7 +609,12 @@ describe('validateEnv payment providers (T5.03)', () => {
     } catch (error) {
       message = (error as Error).message;
     }
-    for (const name of ['ESEWA_SECRET_KEY', 'ESEWA_BASE_URL', 'ESEWA_CALLBACK_URL']) {
+    for (const name of [
+      'ESEWA_SECRET_KEY',
+      'ESEWA_FORM_URL',
+      'ESEWA_STATUS_URL',
+      'ESEWA_CALLBACK_URL',
+    ]) {
       expect(message).toContain(name);
     }
     expect(message).not.toContain('SENTINEL');
@@ -620,10 +628,10 @@ describe('validateEnv payment providers (T5.03)', () => {
       message = (error as Error).message;
     }
     for (const name of [
-      'KHALTI_MERCHANT_ID',
       'KHALTI_SECRET_KEY',
       'KHALTI_BASE_URL',
       'KHALTI_CALLBACK_URL',
+      'KHALTI_WEBSITE_URL',
     ]) {
       expect(message).toContain(name);
     }
@@ -634,8 +642,9 @@ describe('validateEnv payment providers (T5.03)', () => {
       ESEWA_ENABLED: 'true',
       ESEWA_MERCHANT_ID: 'example-merchant',
       ESEWA_SECRET_KEY: 'example-secret',
-      ESEWA_BASE_URL: 'https://provider.example.invalid',
-      ESEWA_CALLBACK_URL: 'https://api.example.invalid/api/v1/webhooks/payments/esewa',
+      ESEWA_FORM_URL: 'https://provider.example.invalid/api/epay/main/v2/form',
+      ESEWA_STATUS_URL: 'https://provider.example.invalid/api/epay/transaction/status/',
+      ESEWA_CALLBACK_URL: 'https://api.example.invalid/api/v1/webhooks/payments/esewa/return',
     });
     expect(env.ESEWA_ENABLED).toBe(true);
   });
@@ -644,20 +653,37 @@ describe('validateEnv payment providers (T5.03)', () => {
     expect(() =>
       validateEnv({
         KHALTI_ENABLED: 'true',
-        KHALTI_MERCHANT_ID: 'example-merchant',
         KHALTI_SECRET_KEY: 'example-secret',
         KHALTI_BASE_URL: 'http://provider.example.invalid',
-        KHALTI_CALLBACK_URL: 'https://api.example.invalid/api/v1/webhooks/payments/khalti',
+        KHALTI_CALLBACK_URL: 'https://api.example.invalid/api/v1/webhooks/payments/khalti/return',
+        KHALTI_WEBSITE_URL: 'https://web.example.invalid',
       }),
     ).toThrow(/KHALTI_BASE_URL.*https/s);
     const env = validateEnv({
       KHALTI_ENABLED: 'true',
-      KHALTI_MERCHANT_ID: 'example-merchant',
       KHALTI_SECRET_KEY: 'example-secret',
       KHALTI_BASE_URL: 'http://localhost:9999',
-      KHALTI_CALLBACK_URL: 'http://127.0.0.1:4000/api/v1/webhooks/payments/khalti',
+      KHALTI_CALLBACK_URL: 'http://127.0.0.1:4000/api/v1/webhooks/payments/khalti/return',
+      KHALTI_WEBSITE_URL: 'http://localhost:3000',
     });
     expect(env.KHALTI_ENABLED).toBe(true);
+  });
+
+  it('refuses sparrow without token/sender, naming both (T11.05)', () => {
+    let message = '';
+    try {
+      validateEnv({ SMS_PROVIDER: 'sparrow', SMS_API_KEY: '', SMS_SENDER_ID: '' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain('SMS_API_KEY');
+    expect(message).toContain('SMS_SENDER_ID');
+    const env = validateEnv({
+      SMS_PROVIDER: 'sparrow',
+      SMS_API_KEY: 'example-token',
+      SMS_SENDER_ID: 'ETARKARI',
+    });
+    expect(env.SPARROW_BASE_URL).toBe('http://api.sparrowsms.com/v2/sms/');
   });
 
   it('allows credentials while disabled (pre-provisioning)', () => {

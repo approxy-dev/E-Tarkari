@@ -18,7 +18,8 @@ import { AllExceptionsFilter } from '../src/common/filters/all-exceptions.filter
 import { DbService } from '../src/db/db.service.js';
 import { API_GLOBAL_PREFIX, GLOBAL_PREFIX_EXEMPT_ROUTES } from '../src/http/routing.js';
 import { JobsService } from '../src/modules/jobs/jobs.service.js';
-import { ExpoPushProvider } from '../src/push/adapters.js';
+import { FcmPushProvider } from '../src/push/adapters.js';
+import { PushReceiptsService } from '../src/push/push-receipts.service.js';
 import { LogPushProvider } from '../src/push/log-push.provider.js';
 import type { PushMessage, PushProvider, PushSendResult } from '../src/push/push-provider.js';
 import { SparrowSmsProvider } from '../src/sms/adapters.js';
@@ -398,7 +399,7 @@ describeDb('notification delivery + inbox (e2e)', () => {
     const pushUser = await makeUser('rider');
     await addDevice(pushUser.id, `push-${randomUUID()}`);
     await enqueue(pushUser.id, ['push'], 'push-stub');
-    await dispatchWith(new ExpoPushProvider()).dispatch();
+    await dispatchWith(new FcmPushProvider()).dispatch();
     const pushRow = await rowFor(pushUser.id, 'push');
     expect(pushRow.status).toBe('failed');
     expect(pushRow.attempts).toBe(1);
@@ -407,7 +408,8 @@ describeDb('notification delivery + inbox (e2e)', () => {
     const smsUser = await makeUser('rider');
     await enqueue(smsUser.id, ['sms'], 'sms-stub');
     const stubSms = new SmsService(
-      new SparrowSmsProvider(),
+      // Unconfigured Sparrow (no token/sender) fails loud.
+      new SparrowSmsProvider({} as never),
       { charge: async () => ({ allowed: true, used: 1, limit: 10 }) } as never,
       { OTP_TTL_SECONDS: 300 } as never,
     );
@@ -416,6 +418,42 @@ describeDb('notification delivery + inbox (e2e)', () => {
     expect(smsRow.status).toBe('failed');
     expect(smsRow.attempts).toBe(1);
     expect(smsRow.last_error).toBe('sms_not_implemented');
+  });
+
+  it('batch tickets are recorded; receipt DeviceNotRegistered prunes the device (T11.05)', async () => {
+    const user = await makeUser('rider');
+    const tokenValue = `push-ticket-${randomUUID()}`;
+    await addDevice(user.id, tokenValue);
+    await enqueue(user.id, ['push'], 'push-ticket');
+    const ticketId = `ticket-${randomUUID()}`;
+    const provider: PushProvider = {
+      name: 'expo',
+      send: async (): Promise<PushSendResult> => ({ status: 'sent' }),
+      sendBatch: async (messages) =>
+        messages.map(() => ({ status: 'sent' as const, providerMessageId: ticketId })),
+      checkReceipts: async () => new Map([[ticketId, { status: 'invalid_token' as const }]]),
+    };
+
+    const result = await dispatchWith(provider).dispatch();
+    expect(result.sent).toBeGreaterThanOrEqual(1);
+    expect((await rowFor(user.id, 'push')).status).toBe('sent');
+    const tickets = await helper.query(`SELECT ticket_id FROM push_tickets WHERE ticket_id = $1`, [
+      ticketId,
+    ]);
+    expect(tickets).toHaveLength(1);
+
+    // Judge receipts as of 20 minutes from now (past Expo's
+    // receipt-ready window): device pruned, ticket gone. The
+    // app role holds no UPDATE on push_tickets, by design.
+    const receipts = new PushReceiptsService(db, provider);
+    const outcome = await receipts.checkReceipts(Date.now() + 20 * 60 * 1000);
+    expect(outcome.prunedDevices).toBe(1);
+    expect(
+      await helper.query(`SELECT id FROM device_tokens WHERE user_id = $1`, [user.id]),
+    ).toHaveLength(0);
+    expect(
+      await helper.query(`SELECT ticket_id FROM push_tickets WHERE ticket_id = $1`, [ticketId]),
+    ).toHaveLength(0);
   });
 
   it('concurrent dispatchers claim disjoint rows', async () => {

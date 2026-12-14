@@ -115,7 +115,9 @@ export interface PlaceGateInput {
  * (closed store, out of range, minimum, coupon…) collapse into
  * one blocker here — the page renders each verdict localised from
  * `errors.<CODE>` beside the summary. eSewa/Khalti are never a
- * selectable method (501 until T11.05), so they need no blocker:
+ * selectable method here yet (the API adapters are live but
+ * disabled without merchant credentials, and the client handoff
+ * is a follow-up), so they need no blocker:
  * the UI renders them disabled.
  */
 export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {

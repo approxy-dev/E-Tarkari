@@ -176,9 +176,18 @@ export class OrdersService {
         if (await this.repo.maintenanceMode(client)) {
           throw new AppError('MAINTENANCE_MODE');
         }
-        if (body.paymentMethod === 'esewa' || body.paymentMethod === 'khalti') {
+        // Online methods place only when the provider is enabled
+        // with merchant credentials (T11.05); the order then pends
+        // unpaid until initiation + the verified callback pay it.
+        // Disabled (the COD-only pilot) refuses 501, writing
+        // nothing — the same fail-loud shape initiation uses.
+        if (
+          (body.paymentMethod === 'esewa' && !this.config.ESEWA_ENABLED) ||
+          (body.paymentMethod === 'khalti' && !this.config.KHALTI_ENABLED)
+        ) {
           throw Errors.notImplemented(
-            `${body.paymentMethod} payments are not implemented until Phase 5`,
+            `${body.paymentMethod} payments are not enabled (no merchant ` +
+              'credentials configured). See docs/runbooks/providers.md.',
           );
         }
         if (body.scheduledFor !== undefined) {

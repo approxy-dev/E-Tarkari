@@ -164,4 +164,12 @@ export interface AppConfigResponse {
    * hides COD when false; placement refuses it regardless.
    */
   codEnabled: boolean;
+  /**
+   * Whether the eSewa provider is enabled with merchant
+   * credentials (T11.05). Clients offer eSewa checkout only
+   * when true; placement/initiation refuse it regardless.
+   */
+  esewaEnabled: boolean;
+  /** Whether the Khalti provider is enabled (T11.05), as `esewaEnabled`. */
+  khaltiEnabled: boolean;
 }

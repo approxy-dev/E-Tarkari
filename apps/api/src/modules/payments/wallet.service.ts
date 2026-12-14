@@ -16,6 +16,7 @@ import { moneyToPaisa } from '../products/variant-rules.js';
 import { PAYMENT_PROVIDER, type PaymentProviderPort } from './payment-provider.port.js';
 import { PaymentsRepository, type PaymentRow } from './payments.repository.js';
 import { WalletRepository } from './wallet.repository.js';
+import { assertProviderEnabled, ensureProviderInitiated } from './provider-initiation.js';
 import { topupAmountVerdict } from './wallet.rules.js';
 
 /**
@@ -39,12 +40,13 @@ import { topupAmountVerdict } from './wallet.rules.js';
  *      rule naming the bound. Method is `esewa`/`khalti` only
  *      by schema and DB CHECK alike.
  *   3. **Initiation pends; only the verified callback
- *      credits.** The `pending` `wallet_topup` payment is
- *      written and the provider port asked inside one
- *      transaction (the T5.02/T5.03 shape): the stub adapters
- *      throw `NOT_IMPLEMENTED`, so until T11.05 a top-up
- *      answers 501 and rolls back whole — no orphan pending
- *      row, no audit row, balance untouched. Crediting is the
+ *      credits.** A disabled provider refuses 501 before any
+ *      state is written — no orphan pending row, balance
+ *      untouched. An enabled provider initiates two-phase
+ *      (T11.05): the `pending` `wallet_topup` payment is
+ *      written in transaction A, the provider call runs
+ *      outside it, and transaction B binds the provider
+ *      reference or fails the attempt. Crediting is the
  *      webhook's half: mark paid, then the linked ledger
  *      credit, one transaction, exactly once.
  *   4. **No reuse, no supersede.** Unlike an order payment
@@ -127,10 +129,12 @@ export class WalletService {
     if (verdict !== null) {
       throw Errors.validation([{ field: 'amount', rule: verdict }]);
     }
-
-    return this.db.withTx(
+    type PhaseA =
+      | { kind: 'done'; result: InitiateTopupResult }
+      | { kind: 'provider'; payment: PaymentRow; created: boolean };
+    const phaseA: PhaseA = await this.db.withTx(
       caller.id,
-      async (client) => {
+      async (client): Promise<PhaseA> => {
         const customer = await this.payments.lockCustomer(client, caller.id);
         if (customer === null || customer.deleted_at !== null) throw Errors.unauthorized();
         if (customer.status !== 'active') throw Errors.accountUnavailable();
@@ -153,45 +157,26 @@ export class WalletService {
           ) {
             throw new AppError('IDEMPOTENCY_CONFLICT');
           }
-          // Still pending: re-ask the provider for the handoff
-          // (never stored), so a retry after a lost redirect
-          // can still pay. A decided top-up replays as-is.
-          const redirect =
-            existing.status === 'pending'
-              ? (
-                  await this.provider.initiate({
-                    paymentId: existing.id,
-                    orderId: null,
-                    userId: caller.id,
-                    purpose: 'wallet_topup',
-                    method: body.method,
-                    amount: existing.amount,
-                  })
-                ).redirect
-              : null;
-          return { topup: toWire(existing, redirect), created: false };
+          // Still pending: phase 2 re-answers the bound redirect
+          // (or runs the provider call a crash left unbound), so
+          // a retry after a lost redirect can still pay. A
+          // decided top-up replays as-is.
+          if (existing.status === 'pending') {
+            return { kind: 'provider', payment: existing, created: false };
+          }
+          return { kind: 'done', result: { topup: toWire(existing, null), created: false } };
         }
 
+        // Disabled provider refuses before writing anything,
+        // after account/replay judgement (decided replays still
+        // answer; a pending replay meets the adapter's 501).
+        assertProviderEnabled(this.provider, body.method);
         const payment = await this.repo.insertTopupPayment(client, {
           userId: caller.id,
           method: body.method,
           amount: body.amount,
           idempotencyKey,
         });
-        // Inside the transaction: a throwing adapter (the
-        // T5.03 fail-loud stub) rolls the initiation back
-        // whole — no orphan pending row, no audit row, balance
-        // untouched. A real adapter's network call moves out
-        // of the transaction at T11.05 (see the port).
-        const { redirect } = await this.provider.initiate({
-          paymentId: payment.id,
-          orderId: null,
-          userId: caller.id,
-          purpose: 'wallet_topup',
-          method: body.method,
-          amount: payment.amount,
-        });
-
         await this.audit.record(client, {
           actorUserId: caller.id,
           action: 'wallet.topup_initiate',
@@ -200,18 +185,31 @@ export class WalletService {
           data: { method: body.method, amount: payment.amount, status: payment.status },
           ip: options.ip ?? null,
         });
-
-        return { topup: toWire(payment, redirect), created: true };
+        return { kind: 'provider', payment, created: true };
       },
       // Deadlock/serialization retries are safe: the transaction
       // rolled back whole, and the idempotency check inside
       // makes a re-run answer the top-up instead of minting two.
       { retries: 2 },
     );
+
+    if (phaseA.kind === 'done') return phaseA.result;
+    const redirect = await ensureProviderInitiated(
+      { db: this.db, repo: this.payments, audit: this.audit, provider: this.provider },
+      {
+        actorId: caller.id,
+        payment: phaseA.payment,
+        orderId: null,
+        purpose: 'wallet_topup',
+        method: body.method,
+        ip: options.ip ?? null,
+      },
+    );
+    return { topup: toWire(phaseA.payment, redirect), created: phaseA.created };
   }
 }
 
-/** One top-up payment row on the wire. The redirect is initiation-only; it is never stored. */
+/** One top-up payment row on the wire. The redirect is initiation-only on reads. */
 function toWire(row: PaymentRow, redirect: WalletTopup['redirect']): WalletTopup {
   return {
     id: row.id,

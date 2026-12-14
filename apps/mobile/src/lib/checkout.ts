@@ -390,7 +390,8 @@ export interface PlaceGateInput {
  * Empty means the button may place. The quote's own verdicts
  * collapse into one blocker — the screen renders each verdict
  * localised from `errors.<CODE>` beside the summary. eSewa/Khalti
- * are never selectable (501 until T11.05), so they need no
+ * are never selectable here yet (disabled without merchant
+ * credentials; client handoff is a follow-up), so they need no
  * blocker: the UI renders them disabled with the explanation.
  */
 export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {

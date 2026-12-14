@@ -101,7 +101,8 @@ function harness(row: AdminRefundRow = refundRow()) {
   };
   const audit = { record: vi.fn(async () => true) };
   const provider: PaymentProviderPort = {
-    initiate: vi.fn(async () => ({ redirect: null })),
+    isEnabled: vi.fn(() => true),
+    initiate: vi.fn(async () => ({ redirect: null, providerRef: 'ref-1' })),
     verifyCallback: vi.fn(async () => {
       throw new AppError('NOT_IMPLEMENTED');
     }),

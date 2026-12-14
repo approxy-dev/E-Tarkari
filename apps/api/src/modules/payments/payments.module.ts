@@ -38,12 +38,13 @@ import { WalletService } from './wallet.service.js';
  * service; `DbModule` and config are global.
  *
  * The provider port is bound to the dispatching registry over the
- * eSewa/Khalti stub adapters: initiation by either provider
- * answers 501 `NOT_IMPLEMENTED` and rolls back whole, and the
- * webhook refuses the same way, until merchant credentials exist
- * and T11.05 implements the adapters. Consumers inject the port,
- * never a concrete adapter, so a test substitutes a simulated
- * provider for the whole seam.
+ * eSewa/Khalti adapters (T11.05: signed ePay form + status check,
+ * Khalti initiate/lookup/refund). A provider stays disabled —
+ * initiation and callbacks refuse 501 `NOT_IMPLEMENTED` before
+ * writing anything — until merchant credentials are configured
+ * (docs/runbooks/providers.md); the COD-only pilot is valid.
+ * Consumers inject the port, never a concrete adapter, so a test
+ * substitutes a simulated provider for the whole seam.
  *
  * The boot warning mirrors storage/SMS: a deployment whose online
  * payments cannot work should say so once at boot, not leave the
@@ -61,14 +62,19 @@ class PaymentProviderSelection implements OnModuleInit {
       `eSewa ${this.config.ESEWA_ENABLED ? 'enabled' : 'disabled'}`,
       `Khalti ${this.config.KHALTI_ENABLED ? 'enabled' : 'disabled'}`,
     ].join(', ');
-    this.logger.warn(
-      `Online payment providers are not implemented (${states}): esewa/khalti ` +
-        'initiation, wallet top-ups, webhooks and provider refunds ' +
-        'will fail with NOT_IMPLEMENTED until T11.05 (provider ' +
-        'refunds stay pending). COD and paying by wallet — and ' +
-        'their refunds — are unaffected. See ' +
-        'src/modules/payments/payment-provider.adapters.ts.',
-    );
+    const disabled = !this.config.ESEWA_ENABLED || !this.config.KHALTI_ENABLED;
+    const message =
+      `Online payment providers: ${states}.` +
+      (disabled
+        ? ' A disabled provider refuses initiation/callbacks with ' +
+          'NOT_IMPLEMENTED before writing anything (COD-only pilot); ' +
+          'enable it only with merchant credentials — see ' +
+          'docs/runbooks/providers.md.'
+        : ' eSewa refunds have no documented API and stay pending ' +
+          'for manual dashboard refund (docs/runbooks/providers.md).') +
+      ' COD and paying by wallet — and their refunds — are unaffected.';
+    if (disabled) this.logger.warn(message);
+    else this.logger.log(message);
   }
 }
 

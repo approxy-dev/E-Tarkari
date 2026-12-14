@@ -24,8 +24,9 @@ const PAGE_SIZE = 20;
 /**
  * Wallet (T10.05, API T5.04): balance + keyset ledger with
  * bilingual reason labels and signed decimal-string amounts, and
- * the top-up form. Provider top-ups are a fail-loud 501 stub
- * until T11.05 (initiation records nothing), so — exactly like
+ * the top-up form. Provider top-ups answer fail-loud 501 while
+ * providers are disabled (initiation records nothing), so —
+ * exactly like
  * checkout's eSewa/Khalti — the amount field, methods and button
  * render disabled coming-soon and no success is ever faked; the
  * amount rules are pinned in `judgeTopupAmount` for the day the
@@ -177,7 +178,8 @@ export default function WalletScreen() {
 
 /**
  * Top-up, disabled honestly: eSewa/Khalti initiation answers 501
- * until T11.05, so nothing here is submittable and the copy says
+ * while providers are disabled, so nothing here is submittable
+ * and the copy says
  * why. The balance above remains spendable at checkout.
  */
 function TopupCard() {

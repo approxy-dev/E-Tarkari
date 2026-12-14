@@ -52,10 +52,16 @@ export interface WebhookPaymentRow extends Row {
   status: string;
   amount: string;
   provider: string | null;
+  provider_ref: string | null;
   provider_txn_id: string | null;
 }
 
-/** One `payments` row as the customer surface renders it. Provider payload never leaves the DB. */
+/**
+ * One `payments` row as initiation judges it. `provider_ref` /
+ * `provider_payload` are internal binding state (the stored
+ * Khalti pidx + payment URL a replay re-answers); they never
+ * reach the wire — `toWire` picks the customer fields.
+ */
 export interface PaymentRow extends Row {
   id: string;
   order_id: string | null;
@@ -64,6 +70,8 @@ export interface PaymentRow extends Row {
   status: string;
   amount: string;
   provider: string | null;
+  provider_ref: string | null;
+  provider_payload: unknown;
   created_at: string;
   paid_at: string | null;
 }
@@ -72,7 +80,7 @@ const ISO_UTC = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 
 const PAYMENT_SELECT = `
   SELECT id, order_id, purpose, method, status,
-         amount::text AS amount, provider,
+         amount::text AS amount, provider, provider_ref, provider_payload,
          to_char(created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
          to_char(paid_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS paid_at
     FROM payments`;
@@ -228,7 +236,7 @@ export class PaymentsRepository {
        VALUES ($1, $2, 'order', $3, $4, $5::payment_status, $6,
                CASE WHEN $5 = 'paid' THEN now() END, $7)
        RETURNING id, order_id, purpose, method, status,
-                 amount::text AS amount, provider,
+                 amount::text AS amount, provider, provider_ref, provider_payload,
                  to_char(created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
                  to_char(paid_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS paid_at`,
       [
@@ -287,7 +295,7 @@ export class PaymentsRepository {
   async lockPaymentById(client: TxClient, paymentId: string): Promise<WebhookPaymentRow | null> {
     const { rows } = await client.query<WebhookPaymentRow>(
       `SELECT id, order_id, user_id, purpose, method, status,
-              amount::text AS amount, provider, provider_txn_id
+              amount::text AS amount, provider, provider_ref, provider_txn_id
          FROM payments
         WHERE id = $1
         FOR UPDATE`,
@@ -309,7 +317,7 @@ export class PaymentsRepository {
   ): Promise<WebhookPaymentRow | null> {
     const { rows } = await client.query<WebhookPaymentRow>(
       `SELECT id, order_id, user_id, purpose, method, status,
-              amount::text AS amount, provider, provider_txn_id
+              amount::text AS amount, provider, provider_ref, provider_txn_id
          FROM payments
         WHERE provider = $1 AND provider_txn_id = $2`,
       [provider, providerTxnId],
@@ -371,6 +379,47 @@ export class PaymentsRepository {
    * paid (provider fields may change while `pending`; the guard
    * freezes them only on leaving it).
    */
+  /**
+   * Phase B of two-phase initiation (T11.05): binds the
+   * provider's initiation reference (Khalti `pidx`, eSewa
+   * `transaction_uuid`) and the initiation evidence (including
+   * the Khalti payment URL a replay re-answers) to the still-
+   * `pending` attempt. False when the attempt was superseded or
+   * decided while the provider call was in flight — the caller
+   * then answers the decided state, never the stale redirect.
+   */
+  async attachProviderRef(
+    client: TxClient,
+    paymentId: string,
+    providerRef: string,
+    initiationPayloadJson: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE payments
+          SET provider_ref = $2, provider_payload = $3::jsonb
+        WHERE id = $1 AND status = 'pending'
+        RETURNING id`,
+      [paymentId, providerRef, initiationPayloadJson],
+    );
+    return rows.length === 1;
+  }
+
+  /**
+   * Phase B failure walk: the provider refused or could not be
+   * reached, so the attempt fails and a fresh initiation is the
+   * retry. Predicated on `pending` — a callback that somehow
+   * already decided the attempt wins.
+   */
+  async markAttemptFailed(client: TxClient, paymentId: string): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE payments SET status = 'failed'
+        WHERE id = $1 AND status = 'pending'
+        RETURNING id`,
+      [paymentId],
+    );
+    return rows.length === 1;
+  }
+
   async storeCallbackEvidence(
     client: TxClient,
     paymentId: string,

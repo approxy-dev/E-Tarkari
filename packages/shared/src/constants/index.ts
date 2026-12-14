@@ -100,6 +100,13 @@ export const ERROR_CODES = [
   // Like STORE/OFFER_STATUS_CONFLICT, the current status is the conflict.
   'PAYMENT_STATUS_CONFLICT',
   'REFUND_STATUS_CONFLICT',
+  // Provider go-live (T11.05): the online provider could not be
+  // reached or refused the initiation/lookup/refund call. 502,
+  // retryable, and distinct from PAYMENT_FAILED (the customer
+  // payment itself failed) and PAYMENT_METHOD_UNAVAILABLE (the
+  // method is switched off): the attempt is marked failed and a
+  // fresh initiation is the retry.
+  'PAYMENT_PROVIDER_UNAVAILABLE',
   // Returns (T5.06): a claim the item's frozen policy refuses —
   // undelivered order, closed claim window, ineligible item, or
   // more than was bought across cumulative claims
@@ -339,6 +346,7 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // other status conflicts.
   PAYMENT_STATUS_CONFLICT: 409,
   REFUND_STATUS_CONFLICT: 409,
+  PAYMENT_PROVIDER_UNAVAILABLE: 502,
   // T5.06: the claim is well-formed but this order/item cannot be
   // claimed (window closed, ineligible, over quantity) — 422 like
   // the coupon verdicts, choose another item/resolution and the

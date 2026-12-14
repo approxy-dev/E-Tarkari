@@ -21,14 +21,17 @@ import { WalletRepository } from './wallet.repository.js';
  * public but signature-gated.
  *
  * The route has no session — the provider is the caller — so the
- * adapter's `verifyCallback` is the authentication: it checks the
- * signature over the raw bytes and only then does this service
- * read any state. The stub adapter refuses `NOT_IMPLEMENTED`
- * (501) before anything is read: 501, not 401, because no
- * signature was checked and claiming one failed would be a lie an
- * operator would chase. A real adapter's bad signature is its
- * documented 401. An unknown provider name is the plain 404 —
- * there is no such webhook here.
+ * adapter's `verifyCallback` is the authentication: eSewa's
+ * HMAC signature plus status check, Khalti's secret-key lookup
+ * (its return parameters are unsigned), and only then does this
+ * service read any state. A disabled provider refuses
+ * `NOT_IMPLEMENTED` (501) before anything is read: 501, not
+ * 401, because no signature was checked and claiming one
+ * failed would be a lie an operator would chase. A bad
+ * signature is 401. An unknown provider name is the plain 404 —
+ * there is no such webhook here. The browser return routes
+ * (`GET …/:provider/return`) judge through this same service;
+ * only the transport differs.
  *
  * Decisions where the roadmap was silent, recorded in
  * `docs/phase5-notes.md` §3:
@@ -181,6 +184,25 @@ export class PaymentWebhookService {
           return { error: Errors.notFound('payment') };
         }
 
+        // The initiation binding (T11.05): the callback must
+        // belong to the provider reference stored when this
+        // attempt was initiated (Khalti pidx, eSewa
+        // transaction_uuid). Khalti return parameters are
+        // unsigned, so this check — with the secret-key lookup
+        // the adapter already ran — is what stops a callback
+        // for one payment being replayed against another. An
+        // attempt with no stored reference was never handed a
+        // provider page, so no callback can be genuine for it.
+        if (payment.provider_ref === null || payment.provider_ref !== callback.providerRef) {
+          await audit('provider_ref_mismatch', payment);
+          return {
+            error: new AppError('PAYMENT_STATUS_CONFLICT', {
+              reason: 'provider_ref_mismatch',
+              provider,
+            }),
+          };
+        }
+
         const carrier = await this.repo.findByProviderTxn(client, provider, callback.providerTxnId);
         if (carrier !== null && carrier.id !== payment.id) {
           await audit('txn_replay', payment);
@@ -290,6 +312,9 @@ function assertVerifiedShape(callback: VerifiedCallback): void {
     typeof callback.providerTxnId !== 'string' ||
     callback.providerTxnId.length === 0 ||
     callback.providerTxnId.length > 100 ||
+    typeof callback.providerRef !== 'string' ||
+    callback.providerRef.length === 0 ||
+    callback.providerRef.length > 100 ||
     (callback.outcome !== 'paid' && callback.outcome !== 'failed') ||
     (callback.outcome === 'paid' &&
       (callback.amount === null || !AMOUNT_SHAPE.test(callback.amount))) ||

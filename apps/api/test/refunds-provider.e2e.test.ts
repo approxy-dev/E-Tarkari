@@ -58,8 +58,12 @@ class SimulatedPaymentProvider implements PaymentProviderPort {
   readonly refundCalls: ProviderRefundInput[] = [];
   private readonly asked = new Set<string>();
 
+  isEnabled() {
+    return true;
+  }
+
   initiate() {
-    return Promise.resolve({ redirect: null });
+    return Promise.resolve({ redirect: null, providerRef: 'sim-ref' });
   }
 
   verifyCallback() {

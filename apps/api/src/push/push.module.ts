@@ -4,6 +4,7 @@ import { AppConfig, ConfigModule } from '../config/config.module.js';
 import { ExpoPushProvider, FcmPushProvider } from './adapters.js';
 import { LogPushProvider } from './log-push.provider.js';
 import { PUSH_PROVIDER, type PushProvider } from './push-provider.js';
+import { PushReceiptsService } from './push-receipts.service.js';
 
 /**
  * Chooses the push provider from validated config (T7.07), the
@@ -33,11 +34,22 @@ class PushProviderSelection implements OnModuleInit {
           'never delivered. No device will be notified.',
       );
     }
-    if (this.provider.name === 'expo' || this.provider.name === 'fcm') {
+    if (this.provider.name === 'fcm') {
       this.logger.warn(
-        `PUSH_PROVIDER=${this.provider.name} is not implemented: every push will park ` +
-          'failed with push_not_implemented. See src/push/adapters.ts for what a human ' +
-          'must supply.',
+        'PUSH_PROVIDER=fcm is not implemented: every push will park ' +
+          'failed with push_not_implemented. Expo is the live route; see ' +
+          'src/push/adapters.ts for what a human must supply for direct FCM/APNs.',
+      );
+    }
+    if (this.provider.name === 'expo' && !this.config.EXPO_ACCESS_TOKEN) {
+      // Not a failure: Expo's documented API needs no credential
+      // until enhanced push security is enabled on the project.
+      // Say so once so the operator makes that choice consciously
+      // (docs/runbooks/providers.md §4).
+      this.logger.warn(
+        'PUSH_PROVIDER=expo without EXPO_ACCESS_TOKEN: sends rely on Expo ' +
+          'enhanced push security being off for the project. Enable it and ' +
+          'set the token before real devices register.',
       );
     }
   }
@@ -47,6 +59,7 @@ class PushProviderSelection implements OnModuleInit {
   imports: [ConfigModule],
   providers: [
     PushProviderSelection,
+    PushReceiptsService,
     LogPushProvider,
     ExpoPushProvider,
     FcmPushProvider,
@@ -70,6 +83,6 @@ class PushProviderSelection implements OnModuleInit {
       },
     },
   ],
-  exports: [PUSH_PROVIDER, LogPushProvider],
+  exports: [PUSH_PROVIDER, LogPushProvider, PushReceiptsService],
 })
 export class PushModule {}

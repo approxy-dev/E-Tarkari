@@ -32,6 +32,8 @@ import {
 
 const config: AppConfig = {
   codEnabled: true,
+  esewaEnabled: false,
+  khaltiEnabled: false,
   defaultLanguage: 'en',
   maintenance: false,
   maintenanceMode: false,

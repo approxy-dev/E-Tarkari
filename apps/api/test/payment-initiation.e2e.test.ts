@@ -25,7 +25,7 @@ import {
  * T5.02 initiation + T5.03 stub acceptance over real HTTP against
  * real PostgreSQL:
  *
- *   - `esewa`/`khalti` initiation answers 501 `NOT_IMPLEMENTED`
+ *   - disabled `esewa`/`khalti` initiation answers 501 `NOT_IMPLEMENTED`
  *     and rolls back whole: no payment row, no method switch, the
  *     order unpaid and still the COD order it was (the accept
  *     guard arms only once a real adapter switches the method);
@@ -340,7 +340,7 @@ describeDb('payment initiation (e2e)', () => {
     Object.assign(process.env, savedEnv);
   });
 
-  it('esewa/khalti initiation is 501 and rolls back whole; webhook stub refuses', async () => {
+  it('esewa/khalti initiation is 501 and writes nothing; disabled webhook/return refuse', async () => {
     const customer = await makeCustomer();
     const order = await placeCod(customer);
 
@@ -390,6 +390,18 @@ describeDb('payment initiation (e2e)', () => {
     const unknown = await call('post', `${BASE}/webhooks/payments/paypal`).send({});
     expect(unknown.status).toBe(404);
     expect(unknown.body.code).toBe('NOT_FOUND');
+
+    // Browser return routes (T11.05): disabled providers refuse
+    // 501 like the webhook; eSewa's failure landing judges
+    // nothing and answers the failed acknowledgement.
+    for (const provider of ['esewa', 'khalti']) {
+      const ret = await call('get', `${BASE}/webhooks/payments/${provider}/return`);
+      expect(ret.status, JSON.stringify(ret.body)).toBe(501);
+      expect(ret.body.code).toBe('NOT_IMPLEMENTED');
+    }
+    const failure = await call('get', `${BASE}/webhooks/payments/esewa/return/failure`);
+    expect(failure.status).toBe(200);
+    expect(failure.body).toEqual({ received: true, outcome: 'failed', paymentId: null });
   });
 
   it('parallel double-submit with one key creates one payment', async () => {

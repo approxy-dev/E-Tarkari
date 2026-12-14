@@ -57,6 +57,8 @@ const baseConfig: AppConfig = {
   supportPhone: '+9779800000000',
   defaultLanguage: 'ne',
   codEnabled: true,
+  esewaEnabled: false,
+  khaltiEnabled: false,
 };
 
 describe('config gate decision', () => {

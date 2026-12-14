@@ -50,9 +50,11 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       'to wallet); `esewa`/`khalti` create a `pending` payment, ' +
       'switch the order’s method — an unpaid online order cannot ' +
       'be accepted by the store — and answer the provider ' +
-      '`redirect`. Until the provider adapters go live (T11.05) ' +
-      'they answer 501 `NOT_IMPLEMENTED` and roll back whole: no ' +
-      'pending payment, no method switch, order unpaid. `cod` ' +
+      '`redirect` (eSewa form fields to POST, Khalti payment ' +
+      'URL). A provider disabled for lack of merchant ' +
+      'credentials answers 501 `NOT_IMPLEMENTED` before writing ' +
+      'anything: no pending payment, no method switch, order ' +
+      'unpaid. `cod` ' +
       'needs no ' +
       'initiation (cash is recorded at delivery) and is refused ' +
       '409 `ORDER_NOT_PAYABLE` with `reason: ' +
@@ -125,10 +127,9 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
           'attempt was superseded.',
       ),
       501: errorResponse(
-        '`NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not ' +
-          'live yet (T11.05). The initiation rolled back whole — ' +
-          'no pending payment, no method switch, order unpaid; ' +
-          'pay by `wallet` or keep `cod`.',
+        '`NOT_IMPLEMENTED`: the provider is disabled (no merchant ' +
+          'credentials). Nothing was written — no pending payment, ' +
+          'no method switch, order unpaid; pay by `wallet` or keep `cod`.',
       ),
       ...COMMON_ERROR_RESPONSES,
     },
@@ -190,9 +191,10 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       'provider keeps retrying; a paid callback for an already ' +
       'failed/superseded attempt is 409 ' +
       '`PAYMENT_STATUS_CONFLICT`. The body shape is the ' +
-      'provider’s own. Until the adapters go live (T11.05) every ' +
-      'callback answers 501 `NOT_IMPLEMENTED`; an unknown ' +
-      'provider name is 404. Rate-limited per IP.',
+      'provider’s own (eSewa base64 `data`, Khalti parameters ' +
+      'confirmed by secret-key lookup). A disabled provider ' +
+      'answers 501 `NOT_IMPLEMENTED`; an unknown provider name ' +
+      'is 404. Rate-limited per IP.',
     tags: ['payments'],
     'x-roles': ['public'],
     request: {
@@ -243,9 +245,86 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       ),
       422: VALIDATION_ERROR_RESPONSE,
       501: errorResponse(
-        '`NOT_IMPLEMENTED`: the provider adapter is not live yet ' +
-          '(T11.05); no signature was checked and nothing changed.',
+        '`NOT_IMPLEMENTED`: the provider is disabled (no merchant ' +
+          'credentials); no signature was checked and nothing changed.',
       ),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('webhooks/payments', '{provider}/return'),
+    operationId: 'paymentProviderReturn',
+    summary: 'Browser return from the provider payment page',
+    description:
+      'Where the customer’s browser lands after paying: eSewa’s ' +
+      '`success_url` (`?data=<base64>`, signature- and ' +
+      'status-checked) and Khalti’s `return_url` (unsigned ' +
+      'parameters confirmed by secret-key lookup against the ' +
+      'stored `pidx`). Judged exactly like the webhook POST. ' +
+      'Answers the JSON acknowledgement, or a 302 to ' +
+      '`PAYMENT_RETURN_REDIRECT_URL` with `paymentId` and ' +
+      '`outcome` when configured. A judgement error answers the ' +
+      'error envelope, never a success-looking redirect.',
+    tags: ['payments'],
+    'x-roles': ['public'],
+    request: {
+      params: z.object({
+        provider: z.enum(['esewa', 'khalti']).openapi({ description: 'The calling provider.' }),
+      }),
+      query: z.object({}).passthrough().openapi({ additionalProperties: true }),
+    },
+    responses: {
+      200: {
+        description: 'Verified and judged (or no landing redirect configured).',
+        content: { 'application/json': { schema: PaymentWebhookAckSchema } },
+      },
+      302: { description: 'Redirect to the configured storefront landing page.' },
+      401: errorResponse('`UNAUTHORIZED`: the callback did not verify.'),
+      404: errorResponse('`NOT_FOUND`: unknown provider or payment.'),
+      409: errorResponse(
+        '`PAYMENT_AMOUNT_MISMATCH` or `PAYMENT_STATUS_CONFLICT`; the payment stays pending.',
+      ),
+      501: errorResponse('`NOT_IMPLEMENTED`: the provider is disabled.'),
+      502: errorResponse(
+        '`PAYMENT_PROVIDER_UNAVAILABLE`: the provider status check ' +
+          'could not confirm the payment yet; it stays pending.',
+      ),
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+
+  registry.registerPath({
+    method: 'get',
+    path: servedPath('webhooks/payments', 'esewa/return/failure'),
+    operationId: 'esewaPaymentReturnFailure',
+    summary: 'Browser return from a failed eSewa payment',
+    description:
+      'eSewa’s `failure_url`. It carries no documented signed ' +
+      'payload and names no payment, so it judges nothing: the ' +
+      'attempt stays `pending` until superseded or a verified ' +
+      'callback decides it. Answers a JSON acknowledgement, or ' +
+      'a 302 to `PAYMENT_RETURN_REDIRECT_URL` with ' +
+      '`outcome=failed` when configured.',
+    tags: ['payments'],
+    'x-roles': ['public'],
+    responses: {
+      200: {
+        description: 'Acknowledged; nothing was judged.',
+        content: {
+          'application/json': {
+            schema: z
+              .object({
+                received: z.literal(true),
+                outcome: z.literal('failed'),
+                paymentId: z.null(),
+              })
+              .openapi({ additionalProperties: false }),
+          },
+        },
+      },
+      302: { description: 'Redirect to the configured storefront landing page.' },
       ...COMMON_ERROR_RESPONSES,
     },
   });
@@ -293,10 +372,10 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
       'answered. The wallet is credited only when the verified ' +
       'provider callback confirms the exact amount — never at ' +
       'initiation — and exactly once, however often the callback ' +
-      'is delivered. Until the provider adapters go live ' +
-      '(T11.05) initiation answers 501 `NOT_IMPLEMENTED` and ' +
-      'rolls back whole: no pending top-up is recorded and the ' +
-      'balance is untouched. The `Idempotency-Key` header is ' +
+      'is delivered. A disabled provider answers 501 ' +
+      '`NOT_IMPLEMENTED` before writing anything: no pending ' +
+      'top-up is recorded and the balance is untouched. The ' +
+      '`Idempotency-Key` header is ' +
       'required and scoped to the payer (shared with order ' +
       'payments): first initiation answers 201, a replay with ' +
       'the same key/amount/method answers 200 with the same ' +
@@ -346,9 +425,8 @@ export function registerPaymentsPaths(registry: OpenAPIRegistry): void {
           'missing/malformed `Idempotency-Key` header.',
       ),
       501: errorResponse(
-        '`NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not ' +
-          'live yet (T11.05). The initiation rolled back whole — ' +
-          'no pending top-up, balance untouched.',
+        '`NOT_IMPLEMENTED`: the provider is disabled (no merchant ' +
+          'credentials). Nothing was written; balance untouched.',
       ),
       ...COMMON_ERROR_RESPONSES,
     },

@@ -60,12 +60,17 @@ import {
 
 /** The test double from `payment-webhook.e2e.test.ts`: header signature, raw-byte payload. */
 class SimulatedPaymentProvider implements PaymentProviderPort {
+  isEnabled() {
+    return true;
+  }
+
   initiate(input: ProviderInitiationInput) {
     return Promise.resolve({
       redirect: {
         url: `https://provider.example.invalid/pay/${input.paymentId}`,
         fields: { paymentId: input.paymentId, amount: input.amount },
       },
+      providerRef: `sim-${input.paymentId}`,
     });
   }
 
@@ -81,6 +86,7 @@ class SimulatedPaymentProvider implements PaymentProviderPort {
       txnId: string;
       amount: string | null;
       outcome: 'paid' | 'failed';
+      providerRef?: string;
     };
     return Promise.resolve({
       paymentId: body.paymentId,
@@ -88,6 +94,7 @@ class SimulatedPaymentProvider implements PaymentProviderPort {
       outcome: body.outcome,
       amount: body.amount,
       payload: body,
+      providerRef: body.providerRef ?? `sim-${body.paymentId}`,
     });
   }
 

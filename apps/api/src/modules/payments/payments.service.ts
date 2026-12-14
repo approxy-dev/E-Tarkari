@@ -15,6 +15,7 @@ import { moneyToPaisa } from '../products/variant-rules.js';
 import { PAYMENT_PROVIDER, type PaymentProviderPort } from './payment-provider.port.js';
 import { PaymentsRepository, type PaymentRow } from './payments.repository.js';
 import { isOnlineMethod, notPayableReason } from './payments.rules.js';
+import { assertProviderEnabled, ensureProviderInitiated } from './provider-initiation.js';
 
 /**
  * Payment initiation (T5.02), customer only by the global
@@ -41,16 +42,16 @@ import { isOnlineMethod, notPayableReason } from './payments.rules.js';
  *   3. **Wallet pays now; providers pend — or refuse.** Wallet
  *      debits the ledger beside a `paid` payment in this
  *      transaction (the placement pattern; insufficient balance
- *      rolls everything back, supersede included).
- *      `esewa`/`khalti` write the `pending` payment and ask the
- *      provider port for the redirect inside the same
- *      transaction: the T5.03 stub adapters throw
- *      `NOT_IMPLEMENTED`, so initiation answers 501 and rolls
- *      back whole — no orphan pending row, no method switch,
- *      order unpaid (and still acceptable as the COD order it
- *      was, since nothing switched). A real adapter's HTTP call
- *      must move out of the transaction; the two-phase shape is
- *      recorded on the port.
+ *      rolls everything back, supersede included). A disabled
+ *      `esewa`/`khalti` (no merchant credentials) refuses 501
+ *      before any state is written — no orphan pending row, no
+ *      method switch, order unpaid and still acceptable as the
+ *      COD order it was. An enabled provider initiates
+ *      two-phase (T11.05, `provider-initiation.ts`): transaction
+ *      A writes the `pending` payment and switches the method,
+ *      the provider call runs outside any transaction, and
+ *      transaction B binds the provider reference or fails the
+ *      attempt for a fresh retry.
  *   4. **Replay and reuse answer 200, creation 201.** The
  *      `Idempotency-Key` (required, payer-scoped) replays the same
  *      payment for the same order+method whatever state it has
@@ -99,9 +100,12 @@ export class PaymentsService {
     const idempotencyKey = parseIdempotencyKey(idempotencyKeyHeader);
     const method = body.method;
 
-    return this.db.withTx(
+    type PhaseA =
+      | { kind: 'done'; result: InitiatePaymentResult }
+      | { kind: 'provider'; payment: PaymentRow; created: boolean };
+    const phaseA: PhaseA = await this.db.withTx(
       caller.id,
-      async (client) => {
+      async (client): Promise<PhaseA> => {
         const customer = await this.repo.lockCustomer(client, caller.id);
         if (customer === null || customer.deleted_at !== null) throw Errors.unauthorized();
         if (customer.status !== 'active') throw Errors.accountUnavailable();
@@ -111,7 +115,10 @@ export class PaymentsService {
         // delivered still answers the payment the key created. The
         // key is payer-scoped, so a match naming another order or
         // method is this payer reusing their own key — a conflict,
-        // and it leaks nothing about anyone else's order.
+        // and it leaks nothing about anyone else's order. A replay
+        // of a still-pending online attempt re-answers its
+        // redirect (phase 2 below), so a lost response — or a
+        // crash between the phases — can still pay.
         const existing = await this.repo.findByIdempotencyKey(client, caller.id, idempotencyKey);
         if (existing !== null) {
           if (
@@ -121,7 +128,10 @@ export class PaymentsService {
           ) {
             throw new AppError('IDEMPOTENCY_CONFLICT');
           }
-          return { payment: toWire(existing, null), created: false };
+          if (existing.status === 'pending' && isOnlineMethod(method)) {
+            return { kind: 'provider', payment: existing, created: false };
+          }
+          return { kind: 'done', result: { payment: toWire(existing, null), created: false } };
         }
 
         const order = await this.repo.lockOwnedOrder(client, caller.id, orderId);
@@ -147,30 +157,26 @@ export class PaymentsService {
           });
         }
 
+        // Disabled provider: refuse before writing anything, so
+        // the COD-only pilot's initiation attempt changes no
+        // state — but after replay/payable judgement, so a paid,
+        // terminal or foreign order keeps its precise refusal.
+        if (isOnlineMethod(method)) assertProviderEnabled(this.provider, method);
+
         // Reuse a live attempt for the same method at the current
         // total — reopening checkout must not mint a second
         // pending payment or fail the page the customer may
-        // already have open at the provider. The redirect is not
-        // stored, so reuse re-asks the provider for the handoff
-        // for the existing payment: with the stub adapters that
-        // throw is the same honest 501 as a fresh initiation (a
-        // legacy pending row must not become a way around it),
-        // and the rollback leaves the pending attempt untouched.
+        // already have open at the provider. Phase 2 re-answers
+        // the bound redirect (Khalti's stored payment URL,
+        // eSewa's re-signed form) or runs the provider call for
+        // an attempt a crash left unbound.
         if (isOnlineMethod(method)) {
           const pending = await this.repo.pendingPayments(client, orderId);
           const reusable = pending.find(
             (payment) => payment.method === method && moneyToPaisa(payment.amount) === totalPaisa,
           );
           if (reusable !== undefined) {
-            const { redirect } = await this.provider.initiate({
-              paymentId: reusable.id,
-              orderId,
-              userId: caller.id,
-              purpose: 'order',
-              method,
-              amount: reusable.amount,
-            });
-            return { payment: toWire(reusable, redirect), created: false };
+            return { kind: 'provider', payment: reusable, created: false };
           }
         }
 
@@ -186,7 +192,6 @@ export class PaymentsService {
 
         const superseded = await this.repo.supersedePending(client, orderId);
         let payment: PaymentRow;
-        let redirect: PaymentRedirect | null = null;
         if (method === 'wallet') {
           await this.repo.debitWallet(client, {
             customerId: caller.id,
@@ -214,21 +219,6 @@ export class PaymentsService {
             provider: onlineMethod,
             idempotencyKey,
           });
-          // Inside the transaction: a throwing adapter (the
-          // T5.03 fail-loud stub) rolls the initiation back whole
-          // — no orphan pending row, no supersede, no method
-          // switch, order unpaid. A real adapter's network call
-          // moves out of the transaction at T11.05 (see the port).
-          redirect = (
-            await this.provider.initiate({
-              paymentId: payment.id,
-              orderId,
-              userId: caller.id,
-              purpose: 'order',
-              method: onlineMethod,
-              amount: order.total,
-            })
-          ).redirect;
         }
         await this.repo.setOrderPaymentMethod(client, orderId, method);
 
@@ -250,13 +240,30 @@ export class PaymentsService {
           ip: options.ip ?? null,
         });
 
-        return { payment: toWire(payment, redirect), created: true };
+        if (method === 'wallet') {
+          return { kind: 'done', result: { payment: toWire(payment, null), created: true } };
+        }
+        return { kind: 'provider', payment, created: true };
       },
       // Deadlock/serialization retries are safe: the transaction
       // rolled back whole, and the idempotency check inside makes
       // a re-run answer the payment instead of initiating twice.
       { retries: 2 },
     );
+
+    if (phaseA.kind === 'done') return phaseA.result;
+    const redirect = await ensureProviderInitiated(
+      { db: this.db, repo: this.repo, audit: this.audit, provider: this.provider },
+      {
+        actorId: caller.id,
+        payment: phaseA.payment,
+        orderId,
+        purpose: 'order',
+        method: method as 'esewa' | 'khalti',
+        ip: options.ip ?? null,
+      },
+    );
+    return { payment: toWire(phaseA.payment, redirect), created: phaseA.created };
   }
 
   /** `GET /me/orders/:id/payments`: every attempt, oldest first, or the ownership 404. */

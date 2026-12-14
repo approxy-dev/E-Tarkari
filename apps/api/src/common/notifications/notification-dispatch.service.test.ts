@@ -284,4 +284,67 @@ describe('NotificationDispatchService', () => {
     expect(await flaky.service.dispatch(NOW)).toMatchObject({ retried: 1 });
     expect(flaky.marks[0]?.params).toEqual(['n2', 1, 'sms_provider_error', new Date(NOW + 15_000)]);
   });
+
+  it('batches through sendBatch, records tickets, prunes dead, counts errors transient (T11.05)', async () => {
+    const batches: PushMessage[][] = [];
+    const push: PushProvider = {
+      name: 'expo',
+      send: async (): Promise<PushSendResult> => {
+        throw new Error('send must not be used when sendBatch exists');
+      },
+      sendBatch: async (messages) => {
+        batches.push([...messages]);
+        return [
+          { status: 'sent', providerMessageId: 'ticket-1' },
+          { status: 'invalid_token' },
+          { status: 'error', code: 'MessageRateExceeded' },
+        ];
+      },
+    };
+    const h = build({
+      claimed: [{ id: 'n1', channel: 'push', attempts: 1 }],
+      devices: [device('d1'), device('d2'), device('d3')],
+      push,
+    });
+    const result = await h.service.dispatch(NOW);
+    // One device accepted: the row is sent; the dead device is
+    // pruned and the ticket recorded for receipt read-back.
+    expect(result).toMatchObject({ sent: 1, prunedDevices: 1 });
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(3);
+    expect(h.pruned).toEqual([['d2']]);
+    const ticketInsert = h.marks.find((m) => m.text.includes('INSERT INTO push_tickets'));
+    expect(ticketInsert).toBeDefined();
+    expect(JSON.stringify(ticketInsert?.params)).toContain('ticket-1');
+  });
+
+  it('a batch provider failure retries; batch NOT_IMPLEMENTED parks (T11.05)', async () => {
+    const flaky: PushProvider = {
+      name: 'expo',
+      send: async (): Promise<PushSendResult> => ({ status: 'sent' }),
+      sendBatch: async () => {
+        throw Errors.internal('expo send failed: transport_error');
+      },
+    };
+    const retry = build({
+      claimed: [{ id: 'n1', channel: 'push', attempts: 1 }],
+      devices: [device('d1')],
+      push: flaky,
+    });
+    expect(await retry.service.dispatch(NOW)).toMatchObject({ retried: 1 });
+
+    const stub: PushProvider = {
+      name: 'fcm',
+      send: async (): Promise<PushSendResult> => ({ status: 'sent' }),
+      sendBatch: async () => {
+        throw Errors.notImplemented('supply the account');
+      },
+    };
+    const parked = build({
+      claimed: [{ id: 'n2', channel: 'push', attempts: 1 }],
+      devices: [device('d1')],
+      push: stub,
+    });
+    expect(await parked.service.dispatch(NOW)).toMatchObject({ failed: 1, retried: 0 });
+  });
 });

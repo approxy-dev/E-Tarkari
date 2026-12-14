@@ -182,6 +182,8 @@ function config(partial: Partial<AppConfig>): AppConfig {
     supportPhone: '',
     defaultLanguage: 'ne',
     codEnabled: true,
+    esewaEnabled: false,
+    khaltiEnabled: false,
     ...partial,
   } as AppConfig;
 }

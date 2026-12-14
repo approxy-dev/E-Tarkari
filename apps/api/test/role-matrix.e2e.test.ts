@@ -171,10 +171,13 @@ const PUBLIC_ALLOWLIST = [
   // mobile/console counterparts; the session is the credential.
   'POST /api/v1/auth/web/otp/verify',
   'POST /api/v1/auth/web/refresh',
-  // T5.03: the provider webhook has no session; the adapter's
-  // signature verification is the authentication (stub refuses
-  // 501 until T11.05).
+  // T5.03/T11.05: provider callbacks have no session; the
+  // adapter's verification (eSewa signature + status check,
+  // Khalti secret-key lookup) is the authentication. Disabled
+  // providers refuse 501.
   'POST /api/v1/webhooks/payments/{provider}',
+  'GET /api/v1/webhooks/payments/{provider}/return',
+  'GET /api/v1/webhooks/payments/esewa/return/failure',
   // T5.08: anonymous shoppers read a public store's reviews
   // before login, reviewer masked; non-approved stores are the
   // same 404, with no management widening for anyone.

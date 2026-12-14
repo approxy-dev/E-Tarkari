@@ -35,7 +35,8 @@ import { useI18n } from './i18n-provider';
 /**
  * Wallet (T8.07, API T5.04): balance + keyset ledger with
  * bilingual reason labels, and the top-up form. Provider top-ups
- * are a 501 stub until T11.05 (initiation records nothing), so —
+ * are disabled without merchant credentials (501, initiation
+ * records nothing), so —
  * exactly like checkout's eSewa/Khalti — the methods and button
  * render disabled coming-soon and no success is ever faked. The
  * submit handler is wired for the day the adapters land: it

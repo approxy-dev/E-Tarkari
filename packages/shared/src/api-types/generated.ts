@@ -586,8 +586,14 @@ export interface paths {
   "/api/v1/uploads/{purpose}/{fileName}": {
     get: operations["getPublicUpload"];
   };
+  "/api/v1/webhooks/payments/esewa/return/failure": {
+    get: operations["esewaPaymentReturnFailure"];
+  };
   "/api/v1/webhooks/payments/{provider}": {
     post: operations["paymentProviderWebhook"];
+  };
+  "/api/v1/webhooks/payments/{provider}/return": {
+    get: operations["paymentProviderReturn"];
   };
   "/health": {
     get: operations["getHealth"];
@@ -1494,6 +1500,14 @@ export interface components {
        * Language for new users / first launch.
        */
       defaultLanguage: "en" | "ne";
+      /**
+       * Whether eSewa is enabled with merchant credentials (T11.05); clients offer eSewa checkout only when true.
+       */
+      esewaEnabled: boolean;
+      /**
+       * Whether Khalti is enabled with merchant credentials (T11.05).
+       */
+      khaltiEnabled: boolean;
       /**
        * When true the apps show a maintenance screen; new order placement is refused (503 MAINTENANCE_MODE) while in-flight work drains.
        */
@@ -3337,7 +3351,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED, MAINTENANCE_MODE.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, PAYMENT_PROVIDER_UNAVAILABLE, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED, MAINTENANCE_MODE.
        */
       code: string;
       /**
@@ -13959,6 +13973,55 @@ export interface operations {
     };
   };
   /**
+   * Browser return from a failed eSewa payment
+   *
+   * eSewa’s `failure_url`. It carries no documented signed payload and names no payment, so it judges nothing: the attempt stays `pending` until superseded or a verified callback decides it. Answers a JSON acknowledgement, or a 302 to `PAYMENT_RETURN_REDIRECT_URL` with `outcome=failed` when configured.
+   */
+  esewaPaymentReturnFailure: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Acknowledged; nothing was judged.
+       */
+      200: {
+        content: {
+          "application/json": {
+            outcome: "failed";
+            paymentId: null;
+            received: true;
+          };
+        };
+      };
+      /**
+       * Redirect to the configured storefront landing page.
+       */
+      302: {
+        content?: never;
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Fail a pending refund (admin)
    *
    * Admin only. Terminal: a failed refund cannot later be processed, and its amount is freed under the refund cap so a corrected refund can be queued. The required `reason` is stored on the refund — the customer sees it on the order detail — and the decision is audited with the queued reason preserved. Failing an already-decided refund is 409. Cookie-authenticated callers must send the CSRF header.
@@ -17541,7 +17604,7 @@ export interface operations {
   /**
    * Initiate a payment for one of my orders
    *
-   * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment, switch the order’s method — an unpaid online order cannot be accepted by the store — and answer the provider `redirect`. Until the provider adapters go live (T11.05) they answer 501 `NOT_IMPLEMENTED` and roll back whole: no pending payment, no method switch, order unpaid. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   * Starts paying the caller’s order by `method`. The amount is never the client’s: it is the order’s current total, read under the order lock inside the initiating transaction, so a weighed total is charged as weighed. `wallet` debits the wallet ledger and pays immediately (a COD order switches to wallet); `esewa`/`khalti` create a `pending` payment, switch the order’s method — an unpaid online order cannot be accepted by the store — and answer the provider `redirect` (eSewa form fields to POST, Khalti payment URL). A provider disabled for lack of merchant credentials answers 501 `NOT_IMPLEMENTED` before writing anything: no pending payment, no method switch, order unpaid. `cod` needs no initiation (cash is recorded at delivery) and is refused 409 `ORDER_NOT_PAYABLE` with `reason: cod_needs_no_initiation`; there is no switch back to COD here. The `Idempotency-Key` header is required and scoped to the payer: first initiation answers 201, a replay with the same key/order/method answers 200 with the same payment, the same key for a different order or method is 409 `IDEMPOTENCY_CONFLICT`. A live `pending` attempt for the same method at the current total is reused (200); any other pending attempt is superseded to `failed`. Payable means a non-terminal order (`pending`…`picked_up`) whose `payment_status` is `pending`/`failed` with nothing captured yet — a paid, cancelled, rejected or delivered order is 409 `ORDER_NOT_PAYABLE` naming the reason. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
    */
   initiateOrderPayment: {
     parameters: {
@@ -17647,7 +17710,7 @@ export interface operations {
         };
       };
       /**
-       * `NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not live yet (T11.05). The initiation rolled back whole — no pending payment, no method switch, order unpaid; pay by `wallet` or keep `cod`.
+       * `NOT_IMPLEMENTED`: the provider is disabled (no merchant credentials). Nothing was written — no pending payment, no method switch, order unpaid; pay by `wallet` or keep `cod`.
        */
       501: {
         content: {
@@ -17659,7 +17722,7 @@ export interface operations {
   /**
    * Top up my wallet through a provider
    *
-   * Starts adding `amount` (NPR 10–100,000 per top-up) to the caller’s wallet through `esewa` or `khalti`: a `pending` top-up payment is recorded and the provider `redirect` answered. The wallet is credited only when the verified provider callback confirms the exact amount — never at initiation — and exactly once, however often the callback is delivered. Until the provider adapters go live (T11.05) initiation answers 501 `NOT_IMPLEMENTED` and rolls back whole: no pending top-up is recorded and the balance is untouched. The `Idempotency-Key` header is required and scoped to the payer (shared with order payments): first initiation answers 201, a replay with the same key/amount/method answers 200 with the same top-up (redirect re-issued while it is still pending), the same key for a different amount, method or purpose is 409 `IDEMPOTENCY_CONFLICT`. Top-ups are independent: several may pend at once and none supersedes another. Cookie-authenticated callers must send the CSRF header.
+   * Starts adding `amount` (NPR 10–100,000 per top-up) to the caller’s wallet through `esewa` or `khalti`: a `pending` top-up payment is recorded and the provider `redirect` answered. The wallet is credited only when the verified provider callback confirms the exact amount — never at initiation — and exactly once, however often the callback is delivered. A disabled provider answers 501 `NOT_IMPLEMENTED` before writing anything: no pending top-up is recorded and the balance is untouched. The `Idempotency-Key` header is required and scoped to the payer (shared with order payments): first initiation answers 201, a replay with the same key/amount/method answers 200 with the same top-up (redirect re-issued while it is still pending), the same key for a different amount, method or purpose is 409 `IDEMPOTENCY_CONFLICT`. Top-ups are independent: several may pend at once and none supersedes another. Cookie-authenticated callers must send the CSRF header.
    */
   initiateWalletTopup: {
     parameters: {
@@ -17744,7 +17807,7 @@ export interface operations {
         };
       };
       /**
-       * `NOT_IMPLEMENTED`: the `esewa`/`khalti` adapter is not live yet (T11.05). The initiation rolled back whole — no pending top-up, balance untouched.
+       * `NOT_IMPLEMENTED`: the provider is disabled (no merchant credentials). Nothing was written; balance untouched.
        */
       501: {
         content: {
@@ -21475,9 +21538,99 @@ export interface operations {
     };
   };
   /**
+   * Browser return from the provider payment page
+   *
+   * Where the customer’s browser lands after paying: eSewa’s `success_url` (`?data=<base64>`, signature- and status-checked) and Khalti’s `return_url` (unsigned parameters confirmed by secret-key lookup against the stored `pidx`). Judged exactly like the webhook POST. Answers the JSON acknowledgement, or a 302 to `PAYMENT_RETURN_REDIRECT_URL` with `paymentId` and `outcome` when configured. A judgement error answers the error envelope, never a success-looking redirect.
+   */
+  paymentProviderReturn: {
+    parameters: {
+      path: {
+        /**
+         * The calling provider.
+         */
+        provider: "esewa" | "khalti";
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Verified and judged (or no landing redirect configured).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PaymentWebhookAck"];
+        };
+      };
+      /**
+       * Redirect to the configured storefront landing page.
+       */
+      302: {
+        content?: never;
+      };
+      /**
+       * `UNAUTHORIZED`: the callback did not verify.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: unknown provider or payment.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PAYMENT_AMOUNT_MISMATCH` or `PAYMENT_STATUS_CONFLICT`; the payment stays pending.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_IMPLEMENTED`: the provider is disabled.
+       */
+      501: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PAYMENT_PROVIDER_UNAVAILABLE`: the provider status check could not confirm the payment yet; it stays pending.
+       */
+      502: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Provider payment callback (signature-gated)
    *
-   * The server-to-server callback a payment provider sends when a customer pays or fails to pay. Public because the provider has no session: the adapter verifies the signature over the raw request bytes before any state is read, and only a verified callback is judged. A verified `paid` callback marks the pending payment paid (storing the provider transaction id and the redacted payload), the order payment status recomputes, and a wallet top-up is credited to the wallet in the same transaction, exactly once; `failed` fails the attempt. Re-delivery of the same callback is a duplicate no-op ack. An amount that differs from the payment is 409 `PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; a callback naming an unknown payment is 404 so the provider keeps retrying; a paid callback for an already failed/superseded attempt is 409 `PAYMENT_STATUS_CONFLICT`. The body shape is the provider’s own. Until the adapters go live (T11.05) every callback answers 501 `NOT_IMPLEMENTED`; an unknown provider name is 404. Rate-limited per IP.
+   * The server-to-server callback a payment provider sends when a customer pays or fails to pay. Public because the provider has no session: the adapter verifies the signature over the raw request bytes before any state is read, and only a verified callback is judged. A verified `paid` callback marks the pending payment paid (storing the provider transaction id and the redacted payload), the order payment status recomputes, and a wallet top-up is credited to the wallet in the same transaction, exactly once; `failed` fails the attempt. Re-delivery of the same callback is a duplicate no-op ack. An amount that differs from the payment is 409 `PAYMENT_AMOUNT_MISMATCH` and the payment stays pending; a callback naming an unknown payment is 404 so the provider keeps retrying; a paid callback for an already failed/superseded attempt is 409 `PAYMENT_STATUS_CONFLICT`. The body shape is the provider’s own (eSewa base64 `data`, Khalti parameters confirmed by secret-key lookup). A disabled provider answers 501 `NOT_IMPLEMENTED`; an unknown provider name is 404. Rate-limited per IP.
    */
   paymentProviderWebhook: {
     parameters: {
@@ -21555,7 +21708,7 @@ export interface operations {
         };
       };
       /**
-       * `NOT_IMPLEMENTED`: the provider adapter is not live yet (T11.05); no signature was checked and nothing changed.
+       * `NOT_IMPLEMENTED`: the provider is disabled (no merchant credentials); no signature was checked and nothing changed.
        */
       501: {
         content: {
@@ -25657,6 +25810,7 @@ export const OPERATION_ROUTES = {
   discardStoreBatch: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
   downloadUpload: { method: "GET", path: "/api/v1/me/uploads/{id}/download" },
   dropRiderOrder: { method: "POST", path: "/api/v1/me/rider/orders/{id}/drop" },
+  esewaPaymentReturnFailure: { method: "GET", path: "/api/v1/webhooks/payments/esewa/return/failure" },
   failAdminRefund: { method: "POST", path: "/api/v1/admin/refunds/{id}/fail" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAdminBanner: { method: "GET", path: "/api/v1/admin/banners/{id}" },
@@ -25762,6 +25916,7 @@ export const OPERATION_ROUTES = {
   onboardRider: { method: "POST", path: "/api/v1/me/rider" },
   openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
   patchCartItem: { method: "PATCH", path: "/api/v1/me/cart/items/{id}" },
+  paymentProviderReturn: { method: "GET", path: "/api/v1/webhooks/payments/{provider}/return" },
   paymentProviderWebhook: { method: "POST", path: "/api/v1/webhooks/payments/{provider}" },
   pickUpRiderOrder: { method: "POST", path: "/api/v1/me/rider/orders/{id}/picked-up" },
   placeOrder: { method: "POST", path: "/api/v1/me/orders" },

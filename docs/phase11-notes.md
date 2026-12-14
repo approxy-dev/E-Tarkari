@@ -532,3 +532,191 @@ bucket is the owner action (§4.4). Procedure:
    `NEXT_PUBLIC_IMAGE_BASE_URL` in `.env.prod` for the CDN origin).
 2. Run `pnpm smoke:storage` against staging buckets; record the
    result here. That closes the acceptance on real infrastructure.
+
+## 5. T11.05 — Provider go-live (SMS, eSewa/Khalti, push)
+
+Roadmap acceptance: _providers live or fail-loud with owner steps
+recorded; COD-only pilot valid._ No provider account or credential
+exists, so every adapter below is implemented only against the
+provider's public documented contract, gated by env credentials,
+and disabled by default. Procedure:
+[`runbooks/providers.md`](./runbooks/providers.md).
+
+### 5.1 Sources (read 2026-12-14) and their limits
+
+- **Sparrow SMS** — Sparrow's own API guide,
+  <https://sparrowsms.com/blog/send-sms-with-sparrow-api/>
+  (published 2025-11-11, updated 2025-11-18): form POST
+  `token`/`from`/`to`/`text` to `api.sparrowsms.com/v2/sms/`,
+  `to` a 10-digit mobile, success HTTP 200 + `response_code: 200`,
+  errors HTTP 403 + `response_code` 1002/1008/1011/1013. The
+  guide documents an incoming-SMS webhook but **no domestic
+  delivery-receipt contract**, and shows plain HTTP — both are
+  owner questions in the runbook, neither was guessed.
+- **eSewa ePay v2** — <https://developer.esewa.com.np/pages/Epay>.
+  Direct fetch of the page was rejected by eSewa's edge
+  ("Request Rejected"); the contract was read from the official
+  page's indexed content: signed form fields, HMAC-SHA256/base64
+  over `total_amount,transaction_uuid,product_code`, base64
+  success payload signed over
+  `transaction_code,status,total_amount,transaction_uuid,product_code`,
+  status-check API (`COMPLETE` the only paid verdict), sandbox
+  hosts `rc-epay`/`rc.esewa.com.np`, UAT product code `EPAYTEST`.
+  **No refund API is documented there**, so eSewa refund refuses
+  `NOT_IMPLEMENTED` and stays pending for the dashboard. Printed
+  example signatures in secondary sources do not reproduce, so
+  tests compute fixture signatures independently from the
+  documented algorithm.
+- **Khalti ePayment** — <https://docs.khalti.com/checkout/diy-banking/>
+  and <https://docs.khalti.com/api/refund/> read directly:
+  `POST /api/v2/epayment/initiate/` + `/epayment/lookup/` with
+  `Authorization: Key <secret>`, amounts in paisa, unsigned
+  return parameters, only lookup `Completed` is success,
+  cancelled/expired lookups answer HTTP 400 with the same JSON.
+  Caveats: the refund page's extracted text omitted its endpoint
+  table, so `POST /api/merchant-transaction/<id>/refund/` comes
+  from secondary references summarising Khalti's docs; the
+  partial-refund amount is "paisa" in text but decimal in the
+  example; the Rs 10 minimum is corroborated but one official
+  sample says Rs 100 for its flow. All three are mandatory
+  sandbox proofs in the runbook before production.
+- **Expo Push** — <https://docs.expo.dev/push-notifications/faq/>
+  (updated 2026-11-02) read directly: `POST
+https://exp.host/--/api/v2/push/send`, receipts at
+  `/push/getReceipts`, 600 notifications/second/project,
+  `DeviceNotRegistered` means stop sending, production builds
+  need own APNs/FCM credentials. Batch/receipt limits (100
+  messages/request, 1000 receipt ids/request, check ~15 min,
+  cleared after 24 h) and ticket/receipt shapes come from
+  summaries of Expo's sending-notifications guide; enhanced
+  push security (`Authorization: Bearer`) likewise. Real
+  delivery is owner-gated on the EAS project (T11.06).
+
+### 5.2 What landed
+
+- **Sparrow live** (`src/sms/adapters.ts`): documented form
+  shape, E.164 → 10-digit recipient (foreign/malformed refused,
+  never truncated), documented error mapping to stable codes,
+  budget guard unchanged ahead of it. `SMS_PROVIDER=sparrow`
+  boot-requires `SMS_API_KEY` + `SMS_SENDER_ID`;
+  `SPARROW_BASE_URL` defaults to the documented endpoint and
+  boot warns in production/staging while it is `http:`. Aakash
+  stays a fail-loud stub.
+- **eSewa live initiate/verify**: deterministic signed form
+  (payment id as `transaction_uuid`), callback HMAC + status
+  check, `PENDING`/`AMBIGUOUS` → 502 `PAYMENT_PROVIDER_UNAVAILABLE`
+  (new shared error code, en/ne, README table regenerated to 91
+  codes) with the payment left pending. Refund stub as above.
+- **Khalti live initiate/lookup/refund**: paisa-exact, Rs 10
+  floor before HTTP, lookup-only verdict, refund POST as §5.1.
+- **Two-phase initiation** (the shape the Phase 5 port
+  prescribed): transaction A writes the pending payment +
+  method switch + audit; the provider call runs outside any
+  transaction; transaction B binds `payments.provider_ref`
+  (migration 0021: Khalti `pidx`, eSewa `transaction_uuid`,
+  partial-unique per provider, frozen once decided by the
+  payment guard trigger) or marks the attempt failed with a
+  `payment.initiate` audit outcome. Replay/reuse re-answers
+  Khalti's stored payment URL (no second live link) or
+  re-signs eSewa's form; a crash between phases re-runs phase 2
+  for the same row. Disabled providers refuse 501 after
+  replay/payable judgement (paid/terminal/foreign keep their
+  precise refusals) and write nothing. Order placement accepts
+  `esewa`/`khalti` only when the provider is enabled.
+- **Callback binding**: judgement refuses a callback whose
+  provider reference does not match the stored one
+  (`provider_ref_mismatch` audit, 409) — with Khalti's
+  secret-key lookup this is what stops a `pidx` being replayed
+  against another payment. Browser returns
+  `GET /webhooks/payments/:provider/return` judge through the
+  same service; `GET …/esewa/return/failure` judges nothing
+  (no documented signed payload) and only lands the customer;
+  `PAYMENT_RETURN_REDIRECT_URL` optionally 302s to the
+  storefront with `paymentId` + `outcome`. OpenAPI regenerated
+  (178 paths, +2), shared generated types regenerated
+  (operation count 227 → 229).
+- **Expo live** (`src/push/adapters.ts`): documented send +
+  receipts, chunking at documented limits, ticket/receipt
+  `DeviceNotRegistered` → prune, other ticket errors transient
+  per device. Dispatcher batches via `sendBatch`, records
+  tickets in `push_tickets` (0021; app role INSERT/SELECT/
+  DELETE, no UPDATE); new `push-receipts` job every 15 min
+  (first run ~12 min) resolves receipts and prunes dead
+  devices, sweeping tickets past Expo's 24 h retention.
+  `EXPO_ACCESS_TOKEN` sent when configured; boot warns while
+  unset. FCM direct stays a stub.
+- **Config/templates**: `ESEWA_BASE_URL`/`KHALTI_MERCHANT_ID`
+  replaced by the documented sets (`ESEWA_FORM_URL`,
+  `ESEWA_STATUS_URL`, `KHALTI_WEBSITE_URL`, …); enabled
+  providers boot-require their full set and HTTPS URLs;
+  empty template values read as unset. Public config publishes
+  `esewaEnabled`/`khaltiEnabled`. Both env templates, deploy
+  template, prod-boot safe env (dummy sender id; asserts
+  online payments disabled) and `docs/ops-jobs.md` (fourteen
+  jobs) updated. Web/mobile checkout + top-up still render
+  eSewa/Khalti disabled — client handoff is a recorded
+  follow-up, so env-enabling alone does not offer online
+  payment in the apps.
+- **Redaction**: provider HTTP goes through
+  `src/common/provider-http.ts` (10 s timeout, manual
+  redirects); adapters throw stable codes only — secrets,
+  signatures, OTPs, tokens, bodies and provider payloads are
+  never logged, asserted by sentinel tests per adapter.
+
+### 5.3 Proof (exact)
+
+- Unit, mocked HTTP with independently computed fixtures:
+  Sparrow 11/11 (exact form shape, each documented error code,
+  transport redaction, unconfigured fail-loud); Expo 9/9
+  (send/receipt shapes, Bearer only when configured, 101→100+1
+  and 1001→1000+1 chunking, ticket/receipt mapping); receipts
+  service 4/4 (15 min/24 h boundaries, prune, retain
+  not-ready, no-receipts sweep); dispatcher batch/ticket tests
+  added; eSewa/Khalti 24/24 (signed form vs independent HMAC,
+  bad signature 401 with status API uncalled, `PENDING` 502,
+  status mismatch refused, Khalti paisa initiate/lookup/refund
+  shapes, unsigned callback status ignored, 400-cancelled
+  judges failed, amount parsers exact); env schema/example
+  62/62; payments/wallet two-phase + disabled-no-writes unit
+  tests. API unit overall **1851 passed / 21 skipped**
+  (163 files passed, 1 skipped, chunked by directory);
+  shared **87/87**; web checkout 18/18; mobile
+  foundation/checkout-orders 76/76.
+- DB: `db:test-create` applied migrations incl. 0021 to
+  `etarkari_test`; `0021_provider_go_live.test.sql` **8/8**
+  (column, partial unique, ticket PK/FK cascade/default/index,
+  grants, provider_ref frozen after paid).
+- E2E against `etarkari_test` (PG :5432, Redis :16379):
+  payment-initiation + payment-webhook + wallet-topup +
+  phase5-smoke + refunds-provider **23/23** (incl. disabled
+  501 writing nothing, return-route 501s, eSewa failure
+  landing, provider_ref mismatch 409 then bound callback
+  pays); notification-delivery **9/9** (incl. batch ticket
+  recorded, receipt `DeviceNotRegistered` prunes device +
+  ticket); notifications + devices + role-matrix **1193/1193**.
+- Gates: lint **6/6**, typecheck **6/6**
+  (`npx pnpm@9.12.0`), Prettier clean on changed files,
+  secrets scan **0 findings** (built-in pattern scan; gitleaks
+  absent), `openapi:check` current, error-code table check
+  current (91 codes), `smoke:prod-boot` **22/22** against the
+  test DB + local Redis (production-shaped env boots with
+  Sparrow/Expo selected, payments disabled, public config
+  reports both online providers off).
+- Environment notes: root `.env` still names PGPORT 5433 while
+  PostgreSQL listens on 5432 (overridden per command, file
+  untouched); `/tmp` tmpfs filled during gates (the local PG
+  tree lives there) — npm caches were cleared/moved, PG data
+  untouched. Nothing was committed or pushed for this task.
+
+### 5.4 Proven vs owner-gated
+
+Proven here: every adapter's documented request/response
+contract, signature and lookup verification, idempotency and
+binding, batching/pruning, disabled fail-loud behaviour, and
+the COD-only pilot boot. **Not** proven, because no account
+exists: any live send/payment/push, Sparrow HTTPS + delivery
+receipts, eSewa sandbox end-to-end (official page itself was
+unreachable), Khalti refund endpoint/unit/minimum in sandbox,
+Expo delivery to a real device. Owner actions per provider
+are the runbook checklist; the sandbox proofs there are
+mandatory before production credentials are used.

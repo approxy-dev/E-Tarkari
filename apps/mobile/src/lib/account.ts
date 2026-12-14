@@ -22,7 +22,8 @@ import { formatOrderDate } from './orders';
  *
  * Money stays decimal strings (BigInt paisa via `lib/discovery`);
  * figures shown are always the server's. Wallet top-up initiation
- * is a fail-loud 501 stub until T11.05, so the UI renders the
+ * answers fail-loud 501 while providers are disabled, so the UI
+ * renders the
  * methods disabled and this module only pins the amount rules.
  * Account deletion IS customer self-service (`DELETE /me`,
  * anonymising, 409 while an order is active) — the danger zone
@@ -187,7 +188,7 @@ export const TOPUP_MAX_PAISA = 10_000_000n; // Rs 100,000.00
 /**
  * Judges a top-up amount against the API's contract (decimal
  * string, Rs 10–100,000 per top-up; Devanagari digits accepted).
- * Initiation itself answers 501 `NOT_IMPLEMENTED` until T11.05 —
+ * Initiation answers 501 `NOT_IMPLEMENTED` while disabled —
  * the UI renders the methods disabled coming-soon and never calls
  * it; this judgement pins the amount rules now so the enabled
  * form later is checked against the same contract, not invented.

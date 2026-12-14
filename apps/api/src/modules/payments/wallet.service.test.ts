@@ -12,11 +12,11 @@ import { WalletService } from './wallet.service.js';
 /**
  * Wallet decisions against fakes (T5.04): the empty-wallet
  * read, ledger paging, top-up bounds, pending creation +
- * audit, replay (pending re-asks the provider, decided does
- * not), the conflict matrix, and a throwing provider port
- * propagating so the transaction rolls back. The e2e suite
- * proves the same against real PostgreSQL, including the
- * stub's 501 leaving no row and the callback crediting once.
+ * audit, replay (pending re-answers the bound redirect, decided
+ * does not), the conflict matrix, two-phase provider failure,
+ * and the disabled provider's 501 writing nothing. The e2e
+ * suite proves the same against real PostgreSQL, including the
+ * callback crediting once.
  */
 
 const CUSTOMER: AuthenticatedUser = {
@@ -37,6 +37,8 @@ function topupRow(overrides: Partial<PaymentRow> = {}): PaymentRow {
     status: 'pending',
     amount: '500.00',
     provider: 'esewa',
+    provider_ref: null,
+    provider_payload: null,
     created_at: '2026-12-14T00:00:00.000Z',
     paid_at: null,
     ...overrides,
@@ -79,10 +81,16 @@ function harness() {
   const payments = {
     lockCustomer: vi.fn(async () => ({ status: 'active', deleted_at: null })),
     findByIdempotencyKey: vi.fn(async (): Promise<PaymentRow | null> => null),
+    attachProviderRef: vi.fn(async () => true),
+    markAttemptFailed: vi.fn(async () => true),
   };
   const audit = { record: vi.fn(async () => true) };
   const provider: PaymentProviderPort = {
-    initiate: vi.fn(async () => ({ redirect: REDIRECT })),
+    isEnabled: vi.fn(() => true),
+    initiate: vi.fn(async (input) => ({
+      redirect: REDIRECT,
+      providerRef: `ref-${input.paymentId}`,
+    })),
     verifyCallback: vi.fn(async () => {
       throw new AppError('NOT_IMPLEMENTED');
     }),
@@ -259,15 +267,30 @@ describe('WalletService.topup', () => {
     }
   });
 
-  it('propagates a throwing provider port so initiation rolls back whole', async () => {
-    const { service, provider, audit } = harness();
-    vi.mocked(provider.initiate).mockRejectedValue(new AppError('NOT_IMPLEMENTED'));
+  it('a throwing provider port fails the attempt and propagates (two-phase)', async () => {
+    const { service, provider, payments, audit } = harness();
+    vi.mocked(provider.initiate).mockRejectedValue(new AppError('PAYMENT_PROVIDER_UNAVAILABLE'));
     expect(await codeOf(service.topup(CUSTOMER, { amount: '500.00', method: 'khalti' }, KEY))).toBe(
+      'PAYMENT_PROVIDER_UNAVAILABLE',
+    );
+    expect(payments.markAttemptFailed).toHaveBeenCalledWith(expect.anything(), PAYMENT_ID);
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({ outcome: 'provider_failed' }),
+      }),
+    );
+  });
+
+  it('a disabled provider refuses 501 before writing anything', async () => {
+    const { service, provider, repo, audit } = harness();
+    vi.mocked(provider.isEnabled).mockReturnValue(false);
+    expect(await codeOf(service.topup(CUSTOMER, { amount: '500.00', method: 'esewa' }, KEY))).toBe(
       'NOT_IMPLEMENTED',
     );
-    // The audit write is after the port call: a refused
-    // initiation leaves no audit row claiming a pending top-up.
+    expect(repo.insertTopupPayment).not.toHaveBeenCalled();
     expect(audit.record).not.toHaveBeenCalled();
+    expect(provider.initiate).not.toHaveBeenCalled();
   });
 
   it('judges role, key shape and account state before replay', async () => {

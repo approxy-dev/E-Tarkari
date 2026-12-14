@@ -45,12 +45,28 @@ class SmsProviderSelection implements OnModuleInit {
           'never delivered. OTPs will not reach a phone.',
       );
     }
-    if (this.provider.name === 'sparrow' || this.provider.name === 'aakash') {
-      // The adapter throws on send with the list of what is missing. Saying so
+    if (this.provider.name === 'aakash') {
+      // The stub throws on send with the list of what is missing. Saying so
       // once at boot is better than discovering it at the first login.
       this.logger.warn(
-        `SMS_PROVIDER=${this.provider.name} is not implemented: every send will fail. ` +
+        'SMS_PROVIDER=aakash is not implemented: every send will fail. ' +
           'See src/sms/adapters.ts for what a human must supply.',
+      );
+    }
+    if (
+      this.provider.name === 'sparrow' &&
+      this.config.isProductionLike &&
+      this.config.SPARROW_BASE_URL.startsWith('http://')
+    ) {
+      // Sparrow's public guide documents plain HTTP. OTPs and the
+      // API token travelling plaintext is a decision an operator
+      // must make consciously (docs/runbooks/providers.md §1):
+      // confirm an HTTPS endpoint with Sparrow and set
+      // SPARROW_BASE_URL to it.
+      this.logger.warn(
+        'SPARROW_BASE_URL is http: OTPs and the Sparrow token will travel ' +
+          'plaintext. Confirm an HTTPS endpoint with Sparrow if the account ' +
+          'has one (docs/runbooks/providers.md).',
       );
     }
   }

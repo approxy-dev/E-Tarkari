@@ -53,7 +53,29 @@ export type PushSendResult =
   | {
       /** The provider says this token is dead; the dispatcher prunes it. */
       status: 'invalid_token';
+    }
+  | {
+      /**
+       * The provider refused this one message for a reason that
+       * is not a dead token (Expo ticket errors such as
+       * `MessageTooBig` or `InvalidCredentials`, T11.05). The
+       * dispatcher counts it transient — retry with backoff,
+       * prune nothing — and logs only the stable `code`.
+       */
+      status: 'error';
+      code: string;
     };
+
+/**
+ * One delivery receipt, read back after the send (Expo: about
+ * 15 minutes later, cleared after 24 hours). `ok` means the
+ * underlying service (FCM/APNs) accepted the handoff;
+ * `invalid_token` is the same prune signal as on send;
+ * `error` is any other provider verdict (bad credentials,
+ * oversized payload) — logged by stable code, never pruned.
+ */
+export type PushReceipt =
+  { status: 'ok' } | { status: 'invalid_token' } | { status: 'error'; code: string };
 
 export interface PushProvider {
   /** A short name for logs. Never the vendor's brand alone. */
@@ -66,6 +88,26 @@ export interface PushProvider {
    * retry that device), throws for everything else that failed.
    */
   send(message: PushMessage): Promise<PushSendResult>;
+
+  /**
+   * Optional batch send (T11.05): one result per message, in
+   * order, chunking internally to the provider's documented
+   * per-request limit (Expo: 100 messages). The dispatcher uses
+   * it for the per-user device fan-out when present and falls
+   * back to `send` per device otherwise. A throw means the
+   * whole batch's outcome is unknown (transport/provider-wide);
+   * per-device verdicts are results, never throws.
+   */
+  sendBatch?(messages: readonly PushMessage[]): Promise<PushSendResult[]>;
+
+  /**
+   * Optional receipt read-back (T11.05): ticket ids in, a map of
+   * the receipts the provider has ready. Ids with no receipt
+   * yet are absent from the map (not an error). The receipt job
+   * prunes `device_tokens` rows whose receipt says the token is
+   * dead — the send-time ticket alone cannot know that.
+   */
+  checkReceipts?(ticketIds: readonly string[]): Promise<ReadonlyMap<string, PushReceipt>>;
 }
 
 /** Token that injects the active `PushProvider`. */

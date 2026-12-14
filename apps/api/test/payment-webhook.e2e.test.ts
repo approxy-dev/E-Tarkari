@@ -65,12 +65,17 @@ import {
  * silently passing on the parsed object.
  */
 class SimulatedPaymentProvider implements PaymentProviderPort {
+  isEnabled() {
+    return true;
+  }
+
   initiate(input: ProviderInitiationInput) {
     return Promise.resolve({
       redirect: {
         url: `https://provider.example.invalid/pay/${input.paymentId}`,
         fields: { paymentId: input.paymentId, amount: input.amount },
       },
+      providerRef: `sim-${input.paymentId}`,
     });
   }
 
@@ -86,6 +91,7 @@ class SimulatedPaymentProvider implements PaymentProviderPort {
       txnId: string;
       amount: string | null;
       outcome: 'paid' | 'failed';
+      providerRef?: string;
     };
     return Promise.resolve({
       paymentId: body.paymentId,
@@ -93,6 +99,7 @@ class SimulatedPaymentProvider implements PaymentProviderPort {
       outcome: body.outcome,
       amount: body.amount,
       payload: body,
+      providerRef: body.providerRef ?? `sim-${body.paymentId}`,
     });
   }
 
@@ -518,6 +525,37 @@ describeDb('payment webhook with simulated provider (e2e)', () => {
     expect(forged.body.code).toBe('UNAUTHORIZED');
     expect((await paymentRow(payment.id)).status).toBe('pending');
     expect(await webhookAudits(payment.id)).toEqual([]);
+  });
+
+  it('a callback bound to another provider reference refuses 409 (T11.05)', async () => {
+    const customer = await makeCustomer();
+    const order = await placeCod(customer);
+    const payment = await initiateOk(customer.token, order.id, 'khalti');
+
+    // Initiation bound sim-<paymentId> as provider_ref; a
+    // callback carrying a different reference (Khalti's pidx
+    // replayed against another payment) must not judge it.
+    const res = await webhook('khalti', {
+      paymentId: payment.id,
+      txnId: `${token}-txn-refmismatch`,
+      amount: order.total,
+      outcome: 'paid',
+      providerRef: 'sim-someone-elses-pidx',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.code).toBe('PAYMENT_STATUS_CONFLICT');
+    expect((await paymentRow(payment.id)).status).toBe('pending');
+    expect(await webhookAudits(payment.id)).toEqual(['provider_ref_mismatch']);
+
+    // The correctly bound callback still pays.
+    const ok = await webhook('khalti', {
+      paymentId: payment.id,
+      txnId: `${token}-txn-refok`,
+      amount: order.total,
+      outcome: 'paid',
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect((await paymentRow(payment.id)).status).toBe('paid');
   });
 
   it('failed callback fails the attempt; paid callback cannot resurrect it; wallet retry pays', async () => {

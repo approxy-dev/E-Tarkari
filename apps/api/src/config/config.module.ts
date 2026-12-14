@@ -119,6 +119,9 @@ export class AppConfig implements Env {
   get SMS_SENDER_ID(): string | undefined {
     return this.env.SMS_SENDER_ID;
   }
+  get SPARROW_BASE_URL(): string {
+    return this.env.SPARROW_BASE_URL;
+  }
   get SMS_DAILY_BUDGET(): number {
     return this.env.SMS_DAILY_BUDGET;
   }
@@ -205,17 +208,17 @@ export class AppConfig implements Env {
   get ESEWA_SECRET_KEY(): string | undefined {
     return this.env.ESEWA_SECRET_KEY;
   }
-  get ESEWA_BASE_URL(): string | undefined {
-    return this.env.ESEWA_BASE_URL;
+  get ESEWA_FORM_URL(): string | undefined {
+    return this.env.ESEWA_FORM_URL;
+  }
+  get ESEWA_STATUS_URL(): string | undefined {
+    return this.env.ESEWA_STATUS_URL;
   }
   get ESEWA_CALLBACK_URL(): string | undefined {
     return this.env.ESEWA_CALLBACK_URL;
   }
   get KHALTI_ENABLED(): boolean {
     return this.env.KHALTI_ENABLED;
-  }
-  get KHALTI_MERCHANT_ID(): string | undefined {
-    return this.env.KHALTI_MERCHANT_ID;
   }
   get KHALTI_SECRET_KEY(): string | undefined {
     return this.env.KHALTI_SECRET_KEY;
@@ -226,9 +229,18 @@ export class AppConfig implements Env {
   get KHALTI_CALLBACK_URL(): string | undefined {
     return this.env.KHALTI_CALLBACK_URL;
   }
+  get KHALTI_WEBSITE_URL(): string | undefined {
+    return this.env.KHALTI_WEBSITE_URL;
+  }
+  get PAYMENT_RETURN_REDIRECT_URL(): string | undefined {
+    return this.env.PAYMENT_RETURN_REDIRECT_URL;
+  }
 
   get PUSH_PROVIDER(): Env['PUSH_PROVIDER'] {
     return this.env.PUSH_PROVIDER;
+  }
+  get EXPO_ACCESS_TOKEN(): string | undefined {
+    return this.env.EXPO_ACCESS_TOKEN;
   }
 
   get RUN_JOBS(): boolean {

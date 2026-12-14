@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
 import { NotificationDispatchService } from '../../common/notifications/notification-dispatch.service.js';
 import { NotificationService } from '../../common/notifications/notification.service.js';
+import { PushReceiptsService } from '../../push/push-receipts.service.js';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value (ADR 0002).
 import { DbService } from '../../db/db.service.js';
@@ -88,6 +89,8 @@ export const STALE_READY_ORDER_ALERT_JOB = 'stale-ready-order-alert';
 export const RIDER_LOCATION_STALENESS_JOB = 'rider-location-staleness';
 /** Queued push/SMS notifications are claimed and sent, every 15 s (T7.07). */
 export const NOTIFICATION_DISPATCH_JOB = 'notification-dispatch';
+/** Expo push receipts are read back and dead tokens pruned, every 15 min (T11.05). */
+export const PUSH_RECEIPTS_JOB = 'push-receipts';
 
 /**
  * Where a non-zero drift count is reported.
@@ -271,8 +274,12 @@ export class MaintenanceJobs {
     // without it the job fails loudly rather than sending through
     // a guessed provider (T7.07).
     @Optional() notificationDispatch?: NotificationDispatchService,
+    // Optional for the same reason; without it the receipt job
+    // fails loudly rather than guessing a provider (T11.05).
+    @Optional() pushReceipts?: PushReceiptsService,
   ) {
     this.notificationDispatch = notificationDispatch;
+    this.pushReceipts = pushReceipts;
     this.audit = audit ?? new AuditService();
     this.notifications = notifications ?? new NotificationService();
     this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
@@ -287,6 +294,7 @@ export class MaintenanceJobs {
   private readonly dispatch: DispatchService;
   private readonly staleReadyAlert: StaleReadyOrderAlertHook;
   private readonly notificationDispatch?: NotificationDispatchService;
+  private readonly pushReceipts?: PushReceiptsService;
 
   /**
    * The job definitions, in schedule order.
@@ -447,6 +455,18 @@ export class MaintenanceJobs {
         initialDelayMs: 10 * 1000,
         run: () => this.dispatchNotifications(clock()),
       },
+      {
+        name: PUSH_RECEIPTS_JOB,
+        // Every 15 minutes: Expo receipts are ready about 15
+        // minutes after sending and cleared after 24 hours, so
+        // this cadence reads each receipt well inside its
+        // retention and prunes dead device tokens before the
+        // next day's sends pay to reach them (T11.05). First run
+        // 12 minutes after boot, staggered from dispatch.
+        intervalMs: 15 * 60 * 1000,
+        initialDelayMs: 12 * 60 * 1000,
+        run: () => this.checkPushReceipts(clock()),
+      },
     ];
   }
 
@@ -477,6 +497,28 @@ export class MaintenanceJobs {
         `claimed=${result.claimed} sent=${result.sent} skipped=${result.skipped} ` +
         `failed=${result.failed} retried=${result.retried} ` +
         `prunedDevices=${result.prunedDevices}`,
+    };
+  }
+
+  /**
+   * Reads Expo push receipts back and prunes dead device tokens
+   * (T11.05). The judgement lives in `PushReceiptsService`; this
+   * wrapper shapes the job result. Rows affected is tickets
+   * resolved plus expired swept.
+   */
+  async checkPushReceipts(nowMs: number): Promise<JobResult> {
+    if (!this.pushReceipts) {
+      throw new Error(
+        'push receipts are not configured: PushReceiptsService was not ' +
+          'provided (the global notifications module provides it)',
+      );
+    }
+    const result = await this.pushReceipts.checkReceipts(nowMs);
+    return {
+      rowsAffected: result.resolved + result.expired,
+      detail:
+        `checked=${result.checked} resolved=${result.resolved} ` +
+        `prunedDevices=${result.prunedDevices} expired=${result.expired}`,
     };
   }
 
