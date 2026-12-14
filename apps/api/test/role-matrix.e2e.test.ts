@@ -227,6 +227,11 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // Both lists/summary are valid first reads (200).
   'GET /api/v1/admin/queues': 200,
   'GET /api/v1/admin/returns': 200,
+  // T7.05 audit browsing: the admin trail is a valid first page
+  // (200); the dummy store does not exist for the store trail
+  // (404), whichever allowed role the matrix picks.
+  'GET /api/v1/admin/audit': 200,
+  'GET /api/v1/stores/{id}/audit': 404,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

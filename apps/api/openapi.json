@@ -2191,6 +2191,332 @@
         "additionalProperties": false,
         "description": "Attach (or replace) the document of the docType in the path. Replace semantics: one document per docType, the new upload supersedes the old and its review status resets to `pending`."
       },
+      "AuditActor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "store_owner",
+              "store_staff",
+              "customer",
+              "rider"
+            ]
+          },
+          "fullName": {
+            "type": "string",
+            "description": "The actor’s current name (`Deleted user` after anonymisation)."
+          },
+          "phoneMasked": {
+            "type": "string",
+            "description": "Masked to the last four digits, e.g. `+977******4567`. Never the full number."
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "fullName",
+          "phoneMasked"
+        ],
+        "description": "Who acted, as a summary. The full profile is the admin user detail.",
+        "additionalProperties": false
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The audit row id (a BIGINT, carried as a string so it stays exact)."
+          },
+          "action": {
+            "type": "string",
+            "description": "Catalog action (`store.approve`) or trigger snapshot (`stores.update`)."
+          },
+          "entityType": {
+            "type": "string",
+            "description": "What the row is about (`store`, or trigger `stores`)."
+          },
+          "entityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The entity’s id; null where the entity has none (settings snapshots)."
+          },
+          "actor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AuditActor"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Who acted; null for system rows (scheduled jobs, provider webhooks)."
+              }
+            ]
+          },
+          "oldData": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "State before the event, as stored, with known secret/PII keys replaced by `[redacted]` on read. Null when nothing was stored."
+          },
+          "newData": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "State after / decision facts, as stored, redacted like `oldData`. Null when nothing was stored."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the row was written, ISO 8601 UTC."
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "entityType",
+          "entityId",
+          "actor",
+          "oldData",
+          "newData",
+          "createdAt"
+        ],
+        "description": "One append-only audit row. Read-only: no endpoint creates, updates or deletes these.",
+        "additionalProperties": false
+      },
+      "AuditListQuery": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "assignment",
+              "banner",
+              "batch",
+              "category",
+              "inventory",
+              "offer",
+              "offers",
+              "order",
+              "payment",
+              "payout",
+              "platform_settings",
+              "product",
+              "product_variants",
+              "refund",
+              "return",
+              "review",
+              "rider",
+              "rider_payouts",
+              "riders",
+              "session",
+              "settings",
+              "settlement",
+              "store",
+              "store_payouts",
+              "stores",
+              "upload",
+              "user",
+              "users",
+              "variant"
+            ],
+            "description": "Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.",
+            "example": "store"
+          },
+          "entityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only rows about this entity id (usually with `entityType`)."
+          },
+          "actorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only rows this user acted in. System rows have no actor and never match."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "assignment.accept",
+              "assignment.expire",
+              "assignment.offer",
+              "assignment.reject",
+              "auth.admin_created",
+              "auth.login",
+              "auth.login_blocked",
+              "auth.login_failed",
+              "auth.logout",
+              "auth.logout_all",
+              "auth.mfa_enrolled",
+              "auth.password_change",
+              "auth.password_reset",
+              "auth.recovery_code_used",
+              "auth.refresh_reuse",
+              "banner.create",
+              "banner.delete",
+              "banner.update",
+              "batch.create",
+              "batch.expire",
+              "batch.update",
+              "category.create",
+              "category.deactivate",
+              "category.update",
+              "cod.remit",
+              "inventory.threshold_update",
+              "offer.approve",
+              "offer.reject",
+              "offer.update",
+              "offers.insert",
+              "offers.update",
+              "order.accept",
+              "order.auto_cancel",
+              "order.cancel",
+              "order.deliver",
+              "order.delivery_code_verify",
+              "order.delivery_failure_confirm",
+              "order.delivery_failure_report",
+              "order.drop",
+              "order.pickup",
+              "order.place",
+              "order.preparing",
+              "order.ready",
+              "order.reject",
+              "order.reorder",
+              "order.weigh",
+              "payment.initiate",
+              "payment.webhook",
+              "payout.process",
+              "payout.reject",
+              "payout.request",
+              "platform_settings.insert",
+              "platform_settings.update",
+              "product.create",
+              "product.delete",
+              "product.update",
+              "product_variants.update",
+              "refund.fail",
+              "refund.process",
+              "return.approve",
+              "return.complete",
+              "return.pickup_schedule",
+              "return.receive",
+              "return.reject",
+              "return.request",
+              "review.create",
+              "rider.document_review",
+              "rider.kyc_approve",
+              "rider.kyc_reject",
+              "rider.license_expired",
+              "rider.offline",
+              "rider.online",
+              "rider.update",
+              "rider_payouts.insert",
+              "rider_payouts.update",
+              "riders.insert",
+              "riders.update",
+              "settings.update",
+              "settlement.create",
+              "settlement.fail",
+              "settlement.process",
+              "store.approve",
+              "store.close",
+              "store.hours_update",
+              "store.staff_add",
+              "store.staff_remove",
+              "store.staff_update",
+              "store.suspend",
+              "store.tier_create",
+              "store.tier_delete",
+              "store.tier_update",
+              "store.update",
+              "store.zone_create",
+              "store.zone_delete",
+              "store.zone_update",
+              "store_payouts.insert",
+              "store_payouts.update",
+              "stores.insert",
+              "stores.update",
+              "upload.confirm",
+              "upload.create",
+              "upload.download",
+              "user.anonymise",
+              "user.delete_account",
+              "user.status_change",
+              "users.update",
+              "variant.create",
+              "variant.update",
+              "wallet.credit",
+              "wallet.topup_initiate"
+            ],
+            "description": "Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.",
+            "example": "store.approve"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Only rows at or after this instant (ISO 8601). Inclusive.",
+            "example": "2026-12-01T00:00:00Z"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.",
+            "example": "2026-12-08T00:00:00Z"
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Audit-browsing filters. All optional and combinable; the page is newest first either way."
+      },
+      "AuditListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of audit rows, newest first (`createdAt`, then `id`, both descending). No total: counting an append-only table per request is the cost keyset pagination exists to avoid.",
+        "additionalProperties": false
+      },
       "AvailableOrdersQuery": {
         "type": "object",
         "properties": {
@@ -41818,6 +42144,707 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicBannerListResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit": {
+      "get": {
+        "operationId": "listAdminAudit",
+        "summary": "Browse the audit trail (admin)",
+        "description": "Admin only. Keyset pages over `audit_logs`, newest first, filterable by `entityType`/`entityId`, `actorId`, `action` and a half-open `from`/`to` instant window. `action` and `entityType` are closed allowlists spanning the API catalog (`store.approve`, entity `store`) and the DB-trigger snapshots (`stores.update`, entity `stores`); an unknown value is a 422, never an empty page. Payloads cross as stored with known secret/PII keys redacted on read; the actor is a summary with the phone masked last-4, null for system rows.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "assignment",
+                "banner",
+                "batch",
+                "category",
+                "inventory",
+                "offer",
+                "offers",
+                "order",
+                "payment",
+                "payout",
+                "platform_settings",
+                "product",
+                "product_variants",
+                "refund",
+                "return",
+                "review",
+                "rider",
+                "rider_payouts",
+                "riders",
+                "session",
+                "settings",
+                "settlement",
+                "store",
+                "store_payouts",
+                "stores",
+                "upload",
+                "user",
+                "users",
+                "variant"
+              ],
+              "description": "Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.",
+              "example": "store"
+            },
+            "required": false,
+            "description": "Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.",
+            "name": "entityType",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only rows about this entity id (usually with `entityType`)."
+            },
+            "required": false,
+            "description": "Only rows about this entity id (usually with `entityType`).",
+            "name": "entityId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only rows this user acted in. System rows have no actor and never match."
+            },
+            "required": false,
+            "description": "Only rows this user acted in. System rows have no actor and never match.",
+            "name": "actorId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "assignment.accept",
+                "assignment.expire",
+                "assignment.offer",
+                "assignment.reject",
+                "auth.admin_created",
+                "auth.login",
+                "auth.login_blocked",
+                "auth.login_failed",
+                "auth.logout",
+                "auth.logout_all",
+                "auth.mfa_enrolled",
+                "auth.password_change",
+                "auth.password_reset",
+                "auth.recovery_code_used",
+                "auth.refresh_reuse",
+                "banner.create",
+                "banner.delete",
+                "banner.update",
+                "batch.create",
+                "batch.expire",
+                "batch.update",
+                "category.create",
+                "category.deactivate",
+                "category.update",
+                "cod.remit",
+                "inventory.threshold_update",
+                "offer.approve",
+                "offer.reject",
+                "offer.update",
+                "offers.insert",
+                "offers.update",
+                "order.accept",
+                "order.auto_cancel",
+                "order.cancel",
+                "order.deliver",
+                "order.delivery_code_verify",
+                "order.delivery_failure_confirm",
+                "order.delivery_failure_report",
+                "order.drop",
+                "order.pickup",
+                "order.place",
+                "order.preparing",
+                "order.ready",
+                "order.reject",
+                "order.reorder",
+                "order.weigh",
+                "payment.initiate",
+                "payment.webhook",
+                "payout.process",
+                "payout.reject",
+                "payout.request",
+                "platform_settings.insert",
+                "platform_settings.update",
+                "product.create",
+                "product.delete",
+                "product.update",
+                "product_variants.update",
+                "refund.fail",
+                "refund.process",
+                "return.approve",
+                "return.complete",
+                "return.pickup_schedule",
+                "return.receive",
+                "return.reject",
+                "return.request",
+                "review.create",
+                "rider.document_review",
+                "rider.kyc_approve",
+                "rider.kyc_reject",
+                "rider.license_expired",
+                "rider.offline",
+                "rider.online",
+                "rider.update",
+                "rider_payouts.insert",
+                "rider_payouts.update",
+                "riders.insert",
+                "riders.update",
+                "settings.update",
+                "settlement.create",
+                "settlement.fail",
+                "settlement.process",
+                "store.approve",
+                "store.close",
+                "store.hours_update",
+                "store.staff_add",
+                "store.staff_remove",
+                "store.staff_update",
+                "store.suspend",
+                "store.tier_create",
+                "store.tier_delete",
+                "store.tier_update",
+                "store.update",
+                "store.zone_create",
+                "store.zone_delete",
+                "store.zone_update",
+                "store_payouts.insert",
+                "store_payouts.update",
+                "stores.insert",
+                "stores.update",
+                "upload.confirm",
+                "upload.create",
+                "upload.download",
+                "user.anonymise",
+                "user.delete_account",
+                "user.status_change",
+                "users.update",
+                "variant.create",
+                "variant.update",
+                "wallet.credit",
+                "wallet.topup_initiate"
+              ],
+              "description": "Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.",
+              "example": "store.approve"
+            },
+            "required": false,
+            "description": "Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.",
+            "name": "action",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only rows at or after this instant (ISO 8601). Inclusive.",
+              "example": "2026-12-01T00:00:00Z"
+            },
+            "required": false,
+            "description": "Only rows at or after this instant (ISO 8601). Inclusive.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.",
+              "example": "2026-12-08T00:00:00Z"
+            },
+            "required": false,
+            "description": "Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100."
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of audit rows, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stores/{id}/audit": {
+      "get": {
+        "operationId": "listStoreAudit",
+        "summary": "Browse a store’s audit trail",
+        "description": "The store’s owner and managers (and admins); plain staff answer 403, a caller with no relationship to the store answers 404. Only rows about the store’s own entities: the store itself (staff events included), its products, variants, inventory thresholds, stock batches, offers, orders and their payments, refunds, returns, reviews and assignments, and its settlements — judged by the entity row’s current ownership. Same filters, page shape and read-side redaction as the admin trail; filtering by a platform entity type (e.g. `settings`) answers an empty page.",
+        "tags": [
+          "stores"
+        ],
+        "x-roles": [
+          "admin",
+          "store_owner",
+          "store_staff"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The store id."
+            },
+            "required": true,
+            "description": "The store id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "assignment",
+                "banner",
+                "batch",
+                "category",
+                "inventory",
+                "offer",
+                "offers",
+                "order",
+                "payment",
+                "payout",
+                "platform_settings",
+                "product",
+                "product_variants",
+                "refund",
+                "return",
+                "review",
+                "rider",
+                "rider_payouts",
+                "riders",
+                "session",
+                "settings",
+                "settlement",
+                "store",
+                "store_payouts",
+                "stores",
+                "upload",
+                "user",
+                "users",
+                "variant"
+              ],
+              "description": "Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.",
+              "example": "store"
+            },
+            "required": false,
+            "description": "Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.",
+            "name": "entityType",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only rows about this entity id (usually with `entityType`)."
+            },
+            "required": false,
+            "description": "Only rows about this entity id (usually with `entityType`).",
+            "name": "entityId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Only rows this user acted in. System rows have no actor and never match."
+            },
+            "required": false,
+            "description": "Only rows this user acted in. System rows have no actor and never match.",
+            "name": "actorId",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "assignment.accept",
+                "assignment.expire",
+                "assignment.offer",
+                "assignment.reject",
+                "auth.admin_created",
+                "auth.login",
+                "auth.login_blocked",
+                "auth.login_failed",
+                "auth.logout",
+                "auth.logout_all",
+                "auth.mfa_enrolled",
+                "auth.password_change",
+                "auth.password_reset",
+                "auth.recovery_code_used",
+                "auth.refresh_reuse",
+                "banner.create",
+                "banner.delete",
+                "banner.update",
+                "batch.create",
+                "batch.expire",
+                "batch.update",
+                "category.create",
+                "category.deactivate",
+                "category.update",
+                "cod.remit",
+                "inventory.threshold_update",
+                "offer.approve",
+                "offer.reject",
+                "offer.update",
+                "offers.insert",
+                "offers.update",
+                "order.accept",
+                "order.auto_cancel",
+                "order.cancel",
+                "order.deliver",
+                "order.delivery_code_verify",
+                "order.delivery_failure_confirm",
+                "order.delivery_failure_report",
+                "order.drop",
+                "order.pickup",
+                "order.place",
+                "order.preparing",
+                "order.ready",
+                "order.reject",
+                "order.reorder",
+                "order.weigh",
+                "payment.initiate",
+                "payment.webhook",
+                "payout.process",
+                "payout.reject",
+                "payout.request",
+                "platform_settings.insert",
+                "platform_settings.update",
+                "product.create",
+                "product.delete",
+                "product.update",
+                "product_variants.update",
+                "refund.fail",
+                "refund.process",
+                "return.approve",
+                "return.complete",
+                "return.pickup_schedule",
+                "return.receive",
+                "return.reject",
+                "return.request",
+                "review.create",
+                "rider.document_review",
+                "rider.kyc_approve",
+                "rider.kyc_reject",
+                "rider.license_expired",
+                "rider.offline",
+                "rider.online",
+                "rider.update",
+                "rider_payouts.insert",
+                "rider_payouts.update",
+                "riders.insert",
+                "riders.update",
+                "settings.update",
+                "settlement.create",
+                "settlement.fail",
+                "settlement.process",
+                "store.approve",
+                "store.close",
+                "store.hours_update",
+                "store.staff_add",
+                "store.staff_remove",
+                "store.staff_update",
+                "store.suspend",
+                "store.tier_create",
+                "store.tier_delete",
+                "store.tier_update",
+                "store.update",
+                "store.zone_create",
+                "store.zone_delete",
+                "store.zone_update",
+                "store_payouts.insert",
+                "store_payouts.update",
+                "stores.insert",
+                "stores.update",
+                "upload.confirm",
+                "upload.create",
+                "upload.download",
+                "user.anonymise",
+                "user.delete_account",
+                "user.status_change",
+                "users.update",
+                "variant.create",
+                "variant.update",
+                "wallet.credit",
+                "wallet.topup_initiate"
+              ],
+              "description": "Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.",
+              "example": "store.approve"
+            },
+            "required": false,
+            "description": "Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.",
+            "name": "action",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only rows at or after this instant (ISO 8601). Inclusive.",
+              "example": "2026-12-01T00:00:00Z"
+            },
+            "required": false,
+            "description": "Only rows at or after this instant (ISO 8601). Inclusive.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.",
+              "example": "2026-12-08T00:00:00Z"
+            },
+            "required": false,
+            "description": "Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.",
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100."
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One keyset page of the store’s audit rows, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such store, or the caller has no relationship to it (existence is not confirmed).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

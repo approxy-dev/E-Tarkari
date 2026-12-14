@@ -25,6 +25,7 @@ import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { BannersModule } from './modules/banners/banners.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { BatchesModule } from './modules/batches/batches.module.js';
@@ -94,6 +95,8 @@ import { RidersModule } from './modules/riders/riders.module.js';
     CategoriesModule,
     // T7.03. Banners: admin CRUD + the public carousel.
     BannersModule,
+    // T7.05. Audit browsing: admin trail + owner/manager store trail, read-only.
+    AuditModule,
     // T3.06. Products: store catalog CRUD + the public shelf.
     ProductsModule,
     InventoryModule,

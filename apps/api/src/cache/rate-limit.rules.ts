@@ -849,6 +849,20 @@ export const RATE_LIMITS = {
    * the wider `returnReads` its staff share).
    */
   adminReturnReads: { bucket: 'adminReturnReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin audit reads (T7.05): the whole trail, per admin at
+   * the admin-settings read bound. A page is bounded (keyset,
+   * limit capped at 100) but payloads are the heaviest read in
+   * the console, and a stolen admin session sweeping history
+   * should move at console speed, not export speed.
+   */
+  adminAuditReads: { bucket: 'adminAuditReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Store audit reads (T7.05): the owner/manager trail, per
+   * user at the store-settlement read bound — financial
+   * history, refreshed when a decision lands, not polled.
+   */
+  storeAuditReads: { bucket: 'storeAuditReads', key: 'user', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -640,3 +640,174 @@ before the API and e2e gates. One pinned-list test moved
 with the catalog it pins: the shared client's operation
 count (208 → 210); the role matrix's per-operation tests
 account for the rest of the e2e growth.
+
+---
+
+## 5. T7.05 — Audit browsing
+
+`GET /admin/audit` and `GET /stores/:id/audit`: one read-only
+keyset list shape over `audit_logs`, newest first
+(`created_at, id` descending; the BIGSERIAL id crosses as a
+string and rides the cursor as one, exact past JS number
+precision), in a new `modules/audit`. Migration
+`0018_audit_browsing_indexes.sql` adds the two missing indexes
+(§5.3). No new error code (90 codes stand): refusals are the
+guard's 401/403, the ownership 404, plain staff's 403 and
+`VALIDATION_ERROR` for bad filters/cursors. No audit row for
+browsing itself — reads are not consequential writes, and
+auditing the audit read would bury the trail in itself; the
+rate buckets (`adminAuditReads` and `storeAuditReads`, both
+60/min per user, the admin-settings and store-settlement read
+bounds) bound how fast a stolen session can sweep. OpenAPI
+regenerated (161 paths, 212 operations) with the shared
+client; role matrix gained the two allowed-role answers
+(admin trail 200, dummy store trail 404).
+
+Ground truth first: `audit_logs` is
+`id/actor_user_id/action/entity_type/entity_id/old_data/
+new_data/ip_address/created_at` — there is no metadata
+column, so `oldData`/`newData` are the whole payload story.
+Two writers, two vocabularies: API rows use the
+`AUDIT_ACTIONS` catalog with singular entity types, DB
+triggers (`audit_row_change()`) use the table name for both
+(`stores.update`, entity `stores`). `app_backend` already
+holds SELECT (and INSERT for the writers) with UPDATE/DELETE
+revoked (0002) plus the append-only trigger, so browsing
+needed no grant widening and no write endpoint exists
+anywhere for these rows.
+
+### 5.1 Filters: closed allowlists, half-open window
+
+`entityType`, `entityId`, `actorId`, `action`, `from`, `to`,
+`cursor`, `limit` — the same query on both lists, strict
+object, combinable. `action` and `entityType` are **enums of
+the whole vocabulary**: the catalog plus the fourteen
+trigger actions / eight trigger table names (110 actions, 29
+entity types), derived from the catalog so a future action is
+filterable the day its first writer lands. Unknown values
+are a 422, not an empty page: the vocabulary is closed,
+every historical row is in it (the catalog adopted the
+pre-catalog spellings, T2.18), and a typo silently answering
+"nothing happened" is the worst answer an audit surface can
+give. To derive the enums without pulling Nest into the
+OpenAPI export, the catalog moved to the pure
+`common/audit/audit-catalog.ts` (with `AUDIT_ENTITY_TYPES`
+now a runtime const the type derives from);
+`audit.service.ts` re-exports it, so no writer import moved.
+`from`/`to` are ISO instants, half-open (`from` inclusive,
+`to` exclusive, so adjacent windows tile), `from >= to` a
+422, and no span cap — the keyset page bounds the response
+and an entity's history legitimately spans years. The cursor
+is the exact `(created_at, id)` shape; garbage or another
+endpoint's cursor is the shared 422, never a restart.
+
+Rows carry an actor summary — id, role, current name, phone
+masked last-4 (the T7.01 compromise), null for system rows
+(jobs, webhooks) — and the payloads as stored. The stored
+`ip_address` never crosses: who acted and what changed is
+the browsing surface; the forensic IP stays in the table
+for ops.
+
+### 5.2 Redaction on read: the second net
+
+Write-side redaction is the control (§3 rule 8, 0017's
+trigger lists), but three gaps only the read can close:
+historical pre-0017 trigger rows still carry full
+name/email/phone/address/registration/vehicle values and the
+append-only trigger refuses rewriting them; whole-row trigger
+snapshots copy columns no API writer would audit
+(`offers.code`, the coupon value; `product_variants.barcode`);
+and a future writer bug must not turn a read endpoint into a
+secret leak. So payloads are walked deep (objects and
+arrays, depth-capped) and known secret/PII keys are replaced
+with `'[redacted]'` — replaced, not removed, so the reader
+sees the field existed and was withheld. Matching is exact
+PII/column names plus secret-family substrings (`password`,
+`token`, `secret`, `otp`, `hash`, `citizenship`, `license`,
+`account_ref`, `credential`, `idempotency`, …), with two
+exact exemptions keeping deliberate payloads legible:
+`support_phone` (published line, already masked in the
+`settings.update` payload) and licence-expiry dates. It is
+key-name matching, not content scanning — a secret under an
+innocuous key still crosses, which is why write discipline
+stays the control. The e2e plants a row with
+`password_hash`/`refreshToken`/`phone`/`citizenship_no_enc`/
+`account_ref` and proves none of the values reach the body.
+
+### 5.3 Store scope and indexes
+
+The store trail is owner + manager, plain staff 403 — the
+settlement-visibility rule (T6.09), because the trail
+carries settlement amounts, commission changes, staff
+decisions and admin reasons. Cross-store and missing are
+the hide-existence 404 (`assertStoreAccess`); an admin may
+read any store's trail with existence still judged.
+
+Scope is judged by the entity row's **current** ownership,
+one EXISTS per store-owned entity type: the store itself
+(both spellings; staff events are written against the store
+entity), products, variants (both), inventory thresholds
+(entity id is the product), stock batches, offers (both;
+platform offers have a null `store_id` and belong to no
+store), orders, and everything hanging off an order
+(payments — wallet top-ups have no order and stay out —
+refunds, returns, reviews, assignments), and settlements
+(both). Platform history (users, sessions, uploads,
+categories, riders, rider payouts, settings, banners) is
+never in scope; filtering the store list by one of those
+types answers an empty page, not an error. Current-row
+judgement loses nothing in the normal lifecycle — products,
+variants, offers and batches are soft-deleted/deactivated/
+discarded, orders/refunds/returns/settlements never deleted
+— and an entity row removed out of band drops out of the
+store scope while remaining in the admin list, the safe
+direction for a scope predicate to fail. Payload `storeId`
+copies were deliberately not trusted as a fallback: the
+join is the auditable definition.
+
+Indexes: 0001 already had `idx_audit_entity` and
+`idx_audit_actor`; the unfiltered, date-bounded and
+action-filtered walks had only the primary key and sorted
+the append-only table per page. 0018 adds
+`idx_audit_created (created_at DESC, id DESC)` and
+`idx_audit_action_created (action, created_at DESC, id
+DESC)`, both ending in the cursor tiebreaker so a page is an
+ordered index range scan. The store read rides
+`idx_audit_created` and judges scope through entity primary
+keys — a dedicated store index would need a store column
+the trail deliberately does not carry. Plain `CREATE INDEX`
+(migration transaction, pilot-sized table), write cost one
+entry per audit row, the trade the 0001 indexes already
+made. The 0018 SQL suite pins both index shapes, the 0001
+pair, the grant posture and the append-only trigger.
+
+### 5.4 Verification
+
+Exact results (the T7.01–T7.04 gate set plus `db:verify` for
+the migration): lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 3318 passed / 19 skipped
+(220 files; the Redis contract), API e2e 1491 passed (59
+files, `audit-browsing.e2e` 5 tests included), shared 85
+passed, `shared:check-i18n` 90 codes en+ne, `openapi:check`
+and `check:api-types` clean (161 paths, 212 operations),
+`db:verify` green — 18 migrations, SQL 349 passed across 17
+suites (0018 adds 5), hardening 47 checks, concurrency 13
+checks. The test database was recreated
+(`pnpm db:test-create`) before the API and e2e gates. The
+e2e performs the acceptance actions for real — settings
+PATCH (support phone flipped and restored in-test and in
+`afterAll`, the admin-settings precedent), banner create
+(inactive, deleted after), store approve — and finds each
+through entity/action/actor/date filters, decision row and
+trigger snapshot alike; walks a planted five-row set at
+`limit=2` exactly once newest-first; proves owner/manager
+scope against another store's product row and a platform
+settings row; and proves the planted-secret redaction.
+One environment note: the first e2e run lost ten suites to
+`ENOSPC` on the 512 MB `/tmp` tmpfs (Postgres root+data live
+there; a parallel shared-test run filled the rest) — the
+serial rerun above is the authoritative result, as with the
+global-state precedents. One pinned-list test moved with the
+catalog it pins: the shared client's operation count
+(210 → 212); the role matrix's per-operation tests account
+for the rest of the e2e growth.

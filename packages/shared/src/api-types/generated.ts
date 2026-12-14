@@ -16,6 +16,9 @@
  */
 
 export interface paths {
+  "/api/v1/admin/audit": {
+    get: operations["listAdminAudit"];
+  };
   "/api/v1/admin/banners": {
     get: operations["listAdminBanners"];
     post: operations["createBanner"];
@@ -379,6 +382,9 @@ export interface paths {
     get: operations["getStore"];
     delete: operations["deleteStore"];
     patch: operations["updateStore"];
+  };
+  "/api/v1/stores/{id}/audit": {
+    get: operations["listStoreAudit"];
   };
   "/api/v1/stores/{id}/batches/near-expiry": {
     get: operations["listNearExpiryBatches"];
@@ -1377,6 +1383,102 @@ export interface components {
        * A confirmed `rider_document` upload owned by the caller (upload and confirm through `/me/uploads` first). Another user’s upload, an unconfirmed one, or a different purpose is refused with the same 422.
        */
       uploadId: string;
+    };
+    /**
+     * Who acted, as a summary. The full profile is the admin user detail.
+     */
+    AuditActor: {
+      /**
+       * The actor’s current name (`Deleted user` after anonymisation).
+       */
+      fullName: string;
+      id: string;
+      /**
+       * Masked to the last four digits, e.g. `+977******4567`. Never the full number.
+       */
+      phoneMasked: string;
+      role: "admin" | "store_owner" | "store_staff" | "customer" | "rider";
+    };
+    /**
+     * One append-only audit row. Read-only: no endpoint creates, updates or deletes these.
+     */
+    AuditEntry: {
+      /**
+       * Catalog action (`store.approve`) or trigger snapshot (`stores.update`).
+       */
+      action: string;
+      actor: components["schemas"]["AuditActor"] & Record<string, unknown> | null;
+      /**
+       * When the row was written, ISO 8601 UTC.
+       */
+      createdAt: string;
+      /**
+       * The entity’s id; null where the entity has none (settings snapshots).
+       */
+      entityId: string | null;
+      /**
+       * What the row is about (`store`, or trigger `stores`).
+       */
+      entityType: string;
+      /**
+       * The audit row id (a BIGINT, carried as a string so it stays exact).
+       */
+      id: string;
+      /**
+       * State after / decision facts, as stored, redacted like `oldData`. Null when nothing was stored.
+       */
+      newData: Record<string, unknown> | null;
+      /**
+       * State before the event, as stored, with known secret/PII keys replaced by `[redacted]` on read. Null when nothing was stored.
+       */
+      oldData: Record<string, unknown> | null;
+    };
+    /**
+     * Audit-browsing filters. All optional and combinable; the page is newest first either way.
+     */
+    AuditListQuery: {
+      /**
+       * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
+       */
+      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+      /**
+       * Only rows this user acted in. System rows have no actor and never match.
+       */
+      actorId?: string;
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Only rows about this entity id (usually with `entityType`).
+       */
+      entityId?: string;
+      /**
+       * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
+       */
+      entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "upload" | "user" | "users" | "variant";
+      /**
+       * Only rows at or after this instant (ISO 8601). Inclusive.
+       */
+      from?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.
+       */
+      to?: string;
+    };
+    /**
+     * One keyset page of audit rows, newest first (`createdAt`, then `id`, both descending). No total: counting an append-only table per request is the cost keyset pagination exists to avoid.
+     */
+    AuditListResponse: {
+      items: Array<components["schemas"]["AuditEntry"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
     };
     /**
      * Available-orders query.
@@ -16735,6 +16837,102 @@ export interface operations {
     };
   };
   /**
+   * Browse the audit trail (admin)
+   *
+   * Admin only. Keyset pages over `audit_logs`, newest first, filterable by `entityType`/`entityId`, `actorId`, `action` and a half-open `from`/`to` instant window. `action` and `entityType` are closed allowlists spanning the API catalog (`store.approve`, entity `store`) and the DB-trigger snapshots (`stores.update`, entity `stores`); an unknown value is a 422, never an empty page. Payloads cross as stored with known secret/PII keys redacted on read; the actor is a summary with the phone masked last-4, null for system rows.
+   */
+  listAdminAudit: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
+         */
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        /**
+         * Only rows this user acted in. System rows have no actor and never match.
+         */
+        actorId?: string;
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Only rows about this entity id (usually with `entityType`).
+         */
+        entityId?: string;
+        /**
+         * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
+         */
+        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "upload" | "user" | "users" | "variant";
+        /**
+         * Only rows at or after this instant (ISO 8601). Inclusive.
+         */
+        from?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.
+         */
+        to?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One keyset page of audit rows, newest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AuditListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List banners (admin)
    *
    * Admin only. Keyset pages in carousel order (`sortOrder`, then creation time, then `id`), inactive and expired banners included. Filter by derived `state` (live/scheduled/expired/inactive) and/or `linkType`.
@@ -18733,6 +18931,115 @@ export interface operations {
       };
       /**
        * `LOCATION_REQUIRED` without a fresh pin, or `VALIDATION_ERROR` for a radius outside 100–50000 metres.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Browse a store’s audit trail
+   *
+   * The store’s owner and managers (and admins); plain staff answer 403, a caller with no relationship to the store answers 404. Only rows about the store’s own entities: the store itself (staff events included), its products, variants, inventory thresholds, stock batches, offers, orders and their payments, refunds, returns, reviews and assignments, and its settlements — judged by the entity row’s current ownership. Same filters, page shape and read-side redaction as the admin trail; filtering by a platform entity type (e.g. `settings`) answers an empty page.
+   */
+  listStoreAudit: {
+    parameters: {
+      path: {
+        /**
+         * The store id.
+         */
+        id: string;
+      };
+      query: {
+        /**
+         * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
+         */
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        /**
+         * Only rows this user acted in. System rows have no actor and never match.
+         */
+        actorId?: string;
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Only rows about this entity id (usually with `entityType`).
+         */
+        entityId?: string;
+        /**
+         * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
+         */
+        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "upload" | "user" | "users" | "variant";
+        /**
+         * Only rows at or after this instant (ISO 8601). Inclusive.
+         */
+        from?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * Only rows before this instant (ISO 8601). Exclusive, so `from`/`to` tile adjacent windows without overlap.
+         */
+        to?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One keyset page of the store’s audit rows, newest first.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AuditListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such store, or the caller has no relationship to it (existence is not confirmed).
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
         content: {
@@ -23897,6 +24204,7 @@ export const OPERATION_ROUTES = {
   initiateOrderPayment: { method: "POST", path: "/api/v1/me/orders/{id}/payments" },
   initiateWalletTopup: { method: "POST", path: "/api/v1/me/wallet/topup" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
+  listAdminAudit: { method: "GET", path: "/api/v1/admin/audit" },
   listAdminBanners: { method: "GET", path: "/api/v1/admin/banners" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
@@ -23923,6 +24231,7 @@ export const OPERATION_ROUTES = {
   listPublicBanners: { method: "GET", path: "/api/v1/banners" },
   listRiderAssignments: { method: "GET", path: "/api/v1/me/rider/assignments" },
   listRiderAvailableOrders: { method: "GET", path: "/api/v1/me/rider/available-orders" },
+  listStoreAudit: { method: "GET", path: "/api/v1/stores/{id}/audit" },
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   listStoreInventory: { method: "GET", path: "/api/v1/stores/{id}/inventory" },
   listStoreOffers: { method: "GET", path: "/api/v1/stores/{id}/offers" },

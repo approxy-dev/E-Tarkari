@@ -18,6 +18,7 @@ import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminRidersPaths } from './paths/admin-riders.paths.js';
 import { registerAdminQueuesPaths } from './paths/admin-queues.paths.js';
+import { registerAuditPaths } from './paths/audit.paths.js';
 import { registerAdminSettingsPaths } from './paths/admin-settings.paths.js';
 import { registerBannersPaths } from './paths/banners.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
@@ -73,6 +74,7 @@ import './schemas/rider.schema.js';
 import './schemas/settlement.schema.js';
 import './schemas/admin-settings.schema.js';
 import './schemas/admin-queues.schema.js';
+import './schemas/audit.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -146,6 +148,7 @@ function ensurePathsRegistered(): void {
   registerAdminSettingsPaths(registry);
   registerAdminQueuesPaths(registry);
   registerBannersPaths(registry);
+  registerAuditPaths(registry);
   pathsRegistered = true;
 }
 
