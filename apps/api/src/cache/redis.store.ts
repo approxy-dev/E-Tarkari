@@ -93,11 +93,15 @@ export class RedisCacheStore implements CacheStore {
     return this.client.get(this.k(key));
   }
 
-  async set(key: string, value: string, ttlSeconds: number): Promise<void> {
+  set(key: string, value: string, ttlSeconds: number): Promise<void> {
+    // Not `async`, deliberately: `assertTtl` must throw synchronously, the
+    // way `MemoryCacheStore` does. Inside an `async` method the same throw
+    // becomes a rejected promise, and a caller that does not await (or a
+    // contract test asserting a throw) never sees it (T11.01, first live run).
     assertTtl(ttlSeconds);
     // `EX` rather than `EXAT`: the TTL is relative to the server's clock, so a
     // skewed client clock cannot shorten or extend a window.
-    await this.client.set(this.k(key), value, 'EX', ttlSeconds);
+    return this.client.set(this.k(key), value, 'EX', ttlSeconds).then(() => undefined);
   }
 
   async del(key: string): Promise<void> {
@@ -109,15 +113,15 @@ export class RedisCacheStore implements CacheStore {
     return this.client.mget(keys.map((key) => this.k(key)));
   }
 
-  async incrWithTtl(key: string, ttlSeconds: number): Promise<number> {
+  incrWithTtl(key: string, ttlSeconds: number): Promise<number> {
+    // Synchronous `assertTtl`, as in `set` above.
     assertTtl(ttlSeconds);
-    const result = (await this.client.eval(
+    return this.client.eval(
       INCR_WITH_TTL,
       1,
       this.k(key),
       String(ttlSeconds * 1000),
-    )) as number;
-    return result;
+    ) as Promise<number>;
   }
 
   async ping(): Promise<boolean> {

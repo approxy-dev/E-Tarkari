@@ -13,13 +13,18 @@ import { RedisCacheStore } from './redis.store.js';
  * running them twice is the only way that stays true as both change.
  *
  * The Redis half is skipped when no server is reachable. That is deliberately a
- * skip and not a failure: the machine that runs the suite has no Redis until the
- * reboot, and a suite that cannot run locally is a suite nobody runs (R6). Where
- * it does run — CI with a service container, and the developer machine after the
- * reboot — it is the only thing that verifies the Lua script.
+ * skip and not a failure: a suite that cannot run locally is a suite nobody
+ * runs (R6). Where it does run — CI with a service container — it is the only
+ * thing that verifies the Lua script. Two guards keep the skip honest
+ * (T11.01): the probe runs at collection time (top-level await, like
+ * `jobs.integration.test.ts`), because `describe.skipIf` is evaluated when
+ * the suite is defined — probing in `beforeAll` meant the Redis half was
+ * skipped even with a live server; and when `TEST_REDIS_URL` is set
+ * explicitly (CI), an unreachable server fails the run instead of skipping.
  */
 
 const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
+const REDIS_REQUIRED = process.env.TEST_REDIS_URL !== undefined;
 
 /** Shared assertions: every adapter must pass all of these. */
 function contractTests(
@@ -157,29 +162,35 @@ contractTests('MemoryCacheStore', async () => new MemoryCacheStore());
 // Redis: the production adapter. Skipped without a reachable server.
 // ---------------------------------------------------------------------------
 
-let redisAvailable = false;
-
-beforeAll(async () => {
+async function probeRedis(): Promise<boolean> {
   const probe = new RedisCacheStore(REDIS_URL, 'test:');
   try {
     await probe.init();
-    redisAvailable = await probe.ping();
+    return await probe.ping();
   } catch {
-    redisAvailable = false;
+    return false;
   } finally {
     await probe.close();
   }
+}
 
-  if (!redisAvailable) {
-    // One line, not a wall: this is the expected state on a machine without
-    // Redis, and the reason the suite still has value without it.
-    console.warn(
-      `[cache] Redis at ${REDIS_URL} unreachable; the Redis adapter contract is skipped.`,
+// Collection-time probe: `describe.skipIf` reads this value when the suite
+// below is defined, so it must already be settled by then.
+const redisAvailable = await probeRedis();
+
+if (!redisAvailable) {
+  if (REDIS_REQUIRED) {
+    throw new Error(
+      `TEST_REDIS_URL is set (${REDIS_URL}) but Redis is unreachable; ` +
+        'refusing to skip the Redis adapter contract.',
     );
   }
-}, 15_000);
+  // One line, not a wall: this is the expected state on a machine without
+  // Redis, and the reason the suite still has value without it.
+  console.warn(`[cache] Redis at ${REDIS_URL} unreachable; the Redis adapter contract is skipped.`);
+}
 
-describe.skipIf(() => !redisAvailable)('RedisCacheStore', () => {
+describe.skipIf(!redisAvailable)('RedisCacheStore', () => {
   contractTests(
     'RedisCacheStore',
     async () => {

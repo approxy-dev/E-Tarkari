@@ -235,7 +235,12 @@ function dockerCompose(args) {
   });
 }
 
-const usingDocker = hasDocker() && composeFileExists();
+// ETARKARI_DB_NO_DOCKER=1 forces the local-server path even when Docker is
+// present. CI needs it (T11.01): the runner has Docker and the repo has a
+// compose file, so `db:verify` -> reset -> up would otherwise start a
+// compose PostGIS competing with the CI service container for port 5432,
+// and verify would test whichever database won the race.
+const usingDocker = process.env.ETARKARI_DB_NO_DOCKER !== '1' && hasDocker() && composeFileExists();
 
 // ---------------------------------------------------------------------------
 // Commands

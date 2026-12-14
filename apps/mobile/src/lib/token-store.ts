@@ -1,21 +1,19 @@
 /**
- * Token storage (T10.01) — behind an interface, because the package
- * that must back it is not installed yet.
+ * Token storage (T10.01 interface, T11.01 backing).
  *
  * HARD RULE (ROADMAP §12): bearer/refresh tokens never sit in
- * AsyncStorage or any other plaintext store. The correct backing is
- * `expo-secure-store` (iOS Keychain / Android Keystore), which is
- * NOT in apps/mobile/package.json and cannot be added in this
- * environment (pnpm install fails on this filesystem; see
- * docs/phase10-notes.md §1 for the exact package/version CI/T11.01
- * must add).
+ * AsyncStorage or any other plaintext store. The backing is
+ * `expo-secure-store` (iOS Keychain / Android Keystore), added to
+ * apps/mobile/package.json in T11.01 at the SDK-bundled version
+ * (docs/phase10-notes.md §1.1/§10.2). A cold start now restores the
+ * session through the `load()` call app-provider already made.
  *
- * Until then the only honest option with installed dependencies is
- * memory: tokens live for the process lifetime, a cold start lands
- * on login, and nothing secret is written to disk. Swapping in
- * secure store is a one-file change: implement {@link TokenStore}
- * over `expo-secure-store` and change {@link createTokenStore}.
- * Nothing else in the app touches storage for tokens.
+ * The module is loaded through the same guarded `require` seam as
+ * push/location/photo: where secure store is unavailable (web, or a
+ * build without the native module) the factory falls back to memory
+ * — tokens live for the process lifetime and nothing secret is
+ * written to a plaintext store as a substitute. Nothing else in the
+ * app touches storage for tokens.
  */
 
 export interface StoredSession {
@@ -39,7 +37,7 @@ export interface TokenStore {
   clear(): Promise<void>;
 }
 
-/** Process-lifetime store; see the file header for why this is interim. */
+/** Process-lifetime store; the fallback where secure store is unavailable. */
 export class InMemoryTokenStore implements TokenStore {
   private session: StoredSession | null = null;
 
@@ -58,12 +56,114 @@ export class InMemoryTokenStore implements TokenStore {
   }
 }
 
+/** The slice of `expo-secure-store` this file uses; injected in tests. */
+export interface SecureStoreModuleLike {
+  isAvailableAsync(): Promise<boolean>;
+  getItemAsync(key: string): Promise<string | null>;
+  setItemAsync(key: string, value: string): Promise<void>;
+  deleteItemAsync(key: string): Promise<void>;
+}
+
+const SESSION_KEY = 'etarkari.session.v1';
+
+declare const require: (id: string) => unknown;
+
+function loadSecureStoreModule(): SecureStoreModuleLike | null {
+  try {
+    // Guarded optional require, same pattern as expo-push-provider:
+    // Metro bundles a throwing stub when the native module is absent.
+    const loaded = require('expo-secure-store') as Partial<SecureStoreModuleLike> | null;
+    if (
+      loaded &&
+      typeof loaded.isAvailableAsync === 'function' &&
+      typeof loaded.getItemAsync === 'function' &&
+      typeof loaded.setItemAsync === 'function' &&
+      typeof loaded.deleteItemAsync === 'function'
+    ) {
+      return loaded as SecureStoreModuleLike;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The app-wide store. When `expo-secure-store` lands, this factory
- * returns the secure implementation and no caller changes.
+ * Keychain/Keystore-backed store. Every operation re-checks
+ * availability and degrades to the in-memory fallback rather than
+ * throwing into the auth flow: a device whose keystore is broken
+ * gets a process-lifetime session, not a crash or a plaintext copy.
+ * A stored value that no longer parses (shape changed across app
+ * versions) is treated as no session and cleared.
  */
-export function createTokenStore(): TokenStore {
-  return new InMemoryTokenStore();
+export class SecureStoreTokenStore implements TokenStore {
+  private readonly fallback = new InMemoryTokenStore();
+
+  constructor(private readonly secureStore: SecureStoreModuleLike) {}
+
+  private async available(): Promise<boolean> {
+    try {
+      return await this.secureStore.isAvailableAsync();
+    } catch {
+      return false;
+    }
+  }
+
+  async load(): Promise<StoredSession | null> {
+    if (!(await this.available())) return this.fallback.load();
+    let raw: string | null;
+    try {
+      raw = await this.secureStore.getItemAsync(SESSION_KEY);
+    } catch {
+      return this.fallback.load();
+    }
+    if (raw === null) return null;
+    try {
+      const parsed = JSON.parse(raw) as StoredSession;
+      if (
+        typeof parsed.accessToken !== 'string' ||
+        typeof parsed.refreshToken !== 'string' ||
+        typeof parsed.accessExpiresAt !== 'number' ||
+        typeof parsed.user?.id !== 'string'
+      ) {
+        throw new Error('stored session has an unexpected shape');
+      }
+      return parsed;
+    } catch {
+      await this.clear();
+      return null;
+    }
+  }
+
+  async save(session: StoredSession): Promise<void> {
+    if (!(await this.available())) return this.fallback.save(session);
+    try {
+      await this.secureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
+    } catch {
+      await this.fallback.save(session);
+    }
+  }
+
+  async clear(): Promise<void> {
+    await this.fallback.clear();
+    if (!(await this.available())) return;
+    try {
+      await this.secureStore.deleteItemAsync(SESSION_KEY);
+    } catch {
+      // Already gone or keystore unreachable: the in-memory copy is
+      // cleared either way, and logout must not fail on storage.
+    }
+  }
+}
+
+/**
+ * The app-wide store: secure store where the native module exists,
+ * memory where it does not (web). No caller changes either way.
+ */
+export function createTokenStore(
+  secureStore: SecureStoreModuleLike | null = loadSecureStoreModule(),
+): TokenStore {
+  return secureStore ? new SecureStoreTokenStore(secureStore) : new InMemoryTokenStore();
 }
 
 /** Shared instance so every module sees the same session. */

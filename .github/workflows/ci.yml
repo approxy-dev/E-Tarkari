@@ -1,5 +1,14 @@
 name: CI
 
+# T11.01 CI truth: a green run must mean the frozen lockfile installs
+# from a clean clone, every package lints/typechecks/tests, the Redis
+# contract suites actually run (not skip), the database suite passes
+# on PostgreSQL 15 and 16, and every app builds — including the
+# Android JS bundle. No repository secrets are needed: every
+# credential below is a published development placeholder for an
+# ephemeral service container, so pull requests from forks run the
+# full pipeline. See docs/phase11-notes.md §1 for the pipeline map.
+
 on:
   push:
     branches: [main]
@@ -10,16 +19,38 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
+  # Matches package.json "packageManager". Node comes from .nvmrc
+  # (kept identical to .node-version) in every job.
   PNPM_VERSION: "9.12.0"
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Job 1: install -> lint -> typecheck -> unit tests (Playbook 0.7)
+  # Job 1: install -> format -> lint -> typecheck -> unit tests, with a
+  # real Redis so the cache contract (19 tests) and the live BullMQ
+  # suite run instead of skipping. TEST_REDIS_URL is set explicitly:
+  # both suites fail the run if it is set but unreachable, so a broken
+  # service container can never masquerade as a green skip.
   # ---------------------------------------------------------------------------
   quality:
-    name: Lint, typecheck, unit tests
+    name: Lint, typecheck, unit tests (live Redis)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,8 +65,9 @@ jobs:
           # Single source of truth: the same version developers pin locally.
           node-version-file: .nvmrc
           cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install
+      - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
       - name: Build shared package
@@ -50,7 +82,20 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
-      - name: Unit tests
+      # Named explicitly, before the full unit run, so the log shows
+      # the count: 35 = 16 memory-adapter + 19 Redis-adapter contract
+      # tests, plus the live BullMQ suite. Update the count when the
+      # contract grows; a silent drop back to skipping fails here.
+      - name: Redis contract + live BullMQ (must not skip)
+        run: |
+          set -o pipefail
+          pnpm --filter @etarkari/api exec vitest run \
+            src/cache/cache-store.contract.test.ts \
+            src/modules/jobs/bullmq-job-runner.live.test.ts \
+            2>&1 | tee /tmp/redis-suites.log
+          grep -q "36 passed (36)" /tmp/redis-suites.log
+
+      - name: Unit tests (all packages)
         run: pnpm test
 
       # The document is committed, so a change that alters it must be reviewed
@@ -75,17 +120,24 @@ jobs:
       - name: Error-code dictionaries are complete (en + ne)
         run: pnpm shared:check-i18n
 
+      - name: Error-code table is current
+        run: pnpm docs:error-codes:check
+
       - name: Secret scan
         run: pnpm secrets:scan
 
   # ---------------------------------------------------------------------------
   # Job 2: the database suite on PostgreSQL 15 and 16 with PostGIS.
-  # Runs migrations, seeds, sql_tests_v5.sql, the least-privilege check and the
-  # concurrency races. Cold cache: a green run always means a real run.
+  # `pnpm db:verify` is the same command developers run: reset ->
+  # migrate -> seed -> SQL suites -> hardening -> concurrency races.
+  # ETARKARI_DB_NO_DOCKER=1 stops db.mjs from starting a compose
+  # PostGIS that would compete with the service container for 5432.
+  # Cold cache: a green run always means a real run.
   # ---------------------------------------------------------------------------
   database:
     name: Database (PostGIS ${{ matrix.pg }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -120,6 +172,7 @@ jobs:
       DB_OWNER_PASSWORD: etarkari_owner_dev_pw
       DB_APP_USER: app_backend
       DB_APP_PASSWORD: app_backend_dev_pw
+      ETARKARI_DB_NO_DOCKER: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -131,8 +184,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install
+      - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
       # `apps/api` imports `@etarkari/shared/constants`, which resolves to the
@@ -145,20 +199,8 @@ jobs:
       - name: Create the least-privilege role and extensions
         run: psql -v ON_ERROR_STOP=1 -d postgres -f db/init/01-extensions.sql
 
-      - name: Migrate
-        run: node scripts/db.mjs migrate
-
-      - name: Seed
-        run: node scripts/db.mjs seed
-
-      - name: SQL test suite
-        run: node scripts/db.mjs test
-
-      - name: Hardening check
-        run: node scripts/db.mjs hardening
-
-      - name: Concurrency tests
-        run: node scripts/db.mjs concurrency
+      - name: Database verify (reset, migrate, seed, SQL, hardening, concurrency)
+        run: pnpm db:verify
 
       # The API integration suite needs a real database and writes to it, so it
       # runs against its own freshly migrated database, never the seeded dev one.
@@ -167,3 +209,48 @@ jobs:
           node scripts/db.mjs test-create
           pnpm --filter @etarkari/api test:e2e
           pnpm --filter @etarkari/api exec vitest run test/db.service.integration.test.ts
+
+  # ---------------------------------------------------------------------------
+  # Job 3: production builds. `pnpm build` is turbo over every
+  # package (shared, api, web, admin, mobile web export); the Android
+  # export then proves the native JS bundle — guarded native-module
+  # requires included — bundles with the installed package set.
+  # Placeholder origins only: builds must not need a live API or any
+  # real credential.
+  # ---------------------------------------------------------------------------
+  build:
+    name: Builds + Android bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      EXPO_PUBLIC_API_URL: http://localhost:4000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build all packages
+        run: pnpm build
+
+      - name: Expo config resolves (plugins match installed packages)
+        working-directory: apps/mobile
+        run: npx expo config --type public > /dev/null
+
+      - name: Android JS bundle exports
+        working-directory: apps/mobile
+        run: |
+          npx expo export --platform android --output-dir dist-android
+          test -f dist-android/metadata.json
