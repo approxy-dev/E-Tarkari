@@ -39,14 +39,25 @@ Recruitment (Boss, in person beats any form):
       delivery fee, free-delivery threshold if any, settlement
       cadence (§4), spoilage/return handling, exit notice.
 - [ ] Owner registered through the real console flow, store created,
-      admin-approved. **Never** demo-seed a production store:
-      `pnpm db:seed` refuses production and
-      `pnpm db:seed-reference` seeds categories/settings only and
-      refuses a database containing demo rows.
+      admin-approved. **Never** demo-seed a production store: the
+      demo seed refuses production and is not in the api image; the
+      reference seed (categories/settings only, refuses a database
+      containing demo rows) runs from the api image on the deploy
+      host — `docker compose … run --rm … api node scripts/db.mjs
+seed-reference`, exact invocation in `deploy.md` §4.1. The
+      first admins are created the same way
+      (`node apps/api/dist-scripts/scripts/create-admin.js …`,
+      `data-protection.md` §5).
 - [ ] Catalog loaded with the owner: real products, bilingual names,
       variants/prices weighed against the shop's actual scale,
       opening stock counted physically, low-stock thresholds set.
-      Photos through the upload flow (product_image), not hotlinks.
+      Photos through the upload flow (product_image), not hotlinks —
+      or, where the owner has no photo yet, pick from the built-in
+      system default-image library (products/categories/store
+      logo+banner, searchable in English/Nepali/romanized Nepali;
+      `../default-images.md`) so the store looks complete from day
+      one, and replace with real photos as they are taken. A real
+      photo of the actual item always beats a default for trust.
 - [ ] Delivery fee tiers set for the real radius; min order set;
       store hours + holiday closure rehearsed (close/open toggle).
 - [ ] Staff accounts created for whoever packs (store_staff), each
@@ -182,7 +193,7 @@ sane waiver.
 | 5   | `deploy/.env.prod` + `deploy/.env.api` filled from templates, `chmod 600`, secrets generated per recipes _(pilot-critical)_                         | blocked-owner                                                          |
 | 6   | At signup verify: PostGIS extensions, `app_backend` role DDL, PITR ≥ 7 days, always-on compute, Nepal→region RTT measured                           | blocked-owner                                                          |
 | 7   | First staging deploy from a tag + rollback rehearsal on the host, then production; deploy smoke checklist (`deploy.md` §8) green _(pilot-critical)_ | proxied locally; blocked-owner on host                                 |
-| 8   | Production reference seed run (`pnpm db:seed-reference`) and demo data confirmed absent                                                             | done (script + refusal proven locally, §10); run on prod blocked-owner |
+| 8   | Production reference seed run from the api image (`node scripts/db.mjs seed-reference`, `deploy.md` §4.1) and demo data confirmed absent            | done (script + refusal proven locally, §10); run on prod blocked-owner |
 
 ### T11.04 Object storage (phase11-notes §4.4, `storage.md`)
 

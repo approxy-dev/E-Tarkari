@@ -39,6 +39,25 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# Light hardening for the application services (api/worker/web/admin/
+# caddy): no privilege escalation via setuid binaries, and no Linux
+# capabilities — none of them bind low ports inside the container
+# (Caddy binds 80/443 as the image's root user... see note on the
+# caddy service) or need raw sockets. db/redis are deliberately NOT
+# hardened this way: the postgres entrypoint chowns its data dir and
+# drops privileges itself (needs CHOWN/SETUID/SETGID on first boot)
+# and redis writes its AOF as its own user; cap_drop ALL there risks
+# a first-boot failure for little gain on an internal-only network.
+# Revisit with a staging boot proof before tightening further.
+# Image digests are intentionally not pinned here (tags only): pinning
+# needs registry access to resolve and a refresh cadence; that is an
+# owner/CI follow-up, not a silent edit.
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
 x-api-env: &api-env
   NODE_ENV: production
   PORT: "4000"
@@ -61,6 +80,14 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     logging: *default-logging
+    # Hardened like the app services, except it must keep
+    # NET_BIND_SERVICE to bind 80/443 inside the container.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     environment:
       WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env.prod}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:?set ADMIN_DOMAIN in deploy/.env.prod}
@@ -99,6 +126,7 @@ services:
         NEXT_PUBLIC_SENTRY_RELEASE: ${IMAGE_TAG}
     restart: unless-stopped
     logging: *default-logging
+    <<: *hardening
     environment:
       # SSR reaches the API over the frontend network; browsers use
       # the baked-in public origin above.
@@ -122,6 +150,7 @@ services:
         NEXT_PUBLIC_SENTRY_RELEASE: ${IMAGE_TAG}
     restart: unless-stopped
     logging: *default-logging
+    <<: *hardening
     networks: [frontend]
     deploy:
       resources:
@@ -136,6 +165,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     env_file: deploy/.env.api
+    <<: *hardening
     environment:
       <<: *api-env
       RUN_JOBS: "false"
@@ -160,6 +190,7 @@ services:
     restart: unless-stopped
     logging: *default-logging
     env_file: deploy/.env.api
+    <<: *hardening
     environment:
       <<: *api-env
       RUN_JOBS: "true"
@@ -185,6 +216,11 @@ services:
     image: etarkari-api:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
     restart: "no"
     logging: *default-logging
+    # One-shot: the api image HEALTHCHECK probes /health, which this
+    # process never serves — disable it so a long bootstrap is not
+    # reported unhealthy.
+    healthcheck:
+      disable: true
     environment:
       NODE_ENV: production
       PGHOST: db
@@ -208,6 +244,8 @@ services:
     image: etarkari-api:${IMAGE_TAG:?set IMAGE_TAG to the release tag}
     restart: "no"
     logging: *default-logging
+    healthcheck:
+      disable: true
     environment:
       NODE_ENV: production
       PGHOST: db

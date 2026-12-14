@@ -179,7 +179,17 @@ not for quiet deletion.
 ### Location partitions: the owner cron
 
 Monthly, as the owner role (`MIGRATION_DATABASE_URL` from the ops
-secret store):
+secret store). On the deploy host the script ships inside the api
+image — no repo checkout needed (exact invocation, incl. how the
+owner password is supplied for that one command: `deploy.md` §4.1):
+
+```bash
+docker compose --env-file deploy/.env.prod -f docker-compose.prod.yml run --rm \
+  -e MIGRATION_DATABASE_URL="postgres://etarkari_owner:${DB_OWNER_PASSWORD}@db:5432/etarkari" \
+  api sh scripts/partition-maintenance.sh
+```
+
+From a repo checkout with `psql` on PATH the equivalent cron line is:
 
 ```cron
 15 3 1 * * MIGRATION_DATABASE_URL=... /path/to/scripts/partition-maintenance.sh
@@ -289,13 +299,32 @@ password) exists only in development databases.
 
 ### First admin (handover checklist)
 
-1. On the ops host, with `MIGRATION_DATABASE_URL` set from the
-   secret store:
+1. On the deploy host, from the api image (no repo checkout or
+   pnpm needed; the compiled CLI is
+   `apps/api/dist-scripts/scripts/create-admin.js` in the image).
+   Owner credentials are supplied for this one command only, never
+   added to `deploy/.env.api` — full context in `deploy.md` §4.1:
+
+   ```bash
+   set -a; . deploy/.env.prod; set +a   # IMAGE_TAG + DB_OWNER_PASSWORD, shell only
+   docker compose --env-file deploy/.env.prod -f docker-compose.prod.yml run --rm \
+     -e NODE_ENV=production \
+     -e MIGRATION_DATABASE_URL="postgres://etarkari_owner:${DB_OWNER_PASSWORD}@db:5432/etarkari" \
+     api node apps/api/dist-scripts/scripts/create-admin.js \
+     --phone +97798XXXXXXXX --email <owner email> --name "<Full Name>" \
+     --confirm-production
+   ```
+
+   From a repo checkout the equivalent is
    `pnpm --filter @etarkari/api create-admin -- --phone +97798XXXXXXXX --email <owner email> --name "<Full Name>" --confirm-production`
+   with `MIGRATION_DATABASE_URL` set from the secret store. Same
+   code either way — the image entrypoint is compiled from
+   `apps/api/scripts/create-admin.ts` at image build.
    Password: prompted with echo off (or piped on stdin by
    provisioning automation); never an argument, never an env var.
    It must pass the password policy. Creation audits
    `auth.admin_created`.
+
 2. Sign in to the admin console with phone/email + password and
    **enrol TOTP immediately** (`POST /auth/console/totp/enroll/start`
    → confirm): console login is password + TOTP, and an

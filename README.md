@@ -36,12 +36,12 @@ COD smoke 25/25).
 
 | Package           | What it is                                                                                        | Status                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 180 paths / 231 operations; final counts in phase11-notes §11 |
+| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 182 paths / 233 operations; final counts in phase11-notes §11 |
 | `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                         |
 | `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                |
 | `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)        |
 | `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                       |
-| `db/`             | PostGIS schema (migrations `0001`–`0022`), demo + reference seeds, SQL test suite                 | 384 SQL checks, 49 hardening, 13 concurrency (`pnpm db:verify`)                          |
+| `db/`             | PostGIS schema (migrations `0001`–`0023`), demo + reference seeds, SQL test suite                 | 387 SQL checks (22 suites), 49 hardening, 13 concurrency (`pnpm db:verify`)              |
 
 What does **not** exist yet, so nobody goes looking for it: a
 deployed staging/production environment, real provider accounts
@@ -50,6 +50,13 @@ native-speaker-reviewed Nepali copy, signed policy/legal pages, a
 staffed support phone, or a real pilot store — see the go/no-go
 checklist above. Every adapter for those exists and is proven
 against stand-ins; none has touched the real service.
+
+Stores without photos still look complete from day one: a built-in
+**system default-image library** (38 WebP images — products,
+categories, store logo/banner — searchable in English, Nepali and
+romanized Nepali) ships in the API image and can be picked instead
+of uploading, then replaced with a real photo at any time
+([`docs/default-images.md`](docs/default-images.md)).
 
 Design decisions are recorded as ADRs in
 [`docs/decisions/`](docs/README.md); the API's own guide (run, env, auth
@@ -102,7 +109,7 @@ and they must never hold a working credential.
 
 ### `apps/api/.env`
 
-The API validates all 52 variables at boot (`src/config/env.schema.ts`) and
+The API validates all 79 variables at boot (`src/config/env.schema.ts`) and
 refuses to start if any is missing or malformed, naming the variables, never
 their values. The full table — defaults, production requirements and the
 cross-field refusals (no `DEV_FIXED_OTP`, no `SMS_PROVIDER=log`, no CORS
@@ -121,7 +128,7 @@ detects which is available; you use the same commands either way.
 ```powershell
 pnpm db:up            # roles + database + extensions
 pnpm db:status        # proves the app role can connect
-pnpm db:migrate       # applies db/migrations in order (0001-0022)
+pnpm db:migrate       # applies db/migrations in order (0001-0023)
 pnpm db:seed          # demo data; refuses when NODE_ENV=production
 pnpm db:seed-reference # production reference data only; refuses demo rows
 pnpm db:test          # SQL assertions; must report "0 failed"
@@ -140,14 +147,14 @@ the database** (drop schema, migrate, seed), so it is destructive by design
 and refuses to run when `NODE_ENV=production`:
 
 ```
-reset -> 22 migrations -> seed -> 384 SQL assertions (21 suites)
+reset -> 23 migrations -> seed -> 387 SQL assertions (22 suites)
       -> 49 least-privilege checks -> 13 concurrency races
 ```
 
 ## Run
 
 ```powershell
-pnpm dev           # API + admin, in parallel
+pnpm dev           # turbo: api + web + admin + mobile (+ shared watch), in parallel
 pnpm dev:api       # API only, http://localhost:4000
 pnpm dev:admin     # admin only, http://localhost:3001
 pnpm dev:web       # customer store, http://localhost:3000
@@ -182,10 +189,16 @@ commit both: `pnpm --filter @etarkari/api openapi:export`, then
 `pnpm --filter @etarkari/shared generate:api-types`.
 
 The same gates run in CI (`.github/workflows/ci.yml`): a quality job
-(frozen-lockfile install, format, lint, typecheck, tests incl. live Redis
-contract suites, OpenAPI and client drift checks, i18n checks, secret
-scan), a database job against PostGIS 15 and 16 that also runs the API
-e2e suite, and a build job. The first hosted run is still an owner
+(frozen-lockfile install, production dependency audit failing on
+high+, format, lint, typecheck, tests incl. live Redis contract
+suites, OpenAPI and client drift checks, i18n checks, secret scan),
+a database job against PostGIS 15 and 16 that also runs the API e2e
+suite and every `*.integration.test.ts` suite sequentially, a build
+job, and a docker job that builds the api/web/admin production
+images, validates `docker-compose.prod.yml` interpolation against
+dummy env files generated from the deploy templates, checks the
+operator entrypoints exist in the api image, and validates the
+Caddyfile. The first hosted run is still an owner
 action (phase11-notes §1.6) — pushes from the build environment are
 blocked, so CI is proven locally, not yet on GitHub.
 
@@ -203,7 +216,7 @@ apps/
 packages/
   shared/    the only place strings, money and enums may be defined; generated API client
 db/
-  migrations/  numbering: 0001 baseline … 0022 (forward-only)
+  migrations/  numbering: 0001 baseline … 0023 (forward-only)
   seeds/       demo data (never production)
   seeds-reference/  production reference data only
   tests/       SQL assertions + hardening + concurrency races

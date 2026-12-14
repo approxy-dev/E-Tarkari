@@ -1,14 +1,18 @@
 # Project documentation
 
-| Path                   | What it is                                                                                                                                                                                                                                      |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reference/`           | The supplied specification set: roadmap, playbook, project core, technology, review. **Input, not instructions.** Excluded from lint, format and secret scans. Prettier skip-lists this folder because the files are long and partly generated. |
-| `decisions/`           | Architecture Decision Records. One file per decision, numbered, immutable once accepted.                                                                                                                                                        |
-| `runbooks/`            | Operational procedures a person follows by hand.                                                                                                                                                                                                |
-| `PHASE2_AGENT_SPEC.md` | The Phase 2 spec (backend foundation and identity), reconciled against the repo. Historical once Phase 2 exits; the ADRs and READMEs are the living record.                                                                                     |
-| `phase2-notes.md`      | Phase 2 working notes: findings per task, §25 is the final verification and definition-of-done audit.                                                                                                                                           |
-| `ROADMAP.md`           | Phases 3–11 plan derived from the schema after Phase 2: stores/catalog, orders, payments, rider, management/notifications, web, console, mobile, launch. Task IDs `T3.01`–`T11.10`.                                                             |
-| `ops-jobs.md`          | Scheduled work: API maintenance jobs and the owner-role partition cron.                                                                                                                                                                         |
+| Path                                   | What it is                                                                                                                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decisions/`                           | Architecture Decision Records (0001–0024). One file per decision, numbered, immutable once accepted.                                                                                |
+| `runbooks/`                            | Operational procedures a person follows by hand (index below).                                                                                                                      |
+| `PHASE2_AGENT_SPEC.md`                 | The Phase 2 spec (backend foundation and identity), reconciled against the repo. Historical once Phase 2 exits; the ADRs and READMEs are the living record.                         |
+| `ROADMAP.md`                           | Phases 3–11 plan derived from the schema after Phase 2: stores/catalog, orders, payments, rider, management/notifications, web, console, mobile, launch. Task IDs `T3.01`–`T11.10`. |
+| `phase2-notes.md` … `phase11-notes.md` | Per-phase working notes and verification records: phase2 §25, phase8 §9, phase9 §10, phase10 §11, phase11 §§1–11 are the exit/final verification audits.                            |
+| `ops-jobs.md`                          | Scheduled work: API maintenance jobs and the owner-role partition cron.                                                                                                             |
+| `default-images.md`                    | System default-image library (38 WebP products/categories/store images): manifest, API, picking one instead of uploading.                                                           |
+| `api-completeness.md`                  | API surface completeness audit against the roadmap/spec.                                                                                                                            |
+| `nepali-review.md`                     | Native-speaker Nepali copy review packet (T11.08): what to review, glossary, sign-off record.                                                                                       |
+| `policy-signoff.md`                    | Owner policy/legal sign-off packet (T11.08): commission, delivery tariff, legal entity, support phone, retention.                                                                   |
+| `store-listing.md`                     | Bilingual store listing copy (Play first, App Store reuses it) and submission checklist (T11.06).                                                                                   |
 
 ## Decisions
 

@@ -3,8 +3,9 @@ name: CI
 # T11.01 CI truth: a green run must mean the frozen lockfile installs
 # from a clean clone, every package lints/typechecks/tests, the Redis
 # contract suites actually run (not skip), the database suite passes
-# on PostgreSQL 15 and 16, and every app builds — including the
-# Android JS bundle. No repository secrets are needed: every
+# on PostgreSQL 15 and 16, every app builds — including the Android
+# JS bundle — and the production Docker images build with a valid
+# compose file and Caddyfile. No repository secrets are needed: every
 # credential below is a published development placeholder for an
 # ephemeral service container, so pull requests from forks run the
 # full pipeline. See docs/phase11-notes.md §1 for the pipeline map.
@@ -69,6 +70,12 @@ jobs:
 
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+
+      # Production dependencies only, fail on high/critical advisories.
+      # Dev-tooling advisories are triaged separately and must not block
+      # a release; anything that ships in the images must.
+      - name: Dependency audit (production, high+)
+        run: pnpm audit --prod --audit-level high
 
       - name: Build shared package
         run: pnpm --filter @etarkari/shared build
@@ -210,13 +217,32 @@ jobs:
       - name: Database verify (reset, migrate, seed, SQL, hardening, concurrency)
         run: pnpm db:verify
 
-      # The API integration suite needs a real database and writes to it, so it
-      # runs against its own freshly migrated database, never the seeded dev one.
-      - name: API tests against a real database
+      # The API suites need a real database and write to it, so they run
+      # against their own freshly migrated database, never the seeded dev one.
+      - name: API e2e tests against a real database
         run: |
           node scripts/db.mjs test-create
           pnpm --filter @etarkari/api test:e2e
-          pnpm --filter @etarkari/api exec vitest run test/db.service.integration.test.ts
+
+      # ALL integration suites, not just db.service: audit, jobs, OTP
+      # repository/service, ownership and session suites prove trigger,
+      # queue and privilege behaviour only a real PostgreSQL can. They
+      # share etarkari_test, so file parallelism is off (the same reason
+      # vitest.e2e.config.ts disables it — that config's include only
+      # matches *.e2e.test.ts, hence the default config plus explicit
+      # sequential flags and the e2e timeouts here). The suites skip
+      # themselves when the database is unreachable, which is right
+      # locally and a false green here, so any "skipped" in the summary
+      # fails the step.
+      - name: API integration suites against a real database (must not skip)
+        working-directory: apps/api
+        run: |
+          set -o pipefail
+          pnpm exec vitest run --no-file-parallelism \
+            --testTimeout=30000 --hookTimeout=30000 \
+            test/*.integration.test.ts \
+            2>&1 | tee /tmp/integration-suites.log
+          ! grep -q "skipped" /tmp/integration-suites.log
 
   # ---------------------------------------------------------------------------
   # Job 3: production builds. `pnpm build` is turbo over every
@@ -262,3 +288,77 @@ jobs:
         run: |
           npx expo export --platform android --output-dir dist-android
           test -f dist-android/metadata.json
+
+  # ---------------------------------------------------------------------------
+  # Job 4: production images + compose + Caddyfile. The deploy shape
+  # (docker-compose.prod.yml, apps/*/Dockerfile, deploy/Caddyfile) is
+  # otherwise only exercised on the owner's host at first deploy —
+  # exactly when a broken Dockerfile or interpolation error costs the
+  # most. Dummy env files are generated from the committed templates
+  # in-job (every empty assignment filled, structurally-parsed values
+  # given well-formed dummies); no real secret exists here and the
+  # generated files are never committed (both are gitignored).
+  # ---------------------------------------------------------------------------
+  docker:
+    name: Production images, compose config, Caddyfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate dummy deploy env files from the templates
+        run: |
+          cp deploy/.env.prod.example deploy/.env.prod
+          cp deploy/.env.api.example deploy/.env.api
+          # Fill every still-empty assignment so no ${VAR:?} interpolation
+          # or env_file entry is blank; preset values (providers, flags)
+          # are left exactly as the templates ship them.
+          sed -i -E 's/^([A-Z][A-Z0-9_]*)=$/\1=ci-dummy-value/' \
+            deploy/.env.prod deploy/.env.api
+          # Values compose/Caddy parse structurally need well-formed
+          # dummies, not just non-empty ones: hostnames, an ACME email,
+          # and the image tag the smoke step below references.
+          for kv in \
+            IMAGE_TAG=ci \
+            WEB_DOMAIN=web.example.com \
+            ADMIN_DOMAIN=admin.example.com \
+            API_DOMAIN=api.example.com \
+            ACME_EMAIL=ci@example.com \
+            NEXT_PUBLIC_IMAGE_BASE_URL=https://images.example.com; do
+            key="${kv%%=*}"
+            sed -i "s|^${key}=.*|${kv}|" deploy/.env.prod
+          done
+
+      - name: Compose file interpolates and validates
+        run: |
+          docker compose version
+          docker compose --env-file deploy/.env.prod \
+            -f docker-compose.prod.yml config -q
+
+      - name: Build api, web and admin images
+        run: |
+          docker compose --env-file deploy/.env.prod \
+            -f docker-compose.prod.yml build api web admin
+
+      # The operator entrypoints the runbooks invoke inside the api
+      # image must exist and run there: create-admin (compiled to
+      # dist-scripts in the Dockerfile), the db CLI behind
+      # seed-reference/migrate/bootstrap, and partition maintenance.
+      # The dev-only db/init script (published development password)
+      # must NOT be in the image.
+      - name: Api image carries the operator entrypoints (and no dev init)
+        run: |
+          docker run --rm etarkari-api:ci \
+            node apps/api/dist-scripts/scripts/create-admin.js --help
+          docker run --rm --entrypoint sh etarkari-api:ci -c \
+            'test -f scripts/db.mjs \
+             && test -f scripts/partition-maintenance.sh \
+             && test -d db/seeds-reference \
+             && test ! -e db/init'
+
+      - name: Caddyfile validates
+        run: |
+          docker run --rm --env-file deploy/.env.prod \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
