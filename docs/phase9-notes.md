@@ -980,3 +980,192 @@ are untouched); the admin dashboard carries the queue cards.
   outcome) is copy-covered only; the smoke drove wallet
   refunds. Failed-delivery/stale-ready/support queues remain
   count-only until their worklists exist.
+
+---
+
+## 8. T9.08 — Admin platform UI
+
+Category tree editor, banners, typed platform settings, audit-log
+browser and the overview/riders/payments reports, on the Phase 3/5/7
+admin APIs as they stand. No API change, no new dependencies. Pure
+logic lives in `apps/admin/src/lib/platform.ts` (category tree/cycle/
+depth rules, banner link/window validation, the settings registry,
+audit filter building + payload redaction rendering, report ranges
+and CSVs); screens are `components/admin-categories.tsx`,
+`admin-banners.tsx`, `admin-settings.tsx`, `admin-audit.tsx`,
+`admin-reports.tsx` with a shared image-upload field
+(`admin-platform-shared.tsx`). Routes `/categories`, `/banners`,
+`/settings`, `/audit`, `/reports` replace their T9.01 placeholders;
+all five are admin-only in the nav registry, answer the forbidden
+panel to store roles typed by URL, and every endpoint re-checks
+server-side (smoke-proved 403s).
+
+### 8.1 Decisions where the roadmap was silent
+
+- **Settings forms are generated from a mirrored registry, not raw
+  JSON and not the API description.** `GET /admin/settings` returns
+  key/value/default/description/updatedAt/updatedBy but no type
+  metadata, so the control type and bounds live in a typed registry
+  in `lib/platform.ts` mirroring `admin-settings.rules.ts` (the
+  11-key catalog, in order) and the per-key Zod bounds
+  (`admin-settings.schema.ts`): boolean switches for
+  `cod_enabled`/`maintenance_mode`; percent inputs for the two
+  default commissions (0–100, ≤2 decimals, refuse-not-round) and
+  weight tolerance (0–50; the API sets no precision cap and the
+  weighing consumer judges milli-percent, so the form allows 3
+  decimals and refuses a fourth it would round); bounded integers
+  (accept timeout 5–1440, dispatch radius 100–50000, stale-ready
+  alert 5–240); a Nepali-mobile phone input for `support_phone`
+  (normalised to E.164, empty clears); an en/ne select for
+  `default_language`; and an Android+iOS dotted-triple pair for
+  `min_app_version`, saved together. Devanagari digits fold in every
+  numeric input. Unit tests pin the registry's key order/coverage:
+  a key the API returns that the registry does not know renders
+  read-only with an explanation (never an unsafe editor, never a
+  crash), and a registry key the API stops returning simply does
+  not render. Settings group by domain (availability, money
+  defaults, operations, apps/support); each save patches exactly
+  one key so the confirm and the audit row cover exactly what
+  changed; current value, seeded default and last-changed time
+  render beside each control. The dangerous availability toggles
+  (maintenance, COD) confirm through `DecisionConfirm` with the
+  consequence spelled out; other settings save directly.
+- **Categories: the flat list is walked whole and rendered as the
+  tree.** The admin list is keyset-paged flat (inactive included);
+  the screen walks it (bounded) and builds the three-level tree,
+  siblings in the API's order. The parent picker only offers
+  cycle/depth-safe parents (self/descendant and subtree-height
+  judged client-side exactly as the API judges them; the API
+  re-judges and its 422s are smoke-proved). Slug is optional on
+  create (derived, suffixed when taken) and editable on edit;
+  sort order is a bounded integer (blank appends on create);
+  the image rides the `category_image` grant → PUT → confirm flow
+  and attaches by `fileKey`, removable to `null`. Deactivate is
+  the DELETE with a confirm naming the subtree consequence;
+  reactivate is the PATCH back — children keep their own flags, so
+  the subtree restores exactly (smoke-proved against the public
+  tree). "Add subcategory" hides at level 3.
+- **Banners: image by upload id, link pair judged as a pair.**
+  The `banner_image` upload attaches by `imageUploadId` (the API's
+  shape; categories attach by `fileKey`), replaceable but never
+  clearable. Link types are the API's six; `category` links pick
+  from the admin category list, other entity links take the target
+  UUID, `url` is https-only with the API's exact rule mirrored
+  client-side, and the pair always travels together on PATCH so a
+  half-pair 422 cannot be constructed. Window bounds are Kathmandu
+  `datetime-local` values, either open-ended; state
+  (live/scheduled/expired/inactive) is the server's derived value,
+  badged with its label, never colour alone. The list filters by
+  state and link type and pages by cursor. Deactivate/activate and
+  delete both confirm; delete's copy names the permanence and the
+  audit record.
+- **Audit browser: closed vocabularies, inclusive days, redacted
+  detail.** Action/entity-type selects offer exactly the API's
+  allowlists (catalog + DB-trigger spellings, mirrored in
+  `lib/platform.ts` and pinned by tests); entity/actor ids are
+  UUID-validated client-side; the UI's inclusive Kathmandu days
+  become the API's half-open instants (`to` = midnight after the
+  last day). Rows page by cursor, newest first, and expand to
+  before/after key/value lines rendered as the API redacts them —
+  plus a console-side second net that withholds secret-shaped keys
+  if one ever crosses (the server's key families, mirrored and
+  unit-tested). The actor renders as name/role/masked phone, or
+  "System"; there is no write path. The support-issues queue card
+  (T9.07) now has its drill-down: filter `action=order.report_issue`.
+- **Reports: one range, three tabs, server totals, client CSV.**
+  The T9.05 sales pattern: Kathmandu-day range with last-7/30/90
+  presets, 366-day cap validated client-side, money rendered from
+  the server's decimal strings and never recomputed. Overview
+  labels the placed vs delivered cohorts (the two delivered counts
+  can differ, and the copy says why); riders and payments label
+  their current values (COD outstanding, pending refunds, wallet
+  liability, reconciliation findings) as current beside the range,
+  with truncated lists saying so. Each tab downloads a client CSV
+  of the already-fetched rows (roadmap exit note; no export
+  endpoint). Reconciliation findings render in full — mismatched
+  orders/wallets and stale refunds — report-only, as the API
+  intends.
+- i18n: `console.platform.*` (common/categories/banners/settings/
+  audit/reports, including per-setting label+help for all 11 keys)
+  in en+ne; Nepali machine-written and unreviewed, as before.
+  Order/payment/refund status and role labels reuse the existing
+  console dictionaries rather than duplicating them.
+
+### 8.2 Gaps recorded, not faked
+
+- **No settings type metadata on the wire.** The registry mirror is
+  the workaround; publishing control metadata from the API catalog
+  would let the console drop the mirror, at the cost of an API
+  change this task did not need. The drift behaviour is deliberate:
+  unknown key → read-only panel, missing key → absent.
+- **Banner entity links have no pickers except category.** Product/
+  store/offer targets are UUID inputs (existence is judged
+  server-side, 422 `link_target_not_found`); building three more
+  search pickers was not justified for a marketing link field.
+  Category got a picker because the list is already whole.
+- **Reports have no export endpoint** (client CSV only) and the
+  riders/payments finding lists stay capped at the API's 100 with
+  the true count shown.
+
+### 8.3 Verification (exact counts)
+
+- Admin unit tests: **193 passed** (12 files; 25 new in
+  `platform.test.ts` — tree build/depth/orphans, cycle+depth parent
+  rules and picker options, category draft validation incl.
+  Devanagari sort digits and create/update body shaping, banner
+  https-URL rule, link-pair/window/sort validation, Kathmandu
+  window instants, link-pair-together updates, settings registry
+  key order/coverage drift, per-key parse bounds incl.
+  refuse-extra-decimals, phone normalisation, version pairs,
+  audit vocabularies/filter validation/half-open day queries,
+  secret-key withholding, report range/preset rules and CSV
+  totals, platform i18n coverage en+ne).
+- Repo-wide `pnpm lint` (6/6; admin hardcoded-string gate ok, 75
+  tsx files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne). Admin
+  build green: `/categories` 227 kB, `/reports` 227 kB,
+  `/settings` 226 kB first load (banners/audit in the same band);
+  console restarted on the new build, all five routes 200, unknown
+  section still 404. Prettier clean on changed files.
+- Live API smoke (scripted HTTP with the console `Origin` header,
+  exact calls the UI makes, **86 passed, 0 failed**): CLI admin →
+  enrollment-required login → TOTP enroll → owner/store approve/
+  open/tier/product/variant/restock → staff + customer fixtures →
+  category image grant/PUT/confirm → root/child/grandchild create
+  (slug derived, image attached) → **level-4 create 422, cycle
+  reparent 422, taken slug 409 `SLUG_TAKEN`** → edit name/sort →
+  parent filter → public tree nested → deactivate hides subtree
+  publicly → reactivate restores it → banner image grant/PUT/
+  confirm → live banner (category link) on the public carousel →
+  **http link 422** → scheduled https banner → state filters →
+  title edit → deactivate drops it from the carousel → reactivate
+  → delete scheduled banner → 404 → settings read (**11 keys,
+  catalog order**) → safe key change/verify/restore →
+  **radius 99, commission 12.555 and unknown key all 422** →
+  support phone set → public config publishes it → restored →
+  **maintenance on → `GET /app/config` `maintenance: true` →
+  customer order placement 503 `MAINTENANCE_MODE` → admin settings
+  read still 200 → toggle off in `finally` → config restored →
+  order placement 201 (total 250.00)** → audit
+  `action=settings.update` finds the toggles with `support_phone`
+  masked (full number absent) → entityType+actorId filters →
+  Kathmandu-day range finds the category creates → unknown action
+  422 → cursor pages disjoint → no unredacted secret-shaped keys →
+  overview today (status/role cohorts sum exactly to totals) →
+  riders today (summary + capped rows) → payments today (**net =
+  collected − refunds exact to the paisa**, findings sum exact) →
+  inverted and over-long ranges 422 → **staff 403 on all seven
+  platform reads plus category create and settings PATCH, owner
+  403 on settings** → cleanup deactivates the smoke banner and
+  category tree, final config maintenance off. One earlier attempt
+  died on a smoke-script bug before the maintenance section (state
+  verified safe, config untouched); its leftover live banner and
+  category tree were deactivated afterwards. Smoke fixtures remain
+  in the dev DB, as before; maintenance and the support phone were
+  restored exactly.
+- Not verified: real-browser interaction (no browser here) —
+  switch/confirm focus, file picker, tab keyboard behaviour and
+  form rendering are covered by the pure-logic tests plus the HTTP
+  smoke of the exact endpoints; a human pass over the five screens
+  (including toggling maintenance and watching the web store, and
+  typing an admin URL as staff) is still worth doing.

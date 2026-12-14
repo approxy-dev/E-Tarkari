@@ -2724,6 +2724,360 @@
         "netAfterRefunds": "Net after refunds",
         "pendingRefund": "Pending refunds"
       }
+    },
+    "platform": {
+      "common": {
+        "loading": "Loading…",
+        "empty": "Nothing here yet.",
+        "active": "Active",
+        "inactive": "Inactive",
+        "edit": "Edit",
+        "noChanges": "Nothing changed, so nothing was saved.",
+        "imageUploading": "Uploading image…",
+        "imageInvalid": "Choose a JPEG, PNG or WebP image up to 5 MiB.",
+        "imageRemove": "Remove image",
+        "imageReplace": "Replace image"
+      },
+      "categories": {
+        "title": "Categories",
+        "subtitle": "The public category tree, three levels deep. An inactive category hides its whole subtree from shoppers; reactivating it restores the subtree exactly.",
+        "newCategory": "New category",
+        "newChild": "Add subcategory",
+        "createTitle": "Create category",
+        "editTitle": "Edit {name}",
+        "nameEn": "Name (English)",
+        "nameNe": "Name (Nepali)",
+        "slug": "Slug",
+        "slugHelpCreate": "Optional. Leave blank to derive it from the English name; a number may be added if it is taken.",
+        "slugHelpEdit": "Lowercase letters, digits and single hyphens, 3–80 characters. Clients key on the category id, not the slug.",
+        "parent": "Parent category",
+        "parentRoot": "No parent (top level)",
+        "parentHelp": "Only parents that keep the tree within three levels and create no cycle are offered.",
+        "sortOrder": "Sort order",
+        "sortHelp": "Order among siblings. Leave blank when creating to append after the current siblings.",
+        "isActive": "Active (visible to shoppers)",
+        "image": "Image",
+        "imageHelp": "JPEG, PNG or WebP up to 5 MiB. Optional.",
+        "level": "Level {depth}",
+        "deactivate": "Deactivate",
+        "reactivate": "Reactivate",
+        "confirmDeactivateTitle": "Deactivate {name}?",
+        "confirmDeactivateHelp": "The category and its whole subtree disappear from the public tree and store catalogs. Nothing is deleted: children keep their own active flags, and reactivating this category restores the subtree exactly.",
+        "confirmReactivateTitle": "Reactivate {name}?",
+        "confirmReactivateHelp": "The category returns to the public tree, with any children that are themselves active.",
+        "savedCreated": "Category {name} created.",
+        "savedUpdated": "Category {name} saved.",
+        "savedDeactivated": "Category {name} deactivated.",
+        "savedReactivated": "Category {name} reactivated.",
+        "validation": {
+          "nameRequired": "Both names are required (1–100 characters). A missing Nepali name is never copied from English.",
+          "slugInvalid": "Use lowercase letters, digits and single hyphens, 3–80 characters.",
+          "sortInvalid": "Sort order must be a whole number from 0 to 100000.",
+          "parentInvalid": "That parent would create a cycle or push the tree past three levels."
+        }
+      },
+      "banners": {
+        "title": "Banners",
+        "subtitle": "The home-screen carousel. A banner shows only while it is active and inside its window; deactivating is reversible, deleting is not.",
+        "newBanner": "New banner",
+        "createTitle": "Create banner",
+        "editTitle": "Edit {name}",
+        "titleEn": "Title (English)",
+        "titleNe": "Title (Nepali)",
+        "image": "Image",
+        "imageHelp": "Required. JPEG, PNG or WebP up to 5 MiB. The image can be replaced but never removed.",
+        "linkType": "Tap opens",
+        "linkTypeOption": {
+          "none": "Nothing",
+          "product": "A product",
+          "category": "A category",
+          "store": "A store",
+          "offer": "An offer",
+          "url": "An external web address"
+        },
+        "linkTarget": "Link target",
+        "linkTargetHelpEntity": "The id of the product, category, store or offer. It must exist.",
+        "linkTargetHelpUrl": "An https address only — no http, no credentials in the address.",
+        "sortOrder": "Sort order",
+        "sortHelp": "Carousel order. Leave blank when creating to append after the current banners; a negative value pins ahead.",
+        "startsAt": "Starts showing (Kathmandu time)",
+        "endsAt": "Stops showing (Kathmandu time)",
+        "windowHelp": "Either bound may be left empty for an open-ended banner. The end must be after the start.",
+        "isActive": "Active",
+        "state": {
+          "live": "Live",
+          "scheduled": "Scheduled",
+          "expired": "Expired",
+          "inactive": "Inactive"
+        },
+        "filterState": "State",
+        "filterLinkType": "Link type",
+        "windowOpen": "No window bound",
+        "windowFrom": "From {starts}",
+        "windowUntil": "Until {ends}",
+        "windowRange": "{starts} to {ends}",
+        "deactivate": "Deactivate",
+        "activate": "Activate",
+        "delete": "Delete",
+        "confirmDeactivateTitle": "Deactivate {name}?",
+        "confirmDeactivateHelp": "The banner leaves the carousel immediately, whatever its window says. It stays here and can be reactivated.",
+        "confirmDeleteTitle": "Delete {name}?",
+        "confirmDeleteHelp": "The banner row is removed permanently. The audit log keeps the record of the deletion. Deactivating instead is reversible.",
+        "savedCreated": "Banner {name} created.",
+        "savedUpdated": "Banner {name} saved.",
+        "savedDeleted": "Banner {name} deleted.",
+        "savedDeactivated": "Banner {name} deactivated.",
+        "savedActivated": "Banner {name} activated.",
+        "emptyFiltered": "No banners match this filter.",
+        "validation": {
+          "titleRequired": "Both titles are required (1–150 characters). A missing Nepali title is never copied from English.",
+          "imageRequired": "A banner image is required.",
+          "linkUrlInvalid": "Enter a valid https address without credentials.",
+          "linkTargetInvalid": "Enter the target's id (a UUID).",
+          "sortInvalid": "Sort order must be a whole number from -100000 to 100000.",
+          "windowInvalid": "Enter a real date and time; the end must be after the start."
+        },
+        "confirmActivateTitle": "Activate {name}?",
+        "confirmActivateHelp": "The banner returns to the carousel whenever its window is open."
+      },
+      "settings": {
+        "title": "Platform settings",
+        "subtitle": "Typed controls for every allowlisted setting. Changes apply immediately — the apps read them on their next config fetch, with no cache to bust. Each save writes one key and is recorded in the audit log.",
+        "groups": {
+          "availability": "Availability",
+          "money": "Money defaults",
+          "operations": "Operations",
+          "app": "Apps and support"
+        },
+        "key": {
+          "cod_enabled": {
+            "label": "Cash on delivery",
+            "help": "When off, checkout hides cash on delivery and COD order placement is refused. Orders already placed are unaffected."
+          },
+          "maintenance_mode": {
+            "label": "Maintenance mode",
+            "help": "When on, the apps show a maintenance screen and new order placement is refused (503) while in-flight work drains. Admin and store operations keep working."
+          },
+          "default_store_commission_pct": {
+            "label": "Default store commission (%)",
+            "help": "Copied to each new store at creation. Existing stores keep their own rate; change those per store."
+          },
+          "default_rider_commission_pct": {
+            "label": "Default rider commission (%)",
+            "help": "The share of the delivery fee a new rider keeps, copied at rider creation. Existing riders keep their own rate."
+          },
+          "weight_tolerance_pct": {
+            "label": "Weight tolerance (%)",
+            "help": "COD items may be packed up to this percent above the ordered quantity. Prepaid orders always allow 0."
+          },
+          "order_accept_timeout_minutes": {
+            "label": "Order accept timeout (minutes)",
+            "help": "How long a store has to accept a pending order before it is auto-cancelled."
+          },
+          "dispatch_radius_m": {
+            "label": "Dispatch radius (metres)",
+            "help": "Online riders within this distance of the store are offered a ready order."
+          },
+          "stale_ready_order_alert_minutes": {
+            "label": "Stale ready-order alert (minutes)",
+            "help": "How long an order may sit ready with no rider before operations is alerted and dispatch retries."
+          },
+          "support_phone": {
+            "label": "Support phone",
+            "help": "Published in the apps and on the public config. A Nepali mobile number; leave empty to hide the call action everywhere."
+          },
+          "default_language": {
+            "label": "Default language",
+            "help": "Language for new users and first launch."
+          },
+          "min_app_version": {
+            "label": "Minimum app version",
+            "help": "Force-update gate for the mobile apps. Both platforms are saved together so one cannot be reset by omission."
+          }
+        },
+        "on": "On",
+        "off": "Off",
+        "current": "Current: {value}",
+        "defaultValue": "Default: {value}",
+        "lastChanged": "Last changed {time}",
+        "neverChanged": "Never changed (seeded default)",
+        "save": "Save setting",
+        "saved": "Setting {name} saved.",
+        "boundsHint": "Between {min} and {max}.",
+        "percentHint": "Between {min} and {max}, up to {decimals} decimal places. Extra decimals are refused, never rounded.",
+        "versionAndroid": "Android version",
+        "versionIos": "iOS version",
+        "languageEn": "English",
+        "languageNe": "Nepali",
+        "unknownTitle": "Unrecognised setting: {key}",
+        "unknownHelp": "The API returned a setting this console does not know how to edit safely, so it is shown read-only. Update the console before changing it; nothing here can write it.",
+        "confirmMaintenanceOnTitle": "Turn maintenance mode on?",
+        "confirmMaintenanceOnHelp": "The web store and mobile apps will show a maintenance screen on their next config fetch, and new order placement will be refused with 503 while in-flight orders drain. You can turn it off again here at any time.",
+        "confirmMaintenanceOffTitle": "Turn maintenance mode off?",
+        "confirmMaintenanceOffHelp": "The apps will stop showing the maintenance screen on their next config fetch and new orders will be accepted again.",
+        "confirmCodOffTitle": "Turn cash on delivery off?",
+        "confirmCodOffHelp": "Checkout will hide cash on delivery and COD order placement will be refused. Customers will need wallet or online payment. Orders already placed are unaffected.",
+        "confirmCodOnTitle": "Turn cash on delivery on?",
+        "confirmCodOnHelp": "Checkout will offer cash on delivery again and COD orders will be accepted.",
+        "validation": {
+          "numberInvalid": "Enter a number inside the allowed range, with no extra decimal places.",
+          "phoneInvalid": "Enter a valid Nepali mobile number, or leave it empty to clear.",
+          "versionInvalid": "Enter dotted version triples like 1.2.0 for both platforms.",
+          "enumInvalid": "Choose one of the listed values."
+        }
+      },
+      "audit": {
+        "title": "Audit log",
+        "subtitle": "Every platform decision and trigger snapshot, newest first. Payloads are shown as the API redacts them — secrets and personal data never cross. This log is append-only; nothing here can edit it.",
+        "filterAction": "Action",
+        "filterEntityType": "Entity type",
+        "filterEntityId": "Entity id",
+        "filterActorId": "Actor id",
+        "filterFrom": "From day (Kathmandu)",
+        "filterTo": "To day (Kathmandu)",
+        "allActions": "All actions",
+        "allEntityTypes": "All entity types",
+        "entityIdHelp": "Optional. The UUID of the store, order, user… the row is about.",
+        "actorIdHelp": "Optional. The UUID of the user who acted. System rows have no actor and never match.",
+        "dateHelp": "Whole Kathmandu days, both ends included. Leave empty for no bound.",
+        "apply": "Apply filters",
+        "clear": "Clear filters",
+        "emptyFiltered": "No audit rows match these filters.",
+        "systemActor": "System",
+        "action": "Action",
+        "entity": "Entity",
+        "entityId": "Entity id",
+        "actor": "Actor",
+        "time": "Time",
+        "oldData": "Before",
+        "newData": "After / decision",
+        "noData": "Nothing stored.",
+        "redacted": "[redacted]",
+        "validation": {
+          "actionUnknown": "That action is not in the audit vocabulary.",
+          "entityTypeUnknown": "That entity type is not in the audit vocabulary.",
+          "entityIdInvalid": "Entity id must be a UUID.",
+          "actorIdInvalid": "Actor id must be a UUID.",
+          "dateInvalid": "Enter real calendar days.",
+          "rangeInverted": "The from day must not be after the to day."
+        }
+      },
+      "reports": {
+        "title": "Reports",
+        "subtitle": "Platform totals by whole Kathmandu days, computed by the server. Figures marked current are live values beside the range, not range values.",
+        "tabs": {
+          "overview": "Overview",
+          "riders": "Riders",
+          "payments": "Payments"
+        },
+        "from": "From",
+        "to": "To",
+        "apply": "Show report",
+        "presets": {
+          "last7": "Last 7 days",
+          "last30": "Last 30 days",
+          "last90": "Last 90 days"
+        },
+        "rangeHelp": "Whole Asia/Kathmandu days, both ends included, at most 366 days.",
+        "downloadCsv": "Download CSV",
+        "totalsTitle": "Totals for {from} to {to}",
+        "count": "Count",
+        "amount": "Amount",
+        "current": "current",
+        "validation": {
+          "dateInvalid": "Enter real calendar days.",
+          "rangeInverted": "The from day must not be after the to day.",
+          "rangeTooLong": "The range may not exceed 366 days."
+        },
+        "overview": {
+          "gmv": "GMV (delivered)",
+          "gmvHelp": "Delivered merchandise value: goods after store-funded discounts plus packaging, without delivery fees or tax.",
+          "averageOrderValue": "Average order value",
+          "deliveredOrders": "Delivered orders",
+          "totalOrders": "Orders placed",
+          "cancellationRate": "Cancellation rate",
+          "commissionEarned": "Commission earned",
+          "deliveryMargin": "Delivery margin",
+          "refundsProcessed": "Refunds processed",
+          "refundsCount": "{count} refunds",
+          "newUsers": "New users",
+          "newStores": "New stores",
+          "newRiders": "New riders",
+          "ordersByStatus": "Orders placed, by current status",
+          "ordersByStatusHelp": "The placed cohort: orders placed in the range, by the status they are in now. Delivered orders above are the delivered cohort, so the two delivered counts can differ.",
+          "newUsersByRole": "New users by role",
+          "status": "Status",
+          "role": "Role"
+        },
+        "riders": {
+          "deliveries": "Deliveries",
+          "earnings": "Rider earnings",
+          "activeRiders": "Active riders",
+          "codOutstanding": "COD outstanding (current)",
+          "codOutstandingHelp": "Cash riders still hold right now, whenever it was collected — a liability now, not a range figure.",
+          "ridersWithCod": "Riders holding COD (current)",
+          "tableTitle": "Riders with deliveries in range or COD outstanding",
+          "rider": "Rider",
+          "truncated": "Showing {shown} of {total} riders. Narrow the range for the rest.",
+          "empty": "No rider delivered in this range and none holds COD cash."
+        },
+        "payments": {
+          "orderPaymentsCollected": "Order payments collected",
+          "walletTopupsCollected": "Wallet top-ups collected",
+          "refundsProcessed": "Refunds processed",
+          "netCollected": "Net collected",
+          "pendingRefunds": "Pending refunds (current)",
+          "pendingRefundsCount": "{count} waiting",
+          "walletLiability": "Wallet liability (current)",
+          "walletCount": "{count} wallets",
+          "paymentsTitle": "Payments created in range",
+          "refundsTitle": "Refunds queued in range",
+          "walletTitle": "Wallet movements in range",
+          "method": {
+            "cod": "Cash on delivery",
+            "esewa": "eSewa",
+            "khalti": "Khalti",
+            "wallet": "Wallet"
+          },
+          "purpose": {
+            "order": "Order",
+            "wallet_topup": "Wallet top-up"
+          },
+          "walletReason": {
+            "topup": "Top-up",
+            "order_payment": "Order payment",
+            "refund": "Refund",
+            "store_credit": "Store credit",
+            "payout": "Payout",
+            "adjustment": "Adjustment"
+          },
+          "credits": "Credits",
+          "debits": "Debits",
+          "net": "Net",
+          "emptySection": "Nothing in this range.",
+          "reconciliationTitle": "Money reconciliation (current)",
+          "reconciliationHelp": "Computed live beside the range: stored statuses and balances checked against the money rows. Report-only — nothing here auto-fixes a status or a balance.",
+          "noFindings": "No findings. Every checked status and balance agrees with its money rows.",
+          "findings": "{count} findings",
+          "orderMismatches": "Order payment-status mismatches",
+          "walletMismatches": "Wallet balance mismatches",
+          "staleRefunds": "Refunds pending over 48 hours",
+          "orderNumber": "Order #{number}",
+          "expected": "Expected",
+          "actual": "Stored",
+          "orderTotal": "Order total",
+          "paidTotal": "Paid",
+          "refundedTotal": "Refunded",
+          "user": "User",
+          "balance": "Balance",
+          "noBalance": "No wallet row",
+          "ledgerSum": "Ledger sum",
+          "difference": "Difference",
+          "refund": "Refund",
+          "ageHours": "{hours} hours waiting",
+          "truncated": "List capped; the count above is the true total."
+        }
+      }
     }
   }
 }
