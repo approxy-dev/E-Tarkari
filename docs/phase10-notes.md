@@ -293,3 +293,150 @@ web` bundles all routes with the guarded require (stub-throw
 - Not verified: on-device permission prompt and real Expo token
   issuance (package absent), push delivery (server provider stub,
   no credentials), native rendering/bundle.
+
+---
+
+## 3. T10.03 — Customer discovery
+
+Location permission + manual pin, home (banners, categories,
+nearby stores), store list/search, store catalog/search, product
+detail, favorites — same ranking/states as web T8.03/T8.04 (API
+order rendered verbatim; serviceable buckets then distance with a
+pin, rating order without). No API change: `GET /banners`,
+`GET /categories`, `GET /stores` (pin/query/category/cursor),
+`GET /stores/by-id/{id}`, `GET /stores/{id}/catalog`,
+`GET /products/{id}`, `GET /offers/{id}`, favorites CRUD and the
+cart writes already carry everything.
+
+### 3.1 Dependency gap: expo-location (read first)
+
+`expo-location` is **not installed** and `pnpm install/add`
+remains forbidden here (EPERM, §1.1). Exact version from the
+installed SDK's `expo/bundledNativeModules.json`:
+**`expo-location` `~58.0.24`**. The provider implementation
+(`apps/mobile/src/lib/expo-location-provider.ts`) is already
+written against it behind the `LocationProvider` interface
+(`src/lib/location.ts`) with the same guarded-`require` pattern
+as push (§2.1): permission status/request, services-enabled
+check, one Balanced-accuracy fix raced against a 10 s timeout,
+judged against Nepal bounds. It activates unchanged when the
+package lands; today it reports `unavailable / module-missing`,
+the picker says so honestly (`mobile.gpsUnavailable`), and **no
+coordinates are ever invented** — the manual pin flow is primary.
+
+Config that must land **with** the package (adding the plugin
+entry before the package exists breaks `expo config`):
+
+- `app.json` `plugins`: add `"expo-location"` (optionally
+  `{ "locationAlwaysAndWhenInUsePermission": false,
+"locationWhenInUsePermission": "Allow E-Tarkari to use your
+location to show stores that deliver to you." }` — foreground
+  only for discovery; T10.07 rider streaming revisits background).
+  Android `ACCESS_FINE/COARSE_LOCATION` are already declared in
+  `app.json`; the plugin adds the iOS usage-description strings.
+- AsyncStorage (`2.2.0`, §2.1) for pin persistence on native:
+  today the pin persists in web localStorage and is
+  process-lifetime on native (same interim as language, §1.1).
+  The pin is not a secret; precise coordinates are never logged
+  or printed back in the UI.
+
+### 3.2 Decisions where the roadmap was silent
+
+- **Manual pin is a first-class flow, not a fallback apology:**
+  the admin console's twelve city presets (T9.02, same
+  coordinates and `console.store.cities.*` labels, Dhangadhi
+  first as the pilot area) plus typed coordinates with
+  Devanagari-digit conversion and strict decimal shape
+  (`0x1c`/`1e2` refused), validated against the API's Nepal box
+  before they can be sent. GPS permission is asked only from
+  the picker's explicit tap, never on launch. Browsing never
+  requires a pin.
+- **Navigation:** `(customer)` is a stack over tabs — home /
+  stores (search) / favorites / account (profile shell stays
+  until T10.05) — with store, product, offer and location
+  pushed above. Category tiles and banner `category` links land
+  on the store list filtered to that category (no cross-store
+  catalog endpoint exists; catalog is per-store, as on web).
+  Banner `offer` links get a real offer screen
+  (`GET /offers/{id}`) rather than a dead tap; external links
+  are https-only via Linking, malformed targets are not links
+  (web's `bannerRoute` contract, unit-tested).
+- **Favorites are products only.** The API has no store-favorite
+  endpoint, so store cards carry no heart — recorded here
+  rather than faked locally. Hearts are optimistic with
+  rollback and a double-tap guard, shared app-wide via the
+  customer provider so catalog/detail/favorites agree.
+- **Add-to-cart is real, checkout is not yet.** Cards add the
+  selected variant's minimum quantity; product detail has the
+  full min/max/step stepper (BigInt milli-unit arithmetic,
+  decimal strings end to end, same grid rules as web). Counts
+  seed from `GET /me/carts` and update from each add's
+  whole-cart envelope — the badge (account tab + per-store
+  note) is never guessed, and copy says checkout arrives in
+  T10.04 while items stay saved. This makes the acceptance
+  ("seeded store orderable") true at the API level today.
+- **States everywhere, classified like admin T9.09:**
+  loading / empty (filtered vs unfiltered vs near-pin copy) /
+  error+retry with network failures reading as
+  `common.networkError`; home sections fail independently;
+  pull-to-refresh on every list; cursor pagination that
+  restarts when pin/query/category changes (a cursor is a
+  position in one ordering). Images are RN `Image` with a
+  brand-initial placeholder on missing/failed URLs; relative
+  API image URLs are absolutized, unsafe schemes refused.
+- **Strings:** 17 new `mobile.*` keys en+ne (Nepali
+  machine-written, T11.08); everything else reuses `web.*` /
+  `common.*` / `units.*` / `console.store.cities.*` so mobile
+  and web say the same thing. `mobile.customerHomeBody` now
+  describes the account placeholder honestly.
+
+### 3.3 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **93 passed** (64 prior + 29 new in
+  `src/lib/discovery.test.ts` — presets/manual-pin validation
+  incl. Devanagari and bounds, stored-pin re-validation, GPS
+  provider against a fake module incl. module-missing, denial,
+  services-off, timeout, provider-error; banner routing per
+  type incl. javascript:/http refusal; image URL rules; store
+  query/card meta incl. serviceability verdicts and distance
+  formatting en+ne; category flatten/find, catalog
+  signature/grouping; stock/price/MRP/offer display; stepper
+  grid/caps and half-up line totals; favorites reducer
+  optimistic/rollback/double-tap; cart line totals).
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all 17 routes (tabs, store/product/
+  offer/location, login, rider, unsupported) with the guarded
+  `expo-location` require. Native bundle not attempted.
+- HTTP smoke of the exact calls the app makes, fresh phone, dev
+  API on :4000: **29/29** — config gate; banner list (empty in
+  dev seed; carousel hides); category tree; nearby at the
+  Dhangadhi preset pin returns the seeded store serviceable +
+  open with priced fee, and a real-UUID fixture store ranked
+  beside it; far pin (Kathmandu) returns no Dhangadhi stores;
+  outside-Nepal pin 422; store search + detail; seeded catalog
+  browsable; fixture catalog/search/category-filter/product
+  detail; signup; favorites unauth 401, empty → add →
+  idempotent re-add → list once → remove 204 → empty;
+  add-to-cart at minimum quantity with decimal-string subtotal,
+  `GET /me/cart` line present, `GET /me/carts` badge seed.
+- **Seed trap rediscovered and worked around, not hidden:**
+  the seeded demo ids (`00000000-…-0000-…`) are not versioned
+  UUIDs, so cart writes against the seeded store 422 on
+  `format_uuid` (phase8-notes §5.4) — the seeded store is
+  browsable/favoritable but not orderable. The smoke therefore
+  cloned it into a real-UUID fixture store (same pin, tiers,
+  tomato + variant + opening stock; slug `t1003-smoke-*`,
+  remains in the dev DB as a fixture like earlier phases') and
+  ordered from that. Fixing seed ids remains a seed-data change
+  for whoever next reseeds. Acceptance "seeded store orderable
+  from emulator location" is thus proxied, not literally met:
+  no emulator exists here, GPS package absent, and the seed id
+  trap blocks the literal store — all three recorded.
+- Not verified: on-device GPS permission/fix, native
+  rendering/bundle, banner carousel against a live banner
+  (none seeded; routing logic unit-tested), image rendering
+  against uploaded media (none in dev seed).

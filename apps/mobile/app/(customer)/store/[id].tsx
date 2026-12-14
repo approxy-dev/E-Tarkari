@@ -1,0 +1,271 @@
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Badge,
+  Chip,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Notice,
+  ProductCard,
+  RemoteImage,
+  SearchField,
+} from '../../../src/components/discovery-ui';
+import { SecondaryButton } from '../../../src/components/ui';
+import { getApiClient } from '../../../src/lib/api';
+import { useApp } from '../../../src/lib/app-provider';
+import { useCustomer } from '../../../src/lib/customer-provider';
+import {
+  buildCatalogQuery,
+  catalogSignature,
+  flattenCategories,
+  formatCardMoney,
+  isUuid,
+  localizedName,
+  type CatalogFilter,
+} from '../../../src/lib/discovery';
+import { theme } from '../../../src/lib/theme';
+import { usePagedList } from '../../../src/lib/use-paged-list';
+import { useResource } from '../../../src/lib/use-resource';
+
+const PAGE_SIZE = 20;
+
+/**
+ * Store detail + catalog (T10.03): store header (open verdict,
+ * rating, prep, minimum/free-delivery), in-store ranked search,
+ * category filter chips, cursor pagination, product cards with
+ * variant picker + favorite + add-to-cart. Same ranking/states as
+ * web T8.04; checkout remains T10.04 (cart counts show here).
+ */
+export default function StoreScreen() {
+  const { t, locale } = useApp();
+  const { cartCounts } = useCustomer();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id: string; category?: string }>();
+  const storeId = typeof params.id === 'string' ? params.id : '';
+  const paramCategory =
+    typeof params.category === 'string' && isUuid(params.category) ? params.category : null;
+
+  const [searchText, setSearchText] = useState('');
+  const [filter, setFilter] = useState<CatalogFilter>({
+    query: '',
+    categoryId: paramCategory,
+  });
+  const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setFilter((previous) => ({ ...previous, query: searchText.trim() })),
+      350,
+    );
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  const store = useResource(
+    `store|${storeId}`,
+    () => getApiClient().operations.getStoreById({ path: { id: storeId } }),
+    locale,
+  );
+  const categories = useResource(
+    'categories',
+    () => getApiClient().operations.getCategoryTree(),
+    locale,
+  );
+  const catalog = usePagedList(
+    catalogSignature(storeId, filter),
+    (cursor) =>
+      getApiClient().operations.getStoreCatalog({
+        path: { id: storeId },
+        query: buildCatalogQuery(filter, cursor, PAGE_SIZE),
+      }),
+    locale,
+  );
+
+  const filtered = filter.query !== '' || filter.categoryId !== null;
+  const clearFilters = () => {
+    setSearchText('');
+    setFilter({ query: '', categoryId: null });
+  };
+
+  const header = (
+    <View style={styles.header}>
+      {store.state.status === 'loading' ? <LoadingState /> : null}
+      {store.state.status === 'error' ? (
+        <ErrorState
+          title={t('web.store.errorTitle')}
+          error={store.state.error}
+          onRetry={store.reload}
+        />
+      ) : null}
+      {store.state.status === 'ready' ? (
+        <View style={styles.storeHeader}>
+          <RemoteImage
+            url={store.state.data.bannerUrl ?? store.state.data.logoUrl}
+            fallbackText={localizedName(store.state.data.nameEn, store.state.data.nameNe, locale)}
+            style={styles.banner}
+          />
+          <View style={styles.titleRow}>
+            <Text style={styles.title} accessibilityRole="header">
+              {localizedName(store.state.data.nameEn, store.state.data.nameNe, locale)}
+            </Text>
+            <Badge
+              label={store.state.data.openNow ? t('web.stores.openNow') : t('web.stores.closedNow')}
+              tone={store.state.data.openNow ? 'green' : 'muted'}
+            />
+          </View>
+          <Text style={styles.line}>
+            {store.state.data.ratingCount > 0
+              ? t('web.stores.rating', {
+                  rating: Number(store.state.data.ratingAvg).toFixed(1),
+                  count: store.state.data.ratingCount,
+                })
+              : t('web.stores.noRatings')}
+            {' · '}
+            {t('web.store.prepTime', { minutes: store.state.data.avgPrepMinutes })}
+          </Text>
+          <Text style={styles.line}>
+            {t('web.stores.minOrder', {
+              amount: formatCardMoney(store.state.data.minOrderAmount, locale),
+            })}
+            {store.state.data.freeDeliveryAbove !== null
+              ? ` · ${t('web.stores.freeAbove', {
+                  amount: formatCardMoney(store.state.data.freeDeliveryAbove, locale),
+                })}`
+              : ''}
+          </Text>
+          <Text style={styles.line}>{store.state.data.addressText}</Text>
+          {!store.state.data.openNow ? (
+            <Text style={styles.closedNote}>{t('web.store.closedNotice')}</Text>
+          ) : null}
+          {(cartCounts[storeId] ?? 0) > 0 ? (
+            <Text style={styles.cartNote}>
+              {t('mobile.cartAtStore', { count: cartCounts[storeId] ?? 0 })}{' '}
+              {t('mobile.cartSavedNote')}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      <SearchField
+        value={searchText}
+        onChangeText={setSearchText}
+        placeholder={t('web.catalog.searchPlaceholder')}
+        label={t('web.catalog.searchLabel')}
+      />
+      {categories.state.status === 'ready' && categories.state.data.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+          accessibilityLabel={t('web.catalog.categoryFilterLabel')}
+        >
+          <Chip
+            label={t('web.catalog.allCategories')}
+            selected={filter.categoryId === null}
+            onPress={() => setFilter((previous) => ({ ...previous, categoryId: null }))}
+          />
+          {flattenCategories(categories.state.data).map((chip) => (
+            <Chip
+              key={chip.id}
+              label={`${chip.depth > 0 ? '— ' : ''}${localizedName(chip.nameEn, chip.nameNe, locale)}`}
+              selected={filter.categoryId === chip.id}
+              onPress={() => setFilter((previous) => ({ ...previous, categoryId: chip.id }))}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+      {catalog.state.status === 'ready' ? (
+        <Text style={styles.count}>
+          {t('web.catalog.resultsCount', { count: catalog.state.items.length })}
+        </Text>
+      ) : null}
+      <Notice notice={notice} />
+      <Notice
+        notice={
+          catalog.pageError === null ? null : { message: catalog.pageError.message, isError: true }
+        }
+      />
+    </View>
+  );
+
+  if (catalog.state.status === 'loading') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.body}>{header}</View>
+        <LoadingState label={t('web.catalog.loading')} />
+      </View>
+    );
+  }
+  if (catalog.state.status === 'error') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.body}>{header}</View>
+        <ErrorState
+          title={t('web.catalog.errorTitle')}
+          error={catalog.state.error}
+          onRetry={catalog.reload}
+        />
+      </View>
+    );
+  }
+
+  const { items, nextCursor } = catalog.state;
+  return (
+    <FlatList
+      style={styles.screen}
+      contentContainerStyle={styles.body}
+      data={items}
+      keyExtractor={(product) => product.id}
+      ListHeaderComponent={header}
+      refreshControl={
+        <RefreshControl
+          refreshing={catalog.refreshing}
+          onRefresh={catalog.refresh}
+          tintColor={theme.primary}
+        />
+      }
+      renderItem={({ item: product }) => (
+        <ProductCard
+          product={product}
+          onPress={() => router.push(`/(customer)/product/${product.id}` as Href)}
+          onNotice={(message, isError) => setNotice({ message, isError })}
+        />
+      )}
+      ListEmptyComponent={
+        <EmptyState
+          title={t('web.catalog.emptyTitle')}
+          body={filtered ? t('web.catalog.emptyFiltered') : t('web.catalog.emptyStore')}
+          actionLabel={filtered ? t('web.catalog.clearFilters') : undefined}
+          onAction={filtered ? clearFilters : undefined}
+        />
+      }
+      ListFooterComponent={
+        nextCursor !== null ? (
+          <SecondaryButton
+            label={t('web.catalog.loadMore')}
+            onPress={catalog.loadMore}
+            busy={catalog.loadingMore}
+          />
+        ) : undefined
+      }
+      onEndReachedThreshold={0.4}
+      onEndReached={catalog.loadMore}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.cream },
+  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  header: { gap: 14 },
+  storeHeader: { gap: 8 },
+  banner: { width: '100%', height: 160, borderRadius: 16 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { flex: 1, fontSize: 26, fontWeight: '700', color: theme.ink },
+  line: { fontSize: 15, lineHeight: 22, color: theme.muted },
+  closedNote: { fontSize: 15, lineHeight: 22, color: theme.danger },
+  cartNote: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: theme.primary },
+  chipRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  count: { fontSize: 15, color: theme.muted },
+});
