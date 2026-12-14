@@ -1934,3 +1934,101 @@ failed across 15 suites, hardening 44, concurrency 13). The
 test database was recreated (`pnpm db:test-create`) before the
 API and e2e gates, as in T6.02–T6.09. This closes the Phase 6
 task list; the exit smoke is the coordinator's.
+
+---
+
+## 11. Phase 6 exit
+
+The exit smoke is permanent: `test/phase6-smoke.e2e.test.ts`
+(1 test) — the roadmap §8 journey end to end through the
+public API, with exact money at every step. One rider, one
+customer, one seeded-like store (owner-seeded fixture, the
+phase 4/5 pattern), one COD order carrying the whole story.
+Unlike the phase 5 smoke, no step is walked by SQL: the rider
+flow it had to fake is the flow this phase built.
+
+- **Rider onboards, admin approves KYC.** The rider signs up
+  by mobile OTP, onboards with unique citizenship/license/
+  vehicle facts (masked last-4 only in every answer), and
+  attaches the two required documents (`nid_front`, `license`)
+  through the private upload grant flow (`publicUrl` null).
+  Going online while pending answers 403 `KYC_REQUIRED`. The
+  admin detail read shows nothing missing and mints signed
+  document URLs; the admin sets the smoke's exact terms
+  (75% commission, 10.00 per-delivery bonus) and approves —
+  the rider profile then reads `approved` at those terms.
+- **Online, COD order, dispatch.** The rider goes online with
+  a pin 100 m from the Dharan store and pings to 200 m. The
+  customer signs up by OTP and places a COD order: 2 kg at
+  120 = 240.00 goods + 60.00 delivery fee = **300.00**, the
+  delivery code captured from the placement answer, its only
+  appearance. Tracking reads `pending` with no rider. The
+  store accepts, prepares, weighs the full 2 kg and marks
+  ready; dispatch offers the order synchronously and the
+  rider's offer carries the exact fee estimate — 75% of the
+  60.00 fee + 10.00 bonus = **55.00** — with no customer name
+  or phone in the payload. Accepting assigns the order.
+- **Tracking, pickup, code-verified delivery.** Customer
+  tracking now shows the rider card (first name, vehicle type,
+  live pin at 200 m, ETA present) and never the rider's phone
+  or plate. The rider's current order masks the customer
+  phone and names 300.00 COD to collect; pickup unmasks the
+  phone, the captured code verifies, and delivery answers
+  `paid` with `codCollectedAmount` 300.00 and `riderFee`
+  55.00, the rider back `online`. Tracking clears rider and
+  ETA; the customer's payment summary is paid 300.00 all by
+  COD, due 0.00.
+- **Earning, COD due, remittance, payout.** The balance reads
+  earnings unpaid 55.00 against 300.00 COD outstanding — net
+  payable **−245.00** — and the earnings list is the one
+  55.00 row (base fee 55.00, no distance bonus/tip/adjustment).
+  A payout request is refused 422 `PAYOUT_EXCEEDS_BALANCE`
+  (`cod_cash_held`, bundle 55.00, outstanding 300.00): remit
+  first. The admin remittance of 300.00 zeroes the due (net
+  payable 55.00), the payout then bundles exactly the one
+  earning (55.00, account masked `****4567`), and an admin
+  processing it pays — balance settles to unpaid 0.00, net
+  0.00, paid out 55.00, the earning `paid`.
+- **Store settlement created and paid.** Candidates for the
+  store carry the order's exact snapshot — gross 240.00, 12%
+  commission 28.80, store net **211.20**, customer total
+  300.00, delivery fee 60.00, rider fee 55.00, delivery
+  margin 5.00 — and the summary totals the same. The batch
+  creates `pending` at gross 240.00 / commission 28.80 /
+  refund 0.00 / adjustment 0.00 / net 211.20 for the
+  Kathmandu day, an admin processes it `paid`, and the owner
+  reads it back in the store list and detail with its one
+  item (240.00 / 28.80 / 211.20, unreleased). No candidates
+  remain: the order settled exactly once.
+
+Fixtures are deterministic and isolated: Dharan pins (away
+from the Kathmandu/Pokhara/Butwal/Biratnagar/Hetauda/Birgunj
+suites, so dispatch candidates are only this file's rider),
+own store/rider/customer, unique phone/identity/vehicle per
+run. Only the store/product/stock fixture and the admin/owner
+accounts are seeded — console roles have no OTP signup, the
+phase 4/5 pattern; rider and customer both arrive through
+the public OTP surface. No product bug surfaced; nothing
+outside the smoke and this section changed.
+
+Verification, exact results (the phase 3/4/5 exit gate set;
+no `build`, as no prior exit ran it): lint 6/6 packages,
+typecheck 6/6, `format:check` clean, API tests 3132 passed /
+19 skipped (206 files; the Redis contract), API e2e 1374
+passed (54 files, smoke included), shared 85 passed,
+`shared:check-i18n` 88 codes en+ne, `openapi:check` and
+`check:api-types` clean (150 paths, 197 operations),
+`db:verify` green — 16 migrations, SQL 331 passed across 15
+suites, hardening 44 checks, concurrency 13 checks. The test
+database was recreated (`pnpm db:test-create`) before the API
+and e2e gates, as in T6.02–T6.10.
+
+**Phase 6 is complete**: T6.01–T6.10 landed, 150 paths / 197
+operations, 88 error codes, 16 migrations. Out of scope as
+the roadmap fixed: multi-order batching, route optimisation,
+rider incentive campaigns, in-app chat/calls. Phase 7
+(owner/admin management, notifications) is next; it inherits
+the delivered-and-settled order this smoke proves end to
+end, the audited-decision pairing every money verb follows,
+and the account-reference reveal decision §8.3 left owed if
+operations need to read a payout destination back.
