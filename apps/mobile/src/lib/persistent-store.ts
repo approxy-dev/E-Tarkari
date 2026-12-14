@@ -13,13 +13,11 @@ import {
  * material — offline.ts refuses those payloads), so plain
  * key-value storage is the right home, unlike the token store.
  *
- * `@react-native-async-storage/async-storage` is not installed
- * and installs are forbidden here (docs/phase10-notes.md §9), so
- * the real implementation loads behind the same guarded-require
- * pattern as push/location: the bundle works today, the code
- * activates unchanged when the package lands. Until then web
- * persists in localStorage and native is process-lifetime —
- * stated honestly in the notes, never faked.
+ * Backed by `@react-native-async-storage/async-storage` (installed),
+ * loaded behind a guarded require so a runtime without the native
+ * module (Expo Go, a web build without it) degrades honestly
+ * instead of crashing at import: web localStorage next, then a
+ * process-lifetime memory store — never faked persistence.
  */
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
@@ -35,7 +33,7 @@ interface AsyncStorageModuleLike {
 
 declare const require: (id: string) => unknown;
 
-/** Loads AsyncStorage when present, null while the package is absent. */
+/** Loads AsyncStorage, or null when this runtime lacks the native module. */
 export function loadAsyncStorageModule(): AsyncStorageModuleLike | null {
   try {
     const loaded = require('@react-native-async-storage/async-storage') as

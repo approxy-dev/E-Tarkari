@@ -51,7 +51,7 @@ export function ProductCard({
                 src={imageUrl}
                 alt={t('web.product.imageAlt', { name })}
                 fill
-                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (min-width: 1152px) 368px, 33vw"
                 className="object-cover"
               />
             ) : (

@@ -121,6 +121,9 @@ describe('theme accessibility', () => {
       expect(contrastRatio(foreground, theme.card)).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrastRatio(theme.onPrimary, theme.primary)).toBeGreaterThanOrEqual(4.5);
+    // Orange badges: dark-orange text on the pale wash, never white
+    // on harvest orange (~3.1:1).
+    expect(contrastRatio(theme.orangeText, theme.orangeSoft)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps the minimum touch target at 48dp', () => {

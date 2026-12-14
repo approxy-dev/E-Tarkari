@@ -96,8 +96,11 @@ export function ErrorBanner({ error }: { error: RenderedApiError | string | null
   );
 }
 
+// Placeholder at full-strength muted (the /70 tint fell under AA on
+// white) and a solid brand-600 focus ring; no outline-none, so the
+// global :focus-visible floor in globals.css also stands.
 export const inputClassName =
-  'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-ink placeholder:text-ink-muted/70 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-60';
+  'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600 disabled:opacity-60';
 
 export const primaryButtonClassName =
   'w-full rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';

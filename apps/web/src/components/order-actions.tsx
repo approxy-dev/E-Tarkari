@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localizeDigits } from '@etarkari/shared/i18n';
-import { apiBaseUrl, getApiClient } from '../lib/api';
+import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
 import { formatQuantityLabel } from '../lib/catalog';
 import { formatCardMoney, localizedName } from '../lib/discovery';
@@ -547,7 +547,7 @@ export async function uploadReturnPhoto(file: File): Promise<string> {
     const csrf = readCsrfToken();
     if (csrf !== null) headers['X-CSRF-Token'] = csrf;
   }
-  const put = await fetch(target.url, {
+  const put = await fetchWithSessionRefresh(target.url, {
     method: 'PUT',
     headers,
     body: file,

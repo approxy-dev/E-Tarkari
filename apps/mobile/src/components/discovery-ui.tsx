@@ -125,8 +125,12 @@ export function RemoteImage({
   fallbackText: string;
   style?: StyleProp<ImageStyle>;
 }) {
-  const [failed, setFailed] = useState(false);
+  // Keyed by URL: a failure belongs to the image that failed, so a
+  // new URL (recycled card, updated photo) gets a fresh attempt
+  // instead of inheriting the placeholder forever.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const resolved = resolveImageUrl(url, apiBaseUrl());
+  const failed = resolved !== null && failedUrl === resolved;
   if (resolved === null || failed) {
     return (
       <View
@@ -144,7 +148,7 @@ export function RemoteImage({
       style={[styles.image, style]}
       accessibilityLabel={label}
       accessibilityRole={label === undefined ? undefined : 'image'}
-      onError={() => setFailed(true)}
+      onError={() => setFailedUrl(resolved)}
       resizeMode="cover"
     />
   );
@@ -160,7 +164,15 @@ export function Badge({ label, tone }: { label: string; tone: 'green' | 'orange'
         tone === 'muted' && styles.badgeMuted,
       ]}
     >
-      <Text style={[styles.badgeText, tone === 'muted' && styles.badgeTextMuted]}>{label}</Text>
+      <Text
+        style={[
+          styles.badgeText,
+          tone === 'orange' && styles.badgeTextOrange,
+          tone === 'muted' && styles.badgeTextMuted,
+        ]}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
@@ -436,9 +448,10 @@ const styles = StyleSheet.create({
   imageFallbackText: { color: theme.onPrimary, fontSize: 24, fontWeight: '700' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   badgeGreen: { backgroundColor: theme.primary },
-  badgeOrange: { backgroundColor: theme.orange },
+  badgeOrange: { backgroundColor: theme.orangeSoft },
   badgeMuted: { backgroundColor: theme.border },
   badgeText: { color: theme.onPrimary, fontSize: 13, fontWeight: '700' },
+  badgeTextOrange: { color: theme.orangeText },
   badgeTextMuted: { color: theme.muted },
   chip: {
     minHeight: TOUCH_TARGET,

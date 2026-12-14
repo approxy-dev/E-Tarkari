@@ -364,11 +364,79 @@ describe('createApiClient', () => {
     expect(error.status).toBe(304);
   });
 
-  it('forwards the abort signal to fetch', async () => {
+  it('combines the caller abort signal with the default timeout', async () => {
     const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
     const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
-    const signal = { aborted: false };
-    await api.request('getHealth', { signal });
-    expect(calls[0]?.init.signal).toBe(signal);
+    const controller = new AbortController();
+    await api.request('getHealth', { signal: controller.signal });
+    const combined = calls[0]?.init.signal as AbortSignal;
+    // A combined signal, not the caller's own: aborting the caller
+    // must still abort what fetch received.
+    expect(combined).toBeInstanceOf(AbortSignal);
+    expect(combined).not.toBe(controller.signal);
+    expect(combined.aborted).toBe(false);
+    controller.abort();
+    expect(combined.aborted).toBe(true);
+  });
+
+  it('always hands fetch a timeout signal, even with no caller signal', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch });
+    await api.operations.getHealth();
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+    expect((calls[0]?.init.signal as AbortSignal).aborted).toBe(false);
+  });
+
+  it('classifies its own timeout as a status-0 transport failure', async () => {
+    // A fetch that only settles when its signal fires, like a hung
+    // connection: the 20ms deadline must end it as network, not abort.
+    const hangingFetch: ApiFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init.signal as AbortSignal;
+        // Real fetch rejects at once on an already-aborted signal.
+        if (signal.aborted) reject(signal.reason);
+        else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    const api = createApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: hangingFetch,
+      timeoutMs: 20,
+    });
+    const error = (await api.operations
+      .getHealth()
+      .catch((caught: unknown) => caught)) as ApiClientError;
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error.status).toBe(0);
+    expect(error.code).toBe('INTERNAL_ERROR');
+    expect((error.cause as { name?: string }).name).toBe('TimeoutError');
+  });
+
+  it('a caller abort before the deadline still rethrows untouched', async () => {
+    const hangingFetch: ApiFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init.signal as AbortSignal;
+        // Real fetch rejects at once on an already-aborted signal.
+        if (signal.aborted) reject(signal.reason);
+        else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    const api = createApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: hangingFetch,
+      timeoutMs: 60_000,
+    });
+    const controller = new AbortController();
+    const pending = api.request('getHealth', { signal: controller.signal });
+    controller.abort();
+    const error = (await pending.catch((caught: unknown) => caught)) as { name?: string };
+    expect(error).not.toBeInstanceOf(ApiClientError);
+    expect(error.name).toBe('AbortError');
+  });
+
+  it('timeoutMs: 0 disables the deadline and forwards the caller signal as-is', async () => {
+    const { fetch, calls } = recordingFetch(fakeResponse(200, {}));
+    const api = createApiClient({ baseUrl: 'https://api.example.com', fetch, timeoutMs: 0 });
+    const controller = new AbortController();
+    await api.request('getHealth', { signal: controller.signal });
+    expect(calls[0]?.init.signal).toBe(controller.signal);
   });
 });

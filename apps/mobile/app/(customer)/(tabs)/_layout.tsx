@@ -32,7 +32,7 @@ export default function CustomerTabsLayout() {
         options={{
           title: t('web.nav.cart'),
           tabBarBadge: cartTotal > 0 ? cartTotal : undefined,
-          tabBarBadgeStyle: { backgroundColor: theme.orange, color: theme.onPrimary },
+          tabBarBadgeStyle: { backgroundColor: theme.orangeSoft, color: theme.orangeText },
         }}
       />
       <Tabs.Screen name="orders" options={{ title: t('web.nav.orders') }} />
@@ -46,7 +46,7 @@ export default function CustomerTabsLayout() {
                 ? '99+'
                 : unreadCount
               : undefined,
-          tabBarBadgeStyle: { backgroundColor: theme.orange, color: theme.onPrimary },
+          tabBarBadgeStyle: { backgroundColor: theme.orangeSoft, color: theme.orangeText },
         }}
       />
     </Tabs>

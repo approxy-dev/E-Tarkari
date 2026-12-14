@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { getApiClient } from '../lib/api';
 import {
   filterDefaultImages,
@@ -31,14 +31,24 @@ export function DefaultImagePicker({
   const [images, setImages] = useState<DefaultImage[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
+  // Bumped by the retry button to re-run the load effect after a
+  // failure (images stays null, so nothing else would retrigger it).
+  const [attempt, setAttempt] = useState(0);
+  const panelId = useId();
 
   useEffect(() => {
     if (!open || images !== null) return;
     let cancelled = false;
+    // A fresh attempt (first open, reopen, retry) starts un-failed so
+    // the loading state shows instead of a stale error.
+    setFailed(false);
     getApiClient()
       .operations.listDefaultImages({ query: { kind } })
       .then((result) => {
-        if (!cancelled) setImages(result.items);
+        if (!cancelled) {
+          setImages(result.items);
+          setFailed(false);
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -46,9 +56,12 @@ export function DefaultImagePicker({
     return () => {
       cancelled = true;
     };
-  }, [open, images, kind]);
+  }, [open, images, kind, attempt]);
 
   const visible = images === null ? [] : filterDefaultImages(images, query);
+  const selectedImage = images?.find((image) => image.slug === selectedSlug) ?? null;
+  const selectedName =
+    selectedImage === null ? null : locale === 'ne' ? selectedImage.nameNe : selectedImage.nameEn;
 
   return (
     <div className="mt-2">
@@ -56,12 +69,13 @@ export function DefaultImagePicker({
         type="button"
         className={secondaryButtonClassName}
         aria-expanded={open}
+        aria-controls={panelId}
         onClick={() => setOpen((current) => !current)}
       >
         {t('console.defaultImages.title')}
       </button>
       {open ? (
-        <div className="mt-3 rounded-xl border border-line bg-white p-3">
+        <div id={panelId} className="mt-3 rounded-xl border border-line bg-white p-3">
           <p className="text-sm text-ink-muted">{t('console.defaultImages.hint')}</p>
           <label className="mt-3 block">
             <span className="sr-only">{t('console.defaultImages.searchLabel')}</span>
@@ -74,9 +88,21 @@ export function DefaultImagePicker({
             />
           </label>
           {failed ? (
-            <p role="alert" className="mt-3 text-sm text-red-700">
-              {t('console.defaultImages.loadError')}
-            </p>
+            <div className="mt-3">
+              <p role="alert" className="text-sm text-red-700">
+                {t('console.defaultImages.loadError')}
+              </p>
+              <button
+                type="button"
+                className={`${secondaryButtonClassName} mt-2`}
+                onClick={() => {
+                  setFailed(false);
+                  setAttempt((current) => current + 1);
+                }}
+              >
+                {t('common.retry')}
+              </button>
+            </div>
           ) : images === null ? (
             <p role="status" className="mt-3 text-sm text-ink-muted">
               {t('console.defaultImages.loading')}
@@ -100,10 +126,11 @@ export function DefaultImagePicker({
                           : 'border-line hover:border-brand-600'
                       }`}
                     >
-                      {/* Plain img: API-hosted system image. */}
+                      {/* Plain img: API-hosted system image. Decorative:
+                          the button's visible name labels it. */}
                       <img
                         src={resolveImageUrl(image.url) ?? undefined}
-                        alt={name}
+                        alt=""
                         loading="lazy"
                         className="aspect-square w-full object-cover"
                       />
@@ -116,9 +143,9 @@ export function DefaultImagePicker({
               })}
             </ul>
           )}
-          {selectedSlug !== null ? (
+          {selectedName !== null ? (
             <p role="status" className="mt-2 text-xs text-ink-muted">
-              {t('console.defaultImages.selected')}: {selectedSlug}
+              {t('console.defaultImages.selected')}: {selectedName}
             </p>
           ) : null}
         </div>

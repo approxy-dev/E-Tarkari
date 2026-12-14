@@ -11,13 +11,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getApiClient } from '../lib/api';
+import { getApiClient, setSessionFetchHooks } from '../lib/api';
 import {
   SESSION_HINT_KEY,
   bootstrapSession,
+  readCsrfToken,
   type SessionStatus,
   type SessionUser,
 } from '../lib/auth';
+import { SessionRefreshCoordinator, type RefreshOutcome } from '../lib/session-expiry';
 
 /**
  * Session bootstrap for the customer web store (T8.02).
@@ -124,9 +126,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     writeHint(false);
+    statusRef.current = 'anonymous';
     setUser(null);
     setStatus('anonymous');
   }, []);
+
+  // One coordinator per provider mount: concurrent 401s share its
+  // single refresh attempt, and its onExpired is the one place a
+  // refused refresh turns into a sign-out.
+  const coordinatorRef = useRef<SessionRefreshCoordinator | null>(null);
+  coordinatorRef.current ??= new SessionRefreshCoordinator(() => {
+    becomeAnonymous();
+  });
+  const coordinator = coordinatorRef.current;
 
   const becomeAuthenticated = useCallback(
     (nextUser: SessionUser, expiresInSeconds: number | null, rotated = false) => {
@@ -134,6 +146,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // must not impersonate one for the other tabs' coordination.
       if (rotated || !readHint()) writeHint(true);
       setUser(nextUser);
+      statusRef.current = 'authenticated';
       setStatus('authenticated');
       scheduleRefresh(
         expiresInSeconds === null
@@ -171,23 +184,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return rotate();
   }, []);
 
-  const refresh = useCallback(async (): Promise<boolean> => {
+  /**
+   * One refresh attempt, classified for the coordinator. Only a 401
+   * from the rotation/profile proves the session is gone (`expired`
+   * → sign out); network/5xx/429 keep the session and retry on the
+   * timer (`unavailable`). Signed-out callers get
+   * `not-authenticated` so bootstrap/login 401s never refresh here.
+   */
+  const attemptRefresh = useCallback(async (): Promise<RefreshOutcome> => {
+    if (statusRef.current !== 'authenticated') return 'not-authenticated';
     try {
       const { expiresIn } = await rotateLocked();
       const profile = await getApiClient().operations.getProfile();
       becomeAuthenticated(profile, expiresIn, expiresIn !== null);
-      return true;
+      return 'refreshed';
     } catch (error) {
-      if (!isUnauthorized(error) && statusRef.current === 'authenticated') {
-        // Transport failure: keep the signed-in UI and try again later
-        // rather than logging the user out over a network blip.
-        scheduleRefresh(BOOTSTRAP_REFRESH_MS);
-        return false;
-      }
-      becomeAnonymous();
-      return false;
+      if (isUnauthorized(error)) return 'expired';
+      if (statusRef.current === 'authenticated') scheduleRefresh(BOOTSTRAP_REFRESH_MS);
+      return 'unavailable';
     }
-  }, [becomeAnonymous, becomeAuthenticated, rotateLocked, scheduleRefresh]);
+  }, [becomeAuthenticated, rotateLocked, scheduleRefresh]);
+
+  const refresh = useCallback(
+    async (): Promise<boolean> => (await coordinator.attempt(attemptRefresh)) === 'refreshed',
+    [attemptRefresh, coordinator],
+  );
+
+  // Register the fetch-wrapper hooks so every typed-client request
+  // inherits refresh-once-then-sign-out; unregister on unmount so a
+  // torn-down provider never refreshes for a later mount.
+  useEffect(() => {
+    setSessionFetchHooks({
+      refresh: () => coordinator.attempt(attemptRefresh),
+      expireNow: () => {
+        if (statusRef.current === 'authenticated') coordinator.expireNow();
+      },
+      getCsrfToken: readCsrfToken,
+    });
+    return () => setSessionFetchHooks(null);
+  }, [attemptRefresh, coordinator]);
 
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -204,10 +239,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       if (cancelled) return;
       if (result.status === 'authenticated') {
+        coordinator.reset();
         becomeAuthenticated(result.user, null);
       } else {
         if (result.clearHint) writeHint(false);
         setUser(null);
+        statusRef.current = 'anonymous';
         setStatus('anonymous');
       }
     })();
@@ -221,6 +258,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     (webUser: ApiSchema<'WebAuthUser'>, expiresIn: number) => {
+      coordinator.reset();
       // The verify body carries the masked phone; /me carries the full
       // profile. Show what we have immediately, then reconcile.
       becomeAuthenticated(
@@ -246,10 +284,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => undefined);
     },
-    [becomeAuthenticated],
+    [becomeAuthenticated, coordinator],
   );
 
   const logout = useCallback(async (): Promise<void> => {
+    coordinator.reset();
     const api = getApiClient();
     try {
       await api.operations.webLogout({ body: {} });
@@ -269,15 +308,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // dead refresh token) must not trap the user in a signed-in UI.
     }
     becomeAnonymous();
-  }, [becomeAnonymous, rotateLocked]);
+  }, [becomeAnonymous, coordinator, rotateLocked]);
 
   const applyProfile = useCallback((profile: SessionUser) => {
     if (statusRef.current === 'authenticated') setUser(profile);
   }, []);
 
+  const clearSession = useCallback(() => {
+    coordinator.reset();
+    becomeAnonymous();
+  }, [becomeAnonymous, coordinator]);
+
   const value = useMemo<SessionContextValue>(
-    () => ({ status, user, signIn, refresh, logout, applyProfile, clearSession: becomeAnonymous }),
-    [status, user, signIn, refresh, logout, applyProfile, becomeAnonymous],
+    () => ({ status, user, signIn, refresh, logout, applyProfile, clearSession }),
+    [status, user, signIn, refresh, logout, applyProfile, clearSession],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

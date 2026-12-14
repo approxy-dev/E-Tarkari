@@ -88,6 +88,9 @@ export function createMobileApiClient(options: MobileApiClientOptions = {}): Api
           method: init.method,
           headers: init.headers,
           body: init.body,
+          // The shared client's combined caller+timeout signal must
+          // reach the platform fetch or the deadline is fiction.
+          signal: init.signal as AbortSignal | undefined,
         });
         reportRequestOutcome('answered');
         return response as Awaited<ReturnType<ApiFetch>>;
@@ -102,6 +105,24 @@ export function createMobileApiClient(options: MobileApiClientOptions = {}): Api
     getAccessToken: options.getAccessToken ?? getAccessToken,
     fetch: bearerSessionFetch(fetchImpl, options.hooks ?? (() => sessionHooks)),
   });
+}
+
+/** Upload PUTs move file bytes, so they get a longer deadline than JSON calls. */
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * A deadline signal for the direct-fetch upload PUTs, which bypass
+ * the typed client (and its default timeout). `AbortSignal.timeout`
+ * where the runtime has it; a controller + timer where it does not
+ * (older Hermes), so a hung upload surfaces instead of spinning.
+ */
+export function uploadTimeoutSignal(timeoutMs: number = UPLOAD_TIMEOUT_MS): AbortSignal {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(timeoutMs);
+  }
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), timeoutMs);
+  return controller.signal;
 }
 
 let sharedClient: ApiClient | null = null;

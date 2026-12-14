@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { judgeReportDescription, REPORT_CATEGORIES, type ReportCategory } from '../lib/account';
-import { apiBaseUrl, getAccessToken, getApiClient } from '../lib/api';
+import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
 import { formatCardMoney, formatQuantityLabel, localizedName } from '../lib/discovery';
@@ -704,7 +704,12 @@ function uploadReturnPhoto(photo: UploadablePhoto): Promise<string> {
       getApiClient().operations.confirmUpload({ path: { id: uploadId } }),
     putBytes: async ({ url, headers, photoUri }) => {
       const bytes = await fetch(photoUri).then((response) => response.blob());
-      const put = await fetch(url, { method: 'PUT', headers, body: bytes });
+      const put = await fetch(url, {
+        method: 'PUT',
+        headers,
+        body: bytes,
+        signal: uploadTimeoutSignal(),
+      });
       if (!put.ok) {
         const body: unknown = await put.json().catch(() => null);
         throw body ?? new Error(`upload PUT ${put.status}`);

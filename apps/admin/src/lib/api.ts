@@ -92,6 +92,9 @@ export function createConsoleApiClient(options: ConsoleApiClientOptions = {}): A
  * (their body is file bytes, not JSON). The `File`/`Blob` body is
  * replayable, and the replay carries the fresh CSRF header.
  */
+/** Upload PUTs move file bytes, so they get a longer deadline than JSON calls. */
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
 export async function fetchWithSessionRefresh(
   url: string,
   init: {
@@ -108,6 +111,7 @@ export async function fetchWithSessionRefresh(
         headers: requestInit.headers,
         body: init.body,
         credentials: requestInit.credentials,
+        signal: requestInit.signal as AbortSignal | undefined,
       }),
     () => sessionHooks,
   );
@@ -115,6 +119,9 @@ export async function fetchWithSessionRefresh(
     method: init.method,
     headers: init.headers,
     credentials: init.credentials,
+    // One deadline across the attempt, any refresh and the replay:
+    // a hung upload must surface as an error, not spin forever.
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
   return response as Response;
 }

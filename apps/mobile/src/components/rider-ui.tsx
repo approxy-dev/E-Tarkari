@@ -1,7 +1,7 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { apiBaseUrl, getAccessToken, getApiClient } from '../lib/api';
+import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { formatCardMoney, formatPercent } from '../lib/discovery';
 import { renderApiError } from '../lib/errors';
@@ -408,7 +408,12 @@ function uploadDocument(
       }),
     putBytes: async ({ url, headers, photoUri }) => {
       const bytes = await fetch(photoUri).then((response) => response.blob());
-      const put = await fetch(url, { method: 'PUT', headers, body: bytes });
+      const put = await fetch(url, {
+        method: 'PUT',
+        headers,
+        body: bytes,
+        signal: uploadTimeoutSignal(),
+      });
       if (!put.ok) {
         const body: unknown = await put.json().catch(() => null);
         throw body ?? new Error(`upload PUT ${put.status}`);

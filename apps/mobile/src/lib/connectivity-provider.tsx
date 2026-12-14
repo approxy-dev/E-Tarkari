@@ -26,14 +26,14 @@ import { getPersistentStore } from './persistent-store';
  * hysteresis (offline.ts), fed by three honest signals:
  *
  *   1. request outcomes — every answered request proves the link,
- *      two consecutive transport failures declare offline. This
- *      is the only signal on native today;
- *   2. a platform source when one exists — the web
- *      online/offline events now, NetInfo behind a guarded
- *      require when `@react-native-community/netinfo` lands
- *      (not installed; installs forbidden here, §9 of the phase
- *      notes). A source "offline" declares at once; "online"
- *      only reaches suspect until a request actually succeeds;
+ *      two consecutive transport failures declare offline;
+ *   2. a platform source — NetInfo
+ *      (`@react-native-community/netinfo`, installed) on native,
+ *      loaded behind a guarded require so a runtime without the
+ *      native module degrades to signal 1, and the web
+ *      online/offline events on web. A source "offline" declares
+ *      at once; "online" only reaches suspect until a request
+ *      actually succeeds;
  *   3. an explicit probe (`GET /app/config`, idempotent and
  *      cheap) from the banner's retry and on return to
  *      foreground while offline/suspect.
@@ -55,7 +55,7 @@ interface NetInfoModuleLike {
 
 declare const require: (id: string) => unknown;
 
-/** Loads NetInfo when present, null while the package is absent. */
+/** Loads NetInfo, or null when this runtime lacks the native module. */
 export function loadNetInfoModule(): NetInfoModuleLike | null {
   try {
     const loaded = require('@react-native-community/netinfo') as
@@ -124,7 +124,7 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
     [dispatch],
   );
 
-  // Signal 2a: NetInfo, when the package lands.
+  // Signal 2a: NetInfo (native; absent only without the native module).
   useEffect(() => {
     const netInfo = loadNetInfoModule();
     if (netInfo === null) return;
@@ -146,7 +146,7 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
     };
   }, [dispatch]);
 
-  // Signal 2b: web online/offline events (real today on web).
+  // Signal 2b: web online/offline events.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const target = globalThis as {

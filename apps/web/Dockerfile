@@ -60,10 +60,9 @@ ENV NODE_ENV=production \
   PORT=3000 \
   HOSTNAME=0.0.0.0 \
   NEXT_TELEMETRY_DISABLED=1
-COPY --from=builder /app/apps/web/.next/standalone ./
-COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
-COPY --from=builder /app/apps/web/public ./apps/web/public
-RUN chown -R node:node /app
+COPY --chown=node:node --from=builder /app/apps/web/.next/standalone ./
+COPY --chown=node:node --from=builder /app/apps/web/.next/static ./apps/web/.next/static
+COPY --chown=node:node --from=builder /app/apps/web/public ./apps/web/public
 
 USER node
 EXPOSE 3000

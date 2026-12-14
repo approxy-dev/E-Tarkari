@@ -10,6 +10,11 @@ export const theme = {
   fresh: '#1E9E4A',
   lime: '#9ACD32',
   orange: '#D97A16',
+  // Badge pair for orange: white on #D97A16 is ~3.1:1, so badges sit
+  // dark-orange text on a pale orange wash instead (the web accent
+  // -100/-700 tokens; #9A540E on #FBE3C8 is 4.64:1, WCAG AA).
+  orangeSoft: '#FBE3C8',
+  orangeText: '#9A540E',
   cream: '#FAF7F0',
   card: '#FFFFFF',
   ink: '#14261A',

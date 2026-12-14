@@ -159,7 +159,18 @@ export interface ApiClientConfig {
   headers?: Record<string, string>;
   /** Fetch implementation; defaults to the platform `fetch`. */
   fetch?: ApiFetch;
+  /**
+   * Per-request timeout in milliseconds, combined with any caller
+   * `signal` (whichever fires first wins). Defaults to
+   * {@link DEFAULT_API_TIMEOUT_MS}; a non-positive or non-finite
+   * value disables the timeout. A timeout is a transport failure
+   * (`status: 0`), never an abort — see {@link ApiClientError}.
+   */
+  timeoutMs?: number;
 }
+
+/** Default per-request timeout: a hung connection must not hang the UI. */
+export const DEFAULT_API_TIMEOUT_MS = 15_000;
 
 /** Every operation as a method: `api.operations.getAddress({ path: { id } })`. */
 export type ApiOperations = {
@@ -214,10 +225,12 @@ export interface ApiClient {
  *   - a non-envelope HTTP error (e.g. `GET /ready` answering 503 with the
  *     readiness report): `code` falls back to `INTERNAL_ERROR`, `status`
  *     is the real status, and the parsed body is preserved on `body`;
- *   - a transport failure (DNS, connection reset, …): `status` is 0, `code`
- *     is `INTERNAL_ERROR`, and the original error is on `cause`.
- * An abort is neither: it rethrows the platform's abort error untouched, so
- * `signal` cancellation keeps its usual meaning.
+ *   - a transport failure (DNS, connection reset, the default
+ *     {@link DEFAULT_API_TIMEOUT_MS} timeout expiring, …): `status` is 0,
+ *     `code` is `INTERNAL_ERROR`, and the original error is on `cause`.
+ * A caller abort is neither: it rethrows the platform's abort error
+ * untouched, so `signal` cancellation keeps its usual meaning. Only the
+ * client's own timeout is reclassified as the transport failure it is.
  */
 export class ApiClientError extends Error {
   readonly status: number;
@@ -345,6 +358,81 @@ function defaultFetch(): ApiFetch {
   return platformFetch as ApiFetch;
 }
 
+interface CombinedSignal {
+  signal: { readonly aborted: boolean } | undefined;
+  /** True once the client's own timeout fired (not the caller's abort). */
+  timedOut: () => boolean;
+  /** Releases the fallback timer/listener; a no-op on the native path. */
+  cleanup: () => void;
+}
+
+/** A real platform signal (has the event surface), not a structural stub. */
+function isPlatformSignal(
+  signal: { readonly aborted: boolean } | undefined,
+): signal is AbortSignal {
+  return (
+    signal !== undefined &&
+    typeof (signal as { addEventListener?: unknown }).addEventListener === 'function'
+  );
+}
+
+/**
+ * The signal actually handed to fetch: `AbortSignal.timeout(ms)`
+ * combined with the caller's signal via `AbortSignal.any`, so either
+ * the caller cancelling or the deadline expiring stops the request.
+ * Platforms without those statics (older Hermes/Safari) get the same
+ * semantics from a controller + timer. A structural caller stub with
+ * no event surface cannot be combined and is superseded by the
+ * timeout signal alone.
+ */
+function combineWithTimeout(
+  caller: { readonly aborted: boolean } | undefined,
+  timeoutMs: number,
+): CombinedSignal {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return { signal: caller, timedOut: () => false, cleanup: () => undefined };
+  }
+  const platformCaller = isPlatformSignal(caller) ? caller : undefined;
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const signal =
+      platformCaller !== undefined && typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([platformCaller, timeoutSignal])
+        : timeoutSignal;
+    // If the caller already aborted, `any` fires immediately and the
+    // timeout flag stays false — the abort keeps its meaning. If the
+    // caller signal could not be combined (stub), its `aborted` flag
+    // still vetoes the timeout classification below.
+    return {
+      signal,
+      timedOut: () => timeoutSignal.aborted && !(caller?.aborted ?? false),
+      cleanup: () => undefined,
+    };
+  }
+  if (typeof AbortController === 'undefined') {
+    return { signal: caller, timedOut: () => false, cleanup: () => undefined };
+  }
+  const controller = new AbortController();
+  let fired = false;
+  const timer = setTimeout(() => {
+    fired = true;
+    controller.abort();
+  }, timeoutMs);
+  const onCallerAbort = () => controller.abort();
+  if (platformCaller !== undefined) {
+    if (platformCaller.aborted) controller.abort();
+    else platformCaller.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    timedOut: () => fired && !(caller?.aborted ?? false),
+    cleanup: () => {
+      clearTimeout(timer);
+      platformCaller?.removeEventListener('abort', onCallerAbort);
+    },
+  };
+}
+
 export function createApiClient(config: ApiClientConfig): ApiClient {
   const fetchImpl = config.fetch ?? defaultFetch();
 
@@ -374,26 +462,43 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
+    const combined = combineWithTimeout(options.signal, config.timeoutMs ?? DEFAULT_API_TIMEOUT_MS);
     let response: ApiFetchResponse;
+    let text: string;
     try {
       response = await fetchImpl(url, {
         method: route.method,
         headers,
         body: hasBody ? JSON.stringify(options.body) : undefined,
         credentials: options.credentials ?? config.credentials,
-        signal: options.signal,
+        signal: combined.signal,
       });
+      // The deadline covers the body read too: headers arriving is
+      // not the answer arriving.
+      text = await response.text();
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') throw error;
+      // A caller abort rethrows untouched; the client's own timeout
+      // (TimeoutError from AbortSignal.timeout, AbortError from the
+      // fallback controller) is a transport failure like any other.
+      // Name-based, not `instanceof Error`: browsers reject aborts
+      // with a DOMException, which is not an Error there.
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { name?: unknown }).name === 'AbortError' &&
+        !combined.timedOut()
+      ) {
+        throw error;
+      }
       throw new ApiClientError({
         status: 0,
         code: 'INTERNAL_ERROR',
         messageKey: 'errors.INTERNAL_ERROR',
         cause: error,
       });
+    } finally {
+      combined.cleanup();
     }
-
-    const text = await response.text();
     let body: unknown;
     if (text !== '') {
       try {

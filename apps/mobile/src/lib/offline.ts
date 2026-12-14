@@ -10,11 +10,11 @@ import { isValidIdempotencyKey, type PaymentMethod, type PlaceBlocker } from './
  * an order or silently drop a customer's intent is decided here
  * and unit-tested.
  *
- * Dependency reality (docs/phase10-notes.md §9): neither NetInfo
- * nor AsyncStorage is installed and installs are forbidden in this
- * environment, so connectivity is *inferred* from request outcomes
- * (with guarded seams that activate when the packages land) and
- * persistence is web localStorage / process-lifetime on native.
+ * Connectivity is *inferred* from request outcomes and corroborated
+ * by a platform source: NetInfo (`@react-native-community/netinfo`)
+ * on native and the web online/offline events on web, both wired in
+ * connectivity-provider.tsx. Persistence goes through
+ * persistent-store.ts (AsyncStorage, with web/memory fallbacks).
  * Nothing here invents connectivity, coordinates or server state.
  */
 
@@ -26,8 +26,8 @@ import { isValidIdempotencyKey, type PaymentMethod, type PlaceBlocker } from './
  * must not flap the UI), two consecutive transport failures are
  * `offline` (banner + queueing), and any answered request — even
  * a 500, the server demonstrably answered — returns to `online`.
- * A real connectivity source (NetInfo when installed, the web
- * online/offline events today) can declare `offline` at once, but
+ * A real connectivity source (NetInfo on native, the web
+ * online/offline events on web) can declare `offline` at once, but
  * its "back online" only reaches `suspect`: a probe or a real
  * request must succeed before the app trusts the link again, and
  * one failure from there re-declares `offline` immediately.
