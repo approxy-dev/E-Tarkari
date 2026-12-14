@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
 import { ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
+import { RiderOpsPanel } from '../../../src/components/rider-ops-ui';
 import {
   RiderAvailabilityCard,
   RiderDocumentsCard,
@@ -12,21 +13,23 @@ import { SecondaryButton } from '../../../src/components/ui';
 import { useApp } from '../../../src/lib/app-provider';
 import { renderApiError } from '../../../src/lib/errors';
 import { riderGate } from '../../../src/lib/rider';
+import { useRiderOps } from '../../../src/lib/rider-ops-provider';
 import { useRider } from '../../../src/lib/rider-provider';
 import { theme } from '../../../src/lib/theme';
 
 /**
- * Rider home (T10.06): the onboarding gate. Not onboarded → the
- * onboarding form; pending → status + document checklist;
+ * Rider home (T10.06 gate + T10.07 operations): not onboarded →
+ * the onboarding form; pending → status + document checklist;
  * rejected/expired → reason + fix/resubmit; approved → the
- * online toggle (admin approval is what unlocks it; the API
- * still judges KYC + fresh pin on the call). Loading and
- * error+retry are classified states, never a blank screen.
- * Offers/current delivery land here in T10.07.
+ * online toggle plus the operations panel (sharing indicator,
+ * offer countdown, claimable deliveries, current delivery,
+ * today's summary). Loading and error+retry are classified
+ * states, never a blank screen.
  */
 export default function RiderHomeScreen() {
   const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
   const { profileState, profile, refreshing, reload, refresh } = useRider();
+  const { refreshOps } = useRiderOps();
   const router = useRouter();
 
   const openOnboarding = () => router.push('/(rider)/onboarding' as Href);
@@ -39,7 +42,7 @@ export default function RiderHomeScreen() {
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => void refresh().catch(() => undefined)}
+          onRefresh={() => void Promise.allSettled([refresh(), refreshOps()])}
           tintColor={theme.primary}
         />
       }
@@ -76,7 +79,10 @@ export default function RiderHomeScreen() {
       {profile !== null && gate !== null && gate !== 'onboarding' ? (
         <>
           {gate === 'approved' ? (
-            <RiderAvailabilityCard profile={profile} />
+            <>
+              <RiderAvailabilityCard profile={profile} />
+              <RiderOpsPanel profile={profile} />
+            </>
           ) : (
             <>
               <RiderStatusCard profile={profile} onFix={openOnboarding} />

@@ -960,3 +960,163 @@ the upload grant flow, `goRiderOnline`/`goRiderOffline` and
   online toggle (package absent; manual-pin path is primary),
   background/foreground polling on a real device (decision
   logic unit-tested).
+
+---
+
+## 7. T10.07 — Rider operations
+
+Online/offline with location streaming, the assignment offer
+with expiry countdown, the claimable-deliveries list, the
+current delivery (pickup → code → delivered, drop and
+failed-delivery exits) and today's summary on the rider home.
+No API change: `listRiderAssignments`, accept/reject,
+`listRiderAvailableOrders`, claim, `getRiderCurrentOrder`,
+pickup/verify-code/delivered/drop/failed,
+`recordRiderLocation`, `getMyRiderBalance` and
+`listMyRiderEarnings` already carry everything (phase6-notes
+§3–§6, §8). Pure logic in `src/lib/rider-ops.ts`, polling +
+streamer + actions in `src/lib/rider-ops-provider.tsx`
+(mounted inside the rider group so streaming survives tab
+switches), screens in `src/components/rider-ops-ui.tsx` on the
+home tab under the availability toggle.
+
+### 7.1 Decisions where the roadmap was silent
+
+- **Countdown judged on the server clock via the HTTP `Date`
+  header.** Offers live 30 s from the DB clock and the payload
+  carries no server-time field, so the offers read goes through
+  `requestWithMeta` and the header offset (sub-second accurate)
+  judges `expiresAt` — a skewed phone clock can neither stretch
+  nor shrink an offer. The card ticks at 500 ms, shows ceil
+  seconds in large type with a timer role + polite live region,
+  and at the lapse instant the provider re-reads offers + the
+  pull list and says the offer expired: recovery to the
+  available list is timed, not left to the next poll. A new
+  offer vibrates (React Native core `Vibration`, no dependency)
+  and announces itself; there is no sound dependency to fake.
+  Push permission is asked after the first assignment is
+  secured (accept/claim), never against the countdown (T10.02).
+- **Streamer pacing mirrors T6.03, battery-conscious.** GPS
+  fixes (location seam, only when permission was already
+  granted or granted at the online tap — never prompted from a
+  background effect) are judged by a pure throttle: movement
+  pings at most every 15 s online / 10 s busy and only after
+  50 m / 25 m, a heartbeat at least every 60 s online (dispatch
+  freshness is 5 min) / 30 s busy (customer tracking), only the
+  latest fix ever queued, failures backing off 5 s → 60 s with
+  Retry-After as a floor. The manual-pin path re-pings the
+  rider's chosen area on the heartbeat with an explicit
+  update-area control; a stale GPS pin is never re-sent as if
+  fresh — sharing shows paused and offers the manual area
+  instead. Streaming pauses offline and in the background;
+  **background location needs the `expo-location` task API**
+  (`startLocationUpdatesAsync` + `expo-task-manager`, neither
+  installed, §3.1 config unchanged) — recorded as the gap
+  rather than faked, and the sharing indicator says sharing
+  runs while online/on a delivery with the app open. A
+  cold start already online/busy adopts GPS only if permission
+  is already granted, else asks for the current area (the
+  profile pin is the home pin and is never pinged as current).
+- **Polling sized to the buckets.** Offers every 5 s while
+  online (the 120/min bucket's designed cadence), pull list
+  and current delivery every 15 s, foreground-only with
+  immediate re-read on return, failure backoff to 60 s,
+  Retry-After floors, single-flight per surface. Offers/pull
+  poll only while `online` (the endpoints refuse busy/offline
+  distinctly — polling them would manufacture errors); the
+  current delivery also polls offline when one is in hand, and
+  one read at approved mount finds a forced-offline delivery.
+  A current order vanishing without our own deliver/drop (store
+  confirmed the failed delivery, admin cancel) surfaces a
+  notice and re-reads profile + today.
+- **Privacy and money render exactly as exposed.** Offer/pull
+  cards show store, distances, fee estimate, total, payment
+  method and item count — no customer fields exist in those
+  payloads. Current delivery shows first name only, phone
+  masked until pickup then full with a call button, external
+  Maps links for store and drop pins, items with fulfilled
+  quantities, `codAmountToCollect` verbatim (prepaid says
+  collect nothing). Completion shows the server's
+  `codCollectedAmount` and `riderFee` exact. Primary actions
+  are ≥56 dp for the riding context.
+- **Code entry never persists.** Devanagari digits convert,
+  only exactly four digits may submit (a malformed code never
+  spends an attempt), the field clears on every outcome, and
+  lockout/attempts/rate-limit map to door-side copy
+  (`attemptsRemaining` shown, locked state offers the
+  failed-delivery exit). Drop (before pickup) and
+  failed-delivery (after pickup) reasons are canned choices in
+  the rider's language plus free text — the stored text is the
+  label tapped, like order cancellation; drop reason optional,
+  failure reason required, both judged to the API's 1–500.
+  A reported failure keeps the delivery screen in
+  waiting-for-store state with report update, and code/deliver
+  stay available if the customer appears.
+- **Today's summary is real, not a placeholder.** The balance
+  read's server-judged `codToday` (orders + cash collected)
+  plus the newest earnings page summed in integer paisa on the
+  Kathmandu calendar (deliveries + earnings today); a full page
+  of today's rows flags the figures as a floor. History,
+  COD-outstanding and payouts remain T10.08. Claim conflicts
+  map distinctly: taken (list refreshes), previously-dropped
+  (never re-claimable, support can reassign), out-of-range,
+  stale-location (update area), gate errors re-read the
+  profile. 101 new `mobile.*` keys en+ne (Nepali
+  machine-written, T11.08), reusing `rider.*`, `order.*`,
+  `console.orders.paymentMethod.*` and `units.*`; the manual
+  online-pin hint no longer promises streaming later.
+
+### 7.2 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **221 passed** (199 prior + 22 new in
+  `src/lib/rider-ops.test.ts` — server-offset countdown
+  incl. skewed phone clocks, live-offer filtering and recovery
+  instant, poll cadence/backoff/Retry-After and per-status
+  polling, streamer first-fix/interval+distance throttle/
+  heartbeat/latest-only queue/manual re-ping vs stale-GPS
+  silence/failure backoff, delivery stage + surface priority,
+  code sanitize/judge and lockout mapping, claim/offer
+  conflict mapping, reason judgement, today summary across the
+  Kathmandu midnight in paisa, rider-ops strings en+ne).
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all routes. Native bundle not
+  attempted.
+- HTTP smoke of the exact calls the app makes, fresh phones,
+  dev API on :4000, fixture store cloned in the DB (seeded ids
+  still not versioned UUIDs), store/customer legs via API and
+  console session, admin leg via `create-admin` CLI + TOTP
+  enrollment: **51/51** — owner register; rider signup,
+  onboard pending, `nid_front`/`license` grant→PUT→confirm→
+  attach; admin login → TOTP enroll → KYC approve; customer
+  signup + address; rider online at manual pin, streamer ping
+  with throttle fields; order1 COD placed → store accept/
+  preparing/weigh/ready → offer created in the ready
+  transaction (30 s TTL, fee/distances, no customer phone/
+  address, `Date` header present, offered order excluded from
+  pull list) → accept → busy → current masked/first-name/COD
+  exact/no code leak → verify-before-pickup 409 → pickup
+  unmasks → deliver-unverified 409 → wrong code 422
+  (attemptsRemaining 9, then 8) → verify → delivered with COD
+  collected exact + fee + back online → current 404 →
+  `codToday` exact (1 order, order total) and earnings page at
+  the completion fee; order2 ready → offer → **real 30 s expiry**
+  → offers list empty → order recoverable in available list →
+  claim 201 → drop with reason → excluded for the dropper →
+  reclaim 409 `previously_dropped`; order3 offer → accept →
+  pickup → drop-after-pickup 409 → failed report (stays
+  picked_up, reason attached) → store confirm → current 404 →
+  online, totalDeliveries 1; offline → available list 409
+  `RIDER_OFFLINE`. Two earlier attempts hit the global
+  120/min IP limit from back-to-back runs; the recorded run is
+  the clean one. Smoke store/orders/rider/admin remain in the
+  dev DB, as in earlier phases.
+- Not verified: on-device rendering/native bundle, real GPS
+  streaming and background location (package absent; throttle
+  logic unit-tested, ping call smoke-verified, manual-pin
+  re-ping is the primary path), vibration/announce on a device,
+  push prompt after first assignment (package absent; hook
+  wired, T10.02 state machine unit-tested).

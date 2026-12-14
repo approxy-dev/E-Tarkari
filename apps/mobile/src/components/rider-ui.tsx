@@ -36,6 +36,7 @@ import {
   type DocumentUploadStage,
   type UploadableDocument,
 } from '../lib/rider-document-upload';
+import { useRiderOps } from '../lib/rider-ops-provider';
 import { useRider } from '../lib/rider-provider';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, OptionRow, TextField } from './checkout-ui';
@@ -725,6 +726,7 @@ export function RiderProfileSummary({ profile }: { profile: RiderProfile }) {
 export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
   const { t, locale } = useApp();
   const { applyAvailabilityResult, locationProvider, refresh } = useRider();
+  const { noteOnlinePin } = useRiderOps();
   const [busy, setBusy] = useState<'online' | 'offline' | null>(null);
   const [notice, setNotice] = useState<NoticeState>(null);
   const [showManualPin, setShowManualPin] = useState(false);
@@ -734,12 +736,18 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
   const action = availabilityAction(profile, kathmanduDate(new Date()));
   const isOnline = profile.status === 'online';
 
-  const goOnline = async (pin: { latitude: number; longitude: number }) => {
+  const goOnline = async (
+    pin: { latitude: number; longitude: number },
+    source: 'gps' | 'manual',
+  ) => {
     setBusy('online');
     setNotice(null);
     try {
       const result = await getApiClient().operations.goRiderOnline({ body: onlineBody(pin) });
       applyAvailabilityResult(result);
+      // The online call recorded this pin; the streamer (T10.07)
+      // takes it as its baseline and keeps it fresh from here.
+      noteOnlinePin(pin, source);
       setShowManualPin(false);
       setNotice({ message: t('mobile.riderOnlineSuccess'), isError: false });
     } catch (error) {
@@ -773,8 +781,10 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
   /**
    * One tap, one fix, one call (T6.03): GPS first; when the
    * package/permission/fix is unavailable the rider explicitly
-   * chooses their current area — coordinates are never invented,
-   * and the copy says streaming (T10.07) has not landed yet.
+   * chooses their current area — coordinates are never invented.
+   * Either way the pin hands over to the T10.07 streamer, which
+   * keeps dispatch freshness (GPS fixes, or the chosen area
+   * re-pinged on the heartbeat with an update control).
    */
   const requestOnline = async () => {
     setNotice(null);
@@ -782,7 +792,7 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
     if (permission === 'granted') {
       const outcome = await locationProvider.currentPosition();
       if (outcome.kind === 'available') {
-        await goOnline({ latitude: outcome.latitude, longitude: outcome.longitude });
+        await goOnline({ latitude: outcome.latitude, longitude: outcome.longitude }, 'gps');
         return;
       }
       setShowManualPin(true);
@@ -811,7 +821,7 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
       setNotice({ message: t('mobile.riderPinRequired'), isError: true });
       return;
     }
-    await goOnline({ latitude: pin.latitude, longitude: pin.longitude });
+    await goOnline({ latitude: pin.latitude, longitude: pin.longitude }, 'manual');
   };
 
   const toggleDisabled = busy !== null || action.kind === 'blocked';
