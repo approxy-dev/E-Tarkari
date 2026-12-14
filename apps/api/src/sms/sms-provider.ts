@@ -17,7 +17,15 @@
 
 /** What kind of message is being sent. Drives the template and the log line. */
 export type SmsPurpose =
-  'login' | 'signup' | 'reset_password' | 'change_phone' | 'order' | 'delivery';
+  | 'login'
+  | 'signup'
+  | 'reset_password'
+  | 'change_phone'
+  | 'order'
+  | 'delivery'
+  // A queued notification row dispatched by T7.07 (today only the
+  // rider assignment offer queues an SMS channel, T7.06).
+  | 'notification';
 
 export interface SmsMessage {
   /** E.164, e.g. `+9779812345678`. Normalised by the caller, not here. */

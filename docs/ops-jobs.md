@@ -9,22 +9,23 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 
 ## API maintenance jobs
 
-| Job                        | Cadence (first run)   | Owner            | Idempotency / rerun                                                                | Work                                                                                                                                                                                                                                                                                 |
-| -------------------------- | --------------------- | ---------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `otp-cleanup`              | daily (~5 min)        | API (`RUN_JOBS`) | delete predicate; rerun deletes nothing the first took                             | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                                                                                                                                             |
-| `refresh-cleanup`          | daily (~6 min)        | API (`RUN_JOBS`) | delete predicate; rerun deletes nothing the first took                             | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                                                                                                                                       |
-| `drift-check`              | every 15 min (~1 min) | API (`RUN_JOBS`) | read-only; alert repeats while drift stands                                        | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                                                                                                                                        |
-| `upload-cleanup`           | hourly (~7 min)       | API (`RUN_JOBS`) | rows first, bytes best-effort; at most 500 rows/run, rerun finds nothing taken     | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                                                                                                                                 |
-| `batch-expiry`             | daily (~8 min)        | API (`RUN_JOBS`) | only `available` batches flip; rerun flips/audits nothing                          | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09)                                                                                                                 |
-| `cart-cleanup`             | daily (~9 min)        | API (`RUN_JOBS`) | only `active` carts flip; rerun flips nothing                                      | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                                                                                                                                            |
-| `assignment-expiry`        | every 15 s (~15 s)    | API (`RUN_JOBS`) | per-order lock + re-judge; at most 100 orders/run, rerun no-op                     | flip stale `offered` `rider_assignments` (30 s offers) to `expired` and re-offer each still-ready order to the next riders, auditing `assignment.expire`/`assignment.offer` per row (T6.04)                                                                                          |
-| `rider-location-staleness` | every minute (~45 s)  | API (`RUN_JOBS`) | per-rider lock + re-judge; at most 100 riders/run, rerun no-op, no duplicate audit | force `online` riders with no location update for over 10 minutes `offline`, cancelling open offers, auditing `rider.offline` (actor null, `reason: 'location_stale'`); `busy` and active-delivery riders never forced (T6.10)                                                       |
-| `stale-ready-order-alert`  | every 5 min (~2 min)  | API (`RUN_JOBS`) | alert repeats every run while stale; re-offer capped/excluded, no duplicate offers | alert (hook seam) on `ready_for_pickup` orders older than `stale_ready_order_alert_minutes` (seeded 15, migration 0016) with no accepted assignment, ids/age only, and attempt a re-dispatch within the offer caps (`via: 'stale_ready_redispatch'`); at most 100 orders/run (T6.10) |
-| `order-expiry`             | every minute (~30 s)  | API (`RUN_JOBS`) | per-order lock + re-judge; at most 100 orders/run, rerun no-op                     | auto-cancel `pending` orders past the `order_accept_timeout_minutes` accept deadline (seeded 30, migration 0007) with reason `store_timeout`, auditing `order.auto_cancel` per order; stock/coupon release and prepaid refunds are the DB trigger's (T4.10)                          |
-| `rider-licence-expiry`     | daily (~11 min)       | API (`RUN_JOBS`) | only `approved` riders flip; rerun no-op                                           | flip `approved` riders whose `license_expiry` is on/before today (Asia/Kathmandu) to `offline` + `kyc_status='expired'` (licence document to `expired` too), auditing `rider.license_expired` per rider; pending/rejected riders untouched (T6.03)                                   |
-| `money-reconciliation`     | daily (~10 min)       | API (`RUN_JOBS`) | read-only transaction; alert repeats while findings stand                          | read-only checks: per-order `payments`/`refunds` vs `orders.payment_status`, wallet ledger sums vs balances, refunds pending > 48 h; alert on findings, never auto-fix (T5.09)                                                                                                       |
+| Job                        | Cadence (first run)   | Owner            | Idempotency / rerun                                                                | Work                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------- | --------------------- | ---------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `otp-cleanup`              | daily (~5 min)        | API (`RUN_JOBS`) | delete predicate; rerun deletes nothing the first took                             | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                                                                                                                                                                                                        |
+| `refresh-cleanup`          | daily (~6 min)        | API (`RUN_JOBS`) | delete predicate; rerun deletes nothing the first took                             | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                                                                                                                                                                                                  |
+| `drift-check`              | every 15 min (~1 min) | API (`RUN_JOBS`) | read-only; alert repeats while drift stands                                        | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                                                                                                                                                                                                   |
+| `upload-cleanup`           | hourly (~7 min)       | API (`RUN_JOBS`) | rows first, bytes best-effort; at most 500 rows/run, rerun finds nothing taken     | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                                                                                                                                                                                            |
+| `batch-expiry`             | daily (~8 min)        | API (`RUN_JOBS`) | only `available` batches flip; rerun flips/audits nothing                          | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09)                                                                                                                                                                            |
+| `cart-cleanup`             | daily (~9 min)        | API (`RUN_JOBS`) | only `active` carts flip; rerun flips nothing                                      | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                                                                                                                                                                                                       |
+| `assignment-expiry`        | every 15 s (~15 s)    | API (`RUN_JOBS`) | per-order lock + re-judge; at most 100 orders/run, rerun no-op                     | flip stale `offered` `rider_assignments` (30 s offers) to `expired` and re-offer each still-ready order to the next riders, auditing `assignment.expire`/`assignment.offer` per row (T6.04)                                                                                                                                                     |
+| `rider-location-staleness` | every minute (~45 s)  | API (`RUN_JOBS`) | per-rider lock + re-judge; at most 100 riders/run, rerun no-op, no duplicate audit | force `online` riders with no location update for over 10 minutes `offline`, cancelling open offers, auditing `rider.offline` (actor null, `reason: 'location_stale'`); `busy` and active-delivery riders never forced (T6.10)                                                                                                                  |
+| `stale-ready-order-alert`  | every 5 min (~2 min)  | API (`RUN_JOBS`) | alert repeats every run while stale; re-offer capped/excluded, no duplicate offers | alert (hook seam) on `ready_for_pickup` orders older than `stale_ready_order_alert_minutes` (seeded 15, migration 0016) with no accepted assignment, ids/age only, and attempt a re-dispatch within the offer caps (`via: 'stale_ready_redispatch'`); at most 100 orders/run (T6.10)                                                            |
+| `order-expiry`             | every minute (~30 s)  | API (`RUN_JOBS`) | per-order lock + re-judge; at most 100 orders/run, rerun no-op                     | auto-cancel `pending` orders past the `order_accept_timeout_minutes` accept deadline (seeded 30, migration 0007) with reason `store_timeout`, auditing `order.auto_cancel` per order; stock/coupon release and prepaid refunds are the DB trigger's (T4.10)                                                                                     |
+| `rider-licence-expiry`     | daily (~11 min)       | API (`RUN_JOBS`) | only `approved` riders flip; rerun no-op                                           | flip `approved` riders whose `license_expiry` is on/before today (Asia/Kathmandu) to `offline` + `kyc_status='expired'` (licence document to `expired` too), auditing `rider.license_expired` per rider; pending/rejected riders untouched (T6.03)                                                                                              |
+| `money-reconciliation`     | daily (~10 min)       | API (`RUN_JOBS`) | read-only transaction; alert repeats while findings stand                          | read-only checks: per-order `payments`/`refunds` vs `orders.payment_status`, wallet ledger sums vs balances, refunds pending > 48 h; alert on findings, never auto-fix (T5.09)                                                                                                                                                                  |
+| `notification-dispatch`    | every 15 s (~10 s)    | API (`RUN_JOBS`) | claim lease + attempts guard; at most 50 rows/run, rerun no-op for terminal rows   | claim due `pending` push/SMS rows (`FOR UPDATE SKIP LOCKED`, attempts at claim, 2-min lease), send outside the claim tx (push via `PUSH_PROVIDER`; SMS via `SmsService` under the daily budget), mark `sent`/`skipped`/`failed` or retry with backoff (15 s doubling, 5 attempts); prune dead device tokens; redacted `last_error` only (T7.07) |
 
-All twelve are owned by the one API instance with `RUN_JOBS=true`
+All thirteen are owned by the one API instance with `RUN_JOBS=true`
 (see below) and run as `app_backend` with a null actor; none needs
 the owner role or DDL. The only scheduled work outside that
 instance is the monthly partition cron at the end of this file.
@@ -49,7 +50,8 @@ worker.
   instances would run every job twice. Production cannot be in this mode:
   the env schema refuses production without `REDIS_URL`.
 
-First runs after boot are staggered (assignment-expiry ~15 s,
+First runs after boot are staggered (notification-dispatch ~10 s,
+assignment-expiry ~15 s,
 order-expiry ~30 s, rider-location-staleness ~45 s, drift-check
 ~1 min, stale-ready-order-alert ~2 min, otp-cleanup ~5 min,
 refresh-cleanup ~6 min, upload-cleanup ~7 min, batch-expiry
@@ -69,7 +71,8 @@ assignment-expiry `expired=<n> reoffered=<n> failed=<n>`,
 rider-location-staleness `forcedOffline=<n> cancelledOffers=<n> failed=<n>`,
 stale-ready-order-alert `stale=<n> reoffered=<n> failed=<n> thresholdMinutes=<n>`,
 order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`,
-rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMismatches=<n> walletMismatches=<n> staleRefunds=<n>`), or
+rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMismatches=<n> walletMismatches=<n> staleRefunds=<n>`,
+notification-dispatch `claimed=<n> sent=<n> skipped=<n> failed=<n> retried=<n> prunedDevices=<n>`), or
 `job <name> failed durationMs=<ms>: <error>` at `error`.
 
 - A non-zero cart-cleanup count additionally logs at `warn` with the
@@ -176,6 +179,28 @@ rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMism
   the alert repeats daily while a finding stands. Clean data is
   silent. When Sentry/metrics land, they implement the hook; until
   then the error log plus the report are the alert.
+- Notification dispatch is at-least-once by design (T7.07): the
+  claim transaction increments `attempts` and leases the row for
+  two minutes in `next_attempt_at`; provider calls happen with no
+  transaction held, and each outcome marks in its own transaction
+  guarded by the claimed attempt count. A crash after the provider
+  accepted but before the mark therefore re-sends after the lease
+  — a duplicate push, never a lost one — and a row that kills
+  every dispatcher still exhausts its five attempts and parks
+  `failed`. `skipped` means nothing to send to (no device tokens,
+  every token dead and pruned, recipient deleted, SMS daily
+  budget exhausted); a fail-loud stub adapter (`PUSH_PROVIDER=
+expo|fcm`, SMS `sparrow|aakash`) parks `failed` at once with
+  `push_not_implemented`/`sms_not_implemented` rather than
+  spinning until a human supplies the provider account (T11.05).
+  `last_error` and the dispatch logs carry only redacted codes
+  (`push_provider_error`, `no_device_tokens`, …) plus the
+  notification id — never a body, token or phone. A non-zero
+  `failed` count additionally logs at `warn`. There is no
+  retention purge yet: inbox rows are the user's record,
+  anonymisation deletes them, and how long read history is kept
+  is a product/retention decision deferred to hardening (T11) —
+  growth is bounded by consequential events, not by polling.
 - Timer mode: a failed run is logged and the next tick is the retry. A tick
   that arrives while the previous run is still going is skipped and logged,
   never stacked.
@@ -198,11 +223,11 @@ it is removed there.
 ### Adding a job
 
 Stale-offer-expiry landed with dispatch (T6.04), licence
-expiry at T6.03, and the stale `ready_for_pickup` alert plus
-rider location staleness at T6.10 — twelve API jobs in all,
-confirmed against the definitions in
-`maintenance-jobs.ts` at T6.10 (names, cadences, first runs,
-batch limits and log details above). To add a job: add a definition in
+expiry at T6.03, the stale `ready_for_pickup` alert plus
+rider location staleness at T6.10, and notification dispatch
+at T7.07 — thirteen API jobs in all, confirmed against the
+definitions in `maintenance-jobs.ts` at T7.07 (names,
+cadences, first runs, batch limits and log details above). To add a job: add a definition in
 `apps/api/src/modules/jobs/maintenance-jobs.ts` (name, interval, idempotent
 `run`), and it is scheduled by both runners with the same logging. A job
 that needs DDL or the owner role does not belong there — see below.

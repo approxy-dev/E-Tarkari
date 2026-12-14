@@ -175,7 +175,72 @@ describe('SmsService', () => {
       language: 'en',
     });
 
-    expect(outcome).toEqual({ sent: false, reason: 'provider' });
+    // The stub is distinguished from a transient provider failure
+    // (T7.07): the OTP caller ignores the distinction, the
+    // notification dispatcher parks the row on it.
+    expect(outcome).toEqual({ sent: false, reason: 'not_implemented' });
+    await moduleRef.close();
+  });
+
+  it('sends a notification through the console provider under the same budget', async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [SmsModule] })
+      .overrideProvider(AppConfig)
+      .useValue({
+        SMS_PROVIDER: 'log',
+        SMS_DAILY_BUDGET: 1,
+        TZ: 'Asia/Kathmandu',
+        OTP_TTL_SECONDS: 300,
+        NODE_ENV: 'test',
+        REDIS_URL: undefined,
+        REDIS_KEY_PREFIX: '',
+      })
+      .compile();
+
+    const sms = moduleRef.get(SmsService);
+    const consoleProvider = moduleRef.get(ConsoleSmsProvider);
+    const outcome = await sms.sendNotification({
+      phone: '+9779812345678',
+      body: 'New delivery offer: 1.2 km away',
+      language: 'en',
+    });
+    expect(outcome.sent).toBe(true);
+    expect(consoleProvider.outbox[0]?.purpose).toBe('notification');
+
+    // The budget is one counter: the notification spent it, so the
+    // next send — OTP or notification — is suppressed.
+    expect(
+      await sms.sendNotification({
+        phone: '+9779812345678',
+        body: 'again',
+        language: 'en',
+      }),
+    ).toEqual({ sent: false, reason: 'budget' });
+    expect(consoleProvider.outbox).toHaveLength(1);
+
+    await moduleRef.close();
+  });
+
+  it('reports a stub gateway as not_implemented for notifications', async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [SmsModule] })
+      .overrideProvider(AppConfig)
+      .useValue({
+        SMS_PROVIDER: 'aakash',
+        SMS_DAILY_BUDGET: 10,
+        TZ: 'Asia/Kathmandu',
+        OTP_TTL_SECONDS: 300,
+        NODE_ENV: 'test',
+        REDIS_URL: undefined,
+        REDIS_KEY_PREFIX: '',
+      })
+      .compile();
+
+    expect(
+      await moduleRef.get(SmsService).sendNotification({
+        phone: '+9779812345678',
+        body: 'New delivery offer',
+        language: 'ne',
+      }),
+    ).toEqual({ sent: false, reason: 'not_implemented' });
     await moduleRef.close();
   });
 });

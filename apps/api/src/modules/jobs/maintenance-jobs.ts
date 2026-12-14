@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js';
+import { NotificationDispatchService } from '../../common/notifications/notification-dispatch.service.js';
 import { NotificationService } from '../../common/notifications/notification.service.js';
 // Value import, not `import type`: Nest reads the constructor parameter types
 // from decorator metadata, and a type-only import erases the value (ADR 0002).
@@ -28,9 +29,11 @@ import {
  * batch expiry T3.09, stale-cart abandonment T4.04, order expiry
  * T4.10, money reconciliation T5.09, licence expiry T6.03,
  * assignment expiry T6.04, stale-ready alert and rider location
- * staleness T6.10): three cleanups, three reconciliation/alert
- * checks and six lifecycle flips, as plain functions over the
- * database (plus the storage port for upload bytes).
+ * staleness T6.10, notification dispatch T7.07): three cleanups,
+ * three reconciliation/alert checks, six lifecycle flips and one
+ * delivery dispatcher, as plain functions over the database (plus
+ * the storage port for upload bytes and the push/SMS ports for
+ * notification delivery).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
  * this file decides *what*, and the same definitions run under BullMQ in
@@ -83,6 +86,8 @@ export const ASSIGNMENT_EXPIRY_JOB = 'assignment-expiry';
 export const STALE_READY_ORDER_ALERT_JOB = 'stale-ready-order-alert';
 /** Online riders silent over 10 minutes are forced offline, every minute (T6.10). */
 export const RIDER_LOCATION_STALENESS_JOB = 'rider-location-staleness';
+/** Queued push/SMS notifications are claimed and sent, every 15 s (T7.07). */
+export const NOTIFICATION_DISPATCH_JOB = 'notification-dispatch';
 
 /**
  * Where a non-zero drift count is reported.
@@ -259,7 +264,15 @@ export class MaintenanceJobs {
     // Optional for the same reason; stateless like AuditService,
     // so the fallback is the real enqueue writer (T7.06).
     @Optional() notifications?: NotificationService,
+    // Optional for the same reason, but with no fallback: the
+    // dispatcher needs the configured push/SMS providers, and a
+    // bare harness has no config to choose them from. The global
+    // notifications module always provides it in the real graph;
+    // without it the job fails loudly rather than sending through
+    // a guessed provider (T7.07).
+    @Optional() notificationDispatch?: NotificationDispatchService,
   ) {
+    this.notificationDispatch = notificationDispatch;
     this.audit = audit ?? new AuditService();
     this.notifications = notifications ?? new NotificationService();
     this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
@@ -273,6 +286,7 @@ export class MaintenanceJobs {
   private readonly moneyAlert: MoneyReconciliationAlertHook;
   private readonly dispatch: DispatchService;
   private readonly staleReadyAlert: StaleReadyOrderAlertHook;
+  private readonly notificationDispatch?: NotificationDispatchService;
 
   /**
    * The job definitions, in schedule order.
@@ -417,7 +431,53 @@ export class MaintenanceJobs {
         initialDelayMs: 10 * 60 * 1000,
         run: () => this.reconcileMoney(clock()),
       },
+      {
+        name: NOTIFICATION_DISPATCH_JOB,
+        // Every 15 seconds: a queued push is a customer/rider
+        // promise (an assignment offer expires in 30 s), so
+        // delivery latency is bounded by one interval, like
+        // assignment expiry. The claim scan is the partial
+        // pending index (0019) and a run claims at most 50 rows,
+        // so the cadence is cheap when the queue is empty. First
+        // run 10 s after boot, ahead of assignment-expiry, so
+        // notifications queued while the API was down go out
+        // before anything else reports. Overlapping runs are
+        // safe: claims are SKIP LOCKED and leased (T7.07).
+        intervalMs: 15 * 1000,
+        initialDelayMs: 10 * 1000,
+        run: () => this.dispatchNotifications(clock()),
+      },
     ];
+  }
+
+  /**
+   * Claims and sends queued push/SMS notifications (T7.07). The
+   * work — claim lease, backoff, terminal states, redacted
+   * `last_error` — is the dispatch service's; this wrapper only
+   * shapes the job result/log detail. Rows affected is rows
+   * claimed: a run that claimed nothing is the healthy idle.
+   */
+  async dispatchNotifications(nowMs: number): Promise<JobResult> {
+    if (!this.notificationDispatch) {
+      throw new Error(
+        'notification dispatch is not configured: NotificationDispatchService ' +
+          'was not provided (the global notifications module provides it)',
+      );
+    }
+    const result = await this.notificationDispatch.dispatch(nowMs);
+    if (result.failed > 0) {
+      this.logger.warn(
+        `notification-dispatch parked ${result.failed} notification(s) failed ` +
+          'this run; last_error on each row names the redacted cause.',
+      );
+    }
+    return {
+      rowsAffected: result.claimed,
+      detail:
+        `claimed=${result.claimed} sent=${result.sent} skipped=${result.skipped} ` +
+        `failed=${result.failed} retried=${result.retried} ` +
+        `prunedDevices=${result.prunedDevices}`,
+    };
   }
 
   /**

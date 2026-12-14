@@ -212,6 +212,10 @@ export class AppConfig implements Env {
     return this.env.KHALTI_CALLBACK_URL;
   }
 
+  get PUSH_PROVIDER(): Env['PUSH_PROVIDER'] {
+    return this.env.PUSH_PROVIDER;
+  }
+
   get RUN_JOBS(): boolean {
     return this.env.RUN_JOBS;
   }

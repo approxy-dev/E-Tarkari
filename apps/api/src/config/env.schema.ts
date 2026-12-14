@@ -275,6 +275,23 @@ export const envSchema = z
     /** Callback/return URL registered with Khalti for this deployment. */
     KHALTI_CALLBACK_URL: z.string().url().optional(),
 
+    /**
+     * Push provider (T7.07). `log` is the development adapter: it
+     * records that a push would have been sent and delivers
+     * nothing, so it is refused in production/staging below, for
+     * the `SMS_PROVIDER=log` reason. `expo` and `fcm` select the
+     * fail-loud stubs in `src/push/adapters.ts` until T11.05: the
+     * roadmap leaves Expo-vs-direct-FCM/APNs undecided, so both
+     * names exist, neither invents an endpoint or credential, and
+     * a queued push row parks `failed` with a redacted
+     * `push_not_implemented` rather than spinning. There are no
+     * credential variables yet on purpose: naming them before the
+     * provider account exists would guess its contract; the stub
+     * lists what a human must supply, and the variables land with
+     * the real adapter (the payment enable pattern then applies).
+     */
+    PUSH_PROVIDER: z.enum(['log', 'expo', 'fcm']).default('log'),
+
     /** Exactly one instance may run scheduled jobs. */
     RUN_JOBS: bool.default(true),
 
@@ -320,6 +337,16 @@ export const envSchema = z
           code: 'custom',
           path: ['SMS_PROVIDER'],
           message: 'log is not allowed in production or staging: OTPs would never be delivered',
+        });
+      }
+      if (value.PUSH_PROVIDER === 'log') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUSH_PROVIDER'],
+          message:
+            'log is not allowed in production or staging: push notifications would ' +
+            'never be delivered. Configure PUSH_PROVIDER=expo or fcm (fail-loud stubs ' +
+            'until T11.05) so the gap is visible, not silent.',
         });
       }
       if (value.STORAGE_PROVIDER === 'local') {

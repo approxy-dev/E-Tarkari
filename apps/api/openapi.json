@@ -33,6 +33,10 @@
       "description": "Push-token registration for the signed-in user."
     },
     {
+      "name": "notifications",
+      "description": "The signed-in user’s notification inbox."
+    },
+    {
       "name": "uploads",
       "description": "Object-storage upload grants and public files."
     },
@@ -6752,6 +6756,21 @@
         "additionalProperties": false,
         "description": "End the current session."
       },
+      "MarkAllReadResponse": {
+        "type": "object",
+        "properties": {
+          "markedRead": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many unread notifications this call marked read."
+          }
+        },
+        "required": [
+          "markedRead"
+        ],
+        "description": "The read-all outcome; a repeat call answers 0.",
+        "additionalProperties": false
+      },
       "MobileAuthResponse": {
         "type": "object",
         "properties": {
@@ -7180,6 +7199,131 @@
         },
         "additionalProperties": false,
         "description": "Near-expiry list query."
+      },
+      "NotificationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "description": "The template key naming the event, e.g. `orderDelivered`."
+          },
+          "title": {
+            "type": "string",
+            "description": "Rendered title snapshot, in the recipient’s language at enqueue."
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Rendered body snapshot, in the recipient’s language at enqueue."
+          },
+          "templateKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Template key for client-side re-render after a language switch."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Resolved template params for re-rendering; allowlisted values only (order numbers, amounts, names — never a phone, code or address)."
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Deep-link ids for the event (entity/order/store ids only)."
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the caller marked this read, or null while unread."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the event notified, ISO 8601."
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "body",
+          "templateKey",
+          "params",
+          "data",
+          "readAt",
+          "createdAt"
+        ],
+        "description": "One inbox notification (an `in_app` row).",
+        "additionalProperties": false
+      },
+      "NotificationsQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          },
+          "unread": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "When `true`, only unread notifications. Absent or `false` lists read and unread together, newest first.",
+            "example": "true"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Inbox list query: newest first, optionally unread only."
+      },
+      "NotificationsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of the caller’s inbox, newest first.",
+        "additionalProperties": false
       },
       "OfferDecisionBody": {
         "type": "object",
@@ -14804,6 +14948,21 @@
           "secretBase32"
         ],
         "description": "A fresh, unconfirmed TOTP secret. Confirm with a code to enable it.",
+        "additionalProperties": false
+      },
+      "UnreadCountResponse": {
+        "type": "object",
+        "properties": {
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact count of the caller’s unread inbox notifications."
+          }
+        },
+        "required": [
+          "unreadCount"
+        ],
+        "description": "The inbox badge count.",
         "additionalProperties": false
       },
       "UnregisterDeviceBody": {
@@ -42845,6 +43004,363 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications": {
+      "get": {
+        "operationId": "listNotifications",
+        "summary": "List my notification inbox",
+        "description": "The caller’s in-app notifications, newest first, keyset-paginated (`cursor`/`limit`, limit clamped to 1–100). `unread=true` lists only unread rows. Push/SMS delivery copies of the same events never appear. Each item carries the rendered title/body snapshot plus `templateKey` and `params` so a client can re-render after a language switch, and `data` deep-link ids.",
+        "tags": [
+          "notifications"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "When `true`, only unread notifications. Absent or `false` lists read and unread together, newest first.",
+              "example": "true"
+            },
+            "required": false,
+            "description": "When `true`, only unread notifications. Absent or `false` lists read and unread together, newest first.",
+            "name": "unread",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the caller’s inbox.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/unread-count": {
+      "get": {
+        "operationId": "getUnreadNotificationCount",
+        "summary": "Count my unread notifications",
+        "description": "The exact number of unread in-app notifications in the caller’s inbox — the badge count. Delivery copies never count.",
+        "tags": [
+          "notifications"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The unread count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCountResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/read-all": {
+      "post": {
+        "operationId": "markAllNotificationsRead",
+        "summary": "Mark all my notifications read",
+        "description": "Marks every unread in-app notification in the caller’s inbox read and answers how many flipped; a repeat call answers 0. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "notifications"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How many notifications were marked read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkAllReadResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/{id}/read": {
+      "post": {
+        "operationId": "markNotificationRead",
+        "summary": "Mark one notification read",
+        "description": "Idempotent: marking an already-read notification answers the same item with its first `readAt`. Another user’s notification, a delivery copy, a missing or malformed id are the same 404. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "notifications"
+        ],
+        "x-roles": [
+          "any"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The notification id."
+            },
+            "required": true,
+            "description": "The notification id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification, now read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`CSRF_INVALID`: cookie session without the CSRF header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such notification in the caller’s inbox. Another user’s notification, a push/SMS delivery copy and a malformed id answer the same.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

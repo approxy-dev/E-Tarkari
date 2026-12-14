@@ -978,3 +978,183 @@ replayed enqueue inserts nothing. Unit tests pin the catalog
 to both dictionaries key-for-key and placeholder-for-
 placeholder, SMS to the assignment offer only, and the param
 allowlist against phone/code/reason smuggling.
+
+---
+
+## 7. T7.07 — Notification delivery + inbox
+
+The `notification-dispatch` job (every 15 s, first run ~10 s,
+thirteenth maintenance job), a push adapter port
+(`src/push/`, the SMS port's sibling), SMS dispatch through
+`SmsService`, and the inbox API (`GET /me/notifications`,
+`GET /me/notifications/unread-count`,
+`POST /me/notifications/:id/read`,
+`POST /me/notifications/read-all`, any authenticated role).
+No migration: `read_at` already existed (0001) and 0019's
+dispatch columns plus column-level UPDATE grant are exactly
+the surface claim/mark/read need — verified against the
+schema before writing code, as in T7.06. No new error code.
+OpenAPI regenerated (165 paths, 216 operations) with the
+shared client; the role matrix gained the four allowed-role
+answers (list 200, unread-count 200, read-all 200, dummy
+mark-read 404).
+
+### 7.1 Claim, send, mark: at-least-once, locks never held over a provider
+
+The claim is one short null-actor transaction: due
+`pending` push/SMS rows (`next_attempt_at <= now`, oldest
+first, at most 50) are picked `FOR UPDATE SKIP LOCKED`,
+`attempts` increments, and `next_attempt_at` moves out by a
+two-minute lease. Provider calls then happen with no
+transaction and no row locks held (five sends in flight),
+and each outcome marks in its own short transaction guarded
+by `status='pending' AND attempts=<claimed>` — a stale
+marker whose lease expired and whose row was reclaimed
+matches nothing and cannot overwrite the newer attempt.
+
+Crash semantics are at-least-once, chosen and documented in
+`docs/ops-jobs.md`: dying after the provider accepted but
+before the mark commits re-sends after the lease. A
+duplicate push is the accepted price; holding locks across
+a provider call blocks every other dispatcher, and marking
+before sending loses notifications. `attempts` increments
+at claim, so a row that kills every process that touches it
+still exhausts its five attempts and parks `failed` instead
+of spinning. Transient failures retry with exponential
+backoff (15 s, 30 s, 60 s, 120 s; formula capped at
+15 min) — quick first retries because the time-sensitive
+rows (an assignment offer) are worthless minutes later.
+
+`last_error` holds only a stable redacted code
+(`push_provider_error`, `no_device_tokens`, …), never a
+provider message: provider errors can embed the token, the
+phone or the body, and the e2e's simulated provider throws
+exactly that to prove none of it lands. Dispatch logs name
+the notification id, channel, attempts and code — never a
+body, token or phone. (The same redaction now applies to
+`SmsService`'s failure log, which previously logged the
+provider message.) A failed push/SMS never blocks order
+flow: enqueue committed with the event in T7.06, and
+dispatch failure is row state plus logs, not a request
+error. Dispatch failures are not audited; neither are inbox
+read marks — neither is a consequential write, and audit
+rows per badge-clear would bury the trail that matters.
+
+### 7.2 Push port: log in dev, fail-loud stubs, prune hook in the result
+
+`PUSH_PROVIDER=log|expo|fcm`, default `log`. The roadmap
+leaves Expo-vs-direct-FCM/APNs undecided, so both vendor
+names exist and both are stubs throwing `NOT_IMPLEMENTED`
+with the credentials/contracts a human must supply — no
+endpoint or credential shape invented, and no credential
+env vars named yet, because naming them before the provider
+account exists would guess its contract; they land with the
+real adapter at T11.05 under the payment enable pattern.
+Boot validation follows SMS/storage: `log` is refused in
+production **and staging** (a deployment that cannot push
+must fail visibly, not silently), while `expo`/`fcm` boot
+with a warning and park each queued push `failed` with
+`push_not_implemented` at once — retrying an adapter that
+cannot succeed only spins, and by the time a real provider
+lands those rows are stale anyway.
+
+The port is one device per call; the dispatcher fans out to
+every registered device (cap 20, T2.16). The result type is
+the prune hook: `invalid_token` is a result, not an
+exception, because real providers report dead tokens
+in-band — the dispatcher deletes that `device_tokens` row
+whatever the row's verdict. At least one acceptance is
+`sent`; no devices, or only dead ones, is `skipped`
+(retrying cannot conjure a device); transient failures on
+the remaining devices retry. The log adapter records a
+bounded token-free outbox for tests and never reports a
+token dead — it has no provider to learn that from, and
+pruning on a guess would delete real registrations.
+
+### 7.3 SMS: budget-guarded, terminal answers for stub and budget
+
+`SmsService.sendNotification` sends the snapshot
+(`<title>: <body>` — SMS has no title field) under the same
+daily budget counter as OTPs: one counter for every message
+the process spends money on, so a notification storm cannot
+spend past the cap OTPs rely on. The outcome now
+distinguishes `budget` / `provider` / `not_implemented`
+(the OTP caller ignores the distinction; its contract is
+unchanged). Dispatcher verdicts: budget exhausted is
+`skipped` (`sms_budget_exhausted`), not a retry — the one
+SMS event is an assignment offer that expires in seconds,
+so a row retried after the budget resets would announce a
+dead offer. A stub gateway parks `failed`
+(`sms_not_implemented`) at once, like push. A deleted
+recipient is `skipped`; a transient provider failure
+retries with the same backoff. The recipient's phone is
+read at dispatch (current number, never stored on the row)
+and never logged. Channel policy is unchanged from T7.06:
+only the assignment offer queues SMS; the roadmap's
+"order delivered" SMS was not added — T7.06 decided SMS
+costs per message and everything else has an app surface,
+and adding a second SMS event is a catalog decision for
+when the pilot proves the need (and a real gateway exists).
+
+### 7.4 Inbox: in-app rows only, snapshot plus re-render material
+
+List is newest-first keyset (`created_at, id` descending,
+the 0019 inbox index) with `?unread=true` (an explicit
+true/false enum, never boolean coercion where `'false'`
+reads true) and the shared limit clamp. Only `in_app` rows
+appear — push/SMS copies would show every event two or
+three times — and unread-count counts the same set, so the
+badge and the list can never disagree. Each item carries
+the rendered snapshot beside `templateKey` + `params` (the
+T7.06 re-render material) and `data` deep-link ids, so a
+client whose user switched language re-renders from its own
+dictionaries. Mark-one is idempotent and answers the item
+with its first `readAt` (`COALESCE` keeps history);
+another user's row, a delivery copy, a missing or malformed
+id are the same 404. Read-all answers how many flipped (a
+repeat answers 0) and touches only the caller's rows.
+Reads share `notificationReads` (120/min per user — the
+badge is polled), marks share `notificationMutations`
+(60/15 min); both marks carry CSRF for cookie callers.
+
+Retention is deferred, recorded in `docs/ops-jobs.md`: no
+purge job. Inbox rows are the user's record, anonymisation
+already deletes them, growth is bounded by consequential
+events, and how long read history is kept is a
+product/retention decision for hardening (T11), not a
+cleanup to invent here.
+
+### 7.5 Verification
+
+Exact results: lint 6/6 packages, typecheck 6/6,
+`format:check` clean, API tests 3400 passed / 19 skipped
+(229 files; push 12, dispatch unit 11, inbox unit 5, schema
+3 and delivery e2e 8 included), API e2e 1528 passed (61
+files), shared 85 passed, `shared:check-i18n` 90 codes
+en+ne, `openapi:check` and `check:api-types` clean (165
+paths, 216 operations), `db:verify` green — 19 migrations
+(no new migration), SQL 363 passed across 18 suites,
+hardening 49 checks, concurrency 13 checks. The test
+database was recreated (`pnpm db:test-create`) before the
+API and e2e gates. The delivery e2e walks the inbox
+(keyset walk exact-once, unread filter/count exact,
+idempotent mark with first `readAt` kept, other-user and
+malformed ids one 404, read-all scoped to the caller),
+then dispatch: the job log-sends push to a registered
+device and marks `sent`; no device is `skipped`; SMS
+log-sends under the budget; a simulated failing provider
+retries at 15 s/30 s/60 s/120 s (a run before the backoff
+instant claims nothing) and parks `failed` at five
+attempts with the token/body it threw nowhere in
+`last_error`; an invalid-token answer prunes that device
+while the live one receives, and all-dead is `skipped`
+with every token pruned; both stub adapters park
+terminally at attempt 1; two concurrent dispatchers send
+six rows exactly once each; and a row locked by another
+transaction is skipped, not waited on, then sends after
+release. Unit tests pin the backoff arithmetic, the claim
+lease/batch/null actor, every terminal-vs-retry verdict,
+the stub requirements lists, log-provider token absence,
+provider selection by config, prod/staging refusal of
+`PUSH_PROVIDER=log`, and the shared SMS budget counter
+across OTP and notification sends.

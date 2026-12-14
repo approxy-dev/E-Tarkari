@@ -249,6 +249,18 @@ export interface paths {
     put: operations["addFavorite"];
     delete: operations["removeFavorite"];
   };
+  "/api/v1/me/notifications": {
+    get: operations["listNotifications"];
+  };
+  "/api/v1/me/notifications/read-all": {
+    post: operations["markAllNotificationsRead"];
+  };
+  "/api/v1/me/notifications/unread-count": {
+    get: operations["getUnreadNotificationCount"];
+  };
+  "/api/v1/me/notifications/{id}/read": {
+    post: operations["markNotificationRead"];
+  };
   "/api/v1/me/orders": {
     get: operations["listOrders"];
     post: operations["placeOrder"];
@@ -3383,6 +3395,15 @@ export interface components {
       refreshToken?: string;
     };
     /**
+     * The read-all outcome; a repeat call answers 0.
+     */
+    MarkAllReadResponse: {
+      /**
+       * How many unread notifications this call marked read.
+       */
+      markedRead: number;
+    };
+    /**
      * A session and the user it belongs to.
      */
     MobileAuthResponse: {
@@ -3576,6 +3597,71 @@ export interface components {
        * Page size, default 20, clamped to 1–100.
        */
       limit?: number | null;
+    };
+    /**
+     * One inbox notification (an `in_app` row).
+     */
+    NotificationItem: {
+      /**
+       * Rendered body snapshot, in the recipient’s language at enqueue.
+       */
+      body: string | null;
+      /**
+       * When the event notified, ISO 8601.
+       */
+      createdAt: string;
+      /**
+       * Deep-link ids for the event (entity/order/store ids only).
+       */
+      data: Record<string, string>;
+      id: string;
+      /**
+       * Resolved template params for re-rendering; allowlisted values only (order numbers, amounts, names — never a phone, code or address).
+       */
+      params: Record<string, string>;
+      /**
+       * When the caller marked this read, or null while unread.
+       */
+      readAt: string | null;
+      /**
+       * Template key for client-side re-render after a language switch.
+       */
+      templateKey: string | null;
+      /**
+       * Rendered title snapshot, in the recipient’s language at enqueue.
+       */
+      title: string;
+      /**
+       * The template key naming the event, e.g. `orderDelivered`.
+       */
+      type: string;
+    };
+    /**
+     * Inbox list query: newest first, optionally unread only.
+     */
+    NotificationsQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * When `true`, only unread notifications. Absent or `false` lists read and unread together, newest first.
+       */
+      unread?: "true" | "false";
+    };
+    /**
+     * One keyset page of the caller’s inbox, newest first.
+     */
+    NotificationsResponse: {
+      items: Array<components["schemas"]["NotificationItem"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
     };
     /**
      * Approve or reject a store offer (admin only). The body may be empty; `reason` is optional and audited when sent. Approve is allowed from `pending`/`rejected`, reject from `pending`/`approved`; anything else — platform offers included — is 409 `OFFER_STATUS_CONFLICT`.
@@ -6939,6 +7025,15 @@ export interface components {
        * The same secret in base32, for manual entry. Shown once; the server stores it encrypted and never returns it again.
        */
       secretBase32: string;
+    };
+    /**
+     * The inbox badge count.
+     */
+    UnreadCountResponse: {
+      /**
+       * Exact count of the caller’s unread inbox notifications.
+       */
+      unreadCount: number;
     };
     /**
      * Unregister this device. Only the caller’s own registration is removed; a token belonging to another user, or to nobody, is the same 204, so the answer never reveals whether a token is registered or to whom.
@@ -16280,6 +16375,53 @@ export interface operations {
     };
   };
   /**
+   * Count my unread notifications
+   *
+   * The exact number of unread in-app notifications in the caller’s inbox — the badge count. Delivery copies never count.
+   */
+  getUnreadNotificationCount: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The unread count.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["UnreadCountResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one upload grant
    *
    * The owner’s view of a grant, including its status and, for a confirmed public-purpose file, its publicUrl.
@@ -18541,6 +18683,74 @@ export interface operations {
     };
   };
   /**
+   * List my notification inbox
+   *
+   * The caller’s in-app notifications, newest first, keyset-paginated (`cursor`/`limit`, limit clamped to 1–100). `unread=true` lists only unread rows. Push/SMS delivery copies of the same events never appear. Each item carries the rendered title/body snapshot plus `templateKey` and `params` so a client can re-render after a language switch, and `data` deep-link ids.
+   */
+  listNotifications: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * When `true`, only unread notifications. Absent or `false` lists read and unread together, newest first.
+         */
+        unread?: "true" | "false";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of the caller’s inbox.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["NotificationsResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List the payment attempts for one of my orders
    *
    * Every payment attempt against the caller’s order, oldest first — pending, paid, failed and superseded alike. `redirect` is always null here (it is an initiation-time handoff, never stored) and no provider payload is exposed. Another customer’s order, a missing id and a malformed id are the same 404.
@@ -19990,6 +20200,129 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Mark all my notifications read
+   *
+   * Marks every unread in-app notification in the caller’s inbox read and answers how many flipped; a repeat call answers 0. Cookie-authenticated callers must send the CSRF header.
+   */
+  markAllNotificationsRead: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * How many notifications were marked read.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["MarkAllReadResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Mark one notification read
+   *
+   * Idempotent: marking an already-read notification answers the same item with its first `readAt`. Another user’s notification, a delivery copy, a missing or malformed id are the same 404. Cookie-authenticated callers must send the CSRF header.
+   */
+  markNotificationRead: {
+    parameters: {
+      path: {
+        /**
+         * The notification id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The notification, now read.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["NotificationItem"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `CSRF_INVALID`: cookie session without the CSRF header.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such notification in the caller’s inbox. Another user’s notification, a push/SMS delivery copy and a malformed id answer the same.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -24197,6 +24530,7 @@ export const OPERATION_ROUTES = {
   getStoreProduct: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}" },
   getStoreReturn: { method: "GET", path: "/api/v1/stores/{id}/returns/{returnId}" },
   getStoreSettlement: { method: "GET", path: "/api/v1/stores/{id}/settlements/{settlementId}" },
+  getUnreadNotificationCount: { method: "GET", path: "/api/v1/me/notifications/unread-count" },
   getUpload: { method: "GET", path: "/api/v1/me/uploads/{id}" },
   getWallet: { method: "GET", path: "/api/v1/me/wallet" },
   goRiderOffline: { method: "POST", path: "/api/v1/me/rider/offline" },
@@ -24225,6 +24559,7 @@ export const OPERATION_ROUTES = {
   listMyRiderPayouts: { method: "GET", path: "/api/v1/me/rider/payouts" },
   listMyStores: { method: "GET", path: "/api/v1/stores/mine" },
   listNearExpiryBatches: { method: "GET", path: "/api/v1/stores/{id}/batches/near-expiry" },
+  listNotifications: { method: "GET", path: "/api/v1/me/notifications" },
   listOrderPayments: { method: "GET", path: "/api/v1/me/orders/{id}/payments" },
   listOrders: { method: "GET", path: "/api/v1/me/orders" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
@@ -24244,6 +24579,8 @@ export const OPERATION_ROUTES = {
   listStoreStaff: { method: "GET", path: "/api/v1/stores/{id}/staff" },
   logout: { method: "POST", path: "/api/v1/auth/logout" },
   logoutAll: { method: "POST", path: "/api/v1/auth/logout-all" },
+  markAllNotificationsRead: { method: "POST", path: "/api/v1/me/notifications/read-all" },
+  markNotificationRead: { method: "POST", path: "/api/v1/me/notifications/{id}/read" },
   onboardRider: { method: "POST", path: "/api/v1/me/rider" },
   openStore: { method: "POST", path: "/api/v1/stores/{id}/open" },
   patchCartItem: { method: "PATCH", path: "/api/v1/me/cart/items/{id}" },

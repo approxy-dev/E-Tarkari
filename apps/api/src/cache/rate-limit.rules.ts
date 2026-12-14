@@ -863,6 +863,25 @@ export const RATE_LIMITS = {
    * history, refreshed when a decision lands, not polled.
    */
   storeAuditReads: { bucket: 'storeAuditReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Inbox reads (T7.07): list and unread-count share one per-user
+   * bucket. The badge count is polled by clients, so the bound is
+   * the profile-read 120/min — a refresh a second is plenty —
+   * while still bounding a stolen session sweeping the inbox.
+   */
+  notificationReads: { bucket: 'notificationReads', key: 'user', limit: 120, windowSeconds: 60 },
+  /**
+   * Inbox read marks (T7.07): mark-one and read-all share one
+   * per-user bucket. Clearing a badge is a handful of calls;
+   * 60 per 15 minutes bounds a loop churning read state without
+   * punishing a user working through a long inbox by hand.
+   */
+  notificationMutations: {
+    bucket: 'notificationMutations',
+    key: 'user',
+    limit: 60,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -232,6 +232,14 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // (404), whichever allowed role the matrix picks.
   'GET /api/v1/admin/audit': 200,
   'GET /api/v1/stores/{id}/audit': 404,
+  // T7.07 notification inbox (any role). Empty body: list and
+  // unread-count are valid first reads (200), read-all flips
+  // nothing and answers its count (200), the dummy notification
+  // is nobody's inbox row (404).
+  'GET /api/v1/me/notifications': 200,
+  'GET /api/v1/me/notifications/unread-count': 200,
+  'POST /api/v1/me/notifications/read-all': 200,
+  'POST /api/v1/me/notifications/{id}/read': 404,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

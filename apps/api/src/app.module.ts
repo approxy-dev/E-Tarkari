@@ -21,6 +21,7 @@ import { UsersModule } from './modules/users/users.module.js';
 import { AddressesModule } from './modules/addresses/addresses.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
+import { NotificationsInboxModule } from './modules/notifications/notifications.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
@@ -59,8 +60,9 @@ import { RidersModule } from './modules/riders/riders.module.js';
         }),
     }),
     DbModule,
-    // T7.06. Notification enqueue, global like DbModule: nearly
-    // every feature module writes rows in its own transaction.
+    // T7.06/T7.07. Notification enqueue + dispatch, global like
+    // DbModule: nearly every feature module writes rows in its
+    // own transaction; the jobs module drives the dispatcher.
     NotificationsModule,
     CacheModule,
     CryptoModule,
@@ -87,6 +89,8 @@ import { RidersModule } from './modules/riders/riders.module.js';
     AdminModule,
     // T2.16. Push-token registration for any signed-in role.
     DevicesModule,
+    // T7.07. Notification inbox for any signed-in role.
+    NotificationsInboxModule,
     // T2.17. Maintenance jobs: BullMQ with Redis, timers without; processors
     // only when RUN_JOBS=true. No HTTP surface.
     JobsModule,

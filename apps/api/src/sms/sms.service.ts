@@ -1,12 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { localizeDigits } from '@etarkari/shared/i18n';
+import { AppError } from '../common/errors/app-error.js';
 import { AppConfig } from '../config/config.module.js';
 import { SMS_PROVIDER, type SmsPurpose, type SmsProvider } from './sms-provider.js';
 import { SmsBudgetService } from './sms-budget.service.js';
 import { renderOtpSms } from './sms.templates.js';
 
 /**
- * Sends an OTP, subject to the budget.
+ * Sends an OTP (and, since T7.07, a queued notification), subject
+ * to the budget.
  *
  * This is the one place a message leaves the process, so it is where two
  * policies meet: **the budget** (may we spend) and **the provider** (did it
@@ -24,7 +26,18 @@ import { renderOtpSms } from './sms.templates.js';
  * so a code that was never delivered cannot be guessed later.
  */
 export type SendOutcome =
-  { sent: true; providerMessageId?: string } | { sent: false; reason: 'budget' | 'provider' };
+  | { sent: true; providerMessageId?: string }
+  | {
+      sent: false;
+      /**
+       * `budget`: the daily cap suppressed the send. `provider`: a
+       * (presumably transient) provider failure. `not_implemented`:
+       * the selected adapter is a fail-loud stub — retrying cannot
+       * succeed until a human supplies the provider account, so the
+       * T7.07 dispatcher parks the row instead of spinning on it.
+       */
+      reason: 'budget' | 'provider' | 'not_implemented';
+    };
 
 @Injectable()
 export class SmsService {
@@ -54,25 +67,63 @@ export class SmsService {
     purpose: SmsPurpose;
     language: 'en' | 'ne';
   }): Promise<SendOutcome> {
-    const decision = await this.budget.charge();
-    if (!decision.allowed) {
-      // Logged at error by the budget service, once per day. No code in this
-      // line: the OTP is the one thing that must never appear in a log.
-      this.logger.warn(`Suppressed an OTP for ${input.purpose}: daily SMS budget is exhausted.`);
-      return { sent: false, reason: 'budget' };
-    }
-
     // `minutes` is derived from the configured TTL rather than passed in, so the
     // message cannot promise a validity the row does not have.
     const minutes = Math.max(1, Math.round(this.config.OTP_TTL_SECONDS / 60));
     const { body } = renderOtpSms({ code: input.code, minutes }, input.language, (value) =>
       localizeDigits(value, input.language === 'ne'),
     );
+    return this.deliver({
+      phone: input.phone,
+      body,
+      purpose: input.purpose,
+      language: input.language,
+    });
+  }
+
+  /**
+   * Sends a queued notification's rendered text (T7.07), under the
+   * same daily budget guard as OTPs: one counter for every message
+   * the process spends money on, so a notification storm cannot
+   * spend past the cap OTPs rely on. The body is the T7.06
+   * snapshot (title + body, composed by the dispatcher); this
+   * service never re-templates it. The outcome distinguishes
+   * budget / provider / not-implemented because the dispatcher
+   * parks or retries the row differently for each — unlike the
+   * OTP caller, it is not an enumeration oracle.
+   */
+  async sendNotification(input: {
+    phone: string;
+    body: string;
+    language: 'en' | 'ne';
+  }): Promise<SendOutcome> {
+    return this.deliver({
+      phone: input.phone,
+      body: input.body,
+      purpose: 'notification',
+      language: input.language,
+    });
+  }
+
+  /** Budget charge, then provider send; failures as outcomes, never throws. */
+  private async deliver(input: {
+    phone: string;
+    body: string;
+    purpose: SmsPurpose;
+    language: 'en' | 'ne';
+  }): Promise<SendOutcome> {
+    const decision = await this.budget.charge();
+    if (!decision.allowed) {
+      // Logged at error by the budget service, once per day. No body
+      // and no phone in this line.
+      this.logger.warn(`Suppressed an SMS for ${input.purpose}: daily SMS budget is exhausted.`);
+      return { sent: false, reason: 'budget' };
+    }
 
     try {
       const result = await this.provider.send({
         to: input.phone,
-        body,
+        body: input.body,
         purpose: input.purpose,
         language: input.language,
       });
@@ -81,14 +132,15 @@ export class SmsService {
         ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}),
       };
     } catch (error) {
-      // The provider's message may contain the endpoint and the phone number. It
-      // goes to the log at error level for an operator, never to the client, and
-      // the code is not part of it.
+      const notImplemented = error instanceof AppError && error.code === 'NOT_IMPLEMENTED';
+      // Redacted: the provider's message may contain the endpoint,
+      // the phone number or the body, so only a stable code is
+      // logged. The stub's requirements list is named at boot.
       this.logger.error(
         `SMS send failed via ${this.provider.name} for ${input.purpose}: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
+          `${notImplemented ? 'not_implemented' : 'provider_error'}`,
       );
-      return { sent: false, reason: 'provider' };
+      return { sent: false, reason: notImplemented ? 'not_implemented' : 'provider' };
     }
   }
 }

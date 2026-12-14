@@ -26,6 +26,9 @@ const prodBase: NodeJS.ProcessEnv = {
   COOKIE_SECURE: 'true',
   SWAGGER_ENABLED: 'false',
   SMS_PROVIDER: 'sparrow',
+  // Production refuses the log push adapter (T7.07), so the
+  // production-shaped base selects a fail-loud stub.
+  PUSH_PROVIDER: 'expo',
   // Production refuses the local storage adapter (T3.02), so the
   // production-shaped base carries the full S3 set.
   STORAGE_PROVIDER: 's3',
@@ -43,6 +46,7 @@ describe('validateEnv defaults', () => {
     expect(env.DB_SSL).toBe(false);
     expect(env.SWAGGER_ENABLED).toBe(true);
     expect(env.SMS_PROVIDER).toBe('log');
+    expect(env.PUSH_PROVIDER).toBe('log');
     expect(env.COOKIE_SECURE).toBe(false);
     expect(env.TRUST_PROXY_HOPS).toBe(0);
     expect(env.RUN_JOBS).toBe(true);
@@ -171,6 +175,21 @@ describe('validateEnv failures', () => {
   it('refuses swagger and log-SMS in production', () => {
     expect(() => validateEnv({ ...prodBase, SWAGGER_ENABLED: 'true' })).toThrow(/SWAGGER_ENABLED/);
     expect(() => validateEnv({ ...prodBase, SMS_PROVIDER: 'log' })).toThrow(/SMS_PROVIDER/);
+  });
+
+  it('refuses log push in production and staging, accepts the stubs', () => {
+    expect(() => validateEnv({ ...prodBase, PUSH_PROVIDER: 'log' })).toThrow(
+      /PUSH_PROVIDER.*log is not allowed/s,
+    );
+    expect(() => validateEnv({ ...prodBase, NODE_ENV: 'staging', PUSH_PROVIDER: 'log' })).toThrow(
+      /PUSH_PROVIDER/,
+    );
+    // The stubs boot (fail-loud at send, like SMS sparrow/aakash):
+    // a deployment that cannot push yet must say so, not refuse
+    // to serve everything else.
+    expect(validateEnv({ ...prodBase, PUSH_PROVIDER: 'expo' }).PUSH_PROVIDER).toBe('expo');
+    expect(validateEnv({ ...prodBase, PUSH_PROVIDER: 'fcm' }).PUSH_PROVIDER).toBe('fcm');
+    expect(() => validateEnv({ PUSH_PROVIDER: 'carrier-pigeon' })).toThrow(/PUSH_PROVIDER/);
   });
 
   it('refuses a CORS wildcard in production', () => {

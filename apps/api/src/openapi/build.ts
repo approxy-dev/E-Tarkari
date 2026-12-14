@@ -19,6 +19,7 @@ import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminRidersPaths } from './paths/admin-riders.paths.js';
 import { registerAdminQueuesPaths } from './paths/admin-queues.paths.js';
 import { registerAuditPaths } from './paths/audit.paths.js';
+import { registerNotificationsPaths } from './paths/notifications.paths.js';
 import { registerAdminSettingsPaths } from './paths/admin-settings.paths.js';
 import { registerBannersPaths } from './paths/banners.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
@@ -75,6 +76,7 @@ import './schemas/settlement.schema.js';
 import './schemas/admin-settings.schema.js';
 import './schemas/admin-queues.schema.js';
 import './schemas/audit.schema.js';
+import './schemas/notifications.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -149,6 +151,7 @@ function ensurePathsRegistered(): void {
   registerAdminQueuesPaths(registry);
   registerBannersPaths(registry);
   registerAuditPaths(registry);
+  registerNotificationsPaths(registry);
   pathsRegistered = true;
 }
 
@@ -182,6 +185,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'users', description: 'The signed-in user’s profile and account deletion.' },
       { name: 'addresses', description: 'The customer address book.' },
       { name: 'devices', description: 'Push-token registration for the signed-in user.' },
+      { name: 'notifications', description: 'The signed-in user’s notification inbox.' },
       { name: 'uploads', description: 'Object-storage upload grants and public files.' },
       { name: 'stores', description: 'Store lifecycle, staff provisioning and operations config.' },
       { name: 'admin', description: 'Platform administration.' },
