@@ -91,24 +91,28 @@ describe('ConsoleAuthController declarations', () => {
       key: 'ip',
       limit: 20,
       windowSeconds: 900,
+      failClosed: true,
     });
     expect(RATE_LIMITS.consoleLoginIdentifier).toEqual({
       bucket: 'consoleLoginIdentifier',
       key: 'identifier',
       limit: 10,
       windowSeconds: 900,
+      failClosed: true,
     });
     expect(RATE_LIMITS.consoleTotp).toEqual({
       bucket: 'consoleTotp',
       key: 'user',
       limit: 5,
       windowSeconds: 300,
+      failClosed: true,
     });
     expect(RATE_LIMITS.passwordReset).toEqual({
       bucket: 'passwordReset',
       key: 'phone',
       limit: 5,
       windowSeconds: 3600,
+      failClosed: true,
     });
   });
 });

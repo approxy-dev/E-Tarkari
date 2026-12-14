@@ -48,6 +48,7 @@ describe('MobileAuthController declarations', () => {
       key: 'phone',
       limit: 10,
       windowSeconds: 900,
+      failClosed: true,
     });
     expect(metadata(RATE_LIMIT_METADATA, 'refresh')).toEqual(RATE_LIMITS.refresh);
     expect(RATE_LIMITS.refresh).toEqual({
