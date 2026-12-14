@@ -389,6 +389,9 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // valid first page (200).
   'POST /api/v1/me/orders/{id}/review': 422,
   'GET /api/v1/me/reviews': 200,
+  // T5.09 admin payments report. No query is the default
+  // 30-day range (200).
+  'GET /api/v1/admin/reports/payments': 200,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

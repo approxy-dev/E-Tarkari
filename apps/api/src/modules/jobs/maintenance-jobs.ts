@@ -5,6 +5,7 @@ import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js
 import { DbService } from '../../db/db.service.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import { kathmanduDate } from '../batches/batch-rules.js';
+import { runMoneyReconciliation, type MoneyReconciliation } from '../payments/reconciliation.js';
 import type { JobDefinition, JobResult } from './job-runner.js';
 import {
   ORDER_EXPIRY_BATCH_LIMIT,
@@ -15,9 +16,10 @@ import {
 /**
  * The maintenance jobs themselves (T2.17, upload expiry added T3.02,
  * batch expiry T3.09, stale-cart abandonment T4.04, order expiry
- * T4.10): three cleanups, one reconciliation check and three
- * lifecycle flips, as plain functions over the database (plus
- * the storage port for upload bytes).
+ * T4.10, money reconciliation T5.09): three cleanups, two
+ * reconciliation checks and three lifecycle flips, as plain
+ * functions over the database (plus the storage port for upload
+ * bytes).
  *
  * They are scheduler-agnostic on purpose. `job-runner.ts` decides *when*;
  * this file decides *what*, and the same definitions run under BullMQ in
@@ -60,6 +62,8 @@ export const BATCH_EXPIRY_JOB = 'batch-expiry';
 export const CART_CLEANUP_JOB = 'cart-cleanup';
 /** Pending orders past the accept timeout auto-cancel, every minute (T4.10). */
 export const ORDER_EXPIRY_JOB = 'order-expiry';
+/** Payments/refunds/wallet reconciliation, nightly (daily) (T5.09). */
+export const MONEY_RECONCILIATION_JOB = 'money-reconciliation';
 
 /**
  * Where a non-zero drift count is reported.
@@ -96,6 +100,49 @@ export class LoggingDriftAlertHook implements DriftAlertHook {
   }
 }
 
+/**
+ * Where money-reconciliation findings are reported (T5.09) —
+ * the drift hook's sibling seam. The default logs at `error`
+ * with counts and the offending ids/amounts (never names,
+ * phones or provider payloads); when Sentry/metrics land they
+ * implement this interface and the job does not change. There
+ * are no external alerting credentials today, so the error log
+ * plus the admin payments report (which surfaces the same
+ * findings live) are the alert.
+ */
+export interface MoneyReconciliationAlertHook {
+  onMoneyReconciliationFindings(findings: MoneyReconciliation): void;
+}
+
+/** Token that injects the active {@link MoneyReconciliationAlertHook}. */
+export const MONEY_RECONCILIATION_ALERT_HOOK = Symbol('MONEY_RECONCILIATION_ALERT_HOOK');
+
+/** Default hook: an `error` log line. See {@link MoneyReconciliationAlertHook}. */
+@Injectable()
+export class LoggingMoneyReconciliationAlertHook implements MoneyReconciliationAlertHook {
+  private readonly logger = new Logger('Jobs');
+
+  onMoneyReconciliationFindings(findings: MoneyReconciliation): void {
+    const orders = findings.orderPaymentStatusMismatches;
+    const wallets = findings.walletBalanceMismatches;
+    const stale = findings.stalePendingRefunds;
+    // Ids and amounts only — enough to open the admin report and
+    // find the rows, nothing a log aggregator should not hold.
+    // Lists arrive capped (100 per check); the counts are true.
+    this.logger.error(
+      `money reconciliation found ${findings.totalFindings} finding(s): ` +
+        `${orders.count} order payment-status mismatch(es) ` +
+        `[${orders.items.map((i) => `order ${i.orderId} (#${i.orderNumber}) stored=${i.actualStatus} expected=${i.expectedStatus} paid=${i.paidTotal} refunded=${i.refundedTotal} total=${i.orderTotal}`).join('; ')}], ` +
+        `${wallets.count} wallet balance mismatch(es) ` +
+        `[${wallets.items.map((i) => `user ${i.userId} balance=${i.balance ?? 'missing'} ledger=${i.ledgerSum} difference=${i.difference}`).join('; ')}], ` +
+        `${stale.count} refund(s) pending over 48h ` +
+        `[${stale.items.map((i) => `refund ${i.refundId} order ${i.orderId} amount=${i.amount} ageSeconds=${i.ageSeconds}`).join('; ')}]. ` +
+        'Nothing was auto-fixed: investigate the cause, then correct the ' +
+        'rows by hand. GET /admin/reports/payments shows the same findings live.',
+    );
+  }
+}
+
 @Injectable()
 export class MaintenanceJobs {
   private readonly logger = new Logger('Jobs');
@@ -112,11 +159,18 @@ export class MaintenanceJobs {
     // logger and the INSERT), so the fallback is the real thing,
     // not a stub — batch expiry must audit even in a bare harness.
     @Optional() audit?: AuditService,
+    // Optional for the same reason; the fallback is the real
+    // logging hook, so findings alert even in a bare harness.
+    @Optional()
+    @Inject(MONEY_RECONCILIATION_ALERT_HOOK)
+    moneyAlert?: MoneyReconciliationAlertHook,
   ) {
     this.audit = audit ?? new AuditService();
+    this.moneyAlert = moneyAlert ?? new LoggingMoneyReconciliationAlertHook();
   }
 
   private readonly audit: AuditService;
+  private readonly moneyAlert: MoneyReconciliationAlertHook;
 
   /**
    * The job definitions, in schedule order.
@@ -188,6 +242,19 @@ export class MaintenanceJobs {
         intervalMs: 60 * 1000,
         initialDelayMs: 30 * 1000,
         run: () => this.expirePendingOrders(clock()),
+      },
+      {
+        name: MONEY_RECONCILIATION_JOB,
+        // Nightly (daily): the checks scan orders, payments,
+        // refunds, wallets and the wallet ledger, and a
+        // discrepancy is a bug or a manual edit to investigate
+        // in working hours, not a minute-level promise — the
+        // stale-refund threshold is 48 h, so a daily run still
+        // alerts within a day of crossing it. First run
+        // staggered after cart-cleanup.
+        intervalMs: DAY_MS,
+        initialDelayMs: 10 * 60 * 1000,
+        run: () => this.reconcileMoney(clock()),
       },
     ];
   }
@@ -534,6 +601,51 @@ export class MaintenanceJobs {
     return {
       rowsAffected: cancelled,
       detail: `cancelled=${cancelled} failed=${failed} timeoutMinutes=${timeoutMinutes}`,
+    };
+  }
+
+  /**
+   * Money reconciliation (T5.09): per-order payments/refunds vs
+   * `orders.payment_status`, wallet ledger sums vs balances, and
+   * refunds pending over 48 hours — the checks in
+   * `payments/reconciliation.ts`, shared with the admin payments
+   * report so the alert and the report can never disagree.
+   *
+   * **Report-only.** The transaction is read-only (PostgreSQL
+   * enforces it) with a null actor: the job never recomputes a
+   * payment status, never touches a balance, never processes a
+   * stale refund, and writes no audit row — there is no
+   * consequential write to audit, and a nightly audit row
+   * repeating the same findings would bury the trail. A
+   * discrepancy means some other path is broken; silently
+   * healing the cached value would destroy the evidence and
+   * could paper over money that really is missing. Findings
+   * alert through the hook (error log today) and stay visible
+   * live on `GET /admin/reports/payments` until a human fixes
+   * the cause and corrects the rows — so the alert repeats
+   * nightly while a finding stands, by design. Clean data is
+   * silent: no hook call, `findings=0` in the finish log.
+   *
+   * Idempotent trivially: a second run writes nothing and
+   * reports the same findings. Reads need no new grant —
+   * `app_backend` already selects orders/payments/refunds/
+   * wallets/wallet_transactions (0002 revokes writes, not
+   * reads) — and no SECURITY DEFINER function is involved.
+   */
+  async reconcileMoney(nowMs: number): Promise<JobResult> {
+    const findings = await this.db.withTx(
+      null,
+      (client) => runMoneyReconciliation(client, new Date(nowMs)),
+      { isolation: 'repeatable read', readOnly: true },
+    );
+    if (findings.totalFindings > 0) this.moneyAlert.onMoneyReconciliationFindings(findings);
+    return {
+      rowsAffected: findings.totalFindings,
+      detail:
+        `findings=${findings.totalFindings} ` +
+        `orderMismatches=${findings.orderPaymentStatusMismatches.count} ` +
+        `walletMismatches=${findings.walletBalanceMismatches.count} ` +
+        `staleRefunds=${findings.stalePendingRefunds.count}`,
     };
   }
 

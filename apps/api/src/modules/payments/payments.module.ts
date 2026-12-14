@@ -14,6 +14,9 @@ import { PaymentWebhookService } from './payment-webhook.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsRepository } from './payments.repository.js';
 import { PaymentsService } from './payments.service.js';
+import { PaymentsReportController } from './payments-report.controller.js';
+import { PaymentsReportRepository } from './payments-report.repository.js';
+import { PaymentsReportService } from './payments-report.service.js';
 import { RefundsController } from './refunds.controller.js';
 import { RefundsRepository } from './refunds.repository.js';
 import { RefundsService } from './refunds.service.js';
@@ -28,7 +31,8 @@ import { WalletService } from './wallet.service.js';
  * `POST /webhooks/payments/:provider`, `GET /me/wallet` +
  * `POST /me/wallet/topup` — the webhook credits a paid top-up
  * in the transaction that marks it paid — and the admin
- * refund queue `GET/POST /admin/refunds…`, which lives here
+ * refund queue `GET/POST /admin/refunds…` and the payments
+ * report `GET /admin/reports/payments` (T5.09), which live here
  * rather than in the admin module because processing drives
  * the provider port. `SessionModule` supplies the audit
  * service; `DbModule` and config are global.
@@ -70,7 +74,13 @@ class PaymentProviderSelection implements OnModuleInit {
 
 @Module({
   imports: [SessionModule],
-  controllers: [PaymentsController, PaymentWebhookController, WalletController, RefundsController],
+  controllers: [
+    PaymentsController,
+    PaymentWebhookController,
+    WalletController,
+    RefundsController,
+    PaymentsReportController,
+  ],
   providers: [
     PaymentsRepository,
     PaymentsService,
@@ -78,6 +88,8 @@ class PaymentProviderSelection implements OnModuleInit {
     WalletService,
     RefundsRepository,
     RefundsService,
+    PaymentsReportRepository,
+    PaymentsReportService,
     PaymentWebhookService,
     PaymentProviderSelection,
     EsewaPaymentProvider,

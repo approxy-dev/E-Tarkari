@@ -52,6 +52,9 @@ export interface paths {
   "/api/v1/admin/refunds/{id}/process": {
     post: operations["processAdminRefund"];
   };
+  "/api/v1/admin/reports/payments": {
+    get: operations["getAdminPaymentsReport"];
+  };
   "/api/v1/admin/stores": {
     get: operations["listAdminStores"];
   };
@@ -2353,6 +2356,70 @@ export interface components {
       status: "pending_verification" | "active" | "suspended" | "deleted";
     };
     /**
+     * Current money-reconciliation findings, computed live in the same snapshot as the aggregates — the same checks the nightly money-reconciliation job alerts on. Not range-bound: a discrepancy is a discrepancy whenever it was created. Report-only: nothing here auto-fixes a status or a balance.
+     */
+    MoneyReconciliation: {
+      /**
+       * When the checks ran, ISO 8601 UTC.
+       */
+      checkedAt: string;
+      /**
+       * Orders whose stored payment status disagrees with their payments/refunds.
+       */
+      orderPaymentStatusMismatches: {
+        /**
+         * True number of findings, capped list or not.
+         */
+        count: number;
+        /**
+         * At most 100 findings.
+         */
+        items: Array<components["schemas"]["OrderPaymentStatusMismatch"]>;
+        /**
+         * True when `items` was capped below `count`.
+         */
+        truncated: boolean;
+      };
+      /**
+       * Refunds pending for more than 48 hours, oldest first.
+       */
+      stalePendingRefunds: {
+        /**
+         * True number of findings, capped list or not.
+         */
+        count: number;
+        /**
+         * At most 100 findings.
+         */
+        items: Array<components["schemas"]["StalePendingRefund"]>;
+        /**
+         * True when `items` was capped below `count`.
+         */
+        truncated: boolean;
+      };
+      /**
+       * Sum of the three counts. Zero is the only healthy answer.
+       */
+      totalFindings: number;
+      /**
+       * Wallets whose balance disagrees with their ledger sum.
+       */
+      walletBalanceMismatches: {
+        /**
+         * True number of findings, capped list or not.
+         */
+        count: number;
+        /**
+         * At most 100 findings.
+         */
+        items: Array<components["schemas"]["WalletBalanceMismatch"]>;
+        /**
+         * True when `items` was capped below `count`.
+         */
+        truncated: boolean;
+      };
+    };
+    /**
      * Movement history query.
      */
     MovementListQuery: {
@@ -2769,6 +2836,36 @@ export interface components {
       status: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
     };
     /**
+     * One order whose stored payment status disagrees with its money rows.
+     */
+    OrderPaymentStatusMismatch: {
+      /**
+       * The status stored on the order.
+       */
+      actualStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      /**
+       * The status the payments/refunds derive — what recompute would write.
+       */
+      expectedStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      orderId: string;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      /**
+       * Order total, NPR decimal string.
+       */
+      orderTotal: string;
+      /**
+       * Sum of paid/partially-refunded/refunded payments, NPR decimal string.
+       */
+      paidTotal: string;
+      /**
+       * Sum of processed refunds, NPR decimal string.
+       */
+      refundedTotal: string;
+    };
+    /**
      * How the order stands money-wise: method, status, captured, refunded, pending-refund, net, still-due, and the captured split by method. Additive beside the top-level `paymentMethod`/`paymentStatus`/`total`, which are unchanged.
      */
     OrderPaymentSummary: {
@@ -3035,6 +3132,25 @@ export interface components {
       quantity: string;
     };
     /**
+     * Payments created in the range for one method/purpose/status. Combinations with no payments are omitted, not zero-filled.
+     */
+    PaymentAggregate: {
+      /**
+       * Sum of payment amounts, NPR decimal string.
+       */
+      amount: string;
+      count: number;
+      method: "cod" | "esewa" | "khalti" | "wallet";
+      /**
+       * `order` payments, or `wallet_topup` payments funding a wallet.
+       */
+      purpose: "order" | "wallet_topup";
+      /**
+       * The payments’ current status.
+       */
+      status: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+    };
+    /**
      * The provider handoff for a pending online payment.
      */
     PaymentRedirect: {
@@ -3060,6 +3176,75 @@ export interface components {
        */
       paymentId: string;
       received: true;
+    };
+    /**
+     * The admin payments report for a Kathmandu date range, with current reconciliation findings beside it.
+     */
+    PaymentsReport: {
+      /**
+       * Resolved first day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      from: string;
+      payments: Array<components["schemas"]["PaymentAggregate"]>;
+      reconciliation: components["schemas"]["MoneyReconciliation"];
+      refunds: Array<components["schemas"]["RefundAggregate"]>;
+      summary: components["schemas"]["PaymentsReportSummary"];
+      timezone: "Asia/Kathmandu";
+      /**
+       * Resolved last day, `YYYY-MM-DD` Asia/Kathmandu.
+       */
+      to: string;
+      walletMovements: Array<components["schemas"]["WalletMovementAggregate"]>;
+    };
+    /**
+     * Admin payments-report query. Whole Asia/Kathmandu days, inclusive at both ends, at most 366 days.
+     */
+    PaymentsReportQuery: {
+      /**
+       * First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.
+       */
+      from?: string;
+      /**
+       * Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.
+       */
+      to?: string;
+    };
+    /**
+     * The report’s headline totals.
+     */
+    PaymentsReportSummary: {
+      /**
+       * Collected (order + top-up) minus refunds processed; may be negative when a refund settles in range for a payment created before it. Signed NPR decimal string.
+       */
+      netCollected: string;
+      /**
+       * Order payments created in range whose money was taken (paid/partially_refunded/refunded), NPR decimal string.
+       */
+      orderPaymentsCollected: string;
+      /**
+       * Amount currently pending in the refund queue, NPR decimal string.
+       */
+      pendingRefundAmount: string;
+      /**
+       * Refunds currently pending, all ages — a current value, not a range value.
+       */
+      pendingRefundCount: number;
+      /**
+       * Refunds processed in range (by processed_at), NPR decimal string.
+       */
+      refundsProcessed: string;
+      /**
+       * Sum of all wallet balances right now — the platform’s wallet liability. A current value, not a range value.
+       */
+      walletBalanceTotal: string;
+      /**
+       * Wallets that exist right now.
+       */
+      walletCount: number;
+      /**
+       * Wallet top-up payments created in range whose money was taken, NPR decimal string.
+       */
+      walletTopupsCollected: string;
     };
     /**
      * An order-placement request: one store, one selection (cart or items), one saved address, one payment method. Send with a required `Idempotency-Key` header.
@@ -3558,6 +3743,20 @@ export interface components {
       refreshToken: string;
     };
     /**
+     * Refunds queued (created) in the range for one status.
+     */
+    RefundAggregate: {
+      /**
+       * Sum of refund amounts, NPR decimal string.
+       */
+      amount: string;
+      count: number;
+      /**
+       * The refunds’ current status.
+       */
+      status: "pending" | "processed" | "failed";
+    };
+    /**
      * Register (or refresh) this device for push notifications. Idempotent: registering the same token again updates its platform and last-seen time, and a token previously registered to another user on a shared device is reassigned to the caller.
      */
     RegisterDeviceBody: {
@@ -3931,6 +4130,29 @@ export interface components {
        * Page size, default 20, clamped to 1–100.
        */
       limit?: number | null;
+    };
+    /**
+     * One refund pending for more than 48 hours.
+     */
+    StalePendingRefund: {
+      /**
+       * Seconds the refund has waited.
+       */
+      ageSeconds: number;
+      /**
+       * Refund amount, NPR decimal string.
+       */
+      amount: string;
+      /**
+       * When the refund was queued, ISO 8601 UTC.
+       */
+      createdAt: string;
+      orderId: string;
+      /**
+       * The human order number, as a decimal string.
+       */
+      orderNumber: string;
+      refundId: string;
     };
     /**
      * Store discovery query. With a point, approved stores inside the discovery window (the greater of the store’s delivery radius and 10 km) are quoted and ordered serviceable-and-open first, then serviceable-but-closed, then unserviceable, each by distance. Without a point, every approved store is listed by rating.
@@ -4931,6 +5153,24 @@ export interface components {
       weightGrams: number | null;
     };
     /**
+     * One wallet whose balance disagrees with its ledger sum.
+     */
+    WalletBalanceMismatch: {
+      /**
+       * Null when ledger rows exist with no wallet row.
+       */
+      balance: string | null;
+      /**
+       * Balance minus ledger sum, signed NPR decimal string.
+       */
+      difference: string;
+      /**
+       * Sum of the wallet ledger, signed NPR decimal string.
+       */
+      ledgerSum: string;
+      userId: string;
+    };
+    /**
      * One wallet ledger entry.
      */
     WalletLedgerEntry: {
@@ -4961,6 +5201,25 @@ export interface components {
       /**
        * `topup` credit, `order_payment` debit, `refund`/`store_credit` credit, `payout` or `adjustment`.
        */
+      reason: "topup" | "order_payment" | "refund" | "store_credit" | "payout" | "adjustment";
+    };
+    /**
+     * Wallet ledger entries created in the range for one reason — `topup` credits, `order_payment` debits, `refund`/`store_credit` credits are visible separately, never netted away.
+     */
+    WalletMovementAggregate: {
+      count: number;
+      /**
+       * Sum of positive ledger entries, NPR decimal string.
+       */
+      credits: string;
+      /**
+       * Sum of negative ledger entries as a positive amount, NPR decimal string.
+       */
+      debits: string;
+      /**
+       * Credits minus debits, signed NPR decimal string.
+       */
+      net: string;
       reason: "topup" | "order_payment" | "refund" | "store_credit" | "payout" | "adjustment";
     };
     /**
@@ -9116,6 +9375,78 @@ export interface operations {
        * `NOT_FOUND`: no such store or offer — including an offer belonging to another store, a platform offer under a store path, or a store offer under the admin CRUD.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Payments report + money reconciliation findings (admin)
+   *
+   * Admin only. Aggregates for a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): payments created in range by method/purpose/status, refunds queued in range by status, wallet ledger movements in range by reason with credits/debits split, and headline totals (collected split order vs wallet top-up, refunds processed in range, net). Beside the range, current values: the pending refund queue, total wallet liability, and the live reconciliation findings — orders whose stored payment status disagrees with their payments/refunds, wallets whose balance disagrees with their ledger, refunds pending over 48 hours — the same checks the nightly money-reconciliation job alerts on, computed in the same read-only snapshot. Report-only: nothing is auto-fixed. Money is NPR decimal strings; an inverted or over-long range is 422.
+   */
+  getAdminPaymentsReport: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.
+         */
+        from?: string;
+        /**
+         * Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.
+         */
+        to?: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The payments report with current reconciliation findings.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PaymentsReport"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -16520,6 +16851,7 @@ export const OPERATION_ROUTES = {
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
+  getAdminPaymentsReport: { method: "GET", path: "/api/v1/admin/reports/payments" },
   getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },

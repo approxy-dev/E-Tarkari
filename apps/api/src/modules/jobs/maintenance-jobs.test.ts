@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DbService, TxClient } from '../../db/db.service.js';
+import type { DbService, TxClient, TxOptions } from '../../db/db.service.js';
 import type { StoragePort } from '../../storage/storage.port.js';
 import type { AuditService } from '../../common/audit/audit.service.js';
 import {
@@ -7,12 +7,15 @@ import {
   CART_CLEANUP_JOB,
   DRIFT_CHECK_JOB,
   MaintenanceJobs,
+  MONEY_RECONCILIATION_JOB,
   ORDER_EXPIRY_JOB,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
   UPLOAD_CLEANUP_JOB,
   type DriftAlertHook,
+  type MoneyReconciliationAlertHook,
 } from './maintenance-jobs.js';
+import type { MoneyReconciliation } from '../payments/reconciliation.js';
 
 /**
  * The job functions against a fake database: SQL shape, cutoff arithmetic,
@@ -28,24 +31,46 @@ interface Fakes {
   jobs: MaintenanceJobs;
   queries: Array<{ text: string; params: readonly unknown[] }>;
   txActors: Array<string | null>;
+  txOptions: Array<TxOptions | undefined>;
   driftAlerts: number[];
+  moneyAlerts: MoneyReconciliation[];
 }
 
-function build(options: { rowCount?: number; driftCount?: string } = {}): Fakes {
+function build(
+  options: {
+    rowCount?: number;
+    driftCount?: string;
+    /** Rows per reconciliation check, in query order. */
+    reconciliationRows?: unknown[][];
+  } = {},
+): Fakes {
   const queries: Fakes['queries'] = [];
   const txActors: Fakes['txActors'] = [];
+  const txOptions: Fakes['txOptions'] = [];
   const driftAlerts: number[] = [];
+  const moneyAlerts: MoneyReconciliation[] = [];
+  let reconciliationCall = 0;
 
   const client = {
     query: async (text: string, params: readonly unknown[] = []) => {
       queries.push({ text, params });
+      if (options.reconciliationRows) {
+        const rows = options.reconciliationRows[reconciliationCall] ?? [];
+        reconciliationCall += 1;
+        return { rows, rowCount: rows.length };
+      }
       return { rows: [], rowCount: options.rowCount ?? 0 };
     },
   } as unknown as TxClient;
 
   const db = {
-    withTx: async <T>(actor: string | null, fn: (client: TxClient) => Promise<T>): Promise<T> => {
+    withTx: async <T>(
+      actor: string | null,
+      fn: (client: TxClient) => Promise<T>,
+      options?: TxOptions,
+    ): Promise<T> => {
       txActors.push(actor);
+      txOptions.push(options);
       return fn(client);
     },
     queryOne: async (text: string, params: readonly unknown[] = []) => {
@@ -57,12 +82,22 @@ function build(options: { rowCount?: number; driftCount?: string } = {}): Fakes 
   const hook: DriftAlertHook = {
     onInventoryDrift: (n) => driftAlerts.push(n),
   };
+  const moneyHook: MoneyReconciliationAlertHook = {
+    onMoneyReconciliationFindings: (findings) => moneyAlerts.push(findings),
+  };
 
-  return { jobs: new MaintenanceJobs(db, hook), queries, txActors, driftAlerts };
+  return {
+    jobs: new MaintenanceJobs(db, hook, undefined, undefined, moneyHook),
+    queries,
+    txActors,
+    txOptions,
+    driftAlerts,
+    moneyAlerts,
+  };
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the seven jobs with their cadences and staggered first runs', () => {
+  it('registers the eight jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -73,6 +108,7 @@ describe('MaintenanceJobs definitions', () => {
       [BATCH_EXPIRY_JOB, DAY_MS, 8 * 60 * 1000],
       [CART_CLEANUP_JOB, DAY_MS, 9 * 60 * 1000],
       [ORDER_EXPIRY_JOB, 60 * 1000, 30 * 1000],
+      [MONEY_RECONCILIATION_JOB, DAY_MS, 10 * 60 * 1000],
     ]);
   });
 
@@ -448,5 +484,67 @@ describe('order-expiry (T4.10)', () => {
       detail: 'cancelled=0 failed=1 timeoutMinutes=30',
     });
     expect(fakes.audits).toEqual([]);
+  });
+});
+
+describe('money-reconciliation (T5.09)', () => {
+  it('clean data is silent: zero findings, no alert, read-only null-actor tx', async () => {
+    const fakes = build({ reconciliationRows: [[], [], []] });
+    const result = await fakes.jobs.reconcileMoney(NOW);
+    expect(result).toEqual({
+      rowsAffected: 0,
+      detail: 'findings=0 orderMismatches=0 walletMismatches=0 staleRefunds=0',
+    });
+    expect(fakes.moneyAlerts).toEqual([]);
+    expect(fakes.txActors).toEqual([null]);
+    expect(fakes.txOptions).toEqual([{ isolation: 'repeatable read', readOnly: true }]);
+    // Report-only: every statement is a read.
+    for (const query of fakes.queries) {
+      expect(query.text).not.toMatch(/^\s*(INSERT|UPDATE|DELETE)/i);
+    }
+  });
+
+  it('alerts through the hook with the findings, twice-run identical', async () => {
+    const rows = [
+      [
+        {
+          order_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          order_number: '1042',
+          expected_status: 'paid',
+          actual_status: 'pending',
+          order_total: '200.00',
+          paid_total: '200.00',
+          refunded_total: '0.00',
+          total_count: 1,
+        },
+      ],
+      [],
+      [
+        {
+          refund_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          order_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          order_number: '1042',
+          amount: '30.00',
+          created_at: '2026-12-11T12:00:00.000Z',
+          age_seconds: 172_801,
+          total_count: 1,
+        },
+      ],
+    ];
+    const first = build({ reconciliationRows: rows });
+    const result = await first.jobs.reconcileMoney(NOW);
+    expect(result).toEqual({
+      rowsAffected: 2,
+      detail: 'findings=2 orderMismatches=1 walletMismatches=0 staleRefunds=1',
+    });
+    expect(first.moneyAlerts).toHaveLength(1);
+    expect(first.moneyAlerts[0]?.orderPaymentStatusMismatches.items[0]?.orderId).toBe(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    );
+    // Idempotent: a second run over the same data reports the
+    // same findings and writes nothing either time.
+    const second = build({ reconciliationRows: rows });
+    await expect(second.jobs.reconcileMoney(NOW)).resolves.toEqual(result);
+    expect(second.moneyAlerts).toEqual(first.moneyAlerts);
   });
 });

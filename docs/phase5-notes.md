@@ -1364,3 +1364,155 @@ profile/queue reads can surface `ratingAvg`/`ratingCount` as
 decimal string + int without new write paths; Phase 8 inherits
 the public list and mask as the store page's review card, and
 the 409-not-edit rule for the review form.
+
+---
+
+## 9. T5.09 — Money reconciliation job + payments report
+
+The last Phase 5 task. No migration, no new error code, no
+audit action: the checks are reads over rows that already
+exist, `app_backend` already selects orders/payments/refunds/
+wallets/wallet_transactions (0002 revokes writes, not reads —
+verified with `has_table_privilege`), and a bad date range is
+shape, answered by the existing 422 `VALIDATION_ERROR` with
+field rules. One route (`GET /admin/reports/payments`, 108
+paths / 151 operations), one job (`money-reconciliation`,
+daily, first run staggered ~10 min after boot), shared
+dispatch count 150 → 151. T7.08 owns the overview/sales/rider
+reports; this is the payments-specific one, and its route does
+not move when those land.
+
+### 9.1 Report-only: the job never moves money
+
+The nightly job runs three checks (`payments/reconciliation.ts`,
+shared verbatim with the report endpoint so alert and report
+cannot disagree): per-order payments/refunds vs
+`orders.payment_status`, wallet ledger sums vs balances, and
+refunds pending strictly over 48 hours. The expected status
+mirrors `recompute_payment_status()` (0001) branch for branch
+— paid = payments in `paid`/`partially_refunded`/`refunded`,
+refunded = `processed` refunds, same ladder — so a finding
+means the trigger chain was bypassed (manual edit, a bug),
+not that the check invented its own arithmetic. The wallet
+check full-joins ledger and wallets, so ledger rows with no
+wallet row (impossible through `apply_wallet_txn`, which
+creates it lazily) are findings too, with `balance: null`.
+
+**Nothing auto-fixes.** The job does not call
+`recompute_payment_status` to heal a status, never touches a
+balance, never processes a stale refund, and writes no audit
+row — there is no consequential write to audit, and a nightly
+audit row repeating standing findings would bury the trail. A
+discrepancy means some other path is broken; silently
+rewriting the cached value would destroy the evidence and
+could paper over money that really is missing. A human
+investigates, fixes the cause, then corrects the rows. The
+transaction is opened `READ ONLY` (see §9.3), so PostgreSQL
+enforces the promise. Idempotence is trivial: a second run
+writes nothing and reports the same findings — and the alert
+repeats nightly while a finding stands, by design. Clean data
+is silent: no hook call, `findings=0` in the finish log.
+
+Findings are **computed live, never persisted**. They are a
+pure function of existing rows; a findings table would be a
+second copy to keep honest, with its own least-privilege and
+retention questions, for state the report can derive in the
+same snapshot. Alerting is the drift pattern: a
+`MoneyReconciliationAlertHook` seam whose default logs at
+`error` with counts plus offending ids/amounts (never names,
+phones or provider payloads; lists capped at 100 per check,
+counts true). No external alerting credentials exist, so the
+error log plus the report are the alert; Sentry/metrics
+implement the hook when they land. `docs/ops-jobs.md` carries
+the operator view.
+
+### 9.2 The report: Kathmandu days, one basis per section
+
+`GET /admin/reports/payments?from&to`, admin-only
+(`@Roles('admin')` → `x-roles` → role matrix; wrong role 403,
+anonymous 401), GET so no CSRF guard, own `adminReportReads`
+bucket (30/min per user — the most expensive read an admin
+session can fire). The range is whole **Asia/Kathmandu
+calendar days**, inclusive both ends — the boundary T7.08
+will share, adopted now rather than inventing a UTC one a
+phase earlier. Both bounds optional (`to` = today in
+Kathmandu, `from` = 30 days ending at `to`; a lone bound
+resolves against the other), span capped at 366 days.
+Malformed/unreal dates, inverted ranges (including a lone
+future `from`, judged after defaulting), over-long ranges and
+unknown keys are all 422.
+
+Sections, each with one stated timestamp basis: payments
+created in range by method/purpose/current status (a payment
+initiated in range and paid after it still appears, as paid —
+the alternative moves rows between periods as status changes
+and no two reports agree); refunds queued in range by status;
+wallet ledger movements in range by reason with
+credits/debits split, so top-ups, refund credits and store
+credit are visible without netting. Only combinations that
+occur are returned — a missing row is zero, and forty
+mostly-impossible rows would bury the ones that moved.
+Summary: collected split order vs wallet top-up (created in
+range, money actually taken), refunds processed in range (by
+`processed_at` — the cash view beside the queue view), net
+(may be negative when a refund settles in range for a payment
+created before it). Beside the range, labelled current
+values: pending-refund queue count/amount, total wallet
+liability, and the live reconciliation findings (§9.1) — an
+admin who saw the nightly alert opens this and sees exactly
+what disagrees. Money is decimal strings throughout; counts
+are ints; aggregate rows sort alphabetically by enum text,
+not enum declaration order.
+
+### 9.3 One snapshot, enforced read-only
+
+Aggregates and findings run in one transaction so a payment
+landing mid-report cannot make sections disagree. That needed
+`DbService.withTx` to grow allowlisted `isolation`/`readOnly`
+options applied in the `BEGIN` itself: `SET TRANSACTION
+ISOLATION LEVEL` after any query is refused by PostgreSQL,
+and `withTx`'s own `set_config('app.user_id', …)` is a query
+(found by the e2e answering 500, verified against the test
+database before fixing). The report passes the admin as actor
+(a null actor is reserved for genuinely actor-less work; the
+job passes null), both pass
+`{ isolation: 'repeatable read', readOnly: true }`.
+
+### 9.4 Tests and verification
+
+New: reconciliation mapping/truncation/bound-params (2),
+report-range rules (5: Kathmandu defaults across the UTC lag,
+leap-year cap, inverted/lone-future refusals), report schema
+(4), maintenance-jobs definitions eight + money-reconciliation
+clean-silent/alerting-twice-identical (2), role-matrix entry,
+and `test/payments-report.e2e.test.ts` (4). The e2e seeds an
+isolated random historical Kathmandu day (the shared test DB
+holds other suites' rows) — esewa order paid + processed
+refund, esewa top-up credited + wallet order paid, khalti
+pending, a COD pending the day before proving exclusion — and
+asserts exact rows/totals (collected 300 + 500, processed 60,
+net 740); a 49 h pending refund flagged stale, 47 h not;
+clean rows absent from findings; then owner-role corruption
+(app role cannot write `wallets`) of one `payment_status` and
+one balance (+7.77) flagged exactly by report and by the job
+twice, corrupted values still in place afterwards, restored
+in `finally`/`afterAll`; anon 401, customer/rider 403, five
+invalid ranges 422. No DB change, so no `db:verify` this task
+(nothing to verify that T5.08 did not).
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2616 passed / 19 skipped
+(178 files; the Redis contract), API e2e 1055 passed (42
+files), shared 85 passed, `shared:check-i18n` 71 codes en+ne,
+`openapi:check` and `check:api-types` clean (108 paths, 151
+operations). Shared was built before `openapi:export` (the
+T4.04 trap).
+
+Phase 5 exit smoke is the coordinator's, per task split.
+Phase 6 inherits: reconciliation findings as the money-health
+signal rider payouts/settlement (T6.08/T6.09) should stay
+clean under — a payout bug that unbalances a wallet or an
+order status surfaces here nightly without new wiring.
+Phase 7 inherits: `/admin/reports` as the home for T7.08's
+reports, the Kathmandu-day range rules to reuse, and the
+alert-hook seam for notification delivery failures if wanted.

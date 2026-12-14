@@ -9,15 +9,16 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 
 ## API maintenance jobs
 
-| Job               | Cadence      | Work                                                                                                                                                                                                                                                        |
-| ----------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `otp-cleanup`     | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                                                                                                                    |
-| `refresh-cleanup` | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                                                                                                              |
-| `drift-check`     | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                                                                                                               |
-| `upload-cleanup`  | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                                                                                                        |
-| `batch-expiry`    | daily        | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09)                                                                                        |
-| `cart-cleanup`    | daily        | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                                                                                                                   |
-| `order-expiry`    | every minute | auto-cancel `pending` orders past the `order_accept_timeout_minutes` accept deadline (seeded 30, migration 0007) with reason `store_timeout`, auditing `order.auto_cancel` per order; stock/coupon release and prepaid refunds are the DB trigger's (T4.10) |
+| Job                    | Cadence      | Work                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `otp-cleanup`          | daily        | `DELETE FROM otp_codes WHERE created_at < now() - 1 day`                                                                                                                                                                                                    |
+| `refresh-cleanup`      | daily        | `DELETE FROM refresh_tokens WHERE expires_at < now() - 7 days`                                                                                                                                                                                              |
+| `drift-check`          | every 15 min | `SELECT count(*) FROM v_inventory_drift`; alert when non-zero                                                                                                                                                                                               |
+| `upload-cleanup`       | hourly       | delete unconfirmed `file_uploads` past their 1-hour window, then their bytes (T3.02)                                                                                                                                                                        |
+| `batch-expiry`         | daily        | flip `available` `stock_batches` with `expiry_date` before today (Asia/Kathmandu) to `expired`, auditing `batch.expire` per batch; no spoilage movement (G8) (T3.09)                                                                                        |
+| `cart-cleanup`         | daily        | flip `active` `carts` with `updated_at` older than 7 days to `abandoned`; lines stay as history, the next add starts a fresh cart (T4.04)                                                                                                                   |
+| `order-expiry`         | every minute | auto-cancel `pending` orders past the `order_accept_timeout_minutes` accept deadline (seeded 30, migration 0007) with reason `store_timeout`, auditing `order.auto_cancel` per order; stock/coupon release and prepaid refunds are the DB trigger's (T4.10) |
+| `money-reconciliation` | daily        | read-only checks: per-order `payments`/`refunds` vs `orders.payment_status`, wallet ledger sums vs balances, refunds pending > 48 h; alert on findings, never auto-fix (T5.09)                                                                              |
 
 (The SQL binds the cutoff as a parameter computed from the app clock; the
 effect is the statement above. The seven-day grace on refresh tokens keeps
@@ -41,7 +42,8 @@ worker.
 
 First runs after boot are staggered (order-expiry ~30 s, drift-check
 ~1 min, otp-cleanup ~5 min, refresh-cleanup ~6 min, upload-cleanup
-~7 min, batch-expiry ~8 min, cart-cleanup ~9 min) rather than a full
+~7 min, batch-expiry ~8 min, cart-cleanup ~9 min,
+money-reconciliation ~10 min) rather than a full
 interval later, so a frequently restarted deployment still cleans
 up — and orders that expired while the API was down are cancelled
 first. The jobs are idempotent; an extra run is harmless.
@@ -51,7 +53,8 @@ first. The jobs are idempotent; an extra run is harmless.
 Every run logs `job <name> started`, then
 `job <name> finished rows=<n> durationMs=<ms>` (drift-check adds
 `drift=<n>`, batch-expiry `expired=<n>`, cart-cleanup `abandoned=<n>`,
-order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`), or
+order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`,
+money-reconciliation `findings=<n> orderMismatches=<n> walletMismatches=<n> staleRefunds=<n>`), or
 `job <name> failed durationMs=<ms>: <error>` at `error`.
 
 - A non-zero cart-cleanup count additionally logs at `warn` with the
@@ -79,6 +82,20 @@ order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`), or
   `inventory_movements`, so drift means a bug or a manual edit: investigate
   before the next stock movement. When Sentry/metrics land, they implement
   that hook; until then the error log is the alert.
+- A non-zero money-reconciliation finding count additionally logs at
+  `error` through the `MoneyReconciliationAlertHook` seam, with the
+  offending order/user/refund ids and amounts (lists capped at 100
+  per check, counts true; never names, phones or provider
+  payloads). The job is report-only — its transaction is read-only,
+  it writes no audit row, and it never recomputes a payment status,
+  touches a balance or processes a stale refund: a discrepancy means
+  some other path is broken, and healing the cached value would
+  destroy the evidence. Findings stay visible live on
+  `GET /admin/reports/payments` (the same checks, same snapshot
+  rules) until a human fixes the cause and corrects the rows, so
+  the alert repeats daily while a finding stands. Clean data is
+  silent. When Sentry/metrics land, they implement the hook; until
+  then the error log plus the report are the alert.
 - Timer mode: a failed run is logged and the next tick is the retry. A tick
   that arrives while the previous run is still going is skipped and logged,
   never stacked.

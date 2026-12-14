@@ -488,6 +488,15 @@ export const RATE_LIMITS = {
    * cannot spend the discovery budget, or the reverse.
    */
   publicReviews: { bucket: 'publicReviews', key: 'ip', limit: 120, windowSeconds: 60 },
+  /**
+   * Admin payments report (T5.09): per user, tighter than the
+   * admin queue reads — each call aggregates payments, refunds
+   * and the wallet ledger over up to 366 days plus the full
+   * reconciliation checks, so it is the most expensive read an
+   * admin session can fire. 30/min is still a console refreshing
+   * freely; it bounds a loop scanning ranges.
+   */
+  adminReportReads: { bucket: 'adminReportReads', key: 'user', limit: 30, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

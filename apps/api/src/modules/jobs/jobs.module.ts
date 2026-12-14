@@ -2,16 +2,22 @@ import { Module } from '@nestjs/common';
 import { AuditService } from '../../common/audit/audit.service.js';
 import { StorageModule } from '../../storage/storage.module.js';
 import { JobsService } from './jobs.service.js';
-import { DRIFT_ALERT_HOOK, LoggingDriftAlertHook, MaintenanceJobs } from './maintenance-jobs.js';
+import {
+  DRIFT_ALERT_HOOK,
+  LoggingDriftAlertHook,
+  LoggingMoneyReconciliationAlertHook,
+  MONEY_RECONCILIATION_ALERT_HOOK,
+  MaintenanceJobs,
+} from './maintenance-jobs.js';
 
 /**
  * Background maintenance jobs (T2.17). No controllers: nothing here is an
  * HTTP surface, so the OpenAPI document does not change. `DbModule` and
  * `ConfigModule` are global.
  *
- * The drift hook is bound through a token so the Sentry/metrics
- * implementation can replace {@link LoggingDriftAlertHook} without touching
- * the job definitions.
+ * The drift and money-reconciliation hooks are bound through tokens
+ * so the Sentry/metrics implementation can replace the logging
+ * hooks without touching the job definitions.
  */
 @Module({
   // StorageModule supplies the adapter the upload-cleanup job deletes
@@ -19,6 +25,10 @@ import { DRIFT_ALERT_HOOK, LoggingDriftAlertHook, MaintenanceJobs } from './main
   imports: [StorageModule],
   providers: [
     { provide: DRIFT_ALERT_HOOK, useClass: LoggingDriftAlertHook },
+    {
+      provide: MONEY_RECONCILIATION_ALERT_HOOK,
+      useClass: LoggingMoneyReconciliationAlertHook,
+    },
     // Stateless; provided here directly rather than importing
     // SessionModule (which would drag the auth graph into jobs).
     // The batch-expiry job audits each flip (T3.09).

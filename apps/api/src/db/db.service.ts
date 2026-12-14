@@ -42,6 +42,22 @@ export interface TxOptions {
    * back and re-run, so any external side effect inside `fn` would happen twice.
    */
   retries?: number;
+  /**
+   * `repeatable read` for multi-statement reads that must agree
+   * with each other (the payments report + reconciliation, T5.09):
+   * every statement sees the snapshot as of the first one. Applied
+   * in the `BEGIN` itself, because PostgreSQL refuses
+   * `SET TRANSACTION ISOLATION LEVEL` after any query — and
+   * `withTx`'s own `set_config` is a query. Allowlisted, never
+   * caller-built SQL.
+   */
+  isolation?: 'repeatable read';
+  /**
+   * Opens the transaction `READ ONLY`, so PostgreSQL — not a
+   * comment — enforces that the work cannot write. For
+   * report/reconciliation reads that must never move money.
+   */
+  readOnly?: boolean;
 }
 
 /** Something shaped like a `pg` client that a transaction callback may use. */
@@ -143,7 +159,11 @@ export class DbService implements OnApplicationShutdown {
       let released = false;
 
       try {
-        await client.query('BEGIN');
+        const begin =
+          'BEGIN' +
+          (options.isolation === 'repeatable read' ? ' ISOLATION LEVEL REPEATABLE READ' : '') +
+          (options.readOnly ? ' READ ONLY' : '');
+        await client.query(begin);
         // `true` = transaction-local, so the setting disappears at COMMIT and
         // cannot leak to the next request that reuses this connection.
         await client.query("SELECT set_config('app.user_id', $1, true)", [actorUserId ?? '']);

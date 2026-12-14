@@ -24,6 +24,7 @@ import { registerOffersPaths } from './paths/offers.paths.js';
 import { registerOrdersPaths, registerStoreOrderPaths } from './paths/orders.paths.js';
 import { registerPaymentsPaths } from './paths/payments.paths.js';
 import { registerRefundsPaths } from './paths/refunds.paths.js';
+import { registerPaymentsReportPaths } from './paths/payments-report.paths.js';
 import { registerReturnsPaths } from './paths/returns.paths.js';
 import { registerReviewsPaths } from './paths/reviews.paths.js';
 import { registry } from './registry.js';
@@ -55,6 +56,7 @@ import './schemas/orders.schema.js';
 import './schemas/payments.schema.js';
 import './schemas/wallet.schema.js';
 import './schemas/refunds.schema.js';
+import './schemas/payments-report.schema.js';
 import './schemas/returns.schema.js';
 import './schemas/reviews.schema.js';
 
@@ -118,6 +120,7 @@ function ensurePathsRegistered(): void {
   registerStoreOrderPaths(registry);
   registerPaymentsPaths(registry);
   registerRefundsPaths(registry);
+  registerPaymentsReportPaths(registry);
   registerReturnsPaths(registry);
   registerReviewsPaths(registry);
   pathsRegistered = true;

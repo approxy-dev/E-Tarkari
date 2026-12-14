@@ -4549,6 +4549,109 @@
         "description": "The signed-in user.",
         "additionalProperties": false
       },
+      "MoneyReconciliation": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "description": "When the checks ran, ISO 8601 UTC."
+          },
+          "totalFindings": {
+            "type": "integer",
+            "description": "Sum of the three counts. Zero is the only healthy answer."
+          },
+          "orderPaymentStatusMismatches": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "True number of findings, capped list or not."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "True when `items` was capped below `count`."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OrderPaymentStatusMismatch"
+                },
+                "description": "At most 100 findings."
+              }
+            },
+            "required": [
+              "count",
+              "truncated",
+              "items"
+            ],
+            "description": "Orders whose stored payment status disagrees with their payments/refunds.",
+            "additionalProperties": false
+          },
+          "walletBalanceMismatches": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "True number of findings, capped list or not."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "True when `items` was capped below `count`."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WalletBalanceMismatch"
+                },
+                "description": "At most 100 findings."
+              }
+            },
+            "required": [
+              "count",
+              "truncated",
+              "items"
+            ],
+            "description": "Wallets whose balance disagrees with their ledger sum.",
+            "additionalProperties": false
+          },
+          "stalePendingRefunds": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "True number of findings, capped list or not."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "True when `items` was capped below `count`."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/StalePendingRefund"
+                },
+                "description": "At most 100 findings."
+              }
+            },
+            "required": [
+              "count",
+              "truncated",
+              "items"
+            ],
+            "description": "Refunds pending for more than 48 hours, oldest first.",
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "checkedAt",
+          "totalFindings",
+          "orderPaymentStatusMismatches",
+          "walletBalanceMismatches",
+          "stalePendingRefunds"
+        ],
+        "description": "Current money-reconciliation findings, computed live in the same snapshot as the aggregates — the same checks the nightly money-reconciliation job alerts on. Not range-bound: a discrepancy is a discrepancy whenever it was created. Report-only: nothing here auto-fixes a status or a balance.",
+        "additionalProperties": false
+      },
       "MovementListQuery": {
         "type": "object",
         "properties": {
@@ -5588,6 +5691,64 @@
         "description": "The payment attempts against one order.",
         "additionalProperties": false
       },
+      "OrderPaymentStatusMismatch": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "expectedStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "The status the payments/refunds derive — what recompute would write."
+          },
+          "actualStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "The status stored on the order."
+          },
+          "orderTotal": {
+            "type": "string",
+            "description": "Order total, NPR decimal string."
+          },
+          "paidTotal": {
+            "type": "string",
+            "description": "Sum of paid/partially-refunded/refunded payments, NPR decimal string."
+          },
+          "refundedTotal": {
+            "type": "string",
+            "description": "Sum of processed refunds, NPR decimal string."
+          }
+        },
+        "required": [
+          "orderId",
+          "orderNumber",
+          "expectedStatus",
+          "actualStatus",
+          "orderTotal",
+          "paidTotal",
+          "refundedTotal"
+        ],
+        "description": "One order whose stored payment status disagrees with its money rows.",
+        "additionalProperties": false
+      },
       "OrderPaymentSummary": {
         "type": "object",
         "properties": {
@@ -6127,6 +6288,55 @@
         "additionalProperties": false,
         "description": "Set one cart line’s quantity."
       },
+      "PaymentAggregate": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "order",
+              "wallet_topup"
+            ],
+            "description": "`order` payments, or `wallet_topup` payments funding a wallet."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "The payments’ current status."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Sum of payment amounts, NPR decimal string."
+          }
+        },
+        "required": [
+          "method",
+          "purpose",
+          "status",
+          "count",
+          "amount"
+        ],
+        "description": "Payments created in the range for one method/purpose/status. Combinations with no payments are omitted, not zero-filled.",
+        "additionalProperties": false
+      },
       "PaymentRedirect": {
         "type": "object",
         "properties": {
@@ -6150,6 +6360,129 @@
           "fields"
         ],
         "description": "The provider handoff for a pending online payment.",
+        "additionalProperties": false
+      },
+      "PaymentsReport": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "Resolved first day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "to": {
+            "type": "string",
+            "description": "Resolved last day, `YYYY-MM-DD` Asia/Kathmandu."
+          },
+          "timezone": {
+            "type": "string",
+            "enum": [
+              "Asia/Kathmandu"
+            ]
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentAggregate"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RefundAggregate"
+            }
+          },
+          "walletMovements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletMovementAggregate"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PaymentsReportSummary"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/MoneyReconciliation"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "payments",
+          "refunds",
+          "walletMovements",
+          "summary",
+          "reconciliation"
+        ],
+        "description": "The admin payments report for a Kathmandu date range, with current reconciliation findings beside it.",
+        "additionalProperties": false
+      },
+      "PaymentsReportQuery": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+            "example": "2026-12-01"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+            "example": "2026-12-01"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin payments-report query. Whole Asia/Kathmandu days, inclusive at both ends, at most 366 days."
+      },
+      "PaymentsReportSummary": {
+        "type": "object",
+        "properties": {
+          "orderPaymentsCollected": {
+            "type": "string",
+            "description": "Order payments created in range whose money was taken (paid/partially_refunded/refunded), NPR decimal string."
+          },
+          "walletTopupsCollected": {
+            "type": "string",
+            "description": "Wallet top-up payments created in range whose money was taken, NPR decimal string."
+          },
+          "refundsProcessed": {
+            "type": "string",
+            "description": "Refunds processed in range (by processed_at), NPR decimal string."
+          },
+          "netCollected": {
+            "type": "string",
+            "description": "Collected (order + top-up) minus refunds processed; may be negative when a refund settles in range for a payment created before it. Signed NPR decimal string."
+          },
+          "pendingRefundCount": {
+            "type": "integer",
+            "description": "Refunds currently pending, all ages — a current value, not a range value."
+          },
+          "pendingRefundAmount": {
+            "type": "string",
+            "description": "Amount currently pending in the refund queue, NPR decimal string."
+          },
+          "walletBalanceTotal": {
+            "type": "string",
+            "description": "Sum of all wallet balances right now — the platform’s wallet liability. A current value, not a range value."
+          },
+          "walletCount": {
+            "type": "integer",
+            "description": "Wallets that exist right now."
+          }
+        },
+        "required": [
+          "orderPaymentsCollected",
+          "walletTopupsCollected",
+          "refundsProcessed",
+          "netCollected",
+          "pendingRefundCount",
+          "pendingRefundAmount",
+          "walletBalanceTotal",
+          "walletCount"
+        ],
+        "description": "The report’s headline totals.",
         "additionalProperties": false
       },
       "PaymentWebhookAck": {
@@ -7496,6 +7829,34 @@
         "additionalProperties": false,
         "description": "Rotate a refresh token."
       },
+      "RefundAggregate": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processed",
+              "failed"
+            ],
+            "description": "The refunds’ current status."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Sum of refund amounts, NPR decimal string."
+          }
+        },
+        "required": [
+          "status",
+          "count",
+          "amount"
+        ],
+        "description": "Refunds queued (created) in the range for one status.",
+        "additionalProperties": false
+      },
       "RegisterDeviceBody": {
         "type": "object",
         "properties": {
@@ -8352,6 +8713,45 @@
         },
         "additionalProperties": false,
         "description": "Review list query: newest first."
+      },
+      "StalePendingRefund": {
+        "type": "object",
+        "properties": {
+          "refundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string",
+            "description": "The human order number, as a decimal string."
+          },
+          "amount": {
+            "type": "string",
+            "description": "Refund amount, NPR decimal string."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the refund was queued, ISO 8601 UTC."
+          },
+          "ageSeconds": {
+            "type": "integer",
+            "description": "Seconds the refund has waited."
+          }
+        },
+        "required": [
+          "refundId",
+          "orderId",
+          "orderNumber",
+          "amount",
+          "createdAt",
+          "ageSeconds"
+        ],
+        "description": "One refund pending for more than 48 hours.",
+        "additionalProperties": false
       },
       "StoreDiscoveryQuery": {
         "type": "object",
@@ -10651,6 +11051,38 @@
         "description": "One sellable variant. Money and quantities are decimal strings, never JSON numbers.",
         "additionalProperties": false
       },
+      "WalletBalanceMismatch": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "balance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when ledger rows exist with no wallet row."
+          },
+          "ledgerSum": {
+            "type": "string",
+            "description": "Sum of the wallet ledger, signed NPR decimal string."
+          },
+          "difference": {
+            "type": "string",
+            "description": "Balance minus ledger sum, signed NPR decimal string."
+          }
+        },
+        "required": [
+          "userId",
+          "balance",
+          "ledgerSum",
+          "difference"
+        ],
+        "description": "One wallet whose balance disagrees with its ledger sum.",
+        "additionalProperties": false
+      },
       "WalletLedgerEntry": {
         "type": "object",
         "properties": {
@@ -10709,6 +11141,46 @@
           "createdAt"
         ],
         "description": "One wallet ledger entry.",
+        "additionalProperties": false
+      },
+      "WalletMovementAggregate": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "topup",
+              "order_payment",
+              "refund",
+              "store_credit",
+              "payout",
+              "adjustment"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          },
+          "credits": {
+            "type": "string",
+            "description": "Sum of positive ledger entries, NPR decimal string."
+          },
+          "debits": {
+            "type": "string",
+            "description": "Sum of negative ledger entries as a positive amount, NPR decimal string."
+          },
+          "net": {
+            "type": "string",
+            "description": "Credits minus debits, signed NPR decimal string."
+          }
+        },
+        "required": [
+          "reason",
+          "count",
+          "credits",
+          "debits",
+          "net"
+        ],
+        "description": "Wallet ledger entries created in the range for one reason — `topup` credits, `order_payment` debits, `refund`/`store_credit` credits are visible separately, never netted away.",
         "additionalProperties": false
       },
       "WalletQuery": {
@@ -27213,6 +27685,134 @@
           },
           "409": {
             "description": "`REFUND_STATUS_CONFLICT`: the refund is already decided (params carry `fromStatus`/`toStatus`) — processed and failed are terminal, so a repeat decision never moves money twice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reports/payments": {
+      "get": {
+        "operationId": "getAdminPaymentsReport",
+        "summary": "Payments report + money reconciliation findings (admin)",
+        "description": "Admin only. Aggregates for a whole-Asia/Kathmandu-day range (`from`/`to`, inclusive, at most 366 days; defaults to the last 30 days): payments created in range by method/purpose/status, refunds queued in range by status, wallet ledger movements in range by reason with credits/debits split, and headline totals (collected split order vs wallet top-up, refunds processed in range, net). Beside the range, current values: the pending refund queue, total wallet liability, and the live reconciliation findings — orders whose stored payment status disagrees with their payments/refunds, wallets whose balance disagrees with their ledger, refunds pending over 48 hours — the same checks the nightly money-reconciliation job alerts on, computed in the same read-only snapshot. Report-only: nothing is auto-fixed. Money is NPR decimal strings; an inverted or over-long range is 422.",
+        "tags": [
+          "admin",
+          "payments"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "First day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to 30 days ending at `to`.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+              "example": "2026-12-01"
+            },
+            "required": false,
+            "description": "Last day of the range, `YYYY-MM-DD` in Asia/Kathmandu, inclusive. Defaults to today in Asia/Kathmandu. The span may not exceed 366 days.",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The payments report with current reconciliation findings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
             "content": {
               "application/json": {
                 "schema": {
