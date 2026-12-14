@@ -1120,3 +1120,138 @@ home tab under the availability toggle.
   re-ping is the primary path), vibration/announce on a device,
   push prompt after first assignment (package absent; hook
   wired, T10.02 state machine unit-tested).
+
+---
+
+## 8. T10.08 — Rider money
+
+The earnings tab is real: balance card, COD cash-to-hand-in
+guidance, payout request, earnings history grouped by Kathmandu
+day, and payout/remittance history with expandable bundled
+deliveries. No API change: `getMyRiderBalance`,
+`listMyRiderEarnings`, `requestMyRiderPayout`,
+`listMyRiderPayouts` and `getMyRiderPayout` already carry
+everything (phase6-notes §8). Pure logic in
+`src/lib/rider-money.ts`, screens in
+`src/components/rider-money-ui.tsx` on the earnings tab.
+
+### 8.1 Decisions where the roadmap was silent
+
+- **The payout amount is never the client's, and there is no
+  minimum — checked, not assumed.** A request bundles every
+  unpaid, unbundled earning (`create_rider_payout`); the form
+  therefore shows the bundle as the amount with method +
+  account entry only, no amount field and no invented threshold
+  (T6.08 deliberately has none). Eligibility is pre-judged from
+  the balance read exactly as `judgePayoutRequest` judges it:
+  bundle = `earningsUnpaid − openPayoutAmount` (unpaid counts
+  bundled earnings until paid; an open payout's amount is its
+  bundle), and the bundle fits the available balance exactly
+  when no COD cash is held — so any cash held blocks with the
+  remit-first explanation naming the amount, an empty bundle
+  beside an open payout says the earnings are already being
+  processed (the API names that refusal `nothing_to_pay_out`;
+  the pre-flight distinguishes it, the refusal mapping renders
+  the server's reason and amounts either way), and new earnings
+  beside an open payout stay requestable — there is no
+  one-pending rule to enforce. The server remains authoritative:
+  refusals render from the 422 params and re-read the balance.
+- **Figures render verbatim, sign is never colour alone.** Net
+  payable carries its sign plus a label that flips with it
+  ("Net payable to you" / "Net balance — cash to hand in") and
+  an explanation of the negative case; paisa always shown,
+  Devanagari digits in Nepali. BigInt-paisa arithmetic is
+  display cross-checks (net = unpaid − COD outstanding,
+  available = net − open) and the eligibility pre-flight only —
+  no balance is recomputed to act on. Status/method/type labels
+  reuse the console's `console.admin.payouts.*` words (same
+  lifecycle: `requested|processing|paid|rejected|cancelled` —
+  there is no rider-facing `approved`/`failed` payout state);
+  the rider explanation per status is new `mobile.*` copy, and
+  remittance rows read as cash handed in (absolute amount,
+  operations-recorded note), not as negative payouts.
+- **Account reference is entry-only, like KYC numbers.** Masked
+  input (`secureTextEntry` with a show/hide toggle) judged
+  exactly as `CreateRiderPayoutBodySchema` (rails require 6–100
+  account-shape chars, cash refuses one, Devanagari digits
+  convert), shown masked (`****1234`, the API's own mask) on
+  the confirm summary, cleared from state on success, never
+  persisted or logged. The idempotency key follows the checkout
+  attempt lifecycle (T10.04): one key per method+account
+  fingerprint, reused across network retries so a retry replays
+  (200) instead of double-requesting, rotated on
+  `IDEMPOTENCY_CONFLICT`, cleared on success. The fingerprint
+  contains the account reference and lives only in component
+  state for the attempt.
+- **COD guidance invents no location.** No remit endpoint,
+  location or hours exist in the API/config, so the card states
+  the outstanding amount, that operations record the hand-in
+  (partial hand-ins allowed), that this screen updates once
+  recorded, and that payouts open after the full amount is
+  handed in — plus server-judged today/recent-days collection.
+  Pull-to-refresh re-reads balance + both histories so an
+  admin-recorded remittance or payout decision lands here.
+  Money needs a rider profile but no KYC approval (T6.08: a
+  lapsed rider must still reach their money), so the only gate
+  is onboarding, with a route into it; each section loads and
+  fails independently. 84 new `mobile.riderMoney*` keys en+ne
+  (Nepali machine-written, T11.08); the placeholder earnings
+  copy and the home today-hint now describe the real tab.
+
+### 8.2 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **242 passed** (221 prior + 21 new in
+  `src/lib/rider-money.test.ts` — sign classification and the
+  balance cross-check, exact-money formatting en+ne, payout
+  eligibility mirroring `judgePayoutRequest` incl. a-paisa-held
+  blocking and new-earnings-beside-open-payout, account-ref
+  validation mirroring the schema incl. Devanagari digits and
+  cash refusal, masking, attempt-key lifecycle, refusal mapping
+  from server params, Kathmandu-day earnings grouping with
+  shown-row totals, page merge, status tones and en+ne string
+  resolution). One transient collect failure under parallel
+  export load; clean 242/242 on both re-runs.
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all routes incl. `earnings`. Native
+  bundle not attempted.
+- HTTP smoke of the exact calls the app makes, fresh phones,
+  dev API on :4000, fixture store cloned in the DB, store leg
+  via console session, admin leg via `create-admin` CLI + TOTP
+  enrollment: **80/80** — admin CLI/login/enroll/confirm;
+  rider signup, money read 404 before onboarding, onboard
+  pending, `nid_front`/`license` grant→PUT→confirm→attach,
+  admin KYC approve, zero balance, nothing-to-pay-out refusal;
+  order1 COD 130.00 (100 + 30 fee) placed → store accept/
+  preparing/weigh/ready → offer accept → pickup → code →
+  delivered COD 130.00, rider fee exactly 30.00 (100%
+  commission, no bonus) → balance exact (unpaid 30.00, COD
+  held 130.00, net/available −100.00, codToday 130.00/1),
+  earnings row exact with breakdown summing to total, cash+
+  account and short-account 422s, payout refused
+  `cod_cash_held` with exact params; over-remittance 422,
+  admin partial remit 50.00 (negative paid row) → outstanding
+  80.00, still refused, remainder 80.00 → net/available 30.00;
+  eSewa payout 201 amount 30.00 masked `****4567`, replay 200
+  same payout, same-key-different-account 409, second request
+  refused with bundle 0.00/open 30.00 named, open-payout
+  balance exact, history payout + 2 remittances, detail bundled
+  earning exact; admin queue masked → process paid with
+  reference → double-process 409 → rider history paid exact,
+  earning flipped paid, balance paid-out 30.00; order2 COD
+  delivered (fee 30.00 again) → remit 130.00 → cash payout
+  requested (no masked account) → admin reject with reason →
+  rider sees reason, earnings released unpaid → re-request →
+  process paid → final balance exact (collected/remitted
+  260.00, outstanding 0.00, paid out 60.00), history 3 payouts
+  - 3 remittances, earnings keyset walk 1+1, rider offline.
+    Smoke rider/customer/store-owner/admin remain in the dev DB,
+    as in earlier phases; the fixture store owner was restored
+    to the previous smoke owner after a crashed first attempt
+    (ready requires the weigh step) left it repointed.
+- Not verified: on-device rendering/native bundle, masked-input
+  behaviour on a real keyboard, push notification on payout
+  decision (server provider stub, §2.1).
