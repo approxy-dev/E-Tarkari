@@ -45,12 +45,19 @@ D2→0008 (+0005), D3→0009, D4→0010, D5→0011, D6→0006 (Argon2id), D7→0
 
 ## Runbooks and operations
 
-| Document                                     | When to use it                                                                       |
-| -------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [local-database](runbooks/local-database.md) | Setting up or recovering the local PostgreSQL + PostGIS instance, and the role model |
-| [ops-jobs](ops-jobs.md)                      | Maintenance-job cadences, `RUN_JOBS`, and the monthly partition cron                 |
-| [redis-jobs](runbooks/redis-jobs.md)         | Redis configuration, `RUN_JOBS` single-instance rule, incidents                      |
-| [deploy](runbooks/deploy.md)                 | Deployment from a tag, secret inventory, migrations, rollback                        |
+| Document                                       | When to use it                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [local-database](runbooks/local-database.md)   | Setting up or recovering the local PostgreSQL + PostGIS instance, and the role model |
+| [ops-jobs](ops-jobs.md)                        | Maintenance-job cadences, `RUN_JOBS`, and the monthly partition cron                 |
+| [redis-jobs](runbooks/redis-jobs.md)           | Redis configuration, `RUN_JOBS` single-instance rule, incidents                      |
+| [deploy](runbooks/deploy.md)                   | Deployment from a tag, secret inventory, migrations, rollback                        |
+| [storage](runbooks/storage.md)                 | S3 buckets, policies, lifecycle, verification                                        |
+| [providers](runbooks/providers.md)             | Sparrow SMS, eSewa, Khalti, Expo push go-live                                        |
+| [mobile-release](runbooks/mobile-release.md)   | EAS/Play release, signing custody, force-update                                      |
+| [observability](runbooks/observability.md)     | Sentry, alert bridge, log shipping, uptime monitors                                  |
+| [data-protection](runbooks/data-protection.md) | Backup/PITR, retention, deletion, admin handover                                     |
+| [incident](runbooks/incident.md)               | Severity, levers, per-failure playbooks, comms templates                             |
+| [pilot](runbooks/pilot.md)                     | Dhangadhi one-store pilot, money cadence, go/no-go checklist + sign-off              |
 
 ## Adding a decision
 

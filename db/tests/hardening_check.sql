@@ -46,42 +46,42 @@ END $$ LANGUAGE plpgsql;
 GRANT EXECUTE ON FUNCTION public.hc_denied(text, text) TO app_backend;
 
 SET ROLE app_backend;
-SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000011', false);
+SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000011', false);
 -- No BEGIN/COMMIT here: the runner (`pnpm hardening`) supplies the transaction
 -- and rolls it back, so the checks leave no order, wallet balance or grant
 -- behind. Committing inside the file would defeat that and make a second run
 -- fail on the fixed order id below.
 INSERT INTO orders(id, store_id, customer_id, recipient_name, recipient_phone, delivery_address_text, delivery_location)
-VALUES ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-000000000011',
+VALUES ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000001001', '00000000-0000-4000-8000-000000000011',
         'R', '+9779810000011', 'x', ST_SetSRID(ST_MakePoint(80.5990, 28.6870), 4326)::geography);
 INSERT INTO order_items(order_id, variant_id, quantity) VALUES
- ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000003001', 2),
- ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000003008', 1);
-UPDATE orders SET status = 'accepted'  WHERE id = '00000000-0000-0000-0000-00000000e001';
-UPDATE orders SET status = 'preparing' WHERE id = '00000000-0000-0000-0000-00000000e001';
-UPDATE order_items SET quantity_fulfilled = quantity WHERE order_id = '00000000-0000-0000-0000-00000000e001';
-UPDATE orders SET status = 'ready_for_pickup' WHERE id = '00000000-0000-0000-0000-00000000e001';
-INSERT INTO rider_assignments(order_id, rider_id) VALUES ('00000000-0000-0000-0000-00000000e001', '00000000-0000-0000-0000-000000000121');
-UPDATE rider_assignments SET status = 'accepted' WHERE order_id = '00000000-0000-0000-0000-00000000e001';
-UPDATE orders SET status = 'picked_up' WHERE id = '00000000-0000-0000-0000-00000000e001';
-UPDATE orders SET status = 'delivered' WHERE id = '00000000-0000-0000-0000-00000000e001';
+ ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000003001', 2),
+ ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000003008', 1);
+UPDATE orders SET status = 'accepted'  WHERE id = '00000000-0000-4000-8000-00000000e001';
+UPDATE orders SET status = 'preparing' WHERE id = '00000000-0000-4000-8000-00000000e001';
+UPDATE order_items SET quantity_fulfilled = quantity WHERE order_id = '00000000-0000-4000-8000-00000000e001';
+UPDATE orders SET status = 'ready_for_pickup' WHERE id = '00000000-0000-4000-8000-00000000e001';
+INSERT INTO rider_assignments(order_id, rider_id) VALUES ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000000121');
+UPDATE rider_assignments SET status = 'accepted' WHERE order_id = '00000000-0000-4000-8000-00000000e001';
+UPDATE orders SET status = 'picked_up' WHERE id = '00000000-0000-4000-8000-00000000e001';
+UPDATE orders SET status = 'delivered' WHERE id = '00000000-0000-4000-8000-00000000e001';
 -- Capture the seeded balance first: the assertion below is about the *delta*
 -- the ledger trigger applies, not about an absolute number that depends on
 -- whatever the seed happens to insert.
-SELECT COALESCE((SELECT balance FROM wallets WHERE user_id = '00000000-0000-0000-0000-000000000011'), 0) AS wallet_before \gset
-INSERT INTO wallet_transactions(user_id, amount, reason) VALUES ('00000000-0000-0000-0000-000000000011', 50, 'topup');
-SELECT CASE WHEN (SELECT status = 'delivered' AND store_net_amount = 396 AND payment_status = 'paid' FROM orders WHERE id = '00000000-0000-0000-0000-00000000e001')
+SELECT COALESCE((SELECT balance FROM wallets WHERE user_id = '00000000-0000-4000-8000-000000000011'), 0) AS wallet_before \gset
+INSERT INTO wallet_transactions(user_id, amount, reason) VALUES ('00000000-0000-4000-8000-000000000011', 50, 'topup');
+SELECT CASE WHEN (SELECT status = 'delivered' AND store_net_amount = 396 AND payment_status = 'paid' FROM orders WHERE id = '00000000-0000-4000-8000-00000000e001')
             THEN 'PASS' ELSE 'FAIL' END || ' H1 full order flow works as the restricted role (stock, COD, earnings, audit via SECURITY DEFINER triggers)';
-SELECT CASE WHEN (SELECT balance FROM wallets WHERE user_id = '00000000-0000-0000-0000-000000000011') = :wallet_before::numeric + 50
+SELECT CASE WHEN (SELECT balance FROM wallets WHERE user_id = '00000000-0000-4000-8000-000000000011') = :wallet_before::numeric + 50
             THEN 'PASS' ELSE 'FAIL' END || ' H2 wallet credited through the ledger trigger';
 SELECT public.hc_denied('H3 inventory cannot be edited directly',        $q$UPDATE inventory SET quantity_on_hand = 99999$q$);
-SELECT public.hc_denied('H4 inventory rows cannot be inserted directly', $q$INSERT INTO inventory(product_id) VALUES ('00000000-0000-0000-0000-000000002001')$q$);
+SELECT public.hc_denied('H4 inventory rows cannot be inserted directly', $q$INSERT INTO inventory(product_id) VALUES ('00000000-0000-4000-8000-000000002001')$q$);
 SELECT public.hc_denied('H5 stock ledger cannot be deleted',             $q$DELETE FROM inventory_movements$q$);
 SELECT public.hc_denied('H6 audit log cannot be edited',                 $q$UPDATE audit_logs SET action = 'x'$q$);
 SELECT public.hc_denied('H7 audit log cannot be deleted',                $q$DELETE FROM audit_logs$q$);
 SELECT public.hc_denied('H8 wallet ledger cannot be edited',             $q$UPDATE wallet_transactions SET amount = 1$q$);
 SELECT public.hc_denied('H9 wallet balance cannot be set directly',      $q$UPDATE wallets SET balance = 1000000$q$);
-SELECT public.hc_denied('H10 delivered order money is frozen',           $q$UPDATE orders SET rider_fee = 500 WHERE id = '00000000-0000-0000-0000-00000000e001'$q$);
+SELECT public.hc_denied('H10 delivered order money is frozen',           $q$UPDATE orders SET rider_fee = 500 WHERE id = '00000000-0000-4000-8000-00000000e001'$q$);
 SELECT public.hc_denied('H11 earnings cannot be deleted',                $q$DELETE FROM rider_earnings$q$);
 -- Phase 2 (0003): MFA and recovery-code tables are closed to the same standard.
 SELECT public.hc_denied('H12 MFA secrets cannot be deleted',          $q$DELETE FROM user_mfa$q$);
@@ -94,7 +94,7 @@ SELECT public.hc_denied('H14 recovery codes cannot be deleted',        $q$DELETE
 SELECT public.hc_denied('H15 partition creation is owner-only',        $q$SELECT ensure_rlh_partition((now() + interval '6 months')::date)$q$);
 SELECT public.hc_denied('H16 partition retention is owner-only',       $q$SELECT drop_old_rlh_partitions(3)$q$);
 SELECT public.hc_denied('H17 order subtotal recalc is not directly callable', $q$SELECT recalc_order_subtotals(ARRAY[]::uuid[])$q$);
-SELECT public.hc_denied('H18 payment-status recompute is not directly callable', $q$SELECT recompute_payment_status('00000000-0000-0000-0000-00000000e001')$q$);
+SELECT public.hc_denied('H18 payment-status recompute is not directly callable', $q$SELECT recompute_payment_status('00000000-0000-4000-8000-00000000e001')$q$);
 SELECT CASE WHEN has_function_privilege('app_backend', 'store_is_open_now(uuid)', 'EXECUTE')
              AND has_function_privilege('app_backend', 'delivery_quote(uuid, geography)', 'EXECUTE')
              AND has_function_privilege('app_backend', 'available_orders_for_rider(uuid, integer)', 'EXECUTE')
@@ -113,17 +113,17 @@ SELECT CASE WHEN NOT has_function_privilege('public', 'ensure_rlh_partition(date
 -- Recovery-code revocation through the definer function: own codes yes,
 -- somebody else's no (the actor is app.user_id, set to ...0011 above).
 INSERT INTO user_recovery_codes(user_id, code_hash) VALUES
-  ('00000000-0000-0000-0000-000000000011', 'hc-own-code'),
-  ('00000000-0000-0000-0000-000000000012', 'hc-other-code');
-SELECT CASE WHEN revoke_recovery_codes('00000000-0000-0000-0000-000000000011') = 1
+  ('00000000-0000-4000-8000-000000000011', 'hc-own-code'),
+  ('00000000-0000-4000-8000-000000000012', 'hc-other-code');
+SELECT CASE WHEN revoke_recovery_codes('00000000-0000-4000-8000-000000000011') = 1
             THEN 'PASS' ELSE 'FAIL' END || ' H21 app_backend can revoke the acting user''s recovery codes';
 SELECT public.hc_denied('H22 app_backend cannot revoke another user''s recovery codes',
-  $q$SELECT revoke_recovery_codes('00000000-0000-0000-0000-000000000012')$q$);
+  $q$SELECT revoke_recovery_codes('00000000-0000-4000-8000-000000000012')$q$);
 -- Phase 3 T3.02 (0005): file_uploads column privileges. The grant columns
 -- are insertable and status is updatable (proved by the insert/update
 -- below succeeding); everything else is refused.
 INSERT INTO file_uploads(owner_user_id, purpose, storage_key, content_type, size_bytes, expires_at)
-VALUES ('00000000-0000-0000-0000-000000000011', 'product_image',
+VALUES ('00000000-0000-4000-8000-000000000011', 'product_image',
         'product_image/00000000-0000-4000-8000-0000000000aa.jpg', 'image/jpeg', 1024,
         now() + interval '1 hour');
 SELECT CASE WHEN (SELECT status = 'pending' FROM file_uploads
@@ -132,10 +132,10 @@ SELECT CASE WHEN (SELECT status = 'pending' FROM file_uploads
 SELECT public.hc_denied('H24 upload grants cannot be deleted directly',
   $q$DELETE FROM file_uploads$q$);
 SELECT public.hc_denied('H25 upload grant owner cannot be rewritten',
-  $q$UPDATE file_uploads SET owner_user_id = '00000000-0000-0000-0000-000000000012'$q$);
+  $q$UPDATE file_uploads SET owner_user_id = '00000000-0000-4000-8000-000000000012'$q$);
 SELECT public.hc_denied('H26 a pre-confirmed upload cannot be inserted',
   $q$INSERT INTO file_uploads(owner_user_id, purpose, storage_key, content_type, size_bytes, expires_at, status, confirmed_at)
-     VALUES ('00000000-0000-0000-0000-000000000011', 'product_image',
+     VALUES ('00000000-0000-4000-8000-000000000011', 'product_image',
              'product_image/00000000-0000-4000-8000-0000000000ab.jpg', 'image/jpeg', 1024,
              now() + interval '1 hour', 'confirmed', now())$q$);
 -- Phase 3 T3.08 (0006): the low-stock threshold definer function.
@@ -145,34 +145,34 @@ SELECT public.hc_denied('H26 a pre-confirmed upload cannot be inserted',
 -- declaring no actor at all, is refused inside the function.
 SELECT public.hc_denied('H27 low-stock threshold cannot be edited directly',
   $q$UPDATE inventory SET low_stock_threshold = 1$q$);
-SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000002', false);
+SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000002', false);
 SELECT CASE WHEN (SELECT low_stock_threshold
-                    FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
-                                                 '00000000-0000-0000-0000-000000002001', 7)) = 7
+                    FROM set_low_stock_threshold('00000000-0000-4000-8000-000000001001',
+                                                 '00000000-0000-4000-8000-000000002001', 7)) = 7
             THEN 'PASS' ELSE 'FAIL' END || ' H28 app_backend sets the threshold for the acting owner''s store';
-SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000003', false);
+SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000003', false);
 SELECT public.hc_denied('H29 app_backend cannot set another store''s threshold',
-  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
-                                           '00000000-0000-0000-0000-000000002001', 1)$q$);
+  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-4000-8000-000000001001',
+                                           '00000000-0000-4000-8000-000000002001', 1)$q$);
 SELECT set_config('app.user_id', '', false);
 SELECT public.hc_denied('H30 app_backend cannot set a threshold with no acting user',
-  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
-                                           '00000000-0000-0000-0000-000000002001', 1)$q$);
+  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-4000-8000-000000001001',
+                                           '00000000-0000-4000-8000-000000002001', 1)$q$);
 INSERT INTO users(id, phone, full_name, role, status) VALUES
-  ('00000000-0000-0000-0000-0000000000f1', '+9779800000091', 'HC Manager', 'store_staff', 'active'),
-  ('00000000-0000-0000-0000-0000000000f2', '+9779800000092', 'HC Staff',   'store_staff', 'active');
+  ('00000000-0000-4000-8000-0000000000f1', '+9779800000091', 'HC Manager', 'store_staff', 'active'),
+  ('00000000-0000-4000-8000-0000000000f2', '+9779800000092', 'HC Staff',   'store_staff', 'active');
 INSERT INTO store_staff(store_id, user_id, role) VALUES
-  ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-0000000000f1', 'manager'),
-  ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-0000000000f2', 'staff');
-SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000f1', false);
+  ('00000000-0000-4000-8000-000000001001', '00000000-0000-4000-8000-0000000000f1', 'manager'),
+  ('00000000-0000-4000-8000-000000001001', '00000000-0000-4000-8000-0000000000f2', 'staff');
+SELECT set_config('app.user_id', '00000000-0000-4000-8000-0000000000f1', false);
 SELECT CASE WHEN (SELECT low_stock_threshold
-                    FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
-                                                 '00000000-0000-0000-0000-000000002001', 8)) = 8
+                    FROM set_low_stock_threshold('00000000-0000-4000-8000-000000001001',
+                                                 '00000000-0000-4000-8000-000000002001', 8)) = 8
             THEN 'PASS' ELSE 'FAIL' END || ' H31 app_backend sets the threshold for the acting manager''s store';
-SELECT set_config('app.user_id', '00000000-0000-0000-0000-0000000000f2', false);
+SELECT set_config('app.user_id', '00000000-0000-4000-8000-0000000000f2', false);
 SELECT public.hc_denied('H32 plain staff cannot set the threshold through the function',
-  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-0000-0000-000000001001',
-                                           '00000000-0000-0000-0000-000000002001', 1)$q$);
+  $q$SELECT * FROM set_low_stock_threshold('00000000-0000-4000-8000-000000001001',
+                                           '00000000-0000-4000-8000-000000002001', 1)$q$);
 -- Phase 5 T5.01 (0008): payment/refund transition guards. The delivered
 -- order above carries a paid COD payment; app_backend may walk legal
 -- edges (top-up initiation, refund queueing/processing below) but
@@ -180,17 +180,17 @@ SELECT public.hc_denied('H32 plain staff cannot set the threshold through the fu
 -- second processing of a terminal refund.
 SELECT public.hc_denied('H33 a refunded payment cannot be forged directly',
   $q$UPDATE payments SET status = 'refunded'
-      WHERE order_id = '00000000-0000-0000-0000-00000000e001'$q$);
+      WHERE order_id = '00000000-0000-4000-8000-00000000e001'$q$);
 SELECT public.hc_denied('H34 a refund cannot be inserted already processed',
   $q$INSERT INTO refunds(order_id, amount, status)
-     VALUES ('00000000-0000-0000-0000-00000000e001', 1, 'processed')$q$);
+     VALUES ('00000000-0000-4000-8000-00000000e001', 1, 'processed')$q$);
 SELECT public.hc_denied('H35 payment amount cannot be rewritten',
   $q$UPDATE payments SET amount = 1
-      WHERE order_id = '00000000-0000-0000-0000-00000000e001'$q$);
+      WHERE order_id = '00000000-0000-4000-8000-00000000e001'$q$);
 SELECT public.hc_denied('H36 payment guard functions are not directly callable',
   $q$SELECT guard_payment_transition()$q$);
 INSERT INTO payments(user_id, purpose, method, amount, idempotency_key)
-VALUES ('00000000-0000-0000-0000-000000000011', 'wallet_topup', 'esewa', 10, 'hc-topup-1');
+VALUES ('00000000-0000-4000-8000-000000000011', 'wallet_topup', 'esewa', 10, 'hc-topup-1');
 SELECT CASE WHEN EXISTS (SELECT 1 FROM payments
                           WHERE idempotency_key = 'hc-topup-1'
                             AND purpose = 'wallet_topup' AND order_id IS NULL
@@ -198,44 +198,44 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM payments
             THEN 'PASS' ELSE 'FAIL' END || ' H37 app_backend can initiate a wallet top-up payment';
 SELECT public.hc_denied('H38 top-up idempotency key cannot be replayed as a new payment',
   $q$INSERT INTO payments(user_id, purpose, method, amount, idempotency_key)
-     VALUES ('00000000-0000-0000-0000-000000000011', 'wallet_topup', 'esewa', 10, 'hc-topup-1')$q$);
+     VALUES ('00000000-0000-4000-8000-000000000011', 'wallet_topup', 'esewa', 10, 'hc-topup-1')$q$);
 INSERT INTO refunds(id, order_id, amount, reason)
-VALUES ('00000000-0000-0000-0000-00000000e002',
-        '00000000-0000-0000-0000-00000000e001', 10, 'hardening refund');
+VALUES ('00000000-0000-4000-8000-00000000e002',
+        '00000000-0000-4000-8000-00000000e001', 10, 'hardening refund');
 UPDATE refunds SET status = 'processed'
- WHERE id = '00000000-0000-0000-0000-00000000e002';
+ WHERE id = '00000000-0000-4000-8000-00000000e002';
 SELECT public.hc_denied('H39 a processed refund cannot be walked to failed',
   $q$UPDATE refunds SET status = 'failed'
-      WHERE id = '00000000-0000-0000-0000-00000000e002'$q$);
+      WHERE id = '00000000-0000-4000-8000-00000000e002'$q$);
 SELECT CASE WHEN (SELECT status = 'processed' FROM refunds
-                   WHERE id = '00000000-0000-0000-0000-00000000e002')
+                   WHERE id = '00000000-0000-4000-8000-00000000e002')
              AND (SELECT status = 'partially_refunded' FROM payments
-                   WHERE order_id = '00000000-0000-0000-0000-00000000e001')
+                   WHERE order_id = '00000000-0000-4000-8000-00000000e001')
             THEN 'PASS' ELSE 'FAIL' END || ' H40 refund processing syncs the payment status once';
 -- Phase 5 T5.08 (0011): rating columns are trigger-owned. app_backend
 -- may insert the review (the delivered order above, its customer)
 -- and the definer trigger maintains both aggregates; writing a
 -- rating directly, or calling the trigger functions, is refused.
 SELECT rating_count AS store_rating_count_before FROM stores
- WHERE id = '00000000-0000-0000-0000-000000001001' \gset
+ WHERE id = '00000000-0000-4000-8000-000000001001' \gset
 INSERT INTO reviews(order_id, customer_id, store_rating, rider_rating)
-VALUES ('00000000-0000-0000-0000-00000000e001',
-        '00000000-0000-0000-0000-000000000011', 5, 4);
+VALUES ('00000000-0000-4000-8000-00000000e001',
+        '00000000-0000-4000-8000-000000000011', 5, 4);
 SELECT CASE WHEN (SELECT rating_count FROM stores
-                   WHERE id = '00000000-0000-0000-0000-000000001001')
+                   WHERE id = '00000000-0000-4000-8000-000000001001')
                   = :store_rating_count_before + 1
              AND (SELECT rating_avg FROM stores
-                   WHERE id = '00000000-0000-0000-0000-000000001001')
+                   WHERE id = '00000000-0000-4000-8000-000000001001')
                   = (SELECT COALESCE(round(avg(r.store_rating), 2), 0)
                        FROM reviews r JOIN orders o ON o.id = r.order_id
-                      WHERE o.store_id = '00000000-0000-0000-0000-000000001001')
+                      WHERE o.store_id = '00000000-0000-4000-8000-000000001001')
             THEN 'PASS' ELSE 'FAIL' END || ' H41 review insert maintains the store rating as app_backend';
 SELECT public.hc_denied('H42 store rating cannot be set directly',
   $q$UPDATE stores SET rating_avg = 5.00, rating_count = 99
-      WHERE id = '00000000-0000-0000-0000-000000001001'$q$);
+      WHERE id = '00000000-0000-4000-8000-000000001001'$q$);
 SELECT public.hc_denied('H43 rider rating cannot be set directly',
   $q$UPDATE riders SET rating_avg = 5.00
-      WHERE id = '00000000-0000-0000-0000-000000000121'$q$);
+      WHERE id = '00000000-0000-4000-8000-000000000121'$q$);
 SELECT public.hc_denied('H44 rating trigger functions are not directly callable',
   $q$SELECT maintain_review_ratings()$q$);
 -- Phase 7 T7.01 (0017): credential removal for anonymisation. The
@@ -243,21 +243,21 @@ SELECT public.hc_denied('H44 rating trigger functions are not directly callable'
 -- credentials are refused, their own go, and the function joins
 -- the API set (H19's list predates it; PUBLIC stays locked out,
 -- H20's shape).
-SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000011', false);
+SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000011', false);
 INSERT INTO user_mfa(user_id, secret_enc, enabled_at) VALUES
-  ('00000000-0000-0000-0000-000000000011', decode(repeat('ab', 40), 'hex'), now()),
-  ('00000000-0000-0000-0000-000000000012', decode(repeat('cd', 40), 'hex'), now());
+  ('00000000-0000-4000-8000-000000000011', decode(repeat('ab', 40), 'hex'), now()),
+  ('00000000-0000-4000-8000-000000000012', decode(repeat('cd', 40), 'hex'), now());
 SELECT public.hc_denied('H45 app_backend cannot revoke another user''s credentials',
-  $q$SELECT revoke_user_credentials('00000000-0000-0000-0000-000000000012')$q$);
+  $q$SELECT revoke_user_credentials('00000000-0000-4000-8000-000000000012')$q$);
 -- The revoke runs as its own statement first: inside one CASE the
 -- planner is free to judge the EXISTS halves before calling the
 -- function, and would see the MFA row still present.
-SELECT (revoke_user_credentials('00000000-0000-0000-0000-000000000011') ->> 'mfaRemoved') AS hc_mfa_removed \gset
+SELECT (revoke_user_credentials('00000000-0000-4000-8000-000000000011') ->> 'mfaRemoved') AS hc_mfa_removed \gset
 SELECT CASE WHEN :'hc_mfa_removed'::boolean
              AND NOT EXISTS (SELECT 1 FROM user_mfa
-                              WHERE user_id = '00000000-0000-0000-0000-000000000011')
+                              WHERE user_id = '00000000-0000-4000-8000-000000000011')
              AND EXISTS (SELECT 1 FROM user_mfa
-                          WHERE user_id = '00000000-0000-0000-0000-000000000012')
+                          WHERE user_id = '00000000-0000-4000-8000-000000000012')
             THEN 'PASS' ELSE 'FAIL' END || ' H46 app_backend can revoke the acting user''s credentials (MFA row removed)';
 SELECT CASE WHEN has_function_privilege('app_backend', 'revoke_user_credentials(uuid)', 'EXECUTE')
              AND NOT has_function_privilege('public', 'revoke_user_credentials(uuid)', 'EXECUTE')
@@ -270,6 +270,6 @@ SELECT CASE WHEN has_function_privilege('app_backend', 'revoke_user_credentials(
 SELECT public.hc_denied('H48 notification title/body cannot be rewritten',
   $q$UPDATE notifications SET title = 'forged', body = 'forged'$q$);
 SELECT public.hc_denied('H49 notification cannot be re-addressed to another user',
-  $q$UPDATE notifications SET user_id = '00000000-0000-0000-0000-000000000011'$q$);
+  $q$UPDATE notifications SET user_id = '00000000-0000-4000-8000-000000000011'$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

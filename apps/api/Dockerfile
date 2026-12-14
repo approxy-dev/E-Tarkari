@@ -84,6 +84,8 @@ COPY packages/shared/package.json ./packages/shared/package.json
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY apps/api/package.json ./apps/api/package.json
 COPY db/migrations ./db/migrations
+# Reference seed only (T11.10): demo seeds deliberately stay out of the image.
+COPY db/seeds-reference ./db/seeds-reference
 COPY db/init ./db/init
 COPY scripts/db.mjs ./scripts/db.mjs
 RUN chown -R node:node /app

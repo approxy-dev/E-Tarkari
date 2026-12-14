@@ -6,53 +6,48 @@ customer web store, admin console, customer mobile app, rider app.
 Everything is bilingual (English + Nepali) by rule, not by feature flag:
 no user-visible string may be hardcoded in a component.
 
-## What exists today: Phases 2–10 (backend, web store, admin console, mobile app)
+## What exists today: Phases 2–11 (backend, web, console, mobile, hardening/launch)
 
-Phases 2–10 are complete: the API covers identity, catalog, cart,
-orders, payments, offers, delivery, rider operations, settlements,
-refunds, notifications, audit and reports (176 paths / 227 operations
-in `apps/api/openapi.json`); the customer web store (Phase 8), the
-admin + store console (Phase 9, owner/staff/admin by role, console
-cookie + MFA auth), and the customer + rider mobile app (Phase 10,
-OTP auth, offline queue-and-confirm checkout, EAS profiles) are built
-on it. Phase 10's exit is verified by proxy — scripted exact app
-calls in Nepali plus the Android bundle export — because no real
-device or EAS credentials exist in the build environment; the
-real-device checklist and owner actions are phase10-notes §10.5–§10.6
-and §11. Phase 11 (hardening/deployment/launch) is next.
-Verification records: `docs/phase8-notes.md` §9 (web exit),
-`docs/phase9-notes.md` §10 (console exit),
-`docs/phase10-notes.md` §11 (mobile exit).
+Phases 2–10 are complete and Phase 11 (hardening, deployment,
+launch — `docs/phase11-notes.md`) is complete as far as a
+credential-free environment can take it: CI pipeline with live
+Redis, deployment images/compose/rollback runbook, S3 object
+storage adapter, Sparrow SMS + eSewa/Khalti + Expo push adapters
+(gated, disabled until credentials exist — COD-only pilot is
+valid), mobile release runbook + force-update gate, Sentry/alert
+observability, bilingual legal drafts + Nepali QA audit, data
+protection/retention/incident runbooks, load smoke
+(`pnpm smoke:load`), a security pass with regression probes, a
+production reference seed (`pnpm db:seed-reference` — categories/
+settings only, refuses demo data), and the Dhangadhi pilot
+runbook with the consolidated go/no-go checklist
+(`docs/runbooks/pilot.md`).
 
-| Package           | What it is                                                                                        | Status                                                                                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 10; 160 unit files, 1794 passed, 19 skipped (Redis contract, no Redis here); e2e 1588 passed                                                     |
-| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete (T9.01–T9.09); 225 tests passed; notifications/profile still placeholder sections                                                                              |
-| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete (Phase 8); 247 tests passed                                                                                                                                    |
-| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete (T10.01–T10.10: customer + rider flows, offline, EAS profiles, store-listing draft); 283 tests; native deps + real-device sign-off pending (phase10-notes §11) |
-| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | 87 tests passed                                                                                                                                                         |
-| `db/`             | PostGIS schema (migrations `0001`–`0020`), seeds, SQL test suite                                  | 370 SQL checks, 49 hardening, 13 concurrency (see `pnpm db:verify`)                                                                                                     |
+**The launch itself is blocked on owner actions, not code:**
+hosting/domain, SMS contract, storage bucket, EAS/Play accounts,
+Sentry/alert bridge, native-speaker Nepali review, policy/legal
+sign-off, a staffed support phone, PITR verification, the first
+hosted CI run, and Boss's go/no-go signature — all 31 items with
+statuses in `docs/runbooks/pilot.md` §7. Verification records:
+`docs/phase8-notes.md` §9, `docs/phase9-notes.md` §10,
+`docs/phase10-notes.md` §11, `docs/phase11-notes.md` §§1–10.
 
-What does **not** exist yet, so nobody goes looking for it:
+| Package           | What it is                                                                                        | Status                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 180 paths; unit/e2e counts per phase notes (latest targeted security batch in phase11-notes §10) |
+| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                                                            |
+| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                                                   |
+| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)                                           |
+| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                                                          |
+| `db/`             | PostGIS schema (migrations `0001`–`0022`), demo + reference seeds, SQL test suite                 | 384 SQL checks, 49 hardening, 13 concurrency (`pnpm db:verify`)                                                             |
 
-- A real-device mobile sign-off or installable EAS preview build
-  yet (no EAS account/device in the build environment; the smoke
-  checklist and owner actions are phase10-notes §10), several native
-  packages still to install (secure store, notifications, location,
-  image picker, NetInfo, AsyncStorage — exact versions in
-  phase10-notes §11.4), and no deployment/hardening pass
-  yet (Phase 11): Nepali copy is machine-written and unreviewed
-  (T11.08), and no real-browser sign-off pass has run.
-- No real object storage: `STORAGE_PROVIDER=local` writes to disk in
-  development; `s3` is a fail-loud stub until T11.04. Production boot
-  refuses the local adapter.
-- No real SMS delivery: `SMS_PROVIDER=log` records messages in memory;
-  `sparrow`/`aakash` are stubs that throw `NOT_IMPLEMENTED` until a vendor
-  is chosen. Production boot refuses the log provider.
-- No push-notification sending (device tokens are registered and pruned;
-  nothing sends to them), no Sentry wiring (`SENTRY_DSN` is validated but
-  unused), and Redis-backed paths (cache adapter, BullMQ) are
-  contract-tested but not yet verified against a live Redis.
+What does **not** exist yet, so nobody goes looking for it: a
+deployed staging/production environment, real provider accounts
+(SMS/payments/push/storage/Sentry), a store-listed mobile build, a
+native-speaker-reviewed Nepali copy, signed policy/legal pages, a
+staffed support phone, or a real pilot store — see the go/no-go
+checklist above. Every adapter for those exists and is proven
+against stand-ins; none has touched the real service.
 
 Design decisions are recorded as ADRs in
 [`docs/decisions/`](docs/README.md); the API's own guide (run, env, auth
@@ -124,8 +119,9 @@ detects which is available; you use the same commands either way.
 ```powershell
 pnpm db:up            # roles + database + extensions
 pnpm db:status        # proves the app role can connect
-pnpm db:migrate       # applies db/migrations in order (0001-0003)
+pnpm db:migrate       # applies db/migrations in order (0001-0022)
 pnpm db:seed          # demo data; refuses when NODE_ENV=production
+pnpm db:seed-reference # production reference data only; refuses demo rows
 pnpm db:test          # SQL assertions; must report "0 failed"
 pnpm db:verify        # rebuild from scratch, then all checks (dev only)
 pnpm db:test-create   # fresh schema-only etarkari_test for the API suites
@@ -142,8 +138,8 @@ the database** (drop schema, migrate, seed), so it is destructive by design
 and refuses to run when `NODE_ENV=production`:
 
 ```
-reset -> 3 migrations -> seed -> 157 SQL assertions (135 + 22)
-      -> 14 least-privilege checks -> 9 concurrency races
+reset -> 22 migrations -> seed -> 384 SQL assertions (21 suites)
+      -> 49 least-privilege checks -> 13 concurrency races
 ```
 
 ## Run
@@ -184,10 +180,12 @@ commit both: `pnpm --filter @etarkari/api openapi:export`, then
 `pnpm --filter @etarkari/shared generate:api-types`.
 
 The same gates run in CI (`.github/workflows/ci.yml`): a quality job
-(frozen-lockfile install, format, lint, typecheck, tests, OpenAPI and
-client drift checks, i18n check, secret scan) plus a database job against
-PostGIS 15 and 16 that also runs the API e2e suite. CI has no Redis service
-yet, so the Redis contract tests skip there too.
+(frozen-lockfile install, format, lint, typecheck, tests incl. live Redis
+contract suites, OpenAPI and client drift checks, i18n checks, secret
+scan), a database job against PostGIS 15 and 16 that also runs the API
+e2e suite, and a build job. The first hosted run is still an owner
+action (phase11-notes §1.6) — pushes from the build environment are
+blocked, so CI is proven locally, not yet on GitHub.
 
 Commits are checked by commitlint (Conventional Commits) and staged files by
 lint-staged. Both run from husky hooks.
@@ -203,10 +201,11 @@ apps/
 packages/
   shared/    the only place strings, money and enums may be defined; generated API client
 db/
-  migrations/  numbering: 0001 baseline … 0020 (forward-only)
-  seeds/       demo data
+  migrations/  numbering: 0001 baseline … 0022 (forward-only)
+  seeds/       demo data (never production)
+  seeds-reference/  production reference data only
   tests/       SQL assertions + hardening + concurrency races
-scripts/     db tooling and secret scanning
+scripts/     db tooling, smokes (api/web/load/storage/…), secret scanning
 docs/        decisions (ADRs), runbooks, ops jobs, phase specs/notes
 ```
 

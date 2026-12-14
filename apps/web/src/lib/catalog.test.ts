@@ -32,12 +32,12 @@ import {
 } from './catalog';
 import { translatorFor } from './i18n';
 
-const PRODUCT_ID = '00000000-0000-0000-0000-000000002001';
-const CATEGORY_ID = '00000000-0000-0000-0000-0000000000aa';
+const PRODUCT_ID = '00000000-0000-4000-8000-000000002001';
+const CATEGORY_ID = '00000000-0000-4000-8000-0000000000aa';
 
 function variant(overrides: Partial<CatalogVariant> = {}): CatalogVariant {
   return {
-    id: '00000000-0000-0000-0000-000000003001',
+    id: '00000000-0000-4000-8000-000000003001',
     productId: PRODUCT_ID,
     nameEn: 'Per kg',
     nameNe: 'प्रति केजी',
@@ -63,7 +63,7 @@ function variant(overrides: Partial<CatalogVariant> = {}): CatalogVariant {
 function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
     id: PRODUCT_ID,
-    storeId: '00000000-0000-0000-0000-000000001001',
+    storeId: '00000000-0000-4000-8000-000000001001',
     categoryId: CATEGORY_ID,
     nameEn: 'Tomato',
     nameNe: 'गोलभेडा',
@@ -84,7 +84,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
 
 function offer(overrides: Partial<OfferSummary> = {}): OfferSummary {
   return {
-    id: '00000000-0000-0000-0000-0000000000bb',
+    id: '00000000-0000-4000-8000-0000000000bb',
     scope: 'store',
     code: 'FEST10',
     titleEn: 'Festival sale',

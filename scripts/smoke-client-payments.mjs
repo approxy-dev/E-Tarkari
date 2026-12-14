@@ -415,12 +415,11 @@ async function main() {
     });
 
     await check('order by eSewa: placement, initiation, return, paid', async () => {
-      // The seeded demo ids are not versioned UUIDs, so cart
-      // writes against the seeded store 422 on format_uuid
-      // (phase8-notes §5.4 — browsable, not orderable). Clone a
-      // real-UUID fixture store (same pin/tiers/tomato) through
-      // the owner connection, as earlier phase smokes did; it
-      // remains in the dev DB as a fixture.
+      // Clone a fixture store (same pin/tiers/tomato) through the
+      // owner connection so this smoke never mutates the seeded
+      // store's stock; it remains in the dev DB as a fixture.
+      // (The seeded ids themselves are versioned UUIDs since
+      // T11.10 — the old format_uuid trap is closed.)
       expect(process.env.MIGRATION_DATABASE_URL, 'MIGRATION_DATABASE_URL must be set');
       const require = createRequire(path.join(root, 'apps/api/package.json'));
       const pg = require('pg');

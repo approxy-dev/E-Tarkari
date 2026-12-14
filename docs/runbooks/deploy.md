@@ -234,7 +234,9 @@ DATABASE_URL=… REDIS_URL=… pnpm smoke:prod-boot   # against staging/local, n
 - [ ] OTP login end-to-end **only once real SMS exists** (T11.05);
       on stub providers it must fail loud, not silently
 - [ ] No demo seed data in production (`pnpm db:seed` refuses
-      production; reference data only per T11.10)
+      production; `pnpm db:seed-reference` only, which itself
+      refuses a database containing demo rows — T11.10)
+- [ ] Pilot launches only through `pilot.md` §7 go/no-go + §8 sign-off
 
 ## 9. Scaling notes
 

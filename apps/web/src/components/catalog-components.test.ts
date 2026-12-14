@@ -35,12 +35,12 @@ function render(locale: Locale, node: ReactNode): string {
   return renderToString(createElement(Providers, { locale, children: node }));
 }
 
-const STORE_ID = '00000000-0000-0000-0000-000000001001';
-const PRODUCT_ID = '00000000-0000-0000-0000-000000002001';
+const STORE_ID = '00000000-0000-4000-8000-000000001001';
+const PRODUCT_ID = '00000000-0000-4000-8000-000000002001';
 
 function variant(overrides: Partial<CatalogVariant> = {}): CatalogVariant {
   return {
-    id: '00000000-0000-0000-0000-000000003001',
+    id: '00000000-0000-4000-8000-000000003001',
     productId: PRODUCT_ID,
     nameEn: 'Per kg',
     nameNe: 'प्रति केजी',
@@ -82,7 +82,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     variants: [
       variant(),
       variant({
-        id: '00000000-0000-0000-0000-000000003002',
+        id: '00000000-0000-4000-8000-000000003002',
         nameEn: '500 g pack',
         nameNe: '५०० ग्राम प्याक',
         unit: 'pack',
@@ -97,7 +97,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     ],
     offers: [
       {
-        id: '00000000-0000-0000-0000-0000000000bb',
+        id: '00000000-0000-4000-8000-0000000000bb',
         scope: 'store',
         code: 'FEST10',
         titleEn: 'Festival sale',
@@ -225,7 +225,7 @@ describe('StoreCatalog markup', () => {
         initialCategoryId: null,
         categories: [
           {
-            id: '00000000-0000-0000-0000-0000000000aa',
+            id: '00000000-0000-4000-8000-0000000000aa',
             parentId: null,
             slug: 'vegetables',
             nameEn: 'Vegetables',

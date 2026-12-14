@@ -1,28 +1,32 @@
 -- =====================================================================
 -- E-Tarkari demo seed (pilot data, Dhangadhi).  Run AFTER Table_05.sql.
 -- Fixed UUIDs so tests / docs can refer to them.  NOT for production.
+-- T11.10: the fixed ids are RFC 4122 version-4-shaped
+-- (00000000-0000-4000-8000-…); the old unversioned ids failed the
+-- API's format_uuid validation, so the seeded store was browsable
+-- but not orderable (phase8-notes §5.4).
 -- =====================================================================
 BEGIN;
 INSERT INTO users(id, phone, full_name, role, status, preferred_language) VALUES
-  ('00000000-0000-0000-0000-000000000001', '+9779800000001', 'Platform Admin',   'admin',       'active', 'en'),
-  ('00000000-0000-0000-0000-000000000002', '+9779800000002', 'Ram Bahadur (store owner)', 'store_owner', 'active', 'ne'),
-  ('00000000-0000-0000-0000-000000000003', '+9779800000003', 'Sita (second store owner)', 'store_owner', 'active', 'ne'),
-  ('00000000-0000-0000-0000-000000000011', '+9779810000011', 'Customer One',     'customer',    'active', 'ne'),
-  ('00000000-0000-0000-0000-000000000012', '+9779810000012', 'Customer Two',     'customer',    'active', 'en'),
-  ('00000000-0000-0000-0000-000000000013', '+9779810000013', 'Customer Three',   'customer',    'active', 'ne'),
-  ('00000000-0000-0000-0000-000000000014', '+9779810000014', 'Suspended Customer','customer',   'suspended', 'ne'),
-  ('00000000-0000-0000-0000-000000000021', '+9779820000021', 'Rider One',        'rider',       'active', 'ne'),
-  ('00000000-0000-0000-0000-000000000022', '+9779820000022', 'Rider Two',        'rider',       'active', 'ne'),
-  ('00000000-0000-0000-0000-000000000023', '+9779820000023', 'Rider Three (KYC pending)', 'rider', 'active', 'ne');
+  ('00000000-0000-4000-8000-000000000001', '+9779800000001', 'Platform Admin',   'admin',       'active', 'en'),
+  ('00000000-0000-4000-8000-000000000002', '+9779800000002', 'Ram Bahadur (store owner)', 'store_owner', 'active', 'ne'),
+  ('00000000-0000-4000-8000-000000000003', '+9779800000003', 'Sita (second store owner)', 'store_owner', 'active', 'ne'),
+  ('00000000-0000-4000-8000-000000000011', '+9779810000011', 'Customer One',     'customer',    'active', 'ne'),
+  ('00000000-0000-4000-8000-000000000012', '+9779810000012', 'Customer Two',     'customer',    'active', 'en'),
+  ('00000000-0000-4000-8000-000000000013', '+9779810000013', 'Customer Three',   'customer',    'active', 'ne'),
+  ('00000000-0000-4000-8000-000000000014', '+9779810000014', 'Suspended Customer','customer',   'suspended', 'ne'),
+  ('00000000-0000-4000-8000-000000000021', '+9779820000021', 'Rider One',        'rider',       'active', 'ne'),
+  ('00000000-0000-4000-8000-000000000022', '+9779820000022', 'Rider Two',        'rider',       'active', 'ne'),
+  ('00000000-0000-4000-8000-000000000023', '+9779820000023', 'Rider Three (KYC pending)', 'rider', 'active', 'ne');
 
 INSERT INTO stores(id, owner_id, name_en, name_ne, slug, description_en, description_ne, phone, address_text, address_text_ne,
                    district, municipality, ward_no, location, status, is_open, commission_rate, free_delivery_above, max_delivery_distance_m) VALUES
-  ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-000000000002',
+  ('00000000-0000-4000-8000-000000001001', '00000000-0000-4000-8000-000000000002',
    'Fresh Tarkari Dhangadhi', 'फ्रेस तरकारी धनगढी', 'fresh-tarkari-dhangadhi',
    'Farm-fresh vegetables delivered in minutes', 'ताजा तरकारी छिट्टै घरमै',
    '+9779800000002', 'Main Road, Dhangadhi', 'मुख्य सडक, धनगढी', 'Kailali', 'Dhangadhi Sub-Metropolitan City', 1,
    ST_SetSRID(ST_MakePoint(80.5890, 28.6870), 4326)::geography, 'approved', true, 10.00, 1000, 5000),
-  ('00000000-0000-0000-0000-000000001002', '00000000-0000-0000-0000-000000000003',
+  ('00000000-0000-4000-8000-000000001002', '00000000-0000-4000-8000-000000000003',
    'Green Basket (no delivery tiers yet)', 'ग्रीन बास्केट', 'green-basket',
    NULL, NULL, '+9779800000003', 'Attariya Road', 'अत्तरिया सडक', 'Kailali', 'Dhangadhi Sub-Metropolitan City', 3,
    ST_SetSRID(ST_MakePoint(80.6000, 28.7000), 4326)::geography, 'approved', true, 12.00, NULL, 5000),
@@ -30,49 +34,49 @@ INSERT INTO stores(id, owner_id, name_en, name_ne, slug, description_en, descrip
   -- empty in dev and approve/suspend/close have a fixture to act on.
   -- Pending means closed (chk_store_open_only_when_approved) and no
   -- approved_by/approved_at yet.
-  ('00000000-0000-0000-0000-000000001003', '00000000-0000-0000-0000-000000000002',
+  ('00000000-0000-4000-8000-000000001003', '00000000-0000-4000-8000-000000000002',
    'Pending Pasal (awaiting approval)', 'पेन्डिङ पसल', 'pending-pasal-dhangadhi',
    NULL, NULL, '+9779800000002', 'Campus Road, Dhangadhi', 'क्याम्पस सडक, धनगढी', 'Kailali', 'Dhangadhi Sub-Metropolitan City', 8,
    ST_SetSRID(ST_MakePoint(80.5750, 28.6800), 4326)::geography, 'pending', false, 10.00, NULL, 5000);
 
 INSERT INTO delivery_fee_tiers(store_id, up_to_distance_m, fee) VALUES
-  ('00000000-0000-0000-0000-000000001001', 2000, 30), ('00000000-0000-0000-0000-000000001001', 5000, 60);
+  ('00000000-0000-4000-8000-000000001001', 2000, 30), ('00000000-0000-4000-8000-000000001001', 5000, 60);
 
 -- riders (KYC numbers are dummy bytes here; real values are AES-GCM encrypted by the API)
 INSERT INTO riders(id, user_id, address_text, home_location, citizenship_no_enc, citizenship_no_hash, license_no_enc, license_no_hash,
                    license_expiry, vehicle_type, vehicle_number, kyc_status, status, current_location, rider_commission_rate, per_delivery_bonus) VALUES
-  ('00000000-0000-0000-0000-000000000121', '00000000-0000-0000-0000-000000000021', 'Dhangadhi-2', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
+  ('00000000-0000-4000-8000-000000000121', '00000000-0000-4000-8000-000000000021', 'Dhangadhi-2', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
    '\x1101', '\x1101', '\x1201', '\x1201', current_date + 365, 'motorcycle', 'SU 1 PA 1111', 'approved', 'online',
    ST_SetSRID(ST_MakePoint(80.5900, 28.6880), 4326)::geography, 100, 0),
-  ('00000000-0000-0000-0000-000000000122', '00000000-0000-0000-0000-000000000022', 'Dhangadhi-4', ST_SetSRID(ST_MakePoint(80.60, 28.68), 4326)::geography,
+  ('00000000-0000-4000-8000-000000000122', '00000000-0000-4000-8000-000000000022', 'Dhangadhi-4', ST_SetSRID(ST_MakePoint(80.60, 28.68), 4326)::geography,
    '\x2101', '\x2101', '\x2201', '\x2201', current_date + 365, 'scooter', 'SU 1 PA 2222', 'approved', 'online',
    ST_SetSRID(ST_MakePoint(80.5950, 28.6850), 4326)::geography, 80, 5),
-  ('00000000-0000-0000-0000-000000000123', '00000000-0000-0000-0000-000000000023', 'Dhangadhi-5', ST_SetSRID(ST_MakePoint(80.61, 28.69), 4326)::geography,
+  ('00000000-0000-4000-8000-000000000123', '00000000-0000-4000-8000-000000000023', 'Dhangadhi-5', ST_SetSRID(ST_MakePoint(80.61, 28.69), 4326)::geography,
    '\x3101', '\x3101', '\x3201', '\x3201', current_date + 365, 'bicycle', 'NA', 'pending', 'offline', NULL, 100, 0);
 
 -- products (bilingual) --------------------------------------------------------------------------
 INSERT INTO products(id, store_id, category_id, name_en, name_ne, search_keywords, base_unit, is_organic, origin, shelf_life_days,
                      is_refundable, is_returnable, return_window_hours) VALUES
- ('00000000-0000-0000-0000-000000002001','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='tomato-chili'),   'Tomato','गोलभेडा','golbheda tamatar tomato','kg',false,'Kailali',5,true,false,24),
- ('00000000-0000-0000-0000-000000002002','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='root-vegetables'),'Potato','आलु','aalu alu potato','kg',false,'Kailali',20,true,false,24),
- ('00000000-0000-0000-0000-000000002003','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='leafy-greens'),   'Spinach','पालुङ्गो','palungo spinach saag','bunch',true,'Kailali',2,true,false,12),
- ('00000000-0000-0000-0000-000000002004','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='leafy-greens'),   'Cauliflower','काउली','cauli kauli cauliflower','piece',false,'Kailali',4,true,false,24),
- ('00000000-0000-0000-0000-000000002005','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='root-vegetables'),'Onion','प्याज','pyaj pyaz onion','kg',false,'India',30,true,false,24),
- ('00000000-0000-0000-0000-000000002006','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='gourds-squash'),  'Cucumber','काँक्रो','kakro cucumber','kg',false,'Kailali',5,true,false,24),
- ('00000000-0000-0000-0000-000000002007','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='eggs-dairy'),     'Eggs','अण्डा','anda egg eggs','piece',false,'Kailali',14,true,true,24),
- ('00000000-0000-0000-0000-000000002008','00000000-0000-0000-0000-000000001001',(SELECT id FROM categories WHERE slug='fruits'),         'Banana','केरा','kera banana','kg',false,'Kailali',4,true,false,12);
+ ('00000000-0000-4000-8000-000000002001','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='tomato-chili'),   'Tomato','गोलभेडा','golbheda tamatar tomato','kg',false,'Kailali',5,true,false,24),
+ ('00000000-0000-4000-8000-000000002002','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='root-vegetables'),'Potato','आलु','aalu alu potato','kg',false,'Kailali',20,true,false,24),
+ ('00000000-0000-4000-8000-000000002003','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='leafy-greens'),   'Spinach','पालुङ्गो','palungo spinach saag','bunch',true,'Kailali',2,true,false,12),
+ ('00000000-0000-4000-8000-000000002004','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='leafy-greens'),   'Cauliflower','काउली','cauli kauli cauliflower','piece',false,'Kailali',4,true,false,24),
+ ('00000000-0000-4000-8000-000000002005','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='root-vegetables'),'Onion','प्याज','pyaj pyaz onion','kg',false,'India',30,true,false,24),
+ ('00000000-0000-4000-8000-000000002006','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='gourds-squash'),  'Cucumber','काँक्रो','kakro cucumber','kg',false,'Kailali',5,true,false,24),
+ ('00000000-0000-4000-8000-000000002007','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='eggs-dairy'),     'Eggs','अण्डा','anda egg eggs','piece',false,'Kailali',14,true,true,24),
+ ('00000000-0000-4000-8000-000000002008','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='fruits'),         'Banana','केरा','kera banana','kg',false,'Kailali',4,true,false,12);
 
 INSERT INTO product_variants(id, product_id, name_en, name_ne, unit, base_qty, price, allow_fractional, qty_step, min_order_qty, max_order_qty) VALUES
- ('00000000-0000-0000-0000-000000003001','00000000-0000-0000-0000-000000002001','Per kg',    'प्रति केजी',   'kg',    1,    100, true, 0.25, 0.25, 10),
- ('00000000-0000-0000-0000-000000003002','00000000-0000-0000-0000-000000002001','500 g pack','५०० ग्राम प्याक','pack', 0.5,   55, false, 1,   1,    10),
- ('00000000-0000-0000-0000-000000003003','00000000-0000-0000-0000-000000002002','Per kg',    'प्रति केजी',   'kg',    1,     60, true, 0.5,  0.5,  20),
- ('00000000-0000-0000-0000-000000003004','00000000-0000-0000-0000-000000002003','1 bunch',   '१ मुठा',       'bunch', 1,     25, false, 1,   1,    10),
- ('00000000-0000-0000-0000-000000003005','00000000-0000-0000-0000-000000002004','1 piece',   '१ गोटा',       'piece', 1,     70, false, 1,   1,    5),
- ('00000000-0000-0000-0000-000000003006','00000000-0000-0000-0000-000000002005','Per kg',    'प्रति केजी',   'kg',    1,     80, true, 0.5,  0.5,  20),
- ('00000000-0000-0000-0000-000000003007','00000000-0000-0000-0000-000000002006','Per kg',    'प्रति केजी',   'kg',    1,     90, true, 0.25, 0.25, 10),
- ('00000000-0000-0000-0000-000000003008','00000000-0000-0000-0000-000000002007','Dozen',     'दर्जन',        'dozen', 12,   240, false, 1,   1,    10),
- ('00000000-0000-0000-0000-000000003009','00000000-0000-0000-0000-000000002007','Tray of 30','३० वटाको ट्रे','pack',  30,   580, false, 1,   1,    3),
- ('00000000-0000-0000-0000-000000003010','00000000-0000-0000-0000-000000002008','Per kg',    'प्रति केजी',   'kg',    1,    120, true, 0.5,  0.5,  10);
+ ('00000000-0000-4000-8000-000000003001','00000000-0000-4000-8000-000000002001','Per kg',    'प्रति केजी',   'kg',    1,    100, true, 0.25, 0.25, 10),
+ ('00000000-0000-4000-8000-000000003002','00000000-0000-4000-8000-000000002001','500 g pack','५०० ग्राम प्याक','pack', 0.5,   55, false, 1,   1,    10),
+ ('00000000-0000-4000-8000-000000003003','00000000-0000-4000-8000-000000002002','Per kg',    'प्रति केजी',   'kg',    1,     60, true, 0.5,  0.5,  20),
+ ('00000000-0000-4000-8000-000000003004','00000000-0000-4000-8000-000000002003','1 bunch',   '१ मुठा',       'bunch', 1,     25, false, 1,   1,    10),
+ ('00000000-0000-4000-8000-000000003005','00000000-0000-4000-8000-000000002004','1 piece',   '१ गोटा',       'piece', 1,     70, false, 1,   1,    5),
+ ('00000000-0000-4000-8000-000000003006','00000000-0000-4000-8000-000000002005','Per kg',    'प्रति केजी',   'kg',    1,     80, true, 0.5,  0.5,  20),
+ ('00000000-0000-4000-8000-000000003007','00000000-0000-4000-8000-000000002006','Per kg',    'प्रति केजी',   'kg',    1,     90, true, 0.25, 0.25, 10),
+ ('00000000-0000-4000-8000-000000003008','00000000-0000-4000-8000-000000002007','Dozen',     'दर्जन',        'dozen', 12,   240, false, 1,   1,    10),
+ ('00000000-0000-4000-8000-000000003009','00000000-0000-4000-8000-000000002007','Tray of 30','३० वटाको ट्रे','pack',  30,   580, false, 1,   1,    3),
+ ('00000000-0000-4000-8000-000000003010','00000000-0000-4000-8000-000000002008','Per kg',    'प्रति केजी',   'kg',    1,    120, true, 0.5,  0.5,  10);
 
 -- opening stock through the ledger (quantities in each product's base_unit)
 INSERT INTO inventory_movements(product_id, reason, qty_change, note)

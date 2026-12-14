@@ -21,9 +21,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const STORE = '00000000-0000-0000-0000-000000001001';
-const C1 = '00000000-0000-0000-0000-000000000011';
-const C2 = '00000000-0000-0000-0000-000000000012';
+const STORE = '00000000-0000-4000-8000-000000001001';
+const C1 = '00000000-0000-4000-8000-000000000011';
+const C2 = '00000000-0000-4000-8000-000000000012';
 const PT = 'ST_SetSRID(ST_MakePoint(80.5990,28.6870),4326)::geography';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -79,7 +79,7 @@ export async function runConcurrency(options) {
     // ---- C1: two buyers, 5 kg in stock, 3 kg each -------------------------
     await q(
       'INSERT INTO inventory_movements(product_id,reason,qty_change) ' +
-        "VALUES ('00000000-0000-0000-0000-000000002006','spoilage',-95)",
+        "VALUES ('00000000-0000-4000-8000-000000002006','spoilage',-95)",
     );
     const orderFile = path.join(dir, 'order.sql');
     await writeFile(
@@ -87,7 +87,7 @@ export async function runConcurrency(options) {
       `BEGIN;
 INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location)
  VALUES (:'oid','${STORE}',:'cust','R','+9779810000011','x',${PT});
-INSERT INTO order_items(order_id,variant_id,quantity) VALUES (:'oid','00000000-0000-0000-0000-000000003007',3);
+INSERT INTO order_items(order_id,variant_id,quantity) VALUES (:'oid','00000000-0000-4000-8000-000000003007',3);
 SELECT pg_sleep(2);
 COMMIT;
 `,
@@ -96,7 +96,7 @@ COMMIT;
 
     const c1a = run([
       '-v',
-      'oid=00000000-0000-0000-0000-00000000a001',
+      'oid=00000000-0000-4000-8000-00000000a001',
       '-v',
       `cust=${C1}`,
       '-f',
@@ -105,7 +105,7 @@ COMMIT;
     await sleep(700);
     const c1b = run([
       '-v',
-      'oid=00000000-0000-0000-0000-00000000a002',
+      'oid=00000000-0000-4000-8000-00000000a002',
       '-v',
       `cust=${C2}`,
       '-f',
@@ -117,14 +117,14 @@ COMMIT;
       'C1 oversell race: 2 buyers x 3 kg, 5 kg in stock -> exactly one order',
       await q(
         'SELECT count(*) FROM orders WHERE id IN ' +
-          "('00000000-0000-0000-0000-00000000a001','00000000-0000-0000-0000-00000000a002')",
+          "('00000000-0000-4000-8000-00000000a001','00000000-0000-4000-8000-00000000a002')",
       ),
       '1',
     );
     say(
       'C1 reserved stock = 3 kg (never above on-hand)',
       await q(
-        "SELECT reserved_qty FROM inventory WHERE product_id='00000000-0000-0000-0000-000000002006'",
+        "SELECT reserved_qty FROM inventory WHERE product_id='00000000-0000-4000-8000-000000002006'",
       ),
       '3.000',
     );
@@ -132,41 +132,41 @@ COMMIT;
     // ---- C2: two riders accept the same order at once ---------------------
     await q(`BEGIN;
 INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location)
- VALUES ('00000000-0000-0000-0000-00000000b001','${STORE}','${C1}','R','+9779810000011','x',${PT});
-INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('00000000-0000-0000-0000-00000000b001','00000000-0000-0000-0000-000000003003',1);
+ VALUES ('00000000-0000-4000-8000-00000000b001','${STORE}','${C1}','R','+9779810000011','x',${PT});
+INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('00000000-0000-4000-8000-00000000b001','00000000-0000-4000-8000-000000003003',1);
 COMMIT;
-UPDATE orders SET status='accepted' WHERE id='00000000-0000-0000-0000-00000000b001';
-UPDATE orders SET status='preparing' WHERE id='00000000-0000-0000-0000-00000000b001';
-UPDATE order_items SET quantity_fulfilled=quantity WHERE order_id='00000000-0000-0000-0000-00000000b001';
-UPDATE orders SET status='ready_for_pickup' WHERE id='00000000-0000-0000-0000-00000000b001';`);
+UPDATE orders SET status='accepted' WHERE id='00000000-0000-4000-8000-00000000b001';
+UPDATE orders SET status='preparing' WHERE id='00000000-0000-4000-8000-00000000b001';
+UPDATE order_items SET quantity_fulfilled=quantity WHERE order_id='00000000-0000-4000-8000-00000000b001';
+UPDATE orders SET status='ready_for_pickup' WHERE id='00000000-0000-4000-8000-00000000b001';`);
 
     const acceptFile = path.join(dir, 'accept.sql');
     await writeFile(
       acceptFile,
       `BEGIN;
-INSERT INTO rider_assignments(order_id,rider_id,status) VALUES ('00000000-0000-0000-0000-00000000b001',:'rid','accepted');
+INSERT INTO rider_assignments(order_id,rider_id,status) VALUES ('00000000-0000-4000-8000-00000000b001',:'rid','accepted');
 SELECT pg_sleep(2);
 COMMIT;
 `,
       'utf8',
     );
 
-    const c2a = run(['-v', 'rid=00000000-0000-0000-0000-000000000121', '-f', acceptFile]);
+    const c2a = run(['-v', 'rid=00000000-0000-4000-8000-000000000121', '-f', acceptFile]);
     await sleep(700);
-    const c2b = run(['-v', 'rid=00000000-0000-0000-0000-000000000122', '-f', acceptFile]);
+    const c2b = run(['-v', 'rid=00000000-0000-4000-8000-000000000122', '-f', acceptFile]);
     await Promise.all([c2a, c2b]);
 
     say(
       'C2 two riders accept at once -> exactly one accepted assignment',
       await q(
         'SELECT count(*) FROM rider_assignments ' +
-          "WHERE order_id='00000000-0000-0000-0000-00000000b001' AND status='accepted'",
+          "WHERE order_id='00000000-0000-4000-8000-00000000b001' AND status='accepted'",
       ),
       '1',
     );
     say(
       'C2 order is assigned to the winner',
-      await q("SELECT status FROM orders WHERE id='00000000-0000-0000-0000-00000000b001'"),
+      await q("SELECT status FROM orders WHERE id='00000000-0000-4000-8000-00000000b001'"),
       'rider_assigned',
     );
 
@@ -174,7 +174,7 @@ COMMIT;
     await q(
       'INSERT INTO offers(id,scope,created_by,code,title_en,title_ne,discount_type,' +
         'discount_value,starts_at,ends_at,usage_limit_total) VALUES ' +
-        "('00000000-0000-0000-0000-00000000c001','platform','00000000-0000-0000-0000-000000000001'," +
+        "('00000000-0000-4000-8000-00000000c001','platform','00000000-0000-4000-8000-000000000001'," +
         "'ONLY1','x','x','fixed_amount',10,now()-interval '1 h',now()+interval '1 d',1)",
     );
 
@@ -183,10 +183,10 @@ COMMIT;
       couponFile,
       `BEGIN;
 INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location,offer_id,discount_total)
- VALUES (:'oid','${STORE}',:'cust','R','+9779810000011','x',${PT},'00000000-0000-0000-0000-00000000c001',10);
-INSERT INTO order_items(order_id,variant_id,quantity) VALUES (:'oid','00000000-0000-0000-0000-000000003003',1);
+ VALUES (:'oid','${STORE}',:'cust','R','+9779810000011','x',${PT},'00000000-0000-4000-8000-00000000c001',10);
+INSERT INTO order_items(order_id,variant_id,quantity) VALUES (:'oid','00000000-0000-4000-8000-000000003003',1);
 INSERT INTO offer_redemptions(offer_id,customer_id,order_id,discount_amount)
- VALUES ('00000000-0000-0000-0000-00000000c001',:'cust',:'oid',10);
+ VALUES ('00000000-0000-4000-8000-00000000c001',:'cust',:'oid',10);
 SELECT pg_sleep(2);
 COMMIT;
 `,
@@ -195,7 +195,7 @@ COMMIT;
 
     const c3a = run([
       '-v',
-      'oid=00000000-0000-0000-0000-00000000c101',
+      'oid=00000000-0000-4000-8000-00000000c101',
       '-v',
       `cust=${C1}`,
       '-f',
@@ -204,7 +204,7 @@ COMMIT;
     await sleep(700);
     const c3b = run([
       '-v',
-      'oid=00000000-0000-0000-0000-00000000c102',
+      'oid=00000000-0000-4000-8000-00000000c102',
       '-v',
       `cust=${C2}`,
       '-f',
@@ -216,13 +216,13 @@ COMMIT;
       'C3 coupon with total limit 1 redeemed twice at once -> one redemption',
       await q(
         'SELECT count(*) FROM offer_redemptions ' +
-          "WHERE offer_id='00000000-0000-0000-0000-00000000c001'",
+          "WHERE offer_id='00000000-0000-4000-8000-00000000c001'",
       ),
       '1',
     );
     say(
       'C3 used_count = 1',
-      await q("SELECT used_count FROM offers WHERE id='00000000-0000-0000-0000-00000000c001'"),
+      await q("SELECT used_count FROM offers WHERE id='00000000-0000-4000-8000-00000000c001'"),
       '1',
     );
 
@@ -231,13 +231,13 @@ COMMIT;
       '-c',
       `BEGIN;
 INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location,discount_total)
- VALUES ('00000000-0000-0000-0000-00000000d001','${STORE}','${C1}','R','+9779810000011','x',${PT},10);
-INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('00000000-0000-0000-0000-00000000d001','00000000-0000-0000-0000-000000003003',1);
+ VALUES ('00000000-0000-4000-8000-00000000d001','${STORE}','${C1}','R','+9779810000011','x',${PT},10);
+INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('00000000-0000-4000-8000-00000000d001','00000000-0000-4000-8000-000000003003',1);
 COMMIT;`,
     ]);
     say(
       'C4 discount without an offer is rejected at COMMIT',
-      await q("SELECT count(*) FROM orders WHERE id='00000000-0000-0000-0000-00000000d001'"),
+      await q("SELECT count(*) FROM orders WHERE id='00000000-0000-4000-8000-00000000d001'"),
       '0',
     );
 
@@ -246,12 +246,12 @@ COMMIT;`,
       '-c',
       `BEGIN;
 INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location)
- VALUES ('00000000-0000-0000-0000-00000000d002','${STORE}','${C1}','R','+9779810000011','x',${PT});
+ VALUES ('00000000-0000-4000-8000-00000000d002','${STORE}','${C1}','R','+9779810000011','x',${PT});
 COMMIT;`,
     ]);
     say(
       'C5 an order without items cannot be committed',
-      await q("SELECT count(*) FROM orders WHERE id='00000000-0000-0000-0000-00000000d002'"),
+      await q("SELECT count(*) FROM orders WHERE id='00000000-0000-4000-8000-00000000d002'"),
       '0',
     );
 
@@ -263,18 +263,18 @@ COMMIT;`,
     // an application pre-check, decides OUT_OF_STOCK.
     await q(
       'INSERT INTO products(id,store_id,name_en,name_ne,base_unit) VALUES ' +
-        `('00000000-0000-0000-0000-00000000f001','${STORE}','Spoilage Race','x','kg')`,
+        `('00000000-0000-4000-8000-00000000f001','${STORE}','Spoilage Race','x','kg')`,
     );
     await q(
       'INSERT INTO inventory_movements(product_id,reason,qty_change) ' +
-        "VALUES ('00000000-0000-0000-0000-00000000f001','restock',10)",
+        "VALUES ('00000000-0000-4000-8000-00000000f001','restock',10)",
     );
     const spoilageFile = path.join(dir, 'spoilage.sql');
     await writeFile(
       spoilageFile,
       `BEGIN;
 INSERT INTO inventory_movements(product_id,reason,qty_change)
- VALUES ('00000000-0000-0000-0000-00000000f001','spoilage',-6);
+ VALUES ('00000000-0000-4000-8000-00000000f001','spoilage',-6);
 SELECT pg_sleep(2);
 COMMIT;
 `,
@@ -289,14 +289,14 @@ COMMIT;
       'C6 parallel spoilage 2 x 6 kg, 10 kg in stock -> exactly one movement',
       await q(
         'SELECT count(*) FROM inventory_movements ' +
-          "WHERE product_id='00000000-0000-0000-0000-00000000f001' AND reason='spoilage'",
+          "WHERE product_id='00000000-0000-4000-8000-00000000f001' AND reason='spoilage'",
       ),
       '1',
     );
     say(
       'C6 on-hand = 4 kg after the race (never negative)',
       await q(
-        "SELECT quantity_on_hand FROM inventory WHERE product_id='00000000-0000-0000-0000-00000000f001'",
+        "SELECT quantity_on_hand FROM inventory WHERE product_id='00000000-0000-4000-8000-00000000f001'",
       ),
       '4.000',
     );
@@ -314,19 +314,19 @@ COMMIT;
     // lock-first, each snapshot misses the other's uncommitted review
     // and the last writer leaves rating_count one short.
     for (const [oid, cust] of [
-      ['00000000-0000-0000-0000-00000000e101', C1],
-      ['00000000-0000-0000-0000-00000000e102', C2],
+      ['00000000-0000-4000-8000-00000000e101', C1],
+      ['00000000-0000-4000-8000-00000000e102', C2],
     ]) {
       await q(`BEGIN;
 INSERT INTO orders(id,store_id,customer_id,recipient_name,recipient_phone,delivery_address_text,delivery_location)
  VALUES ('${oid}','${STORE}','${cust}','R','+9779810000011','x',${PT});
-INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('${oid}','00000000-0000-0000-0000-000000003003',1);
+INSERT INTO order_items(order_id,variant_id,quantity) VALUES ('${oid}','00000000-0000-4000-8000-000000003003',1);
 COMMIT;
 UPDATE orders SET status='accepted' WHERE id='${oid}';
 UPDATE orders SET status='preparing' WHERE id='${oid}';
 UPDATE order_items SET quantity_fulfilled=quantity WHERE order_id='${oid}';
 UPDATE orders SET status='ready_for_pickup' WHERE id='${oid}';
-UPDATE orders SET rider_id='00000000-0000-0000-0000-000000000121', status='rider_assigned' WHERE id='${oid}';
+UPDATE orders SET rider_id='00000000-0000-4000-8000-000000000121', status='rider_assigned' WHERE id='${oid}';
 UPDATE orders SET status='picked_up' WHERE id='${oid}';
 UPDATE orders SET delivery_verified_at=now() WHERE id='${oid}';
 UPDATE orders SET status='delivered' WHERE id='${oid}';`);
@@ -347,7 +347,7 @@ COMMIT;
     );
     const c8a = run([
       '-v',
-      'oid=00000000-0000-0000-0000-00000000e101',
+      'oid=00000000-0000-4000-8000-00000000e101',
       '-v',
       `cust=${C1}`,
       '-v',
@@ -358,7 +358,7 @@ COMMIT;
     await sleep(700);
     const c8b = run([
       '-v',
-      'oid=00000000-0000-0000-0000-00000000e102',
+      'oid=00000000-0000-4000-8000-00000000e102',
       '-v',
       `cust=${C2}`,
       '-v',

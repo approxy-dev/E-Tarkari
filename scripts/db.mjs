@@ -5,7 +5,10 @@
  *   pnpm db:up        create the database, roles and extensions
  *   pnpm db:status    prove the app role can connect
  *   pnpm db:migrate   apply db/migrations/*.sql in order (forward-only)
- *   pnpm db:seed      load db/seeds/*.sql (refuses in production)
+ *   pnpm db:seed      load db/seeds/*.sql demo data (refuses in production)
+ *   pnpm db:seed-reference  production reference data only (T11.10):
+ *                     categories + platform settings, idempotent,
+ *                     refuses when demo-seed rows are present
  *   pnpm db:test      run every db/tests suite, fail unless "0 failed"
  *                     (needs a freshly reset DB: sql_tests_v5.sql is not re-runnable)
  *   pnpm db:reset     drop and rebuild schema, then migrate + seed
@@ -440,6 +443,39 @@ function migrate({ database = cfg.database } = {}) {
   console.log(`\n${c.green('✔')} migrations: ${appliedCount} applied, ${files.length} total`);
 }
 
+/**
+ * Production reference seed (T11.10): categories + platform settings
+ * only, from db/seeds-reference/. Unlike `seed` this is *allowed* in
+ * production — that is its whole purpose — so it carries the
+ * production-password guard instead, and the SQL itself refuses when
+ * demo-seed users/stores are present. Idempotent
+ * (ON CONFLICT DO NOTHING): re-running restores missing reference
+ * rows and never overwrites an admin-edited value.
+ */
+function seedReference({ database = cfg.database } = {}) {
+  assertProductionPasswords();
+  const dir = path.join(root, 'db', 'seeds-reference');
+  const files = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith('.sql'))
+        .sort()
+    : [];
+  if (files.length === 0) fail('db/seeds-reference is empty — nothing to seed.');
+  for (const file of files) {
+    step(`seeding reference ${file}`);
+    runSqlFile(path.join(dir, file), { asOwner: true, database });
+  }
+  const categories = query('SELECT count(*) FROM categories', { asOwner: true, database });
+  const settings = query('SELECT count(*) FROM platform_settings', {
+    asOwner: true,
+    database,
+  });
+  console.log(
+    `\n${c.green('✔')} reference data present: ${categories} categories, ${settings} platform settings`,
+  );
+  note('no users, stores, riders, products or banners were seeded — by design');
+}
+
 function seed({ database = cfg.database } = {}) {
   if (process.env.NODE_ENV === 'production') {
     fail('Refusing to load seeds with NODE_ENV=production (Playbook 1.3).');
@@ -729,6 +765,7 @@ const commands = {
   status,
   migrate,
   seed,
+  'seed-reference': seedReference,
   test,
   reset,
   verify,

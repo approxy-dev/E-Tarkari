@@ -39,7 +39,7 @@ BEGIN
 END $$ LANGUAGE plpgsql;
 
 CREATE FUNCTION pg_temp.u(n bigint) RETURNS uuid AS $$
-  SELECT ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid
+  SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$ LANGUAGE sql IMMUTABLE;
 
 BEGIN;

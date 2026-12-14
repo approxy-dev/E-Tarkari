@@ -26,6 +26,7 @@
     "db:reset": "node scripts/db.mjs reset",
     "db:migrate": "node scripts/db.mjs migrate",
     "db:seed": "node scripts/db.mjs seed",
+    "db:seed-reference": "node scripts/db.mjs seed-reference",
     "db:test": "node scripts/db.mjs test",
     "db:verify": "node scripts/db.mjs verify",
     "hardening": "node scripts/db.mjs hardening",
@@ -45,7 +46,8 @@
     "smoke:storage": "node scripts/storage-smoke.mjs",
     "smoke:client-payments": "node scripts/smoke-client-payments.mjs",
     "smoke:force-update": "node scripts/smoke-force-update.mjs",
-    "smoke:observability": "node scripts/observability-smoke.mjs"
+    "smoke:observability": "node scripts/observability-smoke.mjs",
+    "smoke:load": "node scripts/load-smoke.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

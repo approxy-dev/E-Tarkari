@@ -178,6 +178,15 @@ const PUBLIC_ALLOWLIST = [
   'POST /api/v1/webhooks/payments/{provider}',
   'GET /api/v1/webhooks/payments/{provider}/return',
   'GET /api/v1/webhooks/payments/esewa/return/failure',
+  // T11.06: the eSewa form handoff page. Public because the
+  // browser arrives without a session; the query signature over
+  // the payment's signed form is the credential — a missing or
+  // mismatched signature is refused before anything renders
+  // (esewa-handoff.test.ts), like the signed-upload route above.
+  // (Added to this allowlist in the T11.10 security pass: the
+  // route shipped in T11.06 without the matrix noticing, because
+  // the suite had not been re-run against a database since.)
+  'GET /api/v1/webhooks/payments/esewa/handoff',
   // T5.08: anonymous shoppers read a public store's reviews
   // before login, reviewer masked; non-approved stores are the
   // same 404, with no management widening for anyone.
@@ -241,6 +250,7 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // T7.04 approval queues + global returns queue (admin only).
   // Both lists/summary are valid first reads (200).
   'GET /api/v1/admin/queues': 200,
+  'GET /api/v1/admin/ops/summary': 200, // T11.07; matrix entry added T11.10
   'GET /api/v1/admin/returns': 200,
   // T7.05 audit browsing: the admin trail is a valid first page
   // (200); the dummy store does not exist for the store trail

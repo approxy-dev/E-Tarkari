@@ -30,7 +30,7 @@ BEGIN
   INSERT INTO pg_temp.results(name, ok, detail) VALUES (p_name, v_ok, CASE WHEN v_ok THEN '' ELSE v_msg END);
 END $$ LANGUAGE plpgsql;
 
-CREATE FUNCTION pg_temp.u(n bigint) RETURNS uuid AS $$ SELECT ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$ LANGUAGE sql IMMUTABLE;
+CREATE FUNCTION pg_temp.u(n bigint) RETURNS uuid AS $$ SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$ LANGUAGE sql IMMUTABLE;
 CREATE FUNCTION pg_temp.pt(lng float8, lat float8) RETURNS geography AS $$ SELECT ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography $$ LANGUAGE sql IMMUTABLE;
 CREATE FUNCTION pg_temp.it(v bigint, q numeric) RETURNS jsonb AS $$ SELECT jsonb_build_array(jsonb_build_object('v', pg_temp.u(v), 'q', q)) $$ LANGUAGE sql IMMUTABLE;
 CREATE FUNCTION pg_temp.resv(pid bigint) RETURNS numeric AS $$ SELECT reserved_qty FROM inventory WHERE product_id = pg_temp.u(pid) $$ LANGUAGE sql;

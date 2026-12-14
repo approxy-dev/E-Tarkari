@@ -46,8 +46,8 @@ const banners: PublicBanner[] = [
 ];
 
 const variant: CatalogVariant = {
-  id: '00000000-0000-0000-0000-000000003001',
-  productId: '00000000-0000-0000-0000-000000002001',
+  id: '00000000-0000-4000-8000-000000003001',
+  productId: '00000000-0000-4000-8000-000000002001',
   nameEn: 'Per kg',
   nameNe: 'प्रति केजी',
   unit: 'kg',

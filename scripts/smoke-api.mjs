@@ -196,10 +196,7 @@ async function authenticatedChecks() {
       '/api/v1/me/notifications/unread-count',
       (json) => typeof json?.unreadCount === 'number',
     ],
-    ...(discoveredStoreId &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      discoveredStoreId,
-    )
+    ...(discoveredStoreId
       ? [
           [
             'GET /api/v1/me/cart',
@@ -218,15 +215,6 @@ async function authenticatedChecks() {
   ];
   if (!discoveredStoreId) {
     record('skip', 'GET /api/v1/me/cart', 'needs SMOKE_STORE_SLUG (carts are per store)');
-  } else if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      discoveredStoreId,
-    )
-  ) {
-    // The demo seed's fixed store ids are not RFC 4122 UUIDs and the
-    // cart query validates the format, so the seeded store cannot be
-    // cart-read. A real store (API-created) passes this check.
-    record('skip', 'GET /api/v1/me/cart', 'seed store id is not an RFC 4122 UUID');
   }
   for (const [name, path, shape] of reads) {
     await check(name, async () => {

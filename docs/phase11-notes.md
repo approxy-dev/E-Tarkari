@@ -1296,3 +1296,163 @@ seeded dev databases (`db:seed` refuses production).
    native-speaker review of incident Nepali templates.
 4. At handover: two named admins created + TOTP-enrolled,
    recovery-code custody confirmed, demo users absent.
+
+---
+
+## 10. T11.10 — Launch rehearsal + pilot readiness (final Phase 11 task)
+
+Roadmap acceptance: _pilot orders delivered end-to-end; go/no-go
+signed._ No staging, pilot store, rider or credential exists in
+this environment, so the acceptance is proxied exactly as the
+earlier tasks were: everything that can be rehearsed locally was,
+and the real pilot + sign-off are the consolidated owner checklist
+in [`runbooks/pilot.md`](./runbooks/pilot.md) §7 (31 rows across
+T11.01–T11.10, each done / proxied / blocked-owner, pilot-critical
+rows marked, sign-off block §8 for Boss). **The honest headline:
+the software is launch-ready; the launch is blocked-owner** —
+hosting/domain, SMS contract, storage bucket, EAS/Play accounts,
+Sentry/alert bridge, Nepali review, policy sign-off, support
+phone, PITR verification and the first hosted CI run are all
+things no amount of local work can substitute for. COD-only pilot
+remains valid without eSewa/Khalti.
+
+### 10.1 Load smoke (`scripts/load-smoke.mjs`, `pnpm smoke:load`)
+
+New rehearsal script against a running API + its PostgreSQL
+(fixtures via psql app role, tokens minted with the API's secret —
+OTP sign-up for 70 actors would measure the OTP limiter, not
+placement; refuses `NODE_ENV=production` and non-loopback APIs
+without an explicit override). Defaults: 50 distinct customers
+build carts then place COD in parallel; 12 buyers race for 5
+scarce units; one wallet covering exactly 3 orders fires 10
+parallel wallet placements; 20 riders claim 5 ready orders; 6
+fresh riders receive dispatch offers and 5 contenders accept in
+parallel. Invariants asserted, not just latencies: paisa-exact
+totals, DB sum = response sum, reserved = sold, exactly-stock
+winners + `OUT_OF_STOCK` losers, wallet winners =
+floor(balance/total) with exact final balance and ledger debits,
+one claim/accept winner per order in the DB.
+
+Recorded run (local API process, PostgreSQL 16 on tmpfs, Redis
+7.0.15, `RUN_JOBS=false`, `TRUST_PROXY_HOPS=1` so simulated
+clients carry distinct IPs): **20/20 invariants held, 0 5xx in
+every phase**. Latency: cart adds n=50 p50 402 ms / p95 506 ms;
+COD placements n=50 p50 408 ms / **p95 702 ms** / max 714 ms;
+stock race n=12 p95 102 ms; wallet race n=10 p95 109 ms; claims
+n=20 p95 81 ms; assignment reads n=6 p95 14 ms; offer accepts
+n=5 p95 211 ms. Reading: at 50-way concurrency the queue is the
+default `DB_POOL_MAX=10` — placements are correct but wait for
+connections; that is ample for a one-store pilot (50 simultaneous
+checkouts is far beyond pilot peak) and the first tuning knob if
+it ever is not. Two launch facts the script documents: without a
+trusted proxy overwriting `X-Forwarded-For`, one source IP gets
+the global 120 req/min total (a NAT'd campus shares it); and the
+script must be re-run on staging at pilot-peak ×3 before sign-off
+(pilot.md row 28). First run also caught a script bug (offers
+went to claim-phase riders sharing the fixture pin) — fixed by
+taking them offline before the offer phase; no product change.
+
+### 10.2 Security pass
+
+Existing suites re-run serially against `etarkari_test`:
+role-matrix, uploads, security (rate limits/CORS/helmet),
+payment-webhook, payment-initiation, console-auth (CSRF),
+authorization — plus ownership integration, token service,
+eSewa/Khalti adapter units. New probes for the gaps
+(`apps/api/test/security-probes.e2e.test.ts`, 5 tests): JWT
+forgery at the HTTP guard (role escalation, edited payload,
+expired, wrong audience/issuer, `alg: none`, purpose-token
+confusion — one 401 on customer and admin routes); confirmed
+upload grant re-PUT byte-swap refused with public bytes unchanged;
+SVG declaration refused, traversal filename cannot shape the
+storage key, traversal against the public file route 404;
+cross-store staff and another rider's assignment are the
+ownership 404 identical to a missing id, offer untouched; forged
+eSewa callback (bad HMAC, providers enabled) 401, malformed data
+422, forged Khalti "Completed" callback refused 502 with no
+payment created (verdict is the authenticated lookup).
+
+| #   | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                      | Severity                          | Disposition                                                                     |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
+| S1  | Role-matrix expectation tables had drifted: T11.06's public `GET /webhooks/payments/esewa/handoff` was not in the public allowlist and T11.07's `GET /admin/ops/summary` had no allowed-status entry — 3 tests failing on `main`, i.e. two routes joined without the matrix review the suite exists to force. Both routes are correctly guarded (handoff signature is the credential; ops summary admin-only, customer 403 proven in probes) | Medium (process, not exploitable) | Fixed: allowlist + table entries with justifications; role-matrix **1183/1183** |
+| S2  | Everything else probed held: ownership 404s, webhook signatures, upload abuse, JWT/audience confusion, CSRF, rate limits                                                                                                                                                                                                                                                                                                                     | —                                 | No code change; probes kept as regression suite                                 |
+| S3  | Global 120/min/IP limit is a shared ceiling behind NAT (see §10.1)                                                                                                                                                                                                                                                                                                                                                                           | Low (availability, by design)     | Documented in load script + pilot.md; revisit only with real traffic data       |
+
+Counts: security batch **1244 passed / 3 failed** before the S1
+fix (the 3 were S1), role-matrix **1183/1183** after; probes
+**5/5**; ownership + token + provider adapters **65/65**. Full
+e2e was not re-run for this task (targeted suites + gates, per
+coordinator instruction); the last full counts stand in §9.5 and
+earlier sections.
+
+### 10.3 Production reference seed + demo UUID trap closed
+
+- `db/seeds-reference/0100_reference.sql` + `pnpm
+db:seed-reference`: categories (8) and platform settings (11)
+  only — no users/stores/riders/products/banners (banners need a
+  real image; admin creates them). Idempotent
+  `ON CONFLICT DO NOTHING`, so it repairs missing reference rows
+  and never overwrites admin-edited policy. Refuses when demo-seed
+  users/stores are present. Allowed in production (that is its
+  purpose) under the same production-password guard as migrate;
+  the api image now carries `db/seeds-reference` (demo seeds stay
+  out of the image). Proven on a scratch database: deleted
+  category + setting restored (7→8, 10→11), second run inserted
+  0/0, an edited commission value survived, 0 users/stores/
+  banners throughout, demo row present → refused exit 1, scratch
+  DB dropped. `pnpm db:seed` with `NODE_ENV=production` re-proven
+  refused exit 1.
+- **Demo UUID trap fixed** (phase8-notes §5.4, carried since):
+  every fixed demo/test id moved from unversioned
+  `00000000-0000-0000-0000-…` to RFC 4122-shaped
+  `00000000-0000-4000-8000-…` across the demo seed, SQL suites,
+  hardening/concurrency and web test fixtures (209 lines,
+  mechanical). The seeded store is now orderable: `smoke:api`
+  against the reseeded dev DB **17 passed, 0 failed, 0 skipped**
+  — the cart read that used to skip on the seed id now runs.
+  `smoke-api`'s dead skip branch removed; historical notes keep
+  their original wording.
+
+### 10.4 Pilot runbook + go/no-go
+
+[`runbooks/pilot.md`](./runbooks/pilot.md): one-store Dhangadhi
+shape and non-goals, store/rider recruitment + onboarding +
+training checklists, COD float cap / daily remittance / weekly
+payout+settlement cadence, support staffing, success metrics
+with sources and thresholds, stop/rollback criteria with an
+orderly-stop procedure, the 31-row go/no-go consolidation of
+every T11.01–T11.09 owner action plus T11.10's own (status:
+done / proxied / blocked-owner, pilot-critical marked), and the
+Boss sign-off block with explicit waivers. README final status
+updated to Phases 2–11 complete-by-proxy with the blocked-owner
+list named instead of the stale Phase 10 text.
+
+### 10.5 Verification (exact)
+
+- Load smoke: **20/20 invariants, 0 5xx** (§10.1 numbers).
+- Security: probes **5/5**; role-matrix **1183/1183** after S1
+  fix; targeted batch 1244/1247 before it; ownership/token/
+  adapters **65/65**; web catalog fixtures **38/38**.
+- Seed: reference-seed scratch proof + demo refusal + prod
+  `db:seed` refusal (§10.3); seeded-store `smoke:api` **17/17**.
+- `pnpm db:verify`: 22 migrations, SQL **384 passed / 0 failed
+  across 21 suites**, hardening **49/49**, concurrency **13/13**
+  (with the versioned demo ids).
+- Lint **6/6**, typecheck **6/6** (`npx pnpm@9.12.0`), Prettier
+  clean on changed files, secrets scan **0 findings** (8 rules).
+- Nothing committed or pushed for this task.
+
+### 10.6 What remains (the whole list, honestly)
+
+Everything in pilot.md §7 marked blocked-owner — in short: push
+
+- first hosted CI run; hosting/domain/DNS + staging deploy +
+  rollback on the host; storage buckets; Sparrow SMS (pilot-
+  critical), eSewa/Khalti sandbox (waivable, COD pilot), push
+  credentials; EAS/Play + device checklist; Sentry + alert bridge +
+  uptime monitors; Nepali native review; policy + legal sign-off;
+  staffed support phone; PITR verification + partition cron + two
+  named admins; pilot store/riders onboarded, rehearsal order
+  delivered, first real orders, Boss go/no-go signature. Phase 11
+  is complete as far as this environment can take it; the pilot
+  itself is Boss's to start.
