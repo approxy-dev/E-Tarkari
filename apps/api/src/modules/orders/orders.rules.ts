@@ -1,7 +1,8 @@
 import { Errors } from '../../common/errors/app-error.js';
 import { decodeCursor, type CursorPayload } from '../../common/pagination/pagination.js';
 import { hmacSha256Hex, sha256Hex } from '../../crypto/hex.js';
-import { quantityToMilli } from '../products/variant-rules.js';
+import { formatPaisa } from '../cart/cart.rules.js';
+import { moneyToPaisa, quantityToMilli } from '../products/variant-rules.js';
 
 /**
  * Pure order-placement decisions (T4.07): the idempotency key's
@@ -233,4 +234,65 @@ export function ifNoneMatchMatches(header: string | string[] | undefined, etag: 
       .map((tag) => tag.trim())
       .some((tag) => tag === '*' || opaque(tag) === current),
   );
+}
+
+/**
+ * The order payment summary (T5.07), phase5-notes §7. The amounts
+ * are summed in SQL from `payments`/`refunds` (the DB owns money);
+ * this pure step only derives the two presentation figures, in
+ * BigInt paisa, so the cancelled/rejected and floor rules are
+ * unit-pinned rather than buried in a CASE expression.
+ *
+ * `paidAmount` is gross captured — payments in `paid`,
+ * `partially_refunded` or `refunded`, exactly the set
+ * `recompute_payment_status` sums — so a partially refunded wallet
+ * order reads paid = the original total, refunded = the part sent
+ * back, net = what the customer ultimately paid. `amountDue` is
+ * `total - paidAmount` (gross) floored at zero: a refund never
+ * re-opens a debt — a return refund after delivery and a
+ * weight-adjustment refund both leave due at zero, with the
+ * refund rows carrying that story — and zero for a
+ * cancelled/rejected order, where no delivery happened and no
+ * payment obligation survives even though `total` still names
+ * what the order would have cost.
+ */
+export interface PaymentSummaryAmounts {
+  /** Gross captured, NPR decimal string. */
+  paidAmount: string;
+  /** Processed refunds, NPR decimal string. */
+  refundedAmount: string;
+  /** Pending refunds, NPR decimal string. */
+  pendingRefundAmount: string;
+  paidByMethod: { cod: string; wallet: string; esewa: string; khalti: string };
+}
+
+export interface PaymentSummary extends PaymentSummaryAmounts {
+  method: string;
+  status: string;
+  total: string;
+  netPaidAmount: string;
+  amountDue: string;
+}
+
+export function paymentSummary(input: {
+  method: string;
+  status: string;
+  orderStatus: string;
+  total: string;
+  amounts: PaymentSummaryAmounts;
+}): PaymentSummary {
+  const netPaisa =
+    moneyToPaisa(input.amounts.paidAmount) - moneyToPaisa(input.amounts.refundedAmount);
+  const duePaisa =
+    input.orderStatus === 'cancelled' || input.orderStatus === 'rejected'
+      ? 0n
+      : moneyToPaisa(input.total) - moneyToPaisa(input.amounts.paidAmount);
+  return {
+    method: input.method,
+    status: input.status,
+    total: input.total,
+    ...input.amounts,
+    netPaidAmount: formatPaisa(netPaisa),
+    amountDue: formatPaisa(duePaisa > 0n ? duePaisa : 0n),
+  };
 }

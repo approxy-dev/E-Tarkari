@@ -9,6 +9,7 @@ import {
   OrdersResponseSchema,
   PlaceOrderRequestSchema,
   PlaceOrderResponseSchema,
+  ReorderResponseSchema,
   RejectOrderRequestSchema,
   StoreOrderDetailSchema,
   StoreOrdersQuerySchema,
@@ -160,7 +161,10 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
       'The caller’s order with its snapshot lines (including ' +
       'fulfilled quantities once packed), money breakdown, store ' +
       'summary, delivery snapshot, status history, payment ' +
-      'method/status, schedule and any refunds. Another ' +
+      'method/status with the payment summary (captured, ' +
+      'refunded, pending-refund, net, amount due and the split ' +
+      'by method), schedule and any refunds with their ' +
+      'destinations. Another ' +
       'customer’s order, a missing id and a malformed id are the ' +
       'same 404. The delivery code is never returned: only its ' +
       'HMAC is stored, so the code from the placement 201 is the ' +
@@ -262,6 +266,54 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
           'Nothing changed.',
       ),
       422: VALIDATION_ERROR_RESPONSE,
+      ...COMMON_ERROR_RESPONSES,
+    },
+  });
+  registry.registerPath({
+    method: 'post',
+    path: servedPath('me/orders', '{id}/reorder'),
+    operationId: 'reorderOrder',
+    summary: 'Reorder from a past order into a fresh cart',
+    description:
+      'Builds a fresh cart at the source order’s store from its ' +
+      'snapshot lines at **current** prices, answering the cart ' +
+      'envelope plus a skip report. An existing active cart at ' +
+      'that store is abandoned and replaced (never merged, so ' +
+      'quantities cannot silently double); when no line can be ' +
+      'added nothing is written and the existing cart answers ' +
+      'untouched with `addedItemCount: 0`. A line a plain cart ' +
+      'add would refuse today — store no longer approved, ' +
+      'variant/product inactive or deleted, out of stock, stock ' +
+      'short of the ordered quantity, or a quantity the ' +
+      'variant’s min/max/step rules no longer admit — is skipped ' +
+      'and reported in `skippedItems` with its reason and ' +
+      'available units; quantities are never clamped. Each ' +
+      'added line’s `unitPriceAtAdd` is the source order’s ' +
+      'snapshot unit price, so `priceChanged` flags a price ' +
+      'that moved since that order while totals use current ' +
+      'prices. Any source status reorders — cancelled, rejected ' +
+      'and zero-total replacement orders included (a ' +
+      'replacement’s lines become a normally-priced cart). ' +
+      'Another customer’s order is the same 404 as a missing ' +
+      'one. Cookie-authenticated callers must send the CSRF header.',
+    tags: ['orders'],
+    'x-roles': ['customer'],
+    security: [{ bearerAuth: [] }],
+    request: {
+      params: z.object({
+        id: z.string().uuid().openapi({ description: 'The source order id.' }),
+      }),
+    },
+    responses: {
+      200: {
+        description:
+          'The resulting cart with `addedItemCount`, `skippedItems` ' +
+          'and `replacedExistingCart`.',
+        content: { 'application/json': { schema: ReorderResponseSchema } },
+      },
+      401: UNAUTHORIZED_RESPONSE,
+      403: FORBIDDEN_RESPONSE,
+      404: errorResponse('`NOT_FOUND`: no such order of the caller’s.'),
       ...COMMON_ERROR_RESPONSES,
     },
   });

@@ -422,6 +422,19 @@ export const AUDIT_ACTIONS = {
    * refund id, replacement order id/number.
    */
   returnComplete: 'return.complete',
+  /**
+   * A customer reordered from a past order (T5.07) and a fresh
+   * cart was built, abandoning any active cart at that store.
+   * Plain cart mutations write no audit row (T4.04 — a cart is
+   * not consequential), but reorder discards the customer's
+   * existing lines wholesale, so this row is the record support
+   * reads for "my cart disappeared". Data: store id, source
+   * order number/status, whether the source was a replacement
+   * order, new/replaced cart ids, added/skipped line counts,
+   * subtotal. The all-skipped reorder writes nothing and audits
+   * nothing.
+   */
+  orderReorder: 'order.reorder',
 } as const;
 
 /** One catalog action. Anything else does not compile. */

@@ -6,8 +6,10 @@ import {
   formatPaisa,
   isUuidShape,
   lineTotalPaisa,
+  reorderSkipReason,
   trimMilli,
   validateCartQuantity,
+  type ReorderLineFacts,
   type VariantQtyRules,
 } from './cart.rules.js';
 
@@ -125,5 +127,43 @@ describe('cart totals', () => {
   it('uuid shape gates the item id', () => {
     expect(isUuidShape('11111111-1111-4111-8111-111111111111')).toBe(true);
     expect(isUuidShape('not-an-id')).toBe(false);
+  });
+});
+
+describe('reorder skip judgement (T5.07)', () => {
+  const facts = (overrides: Partial<ReorderLineFacts> = {}): ReorderLineFacts => ({
+    ...KG_RULES,
+    store_live: true,
+    is_live: true,
+    variant_store_matches: true,
+    available_units: '10.25',
+    ...overrides,
+  });
+
+  it('admits a live line the plain cart add would admit, stock exactly covering', () => {
+    expect(reorderSkipReason(2000n, facts())).toBeNull();
+    expect(reorderSkipReason(2000n, facts({ available_units: '2' }))).toBeNull();
+  });
+
+  it('judges store before variant before quantity before stock', () => {
+    // Everything wrong at once: the most fundamental reason wins.
+    expect(
+      reorderSkipReason(250n, facts({ store_live: false, is_live: false, available_units: '0' })),
+    ).toBe('store_unavailable');
+    expect(reorderSkipReason(250n, facts({ is_live: false, available_units: '0' }))).toBe(
+      'variant_unavailable',
+    );
+    expect(reorderSkipReason(2000n, facts({ variant_store_matches: false }))).toBe(
+      'variant_unavailable',
+    );
+    // Below today's minimum and out of stock: quantity is the story.
+    expect(reorderSkipReason(250n, facts({ available_units: '0' }))).toBe('quantity_not_orderable');
+    expect(reorderSkipReason(600n, facts())).toBe('quantity_not_orderable');
+    expect(reorderSkipReason(6000n, facts())).toBe('quantity_not_orderable');
+  });
+
+  it('distinguishes no stock from stock short of the ordered quantity', () => {
+    expect(reorderSkipReason(2000n, facts({ available_units: '0' }))).toBe('out_of_stock');
+    expect(reorderSkipReason(2000n, facts({ available_units: '1.5' }))).toBe('insufficient_stock');
   });
 });

@@ -7,6 +7,7 @@ import {
 } from '@etarkari/shared/enums';
 import { QUANTITY_STRING } from '../../modules/products/variant-rules.js';
 import { registry, z } from '../registry.js';
+import { CartItemSchema, CartSummarySchema } from './cart.schema.js';
 import { CheckoutQuoteItemSchema } from './checkout.schema.js';
 
 /**
@@ -401,12 +402,120 @@ export const OrderStatusHistoryEntrySchema = registry.register(
 );
 export type OrderStatusHistoryEntry = z.infer<typeof OrderStatusHistoryEntrySchema>;
 
+/**
+ * The order's payment summary (T5.07 polish), on both detail reads.
+ * Before this the detail carried only `paymentMethod` /
+ * `paymentStatus` / `total` plus the refund rows: a client could
+ * not say how much was actually captured, how much came back, what
+ * is still owed, or whether the money sits in the wallet or with a
+ * provider without summing rows it did not have (payments were a
+ * separate endpoint). Every amount is summed in SQL from
+ * `payments` / `refunds`; `paidAmount` is gross captured (the
+ * `recompute_payment_status` definition — `paid`,
+ * `partially_refunded` and `refunded` payments), so
+ * `netPaidAmount = paidAmount - refundedAmount`.
+ */
+export const OrderPaymentSummarySchema = registry.register(
+  'OrderPaymentSummary',
+  z
+    .object({
+      method: z
+        .enum(PAYMENT_METHODS)
+        .describe('The order’s current payment method (the top-level `paymentMethod`).'),
+      status: z
+        .enum(PAYMENT_STATUSES)
+        .describe('The order’s payment status (the top-level `paymentStatus`).'),
+      total: z.string().describe('Current order total, NPR decimal string.'),
+      paidAmount: z
+        .string()
+        .describe(
+          'Gross captured amount across every payment for the order ' +
+            '(`paid`/`partially_refunded`/`refunded` rows), NPR decimal ' +
+            'string. `"0.00"` for an unpaid COD order — its payment row ' +
+            'is written at delivery.',
+        ),
+      refundedAmount: z
+        .string()
+        .describe('Processed refunds total, NPR decimal string. Failed refunds never count.'),
+      pendingRefundAmount: z
+        .string()
+        .describe(
+          'Refunds queued but not yet processed, NPR decimal string — ' +
+            'money owed back to the customer, not yet sent.',
+        ),
+      netPaidAmount: z.string().describe('`paidAmount - refundedAmount`, NPR decimal string.'),
+      amountDue: z
+        .string()
+        .describe(
+          'What the customer still owes: `total - paidAmount` ' +
+            '(gross — a refund never re-opens a debt), floored at ' +
+            '`"0.00"`, and `"0.00"` for a cancelled/rejected ' +
+            'order (no payment obligation survives; prepaid money is ' +
+            'the refund rows’ story). A zero-total replacement order ' +
+            'owes `"0.00"` before delivery.',
+        ),
+      paidByMethod: z
+        .object({
+          cod: z.string().describe('Captured cash-on-delivery amount, NPR decimal string.'),
+          wallet: z.string().describe('Captured wallet amount, NPR decimal string.'),
+          esewa: z.string().describe('Captured eSewa amount, NPR decimal string.'),
+          khalti: z.string().describe('Captured Khalti amount, NPR decimal string.'),
+        })
+        .openapi({
+          description:
+            'The gross captured split by method; the four sum to ' +
+            '`paidAmount`. All four are always present (`"0.00"` when ' +
+            'unused) so a client renders the split without probing.',
+          additionalProperties: false,
+        }),
+    })
+    .openapi({
+      description:
+        'How the order stands money-wise: method, status, captured, ' +
+        'refunded, pending-refund, net, still-due, and the captured ' +
+        'split by method. Additive beside the top-level ' +
+        '`paymentMethod`/`paymentStatus`/`total`, which are unchanged.',
+      additionalProperties: false,
+    }),
+);
+export type OrderPaymentSummary = z.infer<typeof OrderPaymentSummarySchema>;
+
 /** One refund row the DB queued or processed for the order. */
 export const OrderRefundSchema = registry.register(
   'OrderRefund',
   z
     .object({
       id: z.string().uuid(),
+      paymentId: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe(
+          'The captured payment this refund returns money from, or null ' +
+            'when no single paid payment covers it (T5.07; the admin ' +
+            'refund shape has carried it since T5.05).',
+        ),
+      returnRequestId: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe('The return this refund settles, or null for a weight/cancellation refund.'),
+      method: z
+        .enum(PAYMENT_METHODS)
+        .describe(
+          'The original payment method: the linked payment’s method, or ' +
+            'the order’s payment method when the refund is unlinked.',
+        ),
+      destination: z
+        .enum(['wallet', 'store_credit', 'provider'])
+        .describe(
+          'Where processing sends the money (or would have sent it, ' +
+            'for a failed refund): `wallet` credit ' +
+            '(wallet and COD payments — collected cash becomes wallet ' +
+            'credit), `store_credit` (a store-credit return resolution), ' +
+            'or back through the `provider` to the original instrument. ' +
+            'Derived by the same routing refund processing uses (T5.05).',
+        ),
       amount: z.string().describe('Refund amount, NPR decimal string.'),
       status: z.enum(REFUND_STATUSES),
       reason: z
@@ -422,7 +531,8 @@ export const OrderRefundSchema = registry.register(
     .openapi({
       description:
         'A refund against the order. Cancelling a prepaid order queues ' +
-        'one `pending` refund for the paid amount; processing is Phase 5.',
+        'one `pending` refund for the paid amount; an admin processes ' +
+        'it to its `destination` (T5.05).',
       additionalProperties: false,
     }),
 );
@@ -489,6 +599,9 @@ export const OrderDetailSchema = registry.register(
         .array(OrderStatusHistoryEntrySchema)
         .describe('Every transition, oldest first; placement is the first entry.'),
       refunds: z.array(OrderRefundSchema).describe('Refunds against the order, oldest first.'),
+      paymentSummary: OrderPaymentSummarySchema.describe(
+        'Captured/refunded/due totals and the split by method (T5.07).',
+      ),
       cancellationReason: z
         .string()
         .nullable()
@@ -713,6 +826,9 @@ export const StoreOrderDetailSchema = registry.register(
         .array(StoreOrderStatusHistoryEntrySchema)
         .describe('Every transition with its actor, oldest first.'),
       refunds: z.array(OrderRefundSchema).describe('Refunds against the order, oldest first.'),
+      paymentSummary: OrderPaymentSummarySchema.describe(
+        'Captured/refunded/due totals and the split by method (T5.07).',
+      ),
       cancellationReason: z
         .string()
         .nullable()
@@ -800,3 +916,118 @@ export const WeighOrderItemRequestSchema = registry.register(
     }),
 );
 export type WeighOrderItemRequest = z.infer<typeof WeighOrderItemRequestSchema>;
+
+/**
+ * Reorder schemas (T5.07), recorded in `docs/phase5-notes.md` §7.
+ * `POST /me/orders/:id/reorder` builds a **fresh** cart at the
+ * source order's store from its snapshot lines, at current prices:
+ * an existing active cart there is abandoned (the clear transition,
+ * lines kept as history) and replaced — never merged, so quantities
+ * never silently double. The one exception: when **no** line can be
+ * added, nothing is written and the existing cart (if any) is
+ * answered untouched, so a reorder of a dead order cannot destroy a
+ * cart being built. Lines that cannot be added are reported in
+ * `skippedItems` with a reason, never silently dropped and never
+ * clamped to the available stock.
+ */
+
+export const ReorderSkippedItemSchema = registry.register(
+  'ReorderSkippedItem',
+  z
+    .object({
+      variantId: z.string().uuid(),
+      productNameEn: z.string().describe('Snapshot name from the source order.'),
+      productNameNe: z.string().describe('Snapshot name from the source order.'),
+      variantNameEn: z.string().describe('Snapshot name from the source order.'),
+      variantNameNe: z.string().describe('Snapshot name from the source order.'),
+      unit: z.enum(PRODUCT_UNITS).describe('Snapshot unit from the source order.'),
+      quantity: z
+        .string()
+        .describe('The ordered quantity that could not be added, decimal string (3dp).'),
+      originalUnitPrice: z
+        .string()
+        .describe('The source order’s snapshot unit price, NPR decimal string.'),
+      currentUnitPrice: z.string().describe('The variant’s price right now, NPR decimal string.'),
+      availableUnits: z
+        .string()
+        .describe(
+          'Orderable units right now, decimal string trimmed; `"0"` ' +
+            'when the variant/product/store is no longer live (the ' +
+            'cart view’s mask). On `insufficient_stock` this is what ' +
+            'a client may offer to add instead — reorder never clamps.',
+        ),
+      reason: z
+        .enum([
+          'store_unavailable',
+          'variant_unavailable',
+          'out_of_stock',
+          'insufficient_stock',
+          'quantity_not_orderable',
+          'cart_limit_reached',
+        ])
+        .describe(
+          'Why the line was skipped: the store is no longer approved; ' +
+            'the variant/product is inactive or deleted (or no longer ' +
+            'sold by this store); no stock; some stock but less than ' +
+            'the ordered quantity; the ordered quantity no longer ' +
+            'satisfies the variant’s min/max/step rules; or the fresh ' +
+            'cart’s 100-line cap was already reached.',
+        ),
+    })
+    .openapi({
+      description: 'One source-order line reorder could not add, with the reason.',
+      additionalProperties: false,
+    }),
+);
+export type ReorderSkippedItem = z.infer<typeof ReorderSkippedItemSchema>;
+
+export const ReorderResponseSchema = registry.register(
+  'ReorderResponse',
+  z
+    .object({
+      sourceOrderId: z.string().uuid().describe('The order that was reordered from.'),
+      cart: CartSummarySchema.nullable().describe(
+        'The resulting active cart, or null when no line could be ' +
+          'added and no cart existed at the store.',
+      ),
+      storeId: z.string().uuid().describe('The source order’s store; the cart belongs to it.'),
+      items: z
+        .array(CartItemSchema)
+        .describe(
+          'The resulting cart’s lines at current prices, in source-order ' +
+            'line order. A line’s `unitPriceAtAdd` is the source order’s ' +
+            'snapshot price, so `priceChanged` flags a price that moved ' +
+            'since that order. When nothing could be added these are the ' +
+            'pre-existing cart’s untouched lines.',
+        ),
+      subtotal: z.string().describe('Sum of the rounded line totals at current prices, NPR.'),
+      itemCount: z.number().int().describe('Distinct lines in the resulting cart.'),
+      replacedExistingCart: z
+        .boolean()
+        .describe(
+          'Whether an existing active cart at the store was abandoned ' +
+            'and replaced by the fresh reorder cart. False when there ' +
+            'was none, and false when nothing could be added (the ' +
+            'existing cart is then left untouched).',
+        ),
+      addedItemCount: z
+        .number()
+        .int()
+        .describe(
+          'Distinct source lines added to the fresh cart. `0` means ' +
+            'nothing was written; read `skippedItems` for why.',
+        ),
+      skippedItems: z
+        .array(ReorderSkippedItemSchema)
+        .describe('Source lines that could not be added, each with its reason.'),
+    })
+    .openapi({
+      description:
+        'The fresh cart built from the source order (the cart envelope), ' +
+        'plus what was skipped and whether a previous cart was replaced. ' +
+        'Any source status reorders — cancelled and replacement orders ' +
+        'included; a replacement’s lines become a normally-priced cart.',
+      additionalProperties: false,
+    }),
+);
+export type ReorderResponse = z.infer<typeof ReorderResponseSchema>;

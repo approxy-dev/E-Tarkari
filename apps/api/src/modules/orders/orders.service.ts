@@ -8,18 +8,31 @@ import { AuditService } from '../../common/audit/audit.service.js';
 import { AppConfig } from '../../config/config.module.js';
 import { randomDigits } from '../../crypto/random.js';
 import { DbService, type TxClient } from '../../db/db.service.js';
+import type { PaymentMethod, ResolutionType } from '@etarkari/shared/enums';
 import type {
   CancelOrderRequest,
   OrderDetail,
+  OrderPaymentSummary,
+  OrderRefund,
   OrderSummary,
   OrdersQuery,
   PlaceOrderRequest,
   PlaceOrderResponse,
+  ReorderResponse,
+  ReorderSkippedItem,
 } from '../../openapi/schemas/orders.schema.js';
-import { formatMilli, formatPaisa, lineTotalPaisa, trimMilli } from '../cart/cart.rules.js';
+import {
+  formatMilli,
+  formatPaisa,
+  lineTotalPaisa,
+  reorderSkipReason,
+  trimMilli,
+} from '../cart/cart.rules.js';
+import { CartService, MAX_CART_LINES } from '../cart/cart.service.js';
 import { CheckoutRepository, type QuoteLineRow } from '../checkout/checkout.repository.js';
 import { lineIssues, orderVerdicts } from '../checkout/checkout.rules.js';
 import { OfferDiscountService } from '../offers/offer-discount.service.js';
+import { refundRoute } from '../payments/refunds.rules.js';
 import { moneyToPaisa, quantityToMilli } from '../products/variant-rules.js';
 import {
   OrdersRepository,
@@ -27,6 +40,7 @@ import {
   type OrderHistoryRow,
   type OrderRefundRow,
   type OrderSummaryRow,
+  type PaymentSummaryRow,
   type PlacedOrderItemRow,
   type PlacedOrderRow,
 } from './orders.repository.js';
@@ -40,6 +54,7 @@ import {
   normalizeInstructions,
   normalizeOfferCode,
   parseIdempotencyKey,
+  paymentSummary as buildPaymentSummary,
   sameFingerprint,
   type OrderFingerprint,
 } from './orders.rules.js';
@@ -113,6 +128,7 @@ export class OrdersService {
     private readonly repo: OrdersRepository,
     private readonly checkoutRepo: CheckoutRepository,
     private readonly discounts: OfferDiscountService,
+    private readonly cart: CartService,
     private readonly audit: AuditService,
     private readonly config: AppConfig,
   ) {}
@@ -361,12 +377,13 @@ export class OrdersService {
     if (!isOrderIdShape(orderId)) throw Errors.notFound('order');
     const row = await this.repo.findOwnedOrderDetail(caller.id, orderId);
     if (row === null) throw Errors.notFound('order');
-    const [items, history, refunds] = await Promise.all([
+    const [items, history, refunds, summary] = await Promise.all([
       this.repo.orderItems(undefined, orderId),
       this.repo.statusHistory(orderId),
       this.repo.refunds(orderId),
+      this.repo.paymentSummary(orderId),
     ]);
-    return toDetail(row, items, history, refunds);
+    return toDetail(row, items, history, refunds, summary);
   }
 
   /**
@@ -421,6 +438,7 @@ export class OrdersService {
         const items = await this.repo.orderItems(client, orderId);
         const history = await this.repo.statusHistory(orderId, client);
         const refunds = await this.repo.refunds(orderId, client);
+        const summary = await this.repo.paymentSummary(orderId, client);
         // The refund this cancel queued, if prepaid money existed:
         // the pending row the trigger just wrote for the full
         // paid remainder. Named in the audit so support can follow
@@ -440,11 +458,160 @@ export class OrdersService {
           },
           ip: options.ip ?? null,
         });
-        return toDetail(row!, items, history, refunds);
+        return toDetail(row!, items, history, refunds, summary);
       },
       // A deadlock against a store transition rolls back whole;
       // the re-run re-judges the status under the locks, so it
       // answers the decided state instead of cancelling twice.
+      { retries: 2 },
+    );
+  }
+
+  /**
+   * `POST /me/orders/:id/reorder` (T5.07): a fresh cart at the
+   * source order's store from its snapshot lines, at current
+   * prices. Decisions, recorded in phase5-notes §7:
+   *
+   *   - **Any status reorders.** Reorder reads snapshots and
+   *     writes a cart; it never touches the source order, so a
+   *     cancelled/rejected order (the prime reorder case) and a
+   *     zero-total replacement order (its claimed quantities become
+   *     a normally-priced cart — free goods do not reorder free)
+   *     behave exactly like a delivered one.
+   *   - **Ordered quantity, snapshot price as the flag baseline.**
+   *     The cart line quantity is what was ordered, not
+   *     `quantity_fulfilled` (what the bench packed, possibly
+   *     zero); its `unit_price_at_add` is the source snapshot unit
+   *     price, so the cart's existing `priceChanged` flag means
+   *     "moved since that order" while totals price at current.
+   *   - **Replace, never merge — and only on success.** An
+   *     existing active cart at the store is abandoned for the
+   *     fresh one; merging would silently double quantities. When
+   *     no line can be added nothing is written and the existing
+   *     cart answers untouched, so reordering a dead order cannot
+   *     destroy a cart being built.
+   *   - **Skips are reported, never clamped** (`reorderSkipReason`):
+   *     a line a plain cart add would refuse today is skipped with
+   *     its reason; the rest still land.
+   *
+   * Customer row locked first (the shared serialisation point, so
+   * parallel reorders/adds cannot interleave cart replacement),
+   * then the source read scoped by `customer_id` — another
+   * customer's order, a missing id and a malformed id are the one
+   * ownership 404. A suspended customer may reorder, as they may
+   * build a cart and cancel; placement is where suspension bites.
+   * Audited as `order.reorder` when a cart is actually built —
+   * unlike plain cart mutations (no audit, T4.04), replacing a
+   * cart discards the customer's existing lines, which is exactly
+   * the "my cart disappeared" event support must be able to see.
+   * The all-skipped no-write answer audits nothing.
+   */
+  async reorder(
+    caller: AuthenticatedUser,
+    orderId: string,
+    options: { ip?: string | null } = {},
+  ): Promise<ReorderResponse> {
+    if (caller.role !== 'customer') throw Errors.forbidden();
+    if (!isOrderIdShape(orderId)) throw Errors.notFound('order');
+    return this.db.withTx(
+      caller.id,
+      async (client) => {
+        const customer = await this.repo.lockCustomer(client, caller.id);
+        if (customer === null || customer.deleted_at !== null) throw Errors.unauthorized();
+        const source = await this.repo.findOwnedReorderSource(client, caller.id, orderId);
+        if (source === null) throw Errors.notFound('order');
+
+        // Defensive merge: placement admits each variant once, so
+        // duplicate snapshot lines should not exist; if they ever
+        // do, one cart line carries their summed quantity (the
+        // cart's one-line-per-variant unique demands it).
+        const merged = new Map<string, (typeof source.lines)[number] & { quantityMilli: bigint }>();
+        for (const line of source.lines) {
+          const existing = merged.get(line.variant_id);
+          if (existing === undefined) {
+            merged.set(line.variant_id, { ...line, quantityMilli: quantityToMilli(line.quantity) });
+          } else {
+            existing.quantityMilli += quantityToMilli(line.quantity);
+          }
+        }
+
+        const addable: { variantId: string; quantity: string; unitPriceAtAdd: string }[] = [];
+        const skippedItems: ReorderSkippedItem[] = [];
+        for (const line of merged.values()) {
+          const reason =
+            reorderSkipReason(line.quantityMilli, line) ??
+            (addable.length >= MAX_CART_LINES ? ('cart_limit_reached' as const) : null);
+          if (reason === null) {
+            addable.push({
+              variantId: line.variant_id,
+              quantity: formatMilli(line.quantityMilli),
+              unitPriceAtAdd: line.unit_price,
+            });
+          } else {
+            skippedItems.push({
+              variantId: line.variant_id,
+              productNameEn: line.product_name_en,
+              productNameNe: line.product_name_ne,
+              variantNameEn: line.variant_name_en,
+              variantNameNe: line.variant_name_ne,
+              unit: line.unit as ReorderSkippedItem['unit'],
+              quantity: formatMilli(line.quantityMilli),
+              originalUnitPrice: line.unit_price,
+              currentUnitPrice: line.current_unit_price,
+              // The cart view's mask: a non-live line advertises no
+              // orderable stock, whatever the shelf holds.
+              availableUnits: line.is_live ? trimMilli(quantityToMilli(line.available_units)) : '0',
+              reason,
+            });
+          }
+        }
+
+        if (addable.length === 0) {
+          const cart = await this.cart.currentEnvelope(client, caller.id, source.store_id);
+          return {
+            sourceOrderId: source.id,
+            ...cart,
+            replacedExistingCart: false,
+            addedItemCount: 0,
+            skippedItems,
+          };
+        }
+
+        const { cart, replacedCartId } = await this.cart.replaceWithReorderLines(
+          client,
+          caller.id,
+          source.store_id,
+          addable,
+        );
+        await this.audit.record(client, {
+          actorUserId: caller.id,
+          action: 'order.reorder',
+          entityType: 'order',
+          entityId: source.id,
+          data: {
+            storeId: source.store_id,
+            orderNumber: source.order_number,
+            sourceStatus: source.status,
+            replacementOrder: source.replacement_return_id !== null,
+            cartId: cart.cart?.id ?? null,
+            replacedCartId,
+            addedItemCount: addable.length,
+            skippedItemCount: skippedItems.length,
+            subtotal: cart.subtotal,
+          },
+          ip: options.ip ?? null,
+        });
+        return {
+          sourceOrderId: source.id,
+          ...cart,
+          replacedExistingCart: replacedCartId !== null,
+          addedItemCount: addable.length,
+          skippedItems,
+        };
+      },
+      // A deadlock rolls back whole; the re-run re-judges every
+      // line against the then-current catalog, so it answers the
+      // decided cart instead of replacing twice.
       { retries: 2 },
     );
   }
@@ -682,6 +849,7 @@ function toDetail(
   items: readonly PlacedOrderItemRow[],
   history: readonly OrderHistoryRow[],
   refunds: readonly OrderRefundRow[],
+  summary: PaymentSummaryRow,
 ): OrderDetail {
   return {
     ...toSummary(row),
@@ -725,14 +893,8 @@ function toDetail(
       toStatus: entry.to_status as OrderDetail['statusHistory'][number]['toStatus'],
       at: entry.at,
     })),
-    refunds: refunds.map((refund) => ({
-      id: refund.id,
-      amount: refund.amount,
-      status: refund.status as OrderDetail['refunds'][number]['status'],
-      reason: refund.reason,
-      createdAt: refund.created_at,
-      processedAt: refund.processed_at,
-    })),
+    refunds: refunds.map(toOrderRefund),
+    paymentSummary: toPaymentSummary(row, summary),
     cancellationReason: row.cancellation_reason,
     acceptedAt: row.accepted_at,
     readyAt: row.ready_at,
@@ -741,4 +903,52 @@ function toDetail(
     cancelledAt: row.cancelled_at,
     updatedAt: row.updated_at,
   };
+}
+
+/**
+ * One refund as both detail reads render it (T5.07): the routing
+ * facts ride along, and `destination` is derived by the same
+ * `refundRoute` refund processing uses, so the detail can never
+ * promise a destination processing would not send to.
+ */
+export function toOrderRefund(refund: OrderRefundRow): OrderRefund {
+  return {
+    id: refund.id,
+    paymentId: refund.payment_id,
+    returnRequestId: refund.return_request_id,
+    method: refund.method as OrderRefund['method'],
+    destination: refundRoute({
+      method: refund.method as PaymentMethod,
+      resolution: refund.resolution as ResolutionType | null,
+    }).destination,
+    amount: refund.amount,
+    status: refund.status as OrderRefund['status'],
+    reason: refund.reason,
+    createdAt: refund.created_at,
+    processedAt: refund.processed_at,
+  };
+}
+
+/** The payment summary as both detail reads render it (T5.07). */
+export function toPaymentSummary(
+  row: { payment_method: string; payment_status: string; status: string; total: string },
+  summary: PaymentSummaryRow,
+): OrderPaymentSummary {
+  return buildPaymentSummary({
+    method: row.payment_method,
+    status: row.payment_status,
+    orderStatus: row.status,
+    total: row.total,
+    amounts: {
+      paidAmount: summary.paid_amount,
+      refundedAmount: summary.refunded_amount,
+      pendingRefundAmount: summary.pending_refund_amount,
+      paidByMethod: {
+        cod: summary.paid_cod,
+        wallet: summary.paid_wallet,
+        esewa: summary.paid_esewa,
+        khalti: summary.paid_khalti,
+      },
+    },
+  }) as OrderPaymentSummary;
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SessionModule } from '../../auth/session.module.js';
 import { CsrfGuard } from '../../common/guards/csrf.guard.js';
+import { CartModule } from '../cart/cart.module.js';
 import { CheckoutModule } from '../checkout/checkout.module.js';
 import { OffersModule } from '../offers/offers.module.js';
 import { OrdersController } from './orders.controller.js';
@@ -11,17 +12,21 @@ import { StoreOrdersRepository } from './store-orders.repository.js';
 import { StoreOrdersService } from './store-orders.service.js';
 
 /**
- * Customer orders (T4.07 placement, T4.08 reads + cancel) and
+ * Customer orders (T4.07 placement, T4.08 reads + cancel,
+ * T5.07 reorder + payment summary) and
  * store order operations (T4.09 queue/detail/accept/reject/
  * preparing/weigh/ready). `CheckoutModule` supplies the shared
  * line/store reads placement re-validates inside its transaction,
  * `OffersModule` the discount computation, `SessionModule` the
  * audit service; `DbModule` and `ConfigModule` are global. The
  * store service reuses `OrdersRepository`'s item/refund reads so
- * both details render the same snapshot rows.
+ * both details render the same snapshot rows. `CartModule`
+ * supplies the cart mechanics reorder's fresh cart is built with
+ * (replace/abandon, envelope rendering) inside the reorder
+ * transaction.
  */
 @Module({
-  imports: [CheckoutModule, OffersModule, SessionModule],
+  imports: [CartModule, CheckoutModule, OffersModule, SessionModule],
   controllers: [OrdersController, StoreOrdersController],
   providers: [
     OrdersRepository,

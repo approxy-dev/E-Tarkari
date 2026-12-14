@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 // Value import: injected class, decorator metadata (ADR 0002).
-import { DbService } from '../../db/db.service.js';
+import { DbService, type TxClient } from '../../db/db.service.js';
 import type {
   AddCartItem,
   CartItem,
@@ -232,6 +232,60 @@ export class CartService {
       { retries: 2 },
     );
     return emptyCart(query.storeId);
+  }
+
+  /**
+   * Reorder's fresh cart (T5.07), inside the caller's transaction
+   * with the customer row already locked (the orders service owns
+   * the transaction, the source-order judgement and the audit row;
+   * this owns the cart mechanics). The existing active cart at the
+   * store is **abandoned and replaced** — the clear transition,
+   * lines kept as history — never merged into, so a reorder cannot
+   * silently double quantities the customer was already building.
+   * Lines arrive pre-judged addable, each with the snapshot price
+   * its `priceChanged` flag should compare against (the source
+   * order's unit price), and insert staggered so the view renders
+   * them in source order. At least one line is required: the
+   * all-skipped reorder writes nothing and never reaches here.
+   */
+  async replaceWithReorderLines(
+    client: TxClient,
+    customerId: string,
+    storeId: string,
+    lines: readonly { variantId: string; quantity: string; unitPriceAtAdd: string }[],
+  ): Promise<{ cart: CartResponse; replacedCartId: string | null }> {
+    const replacedCartId = await this.repo.lockActiveCart(client, customerId, storeId);
+    if (replacedCartId !== null) await this.repo.abandonCart(client, replacedCartId);
+    const cartId = await this.repo.createCart(client, customerId, storeId);
+    for (const [index, line] of lines.entries()) {
+      await this.repo.insertLine(
+        client,
+        cartId,
+        line.variantId,
+        line.quantity,
+        line.unitPriceAtAdd,
+        index,
+      );
+    }
+    await this.repo.touchCart(client, cartId);
+    return { cart: this.toResponse(await this.requireView(client, cartId)), replacedCartId };
+  }
+
+  /**
+   * The active cart envelope inside a transaction, or the empty
+   * envelope — reorder's all-skipped answer (T5.07): the existing
+   * cart untouched, or no cart, exactly as a cart read would say.
+   * Unlike `get`, a non-live store is not a 404 here: the source
+   * order proved the store, and its suspension is a skip reason,
+   * not a probe.
+   */
+  async currentEnvelope(
+    client: TxClient,
+    customerId: string,
+    storeId: string,
+  ): Promise<CartResponse> {
+    const view = await this.repo.findViewByStore(client, customerId, storeId);
+    return view === null ? emptyCart(storeId) : this.toResponse(view);
   }
 
   private requireCustomer(caller: AuthenticatedUser): void {

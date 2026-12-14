@@ -160,14 +160,66 @@ export interface OrderHistoryRow extends Row {
   at: string;
 }
 
-/** One refund row against an order. */
+/** One refund row against an order, with its routing facts (T5.07). */
 export interface OrderRefundRow extends Row {
   id: string;
+  payment_id: string | null;
+  return_request_id: string | null;
+  /** Linked payment's method, else the order's (the T5.05 derivation). */
+  method: string;
+  /** The settling return's resolution, for the destination derivation. */
+  resolution: string | null;
   amount: string;
   status: string;
   reason: string | null;
   created_at: string;
   processed_at: string | null;
+}
+
+/**
+ * The payment-summary aggregates (T5.07), summed in SQL from
+ * `payments`/`refunds` — the DB owns money, the service only
+ * derives net/due presentation figures from these.
+ */
+export interface PaymentSummaryRow extends Row {
+  paid_amount: string;
+  refunded_amount: string;
+  pending_refund_amount: string;
+  paid_cod: string;
+  paid_wallet: string;
+  paid_esewa: string;
+  paid_khalti: string;
+}
+
+/** One source-order line as reorder judges it against the live catalog. */
+export interface ReorderLineRow {
+  variant_id: string;
+  product_name_en: string;
+  product_name_ne: string;
+  variant_name_en: string;
+  variant_name_ne: string;
+  unit: string;
+  quantity: string;
+  unit_price: string;
+  current_unit_price: string;
+  store_live: boolean;
+  is_live: boolean;
+  variant_store_matches: boolean;
+  allow_fractional: boolean;
+  min_order_qty: string;
+  qty_step: string;
+  max_order_qty: string | null;
+  available_units: string;
+}
+
+/** The caller's order as a reorder source, lines included (T5.07). */
+export interface ReorderSourceRow extends Row {
+  id: string;
+  order_number: string;
+  store_id: string;
+  status: string;
+  replacement_return_id: string | null;
+  lines: ReorderLineRow[];
 }
 
 const ISO_UTC = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
@@ -526,19 +578,140 @@ export class OrdersRepository {
     return this.db.query<OrderHistoryRow>(sql, [orderId]);
   }
 
-  /** An order's refunds, oldest first — the cancel-queued row included. */
+  /**
+   * An order's refunds, oldest first — the cancel-queued row
+   * included. `method`/`resolution` are the routing facts the
+   * destination derivation reads (T5.05's rule, reused in the
+   * service): the linked payment's method, falling back to the
+   * order's for an unlinked refund.
+   */
   async refunds(orderId: string, client?: TxClient): Promise<OrderRefundRow[]> {
-    const sql = `SELECT id, amount::text AS amount, status, reason,
-                        to_char(created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
-                        to_char(processed_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS processed_at
-                   FROM refunds
-                  WHERE order_id = $1
-                  ORDER BY created_at, id`;
+    const sql = `SELECT r.id, r.payment_id, r.return_request_id,
+                        COALESCE(pay.method, o.payment_method)::text AS method,
+                        rr.resolution::text AS resolution,
+                        r.amount::text AS amount, r.status, r.reason,
+                        to_char(r.created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
+                        to_char(r.processed_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS processed_at
+                   FROM refunds r
+                   JOIN orders o ON o.id = r.order_id
+                   LEFT JOIN payments pay ON pay.id = r.payment_id
+                   LEFT JOIN return_requests rr ON rr.id = r.return_request_id
+                  WHERE r.order_id = $1
+                  ORDER BY r.created_at, r.id`;
     if (client !== undefined) {
       const { rows } = await client.query<OrderRefundRow>(sql, [orderId]);
       return rows;
     }
     return this.db.query<OrderRefundRow>(sql, [orderId]);
+  }
+
+  /**
+   * The payment-summary aggregates for one order (T5.07), one
+   * statement: gross captured (the `recompute_payment_status`
+   * status set) overall and split by method, processed refunds,
+   * pending refunds. Top-up payments can never appear — they carry
+   * no `order_id` — and `purpose = 'order'` says so explicitly.
+   */
+  async paymentSummary(orderId: string, client?: TxClient): Promise<PaymentSummaryRow> {
+    const sql = `SELECT
+        COALESCE(sum(p.amount) FILTER (
+          WHERE p.status IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric(12, 2)::text
+          AS paid_amount,
+        COALESCE(sum(p.amount) FILTER (
+          WHERE p.method = 'cod'
+            AND p.status IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric(12, 2)::text
+          AS paid_cod,
+        COALESCE(sum(p.amount) FILTER (
+          WHERE p.method = 'wallet'
+            AND p.status IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric(12, 2)::text
+          AS paid_wallet,
+        COALESCE(sum(p.amount) FILTER (
+          WHERE p.method = 'esewa'
+            AND p.status IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric(12, 2)::text
+          AS paid_esewa,
+        COALESCE(sum(p.amount) FILTER (
+          WHERE p.method = 'khalti'
+            AND p.status IN ('paid', 'partially_refunded', 'refunded')), 0)::numeric(12, 2)::text
+          AS paid_khalti,
+        COALESCE((SELECT sum(amount) FROM refunds
+                   WHERE order_id = $1 AND status = 'processed'), 0)::numeric(12, 2)::text
+          AS refunded_amount,
+        COALESCE((SELECT sum(amount) FROM refunds
+                   WHERE order_id = $1 AND status = 'pending'), 0)::numeric(12, 2)::text
+          AS pending_refund_amount
+      FROM payments p
+     WHERE p.order_id = $1 AND p.purpose = 'order'`;
+    if (client !== undefined) {
+      const { rows } = await client.query<PaymentSummaryRow>(sql, [orderId]);
+      return rows[0]!;
+    }
+    const rows = await this.db.query<PaymentSummaryRow>(sql, [orderId]);
+    return rows[0]!;
+  }
+
+  /**
+   * The caller's order as a reorder source (T5.07), or null —
+   * another customer's order and a missing id are the one
+   * ownership 404. Snapshot lines (ordered quantity, snapshot
+   * unit price) joined to the live catalog facts each line is
+   * judged against, in one statement so the judgement is one
+   * snapshot. No row lock: reorder mutates the cart, not the
+   * order, and snapshot quantity/price are immutable; a
+   * concurrent cancel does not change what may be reordered
+   * (cancelled orders reorder deliberately).
+   */
+  async findOwnedReorderSource(
+    client: TxClient,
+    customerId: string,
+    orderId: string,
+  ): Promise<ReorderSourceRow | null> {
+    const { rows } = await client.query<ReorderSourceRow>(
+      `SELECT o.id, o.order_number::text AS order_number, o.store_id,
+              o.status, o.replacement_return_id,
+              COALESCE((
+                SELECT jsonb_agg(line.item
+                                 ORDER BY line.product_name_en,
+                                          line.variant_name_en,
+                                          line.variant_id)
+                  FROM (
+                    SELECT oi.product_name_en, oi.variant_name_en, oi.variant_id,
+                           jsonb_build_object(
+                             'variant_id', oi.variant_id,
+                             'product_name_en', oi.product_name_en,
+                             'product_name_ne', oi.product_name_ne,
+                             'variant_name_en', oi.variant_name_en,
+                             'variant_name_ne', oi.variant_name_ne,
+                             'unit', oi.unit,
+                             'quantity', oi.quantity::text,
+                             'unit_price', oi.unit_price::text,
+                             'current_unit_price', v.price::text,
+                             'store_live', (s.status = 'approved'
+                                            AND s.deleted_at IS NULL),
+                             'is_live', (v.is_active AND p.is_active
+                                         AND p.deleted_at IS NULL
+                                         AND s.status = 'approved'
+                                         AND s.deleted_at IS NULL),
+                             'variant_store_matches', (p.store_id = o.store_id),
+                             'allow_fractional', v.allow_fractional,
+                             'min_order_qty', v.min_order_qty::text,
+                             'qty_step', v.qty_step::text,
+                             'max_order_qty', v.max_order_qty::text,
+                             'available_units',
+                               trim_scale(COALESCE(vs.available_units, 0))::text
+                           ) AS item
+                      FROM order_items oi
+                      JOIN product_variants v ON v.id = oi.variant_id
+                      JOIN products p ON p.id = v.product_id
+                      JOIN stores s ON s.id = o.store_id
+                      LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id
+                     WHERE oi.order_id = o.id
+                  ) line
+              ), '[]'::jsonb) AS lines
+         FROM orders o
+        WHERE o.id = $1 AND o.customer_id = $2`,
+      [orderId, customerId],
+    );
+    return rows[0] ?? null;
   }
 
   /**

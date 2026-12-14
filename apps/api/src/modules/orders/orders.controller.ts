@@ -33,12 +33,14 @@ import {
   type OrdersQuery,
   type PlaceOrderRequest,
   type PlaceOrderResponse,
+  type ReorderResponse,
 } from '../../openapi/schemas/orders.schema.js';
 import { ifNoneMatchMatches, orderDetailEtag } from './orders.rules.js';
 import { OrdersService } from './orders.service.js';
 
 /**
- * `/me/orders` (T4.07 placement, T4.08 reads + cancel).
+ * `/me/orders` (T4.07 placement, T4.08 reads + cancel, T5.07
+ * reorder).
  * Customer-only (the cart/favorites pattern), `CsrfGuard` on the
  * writes for cookie-authenticated callers, rate-limited per user.
  *
@@ -114,6 +116,27 @@ export class OrdersController {
       return undefined;
     }
     return detail;
+  }
+
+  /**
+   * Reorder (T5.07): a fresh cart at the source order's store
+   * from its snapshots at current prices, replacing any active
+   * cart there; unavailable lines are reported as skipped, not
+   * silently dropped. No body — the source order is the whole
+   * request. Answers 200 with the cart envelope plus the skip
+   * report (the cart-mutation pattern), including when nothing
+   * could be added and nothing was written.
+   */
+  @Post(':id/reorder')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.orderReorder)
+  reorder(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Req() request: Request,
+  ): Promise<ReorderResponse> {
+    return this.orders.reorder(caller, id, { ip: clientIp(request) });
   }
 
   @Post(':id/cancel')

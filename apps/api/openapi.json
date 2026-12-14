@@ -1020,7 +1020,7 @@
           },
           "unitPriceAtAdd": {
             "type": "string",
-            "description": "The variant price when the line was first added, NPR decimal string. Increments and quantity edits keep this snapshot; removing and re-adding takes a fresh one."
+            "description": "The variant price when the line was first added, NPR decimal string. Increments and quantity edits keep this snapshot; removing and re-adding takes a fresh one. A reorder line (T5.07) instead carries the source order’s snapshot unit price, so `priceChanged` means “moved since that order”."
           },
           "currentUnitPrice": {
             "type": "string",
@@ -5229,6 +5229,16 @@
             },
             "description": "Refunds against the order, oldest first."
           },
+          "paymentSummary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderPaymentSummary"
+              },
+              {
+                "description": "Captured/refunded/due totals and the split by method (T5.07)."
+              }
+            ]
+          },
           "cancellationReason": {
             "type": [
               "string",
@@ -5303,6 +5313,7 @@
           "delivery",
           "statusHistory",
           "refunds",
+          "paymentSummary",
           "cancellationReason",
           "placedAt",
           "scheduledFor",
@@ -5517,12 +5528,139 @@
         "description": "The payment attempts against one order.",
         "additionalProperties": false
       },
+      "OrderPaymentSummary": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ],
+            "description": "The order’s current payment method (the top-level `paymentMethod`)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "The order’s payment status (the top-level `paymentStatus`)."
+          },
+          "total": {
+            "type": "string",
+            "description": "Current order total, NPR decimal string."
+          },
+          "paidAmount": {
+            "type": "string",
+            "description": "Gross captured amount across every payment for the order (`paid`/`partially_refunded`/`refunded` rows), NPR decimal string. `\"0.00\"` for an unpaid COD order — its payment row is written at delivery."
+          },
+          "refundedAmount": {
+            "type": "string",
+            "description": "Processed refunds total, NPR decimal string. Failed refunds never count."
+          },
+          "pendingRefundAmount": {
+            "type": "string",
+            "description": "Refunds queued but not yet processed, NPR decimal string — money owed back to the customer, not yet sent."
+          },
+          "netPaidAmount": {
+            "type": "string",
+            "description": "`paidAmount - refundedAmount`, NPR decimal string."
+          },
+          "amountDue": {
+            "type": "string",
+            "description": "What the customer still owes: `total - paidAmount` (gross — a refund never re-opens a debt), floored at `\"0.00\"`, and `\"0.00\"` for a cancelled/rejected order (no payment obligation survives; prepaid money is the refund rows’ story). A zero-total replacement order owes `\"0.00\"` before delivery."
+          },
+          "paidByMethod": {
+            "type": "object",
+            "properties": {
+              "cod": {
+                "type": "string",
+                "description": "Captured cash-on-delivery amount, NPR decimal string."
+              },
+              "wallet": {
+                "type": "string",
+                "description": "Captured wallet amount, NPR decimal string."
+              },
+              "esewa": {
+                "type": "string",
+                "description": "Captured eSewa amount, NPR decimal string."
+              },
+              "khalti": {
+                "type": "string",
+                "description": "Captured Khalti amount, NPR decimal string."
+              }
+            },
+            "required": [
+              "cod",
+              "wallet",
+              "esewa",
+              "khalti"
+            ],
+            "description": "The gross captured split by method; the four sum to `paidAmount`. All four are always present (`\"0.00\"` when unused) so a client renders the split without probing.",
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "method",
+          "status",
+          "total",
+          "paidAmount",
+          "refundedAmount",
+          "pendingRefundAmount",
+          "netPaidAmount",
+          "amountDue",
+          "paidByMethod"
+        ],
+        "description": "How the order stands money-wise: method, status, captured, refunded, pending-refund, net, still-due, and the captured split by method. Additive beside the top-level `paymentMethod`/`paymentStatus`/`total`, which are unchanged.",
+        "additionalProperties": false
+      },
       "OrderRefund": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "paymentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The captured payment this refund returns money from, or null when no single paid payment covers it (T5.07; the admin refund shape has carried it since T5.05)."
+          },
+          "returnRequestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The return this refund settles, or null for a weight/cancellation refund."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cod",
+              "esewa",
+              "khalti",
+              "wallet"
+            ],
+            "description": "The original payment method: the linked payment’s method, or the order’s payment method when the refund is unlinked."
+          },
+          "destination": {
+            "type": "string",
+            "enum": [
+              "wallet",
+              "store_credit",
+              "provider"
+            ],
+            "description": "Where processing sends the money (or would have sent it, for a failed refund): `wallet` credit (wallet and COD payments — collected cash becomes wallet credit), `store_credit` (a store-credit return resolution), or back through the `provider` to the original instrument. Derived by the same routing refund processing uses (T5.05)."
           },
           "amount": {
             "type": "string",
@@ -5557,13 +5695,17 @@
         },
         "required": [
           "id",
+          "paymentId",
+          "returnRequestId",
+          "method",
+          "destination",
           "amount",
           "status",
           "reason",
           "createdAt",
           "processedAt"
         ],
-        "description": "A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; processing is Phase 5.",
+        "description": "A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; an admin processes it to its `destination` (T5.05).",
         "additionalProperties": false
       },
       "OrdersQuery": {
@@ -7318,6 +7460,159 @@
         "additionalProperties": false,
         "description": "Reject a return. Terminal, and it frees the claimed quantities for a corrected claim inside the window."
       },
+      "ReorderResponse": {
+        "type": "object",
+        "properties": {
+          "sourceOrderId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The order that was reordered from."
+          },
+          "cart": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CartSummary"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The resulting active cart, or null when no line could be added and no cart existed at the store."
+              }
+            ]
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The source order’s store; the cart belongs to it."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartItem"
+            },
+            "description": "The resulting cart’s lines at current prices, in source-order line order. A line’s `unitPriceAtAdd` is the source order’s snapshot price, so `priceChanged` flags a price that moved since that order. When nothing could be added these are the pre-existing cart’s untouched lines."
+          },
+          "subtotal": {
+            "type": "string",
+            "description": "Sum of the rounded line totals at current prices, NPR."
+          },
+          "itemCount": {
+            "type": "integer",
+            "description": "Distinct lines in the resulting cart."
+          },
+          "replacedExistingCart": {
+            "type": "boolean",
+            "description": "Whether an existing active cart at the store was abandoned and replaced by the fresh reorder cart. False when there was none, and false when nothing could be added (the existing cart is then left untouched)."
+          },
+          "addedItemCount": {
+            "type": "integer",
+            "description": "Distinct source lines added to the fresh cart. `0` means nothing was written; read `skippedItems` for why."
+          },
+          "skippedItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReorderSkippedItem"
+            },
+            "description": "Source lines that could not be added, each with its reason."
+          }
+        },
+        "required": [
+          "sourceOrderId",
+          "cart",
+          "storeId",
+          "items",
+          "subtotal",
+          "itemCount",
+          "replacedExistingCart",
+          "addedItemCount",
+          "skippedItems"
+        ],
+        "description": "The fresh cart built from the source order (the cart envelope), plus what was skipped and whether a previous cart was replaced. Any source status reorders — cancelled and replacement orders included; a replacement’s lines become a normally-priced cart.",
+        "additionalProperties": false
+      },
+      "ReorderSkippedItem": {
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productNameEn": {
+            "type": "string",
+            "description": "Snapshot name from the source order."
+          },
+          "productNameNe": {
+            "type": "string",
+            "description": "Snapshot name from the source order."
+          },
+          "variantNameEn": {
+            "type": "string",
+            "description": "Snapshot name from the source order."
+          },
+          "variantNameNe": {
+            "type": "string",
+            "description": "Snapshot name from the source order."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "kg",
+              "g",
+              "piece",
+              "dozen",
+              "bunch",
+              "litre",
+              "pack"
+            ],
+            "description": "Snapshot unit from the source order."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "The ordered quantity that could not be added, decimal string (3dp)."
+          },
+          "originalUnitPrice": {
+            "type": "string",
+            "description": "The source order’s snapshot unit price, NPR decimal string."
+          },
+          "currentUnitPrice": {
+            "type": "string",
+            "description": "The variant’s price right now, NPR decimal string."
+          },
+          "availableUnits": {
+            "type": "string",
+            "description": "Orderable units right now, decimal string trimmed; `\"0\"` when the variant/product/store is no longer live (the cart view’s mask). On `insufficient_stock` this is what a client may offer to add instead — reorder never clamps."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "store_unavailable",
+              "variant_unavailable",
+              "out_of_stock",
+              "insufficient_stock",
+              "quantity_not_orderable",
+              "cart_limit_reached"
+            ],
+            "description": "Why the line was skipped: the store is no longer approved; the variant/product is inactive or deleted (or no longer sold by this store); no stock; some stock but less than the ordered quantity; the ordered quantity no longer satisfies the variant’s min/max/step rules; or the fresh cart’s 100-line cap was already reached."
+          }
+        },
+        "required": [
+          "variantId",
+          "productNameEn",
+          "productNameNe",
+          "variantNameEn",
+          "variantNameNe",
+          "unit",
+          "quantity",
+          "originalUnitPrice",
+          "currentUnitPrice",
+          "availableUnits",
+          "reason"
+        ],
+        "description": "One source-order line reorder could not add, with the reason.",
+        "additionalProperties": false
+      },
       "ReplaceStoreHoursBody": {
         "type": "object",
         "properties": {
@@ -8183,6 +8478,16 @@
             },
             "description": "Refunds against the order, oldest first."
           },
+          "paymentSummary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderPaymentSummary"
+              },
+              {
+                "description": "Captured/refunded/due totals and the split by method (T5.07)."
+              }
+            ]
+          },
           "cancellationReason": {
             "type": [
               "string",
@@ -8275,6 +8580,7 @@
           "delivery",
           "statusHistory",
           "refunds",
+          "paymentSummary",
           "cancellationReason",
           "cancelledBy",
           "placedAt",
@@ -24190,7 +24496,7 @@
       "get": {
         "operationId": "getOrder",
         "summary": "Read one of my orders in full",
-        "description": "The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it. This is the status-polling surface (ADR 0022): the response carries a weak `ETag` over the representation and `Cache-Control: private, no-cache`; a poll sending the tag back as `If-None-Match` answers 304 with no body while nothing changed, and the full detail the moment it has.",
+        "description": "The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status with the payment summary (captured, refunded, pending-refund, net, amount due and the split by method), schedule and any refunds with their destinations. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it. This is the status-polling surface (ADR 0022): the response carries a weak `ETag` over the representation and `Cache-Control: private, no-cache`; a poll sending the tag back as `If-None-Match` answers 304 with no body while nothing changed, and the full detail the moment it has.",
         "tags": [
           "orders"
         ],
@@ -24430,6 +24736,99 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/orders/{id}/reorder": {
+      "post": {
+        "operationId": "reorderOrder",
+        "summary": "Reorder from a past order into a fresh cart",
+        "description": "Builds a fresh cart at the source order’s store from its snapshot lines at **current** prices, answering the cart envelope plus a skip report. An existing active cart at that store is abandoned and replaced (never merged, so quantities cannot silently double); when no line can be added nothing is written and the existing cart answers untouched with `addedItemCount: 0`. A line a plain cart add would refuse today — store no longer approved, variant/product inactive or deleted, out of stock, stock short of the ordered quantity, or a quantity the variant’s min/max/step rules no longer admit — is skipped and reported in `skippedItems` with its reason and available units; quantities are never clamped. Each added line’s `unitPriceAtAdd` is the source order’s snapshot unit price, so `priceChanged` flags a price that moved since that order while totals use current prices. Any source status reorders — cancelled, rejected and zero-total replacement orders included (a replacement’s lines become a normally-priced cart). Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "orders"
+        ],
+        "x-roles": [
+          "customer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The source order id."
+            },
+            "required": true,
+            "description": "The source order id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resulting cart with `addedItemCount`, `skippedItems` and `replacedExistingCart`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReorderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such order of the caller’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

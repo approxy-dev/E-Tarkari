@@ -18,8 +18,10 @@ import { quantityToMilli } from '../products/variant-rules.js';
 import {
   OrdersRepository,
   type OrderRefundRow,
+  type PaymentSummaryRow,
   type PlacedOrderItemRow,
 } from './orders.repository.js';
+import { toOrderRefund, toPaymentSummary } from './orders.service.js';
 import { isOrderIdShape } from './orders.rules.js';
 import {
   StoreOrdersRepository,
@@ -315,12 +317,13 @@ export class StoreOrdersService {
     client: TxClient | undefined,
     row: StoreOrderDetailRow,
   ): Promise<StoreOrderDetail> {
-    const [items, history, refunds] = await Promise.all([
+    const [items, history, refunds, summary] = await Promise.all([
       this.ordersRepo.orderItems(client, row.id),
       this.repo.statusHistory(row.id, client),
       this.ordersRepo.refunds(row.id, client),
+      this.ordersRepo.paymentSummary(row.id, client),
     ]);
-    return toDetail(row, items, history, refunds);
+    return toDetail(row, items, history, refunds, summary);
   }
 
   /** RolesGuard already decided; repeated for internal callers. */
@@ -399,6 +402,7 @@ function toDetail(
   items: readonly PlacedOrderItemRow[],
   history: readonly StoreOrderHistoryRow[],
   refunds: readonly OrderRefundRow[],
+  summary: PaymentSummaryRow,
 ): StoreOrderDetail {
   return {
     id: row.id,
@@ -452,14 +456,8 @@ function toDetail(
       changedBy: entry.changed_by,
       at: entry.at,
     })),
-    refunds: refunds.map((refund) => ({
-      id: refund.id,
-      amount: refund.amount,
-      status: refund.status as StoreOrderDetail['refunds'][number]['status'],
-      reason: refund.reason,
-      createdAt: refund.created_at,
-      processedAt: refund.processed_at,
-    })),
+    refunds: refunds.map(toOrderRefund),
+    paymentSummary: toPaymentSummary(row, summary),
     cancellationReason: row.cancellation_reason,
     cancelledBy: row.cancelled_by,
     placedAt: row.placed_at,

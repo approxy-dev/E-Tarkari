@@ -1019,3 +1019,172 @@ pickup_scheduled is a status with no rider assignment behind
 it — dispatch may wire return pickup into assignments or leave
 it store-arranged. T7.04's queue counts gain `returns
 requested` from `GET /stores/:id/returns?status=requested`.
+
+---
+
+## 7. T5.07 — Reorder + order payment summary polish
+
+One new operation, `POST /me/orders/:id/reorder` (customer only,
+CSRF, rate limit `orderReorder` 30/15 min per user), and an
+additive `paymentSummary` on both order detail reads. No
+migration, no new error codes (70 codes stand — a skip is a
+reported outcome, not an error). OpenAPI regenerated (104 paths,
+147 operations) with the shared client; role matrix gained the
+one allowed-role answer (dummy order 404). Audit `order.reorder`
+(entity `order`) when a cart is actually built (§7.1).
+
+### 7.1 Reorder: a fresh cart, replaced only on success
+
+The roadmap's "builds a fresh cart" is taken literally. An
+existing active cart at the source store is **abandoned** (the
+T4.04 clear transition, lines kept as history) and a new cart
+minted holding only the reorder lines — never merged, because
+merging silently doubles quantities the customer was already
+building, and never refused, because a customer tapping reorder
+has already decided. The one exception: when **no** line can be
+added, nothing is written and the existing cart answers
+untouched (`addedItemCount: 0`, `replacedExistingCart: false`),
+so reordering a dead order cannot destroy a cart in progress.
+The answer is the cart envelope flattened beside
+`sourceOrderId`, `replacedExistingCart`, `addedItemCount` and
+`skippedItems`, at 200 like every cart mutation. Lines insert
+with `added_at` staggered by source-line index (one transaction
+shares `now()`), so the view renders source order, not uuid
+order. Duplicate snapshot variants — impossible through
+placement, which admits each variant once — merge defensively
+into one summed line, as the cart unique demands.
+
+Any source status reorders: reorder reads snapshots and writes
+a cart, never the source order, so cancelled/rejected (the
+prime case) and the zero-total replacement behave like a
+delivered order. A replacement's claimed quantities become a
+**normally-priced** cart — free goods do not reorder free — and
+its detail summary reads total/paid/due all `0.00` before
+delivery. The quantity is the **ordered** quantity, not
+`quantity_fulfilled` (what the bench packed, possibly zero).
+Each line's `unit_price_at_add` is the source snapshot unit
+price, deliberately repurposing the snapshot: the existing
+`priceChanged` flag then means "moved since that order", while
+line totals and the subtotal price at current prices (the
+cart-schema description says so). A later increment keeps that
+baseline, exactly as a first-add snapshot is kept.
+
+Skips are judged per line by `reorderSkipReason` (cart rules):
+a line lands only when a plain cart add of the ordered quantity
+would be admitted today. Reasons, in fixed judgement order:
+`store_unavailable` (store no longer approved/deleted),
+`variant_unavailable` (variant/product inactive or deleted, or
+no longer sold by this store), `quantity_not_orderable` (the
+ordered quantity breaks today's min/max/step), `out_of_stock`,
+`insufficient_stock` (some stock, less than ordered), and
+`cart_limit_reached` (the 100-line cap, judged last among
+addable lines). Nothing is clamped to available stock —
+clamping silently changes how much food and money the customer
+asked for and can land under the minimum or off-step — and no
+uncheckoutable line is added to block checkout later; the skip
+report carries snapshot names, ordered quantity, original and
+current price and orderable `availableUnits` (masked to `0`
+for a non-live line, the cart view's rule), so a client may
+offer the smaller quantity as its own explicit add.
+
+Ownership is the usual 404 (foreign, missing and malformed ids
+indistinguishable; the source read is scoped by `customer_id`
+in one statement). The customer row locks first — the shared
+serialisation point, so parallel reorders/adds cannot
+interleave a cart replacement — then the cart row inside
+`CartService.replaceWithReorderLines`, which owns the cart
+mechanics while the orders service owns the source judgement,
+the transaction and the audit row. A suspended customer may
+reorder, as they may build a cart and cancel; placement is
+where suspension bites. Plain cart mutations write no audit
+row (T4.04), but reorder discards the customer's existing
+lines wholesale, so `order.reorder` records store, source
+number/status, replacement flag, new/replaced cart ids,
+added/skipped counts and subtotal — the "my cart disappeared"
+record. The all-skipped no-write answer audits nothing.
+
+### 7.2 Payment summary: what was missing, what filled it
+
+Audit of the existing reads: list cards and both details
+carried `paymentMethod`, `paymentStatus` and `total`; details
+also carried refund rows (id, amount, status, reason, dates).
+Missing was everything a client needs to say where the money
+stands without summing rows it does not have (payments were a
+separate endpoint): how much was actually captured, how much
+came back, how much is queued to come back, what is still
+owed, and whether captured money sits in the wallet, in cash,
+or with a provider. The refund rows also lacked the linkage
+and destination the admin shape has carried since T5.05.
+
+Both details (customer and store, so every transition/cancel
+answer inherits it) now carry `paymentSummary` additively —
+top-level fields unchanged: `method`, `status`, `total`,
+`paidAmount` (gross captured: `paid`/`partially_refunded`/
+`refunded` payments, the `recompute_payment_status` set, summed
+in SQL), `refundedAmount` (processed only),
+`pendingRefundAmount`, `netPaidAmount`
+(`paidAmount - refundedAmount`), `amountDue`, and
+`paidByMethod {cod, wallet, esewa, khalti}` (all four always
+present, summing to `paidAmount` — the wallet/provider split).
+`amountDue` is `total - paidAmount` floored at zero: a refund
+never re-opens a debt (a return refund after delivery and a
+weight-adjustment refund both leave due at zero, the refund
+rows carrying that story), and cancelled/rejected orders owe
+`0.00` even unpaid, since no delivery happened. The two
+presentation figures are derived in pure rules (BigInt paisa,
+unit-pinned); every summed amount is SQL's. Each refund row
+gained `paymentId`, `returnRequestId`, `method` (linked
+payment's, else the order's — the T5.05 derivation) and
+`destination`, derived by the same `refundRoute` processing
+uses, so a detail can never promise a destination processing
+would not send to.
+
+Deliberately unchanged: the list cards stay lean (method,
+status, total — the summary is detail money, and aggregating
+payments/refunds per card is cost without a card-sized use),
+the placement response (method/status/total at birth, when a
+summary could only restate them), and
+`GET /me/orders/:id/payments`, which remains the attempt-level
+history the summary aggregates.
+
+### 7.3 Tests and verification
+
+New: cart-rules reorder judgement (3: admission incl.
+stock-exactly-covering, fixed reason order, out vs
+insufficient), orders-rules payment summary (5: unpaid COD and
+zero-total due, wallet partial refund net/due with the
+pending-refund floor, cancelled/rejected owe nothing, return
+refund does not
+re-open a debt, part-paid remainder), orders-service reorder +
+summary (6: summary/destination rendering, snapshot-baseline
+fresh cart with replacement audit, skips with reasons landing
+the rest, all-skipped no-write, replacement quantities priced,
+ownership 404s), cart-service reorder mechanics (2: abandon +
+staggered snapshot inserts, no-cart/current-envelope),
+orders-schema shapes (2), audit catalog entry, role-matrix
+entry, shared dispatch count 146 → 147, and
+`test/reorder.e2e.test.ts` (5: fresh cart at current prices
+with the moved-price flag, replaced cart abandoned, audit row;
+inactive + insufficient-stock skips reported, then all-skipped
+leaving the built cart untouched; foreign/missing/malformed
+404, anonymous 401, rider 403, cookie CSRF; cancelled reorder
+and replacement-through-returns reorder into a priced cart;
+wallet payment + queued then processed partial refund with the
+summary exact at each step on customer and store details).
+No migration, so no `db:verify` in this task; the test
+database was refreshed first (`db:test-create`, 10 migrations)
+after the shared `/tmp` filled during the first full run.
+
+Verification, exact results: lint 6/6 packages, typecheck
+6/6, `format:check` clean, API tests 2554 passed / 19
+skipped (170 files; the Redis contract), API e2e 1030 passed
+(40 files), shared 85 passed, `shared:check-i18n` 70 codes
+en+ne, `openapi:check` and `check:api-types` clean (104
+paths, 147 operations). Shared was built before
+`openapi:export` (the T4.04 trap).
+
+T5.08 inherits nothing from reorder. Phase 8 inherits: reorder
+is a cart-replacing action — a client should confirm before
+discarding a non-empty cart it can see, or render
+`replacedExistingCart`/`skippedItems` after the fact; the API
+deliberately does not refuse.

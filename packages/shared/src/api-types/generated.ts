@@ -174,6 +174,9 @@ export interface paths {
     get: operations["listOrderPayments"];
     post: operations["initiateOrderPayment"];
   };
+  "/api/v1/me/orders/{id}/reorder": {
+    post: operations["reorderOrder"];
+  };
   "/api/v1/me/orders/{id}/returns": {
     post: operations["createReturn"];
   };
@@ -809,7 +812,7 @@ export interface components {
        */
       unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
       /**
-       * The variant price when the line was first added, NPR decimal string. Increments and quantity edits keep this snapshot; removing and re-adding takes a fresh one.
+       * The variant price when the line was first added, NPR decimal string. Increments and quantity edits keep this snapshot; removing and re-adding takes a fresh one. A reorder line (T5.07) instead carries the source order’s snapshot unit price, so `priceChanged` means “moved since that order”.
        */
       unitPriceAtAdd: string;
       variantId: string;
@@ -2608,6 +2611,7 @@ export interface components {
       packagingFee: string;
       paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
       paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      paymentSummary: components["schemas"]["OrderPaymentSummary"];
       pickedUpAt: string | null;
       /**
        * When the order was placed, ISO 8601 UTC.
@@ -2729,6 +2733,64 @@ export interface components {
       status: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
     };
     /**
+     * How the order stands money-wise: method, status, captured, refunded, pending-refund, net, still-due, and the captured split by method. Additive beside the top-level `paymentMethod`/`paymentStatus`/`total`, which are unchanged.
+     */
+    OrderPaymentSummary: {
+      /**
+       * What the customer still owes: `total - paidAmount` (gross — a refund never re-opens a debt), floored at `"0.00"`, and `"0.00"` for a cancelled/rejected order (no payment obligation survives; prepaid money is the refund rows’ story). A zero-total replacement order owes `"0.00"` before delivery.
+       */
+      amountDue: string;
+      /**
+       * The order’s current payment method (the top-level `paymentMethod`).
+       */
+      method: "cod" | "esewa" | "khalti" | "wallet";
+      /**
+       * `paidAmount - refundedAmount`, NPR decimal string.
+       */
+      netPaidAmount: string;
+      /**
+       * Gross captured amount across every payment for the order (`paid`/`partially_refunded`/`refunded` rows), NPR decimal string. `"0.00"` for an unpaid COD order — its payment row is written at delivery.
+       */
+      paidAmount: string;
+      /**
+       * The gross captured split by method; the four sum to `paidAmount`. All four are always present (`"0.00"` when unused) so a client renders the split without probing.
+       */
+      paidByMethod: {
+        /**
+         * Captured cash-on-delivery amount, NPR decimal string.
+         */
+        cod: string;
+        /**
+         * Captured eSewa amount, NPR decimal string.
+         */
+        esewa: string;
+        /**
+         * Captured Khalti amount, NPR decimal string.
+         */
+        khalti: string;
+        /**
+         * Captured wallet amount, NPR decimal string.
+         */
+        wallet: string;
+      };
+      /**
+       * Refunds queued but not yet processed, NPR decimal string — money owed back to the customer, not yet sent.
+       */
+      pendingRefundAmount: string;
+      /**
+       * Processed refunds total, NPR decimal string. Failed refunds never count.
+       */
+      refundedAmount: string;
+      /**
+       * The order’s payment status (the top-level `paymentStatus`).
+       */
+      status: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      /**
+       * Current order total, NPR decimal string.
+       */
+      total: string;
+    };
+    /**
      * The payment attempts against one order.
      */
     OrderPaymentsResponse: {
@@ -2738,7 +2800,7 @@ export interface components {
       items: Array<components["schemas"]["OrderPayment"]>;
     };
     /**
-     * A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; processing is Phase 5.
+     * A refund against the order. Cancelling a prepaid order queues one `pending` refund for the paid amount; an admin processes it to its `destination` (T5.05).
      */
     OrderRefund: {
       /**
@@ -2749,7 +2811,19 @@ export interface components {
        * When the refund was queued, ISO 8601 UTC.
        */
       createdAt: string;
+      /**
+       * Where processing sends the money (or would have sent it, for a failed refund): `wallet` credit (wallet and COD payments — collected cash becomes wallet credit), `store_credit` (a store-credit return resolution), or back through the `provider` to the original instrument. Derived by the same routing refund processing uses (T5.05).
+       */
+      destination: "wallet" | "store_credit" | "provider";
       id: string;
+      /**
+       * The original payment method: the linked payment’s method, or the order’s payment method when the refund is unlinked.
+       */
+      method: "cod" | "esewa" | "khalti" | "wallet";
+      /**
+       * The captured payment this refund returns money from, or null when no single paid payment covers it (T5.07; the admin refund shape has carried it since T5.05).
+       */
+      paymentId: string | null;
       /**
        * When the refund was processed, ISO 8601 UTC, or null while pending.
        */
@@ -2758,6 +2832,10 @@ export interface components {
        * Why the refund exists, as the DB recorded it (e.g. "order cancelled").
        */
       reason: string | null;
+      /**
+       * The return this refund settles, or null for a weight/cancellation refund.
+       */
+      returnRequestId: string | null;
       status: "pending" | "processed" | "failed";
     };
     /**
@@ -3462,6 +3540,90 @@ export interface components {
       reason: string;
     };
     /**
+     * The fresh cart built from the source order (the cart envelope), plus what was skipped and whether a previous cart was replaced. Any source status reorders — cancelled and replacement orders included; a replacement’s lines become a normally-priced cart.
+     */
+    ReorderResponse: {
+      /**
+       * Distinct source lines added to the fresh cart. `0` means nothing was written; read `skippedItems` for why.
+       */
+      addedItemCount: number;
+      cart: components["schemas"]["CartSummary"] & Record<string, unknown> | null;
+      /**
+       * Distinct lines in the resulting cart.
+       */
+      itemCount: number;
+      /**
+       * The resulting cart’s lines at current prices, in source-order line order. A line’s `unitPriceAtAdd` is the source order’s snapshot price, so `priceChanged` flags a price that moved since that order. When nothing could be added these are the pre-existing cart’s untouched lines.
+       */
+      items: Array<components["schemas"]["CartItem"]>;
+      /**
+       * Whether an existing active cart at the store was abandoned and replaced by the fresh reorder cart. False when there was none, and false when nothing could be added (the existing cart is then left untouched).
+       */
+      replacedExistingCart: boolean;
+      /**
+       * Source lines that could not be added, each with its reason.
+       */
+      skippedItems: Array<components["schemas"]["ReorderSkippedItem"]>;
+      /**
+       * The order that was reordered from.
+       */
+      sourceOrderId: string;
+      /**
+       * The source order’s store; the cart belongs to it.
+       */
+      storeId: string;
+      /**
+       * Sum of the rounded line totals at current prices, NPR.
+       */
+      subtotal: string;
+    };
+    /**
+     * One source-order line reorder could not add, with the reason.
+     */
+    ReorderSkippedItem: {
+      /**
+       * Orderable units right now, decimal string trimmed; `"0"` when the variant/product/store is no longer live (the cart view’s mask). On `insufficient_stock` this is what a client may offer to add instead — reorder never clamps.
+       */
+      availableUnits: string;
+      /**
+       * The variant’s price right now, NPR decimal string.
+       */
+      currentUnitPrice: string;
+      /**
+       * The source order’s snapshot unit price, NPR decimal string.
+       */
+      originalUnitPrice: string;
+      /**
+       * Snapshot name from the source order.
+       */
+      productNameEn: string;
+      /**
+       * Snapshot name from the source order.
+       */
+      productNameNe: string;
+      /**
+       * The ordered quantity that could not be added, decimal string (3dp).
+       */
+      quantity: string;
+      /**
+       * Why the line was skipped: the store is no longer approved; the variant/product is inactive or deleted (or no longer sold by this store); no stock; some stock but less than the ordered quantity; the ordered quantity no longer satisfies the variant’s min/max/step rules; or the fresh cart’s 100-line cap was already reached.
+       */
+      reason: "store_unavailable" | "variant_unavailable" | "out_of_stock" | "insufficient_stock" | "quantity_not_orderable" | "cart_limit_reached";
+      /**
+       * Snapshot unit from the source order.
+       */
+      unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
+      variantId: string;
+      /**
+       * Snapshot name from the source order.
+       */
+      variantNameEn: string;
+      /**
+       * Snapshot name from the source order.
+       */
+      variantNameNe: string;
+    };
+    /**
      * Replace the whole week. Exactly seven day entries, each `dayOfWeek` once; a day with no intervals is closed that day. At least one interval in the week is required — an empty grid would mean "no hours configured", which the store reads as open around the clock; to close entirely, close the store instead.
      */
     ReplaceStoreHoursBody: {
@@ -3840,6 +4002,7 @@ export interface components {
       packagingFee: string;
       paymentMethod: "cod" | "esewa" | "khalti" | "wallet";
       paymentStatus: "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
+      paymentSummary: components["schemas"]["OrderPaymentSummary"];
       pickedUpAt: string | null;
       /**
        * When the order was placed, ISO 8601 UTC.
@@ -9399,7 +9562,7 @@ export interface operations {
   /**
    * Read one of my orders in full
    *
-   * The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status, schedule and any refunds. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it. This is the status-polling surface (ADR 0022): the response carries a weak `ETag` over the representation and `Cache-Control: private, no-cache`; a poll sending the tag back as `If-None-Match` answers 304 with no body while nothing changed, and the full detail the moment it has.
+   * The caller’s order with its snapshot lines (including fulfilled quantities once packed), money breakdown, store summary, delivery snapshot, status history, payment method/status with the payment summary (captured, refunded, pending-refund, net, amount due and the split by method), schedule and any refunds with their destinations. Another customer’s order, a missing id and a malformed id are the same 404. The delivery code is never returned: only its HMAC is stored, so the code from the placement 201 is the only copy and the client stores it. This is the status-polling surface (ADR 0022): the response carries a weak `ETag` over the representation and `Cache-Control: private, no-cache`; a poll sending the tag back as `If-None-Match` answers 304 with no body while nothing changed, and the full detail the moment it has.
    */
   getOrder: {
     parameters: {
@@ -14163,6 +14326,74 @@ export interface operations {
     };
   };
   /**
+   * Reorder from a past order into a fresh cart
+   *
+   * Builds a fresh cart at the source order’s store from its snapshot lines at **current** prices, answering the cart envelope plus a skip report. An existing active cart at that store is abandoned and replaced (never merged, so quantities cannot silently double); when no line can be added nothing is written and the existing cart answers untouched with `addedItemCount: 0`. A line a plain cart add would refuse today — store no longer approved, variant/product inactive or deleted, out of stock, stock short of the ordered quantity, or a quantity the variant’s min/max/step rules no longer admit — is skipped and reported in `skippedItems` with its reason and available units; quantities are never clamped. Each added line’s `unitPriceAtAdd` is the source order’s snapshot unit price, so `priceChanged` flags a price that moved since that order while totals use current prices. Any source status reorders — cancelled, rejected and zero-total replacement orders included (a replacement’s lines become a normally-priced cart). Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
+   */
+  reorderOrder: {
+    parameters: {
+      path: {
+        /**
+         * The source order id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The resulting cart with `addedItemCount`, `skippedItems` and `replacedExistingCart`.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["ReorderResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such order of the caller’s.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Replace the weekly hours grid
    *
    * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. Exactly seven day entries; empty intervals close that day; at least one interval in the week (an empty grid would read as open around the clock). No midnight crossing, no overlapping intervals.
@@ -16031,6 +16262,7 @@ export const OPERATION_ROUTES = {
   removeCartItem: { method: "DELETE", path: "/api/v1/me/cart/items/{id}" },
   removeFavorite: { method: "DELETE", path: "/api/v1/me/favorites/{productId}" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
+  reorderOrder: { method: "POST", path: "/api/v1/me/orders/{id}/reorder" },
   replaceStoreHours: { method: "PUT", path: "/api/v1/stores/{id}/hours" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },
   scheduleStoreReturnPickup: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/schedule-pickup" },

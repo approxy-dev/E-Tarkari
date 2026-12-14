@@ -82,6 +82,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'return.pickup_schedule',
         'return.receive',
         'return.complete',
+        'order.reorder',
         'category.deactivate',
         'category.update',
         'product.create',

@@ -179,6 +179,15 @@ function harness(options: HarnessOptions = {}) {
         ? []
         : (options.refundsAfter ?? []);
     }),
+    paymentSummary: vi.fn(async () => ({
+      paid_amount: '0.00',
+      refunded_amount: '0.00',
+      pending_refund_amount: '0.00',
+      paid_cod: '0.00',
+      paid_wallet: '0.00',
+      paid_esewa: '0.00',
+      paid_khalti: '0.00',
+    })),
   };
   const audit = {
     record: vi.fn(async (_client: unknown, event: Record<string, unknown>) => {
@@ -339,6 +348,10 @@ describe('store order transitions', () => {
 
     const refund: OrderRefundRow = {
       id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      payment_id: null,
+      return_request_id: null,
+      method: 'wallet',
+      resolution: null,
       amount: '250.00',
       status: 'pending',
       reason: 'order rejected',

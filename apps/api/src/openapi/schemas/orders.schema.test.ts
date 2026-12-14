@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CancelOrderRequestSchema,
+  OrderPaymentSummarySchema,
   OrdersQuerySchema,
   PlaceOrderRequestSchema,
   RejectOrderRequestSchema,
+  ReorderResponseSchema,
   StoreOrdersQuerySchema,
   WeighOrderItemRequestSchema,
 } from './orders.schema.js';
@@ -159,6 +161,67 @@ describe('store order operations schemas (T4.09)', () => {
     expect(WeighOrderItemRequestSchema.safeParse({}).success).toBe(false);
     expect(
       WeighOrderItemRequestSchema.safeParse({ quantityFulfilled: '1', note: 'heavy' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('reorder + payment summary schemas (T5.07)', () => {
+  it('payment summary carries every amount as a decimal string, split included', () => {
+    const summary = {
+      method: 'wallet',
+      status: 'partially_refunded',
+      total: '200.00',
+      paidAmount: '250.00',
+      refundedAmount: '50.00',
+      pendingRefundAmount: '0.00',
+      netPaidAmount: '200.00',
+      amountDue: '0.00',
+      paidByMethod: { cod: '0.00', wallet: '250.00', esewa: '0.00', khalti: '0.00' },
+    };
+    expect(OrderPaymentSummarySchema.parse(summary)).toEqual(summary);
+    expect(OrderPaymentSummarySchema.safeParse({ ...summary, paidAmount: 250 }).success).toBe(
+      false,
+    );
+    expect(
+      OrderPaymentSummarySchema.safeParse({
+        ...summary,
+        paidByMethod: { wallet: '250.00' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('reorder response is the cart envelope plus the skip report', () => {
+    const body = {
+      sourceOrderId: '99999999-9999-4999-8999-999999999999',
+      cart: null,
+      storeId: STORE_ID,
+      items: [],
+      subtotal: '0.00',
+      itemCount: 0,
+      replacedExistingCart: false,
+      addedItemCount: 0,
+      skippedItems: [
+        {
+          variantId: VARIANT_ID,
+          productNameEn: 'Tomato',
+          productNameNe: 'गोलभेडा',
+          variantNameEn: 'Per kg',
+          variantNameNe: 'प्रति केजी',
+          unit: 'kg',
+          quantity: '2.000',
+          originalUnitPrice: '90.00',
+          currentUnitPrice: '100.00',
+          availableUnits: '0',
+          reason: 'out_of_stock',
+        },
+      ],
+    };
+    expect(ReorderResponseSchema.parse(body)).toEqual(body);
+    expect(
+      ReorderResponseSchema.safeParse({
+        ...body,
+        skippedItems: [{ ...body.skippedItems[0], reason: 'gone' }],
+      }).success,
     ).toBe(false);
   });
 });

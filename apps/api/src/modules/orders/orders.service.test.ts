@@ -10,6 +10,7 @@ import type {
   QuoteLineRow,
   StoreQuoteRow,
 } from '../checkout/checkout.repository.js';
+import type { CartService } from '../cart/cart.service.js';
 import type { OfferDiscountService } from '../offers/offer-discount.service.js';
 import type { OfferEvaluation } from '../offers/offer-discount.rules.js';
 import type {
@@ -20,7 +21,10 @@ import type {
   OrderRefundRow,
   OrderSummaryRow,
   OrdersRepository,
+  PaymentSummaryRow,
   PlacedOrderItemRow,
+  ReorderLineRow,
+  ReorderSourceRow,
   PlacedOrderRow,
 } from './orders.repository.js';
 import { deliveryCodeHash } from './orders.rules.js';
@@ -230,6 +234,54 @@ function detailRow(overrides: Partial<OrderDetailRow> = {}): OrderDetailRow {
   };
 }
 
+function paymentSummaryRow(overrides: Partial<PaymentSummaryRow> = {}): PaymentSummaryRow {
+  return {
+    paid_amount: '0.00',
+    refunded_amount: '0.00',
+    pending_refund_amount: '0.00',
+    paid_cod: '0.00',
+    paid_wallet: '0.00',
+    paid_esewa: '0.00',
+    paid_khalti: '0.00',
+    ...overrides,
+  };
+}
+
+function reorderLine(overrides: Partial<ReorderLineRow> = {}): ReorderLineRow {
+  return {
+    variant_id: VARIANT_ID,
+    product_name_en: 'Tomato',
+    product_name_ne: 'गोलभेडा',
+    variant_name_en: 'Per kg',
+    variant_name_ne: 'प्रति केजी',
+    unit: 'kg',
+    quantity: '2.000',
+    unit_price: '90.00',
+    current_unit_price: '100.00',
+    store_live: true,
+    is_live: true,
+    variant_store_matches: true,
+    allow_fractional: true,
+    min_order_qty: '0.500',
+    qty_step: '0.250',
+    max_order_qty: null,
+    available_units: '10.25',
+    ...overrides,
+  };
+}
+
+function reorderSource(overrides: Partial<ReorderSourceRow> = {}): ReorderSourceRow {
+  return {
+    id: ORDER_ID,
+    order_number: '100001',
+    store_id: STORE_ID,
+    status: 'delivered',
+    replacement_return_id: null,
+    lines: [reorderLine()],
+    ...overrides,
+  };
+}
+
 interface BuildOptions {
   summaries?: OrderSummaryRow[];
   detail?: OrderDetailRow | null;
@@ -248,6 +300,10 @@ interface BuildOptions {
   walletBalance?: string;
   outcome?: { evaluation: OfferEvaluation | null; requestedCode: string | null };
   placed?: PlacedOrderRow;
+  paymentSummary?: PaymentSummaryRow;
+  reorderSource?: ReorderSourceRow | null;
+  replacedCartId?: string | null;
+  existingCartItems?: number;
 }
 
 function build(options: BuildOptions = {}) {
@@ -301,6 +357,12 @@ function build(options: BuildOptions = {}) {
         ],
     ),
     refunds: vi.fn(async (): Promise<OrderRefundRow[]> => options.refundRows ?? []),
+    paymentSummary: vi.fn(
+      async (): Promise<PaymentSummaryRow> => options.paymentSummary ?? paymentSummaryRow(),
+    ),
+    findOwnedReorderSource: vi.fn(async (): Promise<ReorderSourceRow | null> =>
+      options.reorderSource === undefined ? reorderSource() : options.reorderSource,
+    ),
     lockOwnedOrder: vi.fn(async () =>
       options.lockedOrder === undefined
         ? { status: 'pending', payment_method: 'cod', total: '250.00' }
@@ -327,6 +389,56 @@ function build(options: BuildOptions = {}) {
       return options.outcome ?? { evaluation: null, requestedCode: null };
     }),
   };
+  const cart = {
+    replaceWithReorderLines: vi.fn(
+      async (
+        _client: unknown,
+        _customerId: string,
+        storeId: string,
+        lines: readonly { variantId: string; quantity: string; unitPriceAtAdd: string }[],
+      ) => {
+        calls.push('replaceCart');
+        return {
+          cart: {
+            cart: {
+              id: CART_ID,
+              storeId,
+              status: 'active' as const,
+              createdAt: '2026-12-14T00:00:00.000Z',
+              updatedAt: '2026-12-14T00:00:00.000Z',
+            },
+            storeId,
+            items: lines.map((line) => ({
+              id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+              variantId: line.variantId,
+              quantity: line.quantity,
+              unitPriceAtAdd: line.unitPriceAtAdd,
+              priceChanged: line.unitPriceAtAdd !== '100.00',
+            })),
+            subtotal: '200.00',
+            itemCount: lines.length,
+          },
+          replacedCartId: options.replacedCartId === undefined ? null : options.replacedCartId,
+        };
+      },
+    ),
+    currentEnvelope: vi.fn(async (_client: unknown, _customerId: string, storeId: string) => ({
+      cart:
+        (options.existingCartItems ?? 0) > 0
+          ? {
+              id: CART_ID,
+              storeId,
+              status: 'active' as const,
+              createdAt: '2026-12-14T00:00:00.000Z',
+              updatedAt: '2026-12-14T00:00:00.000Z',
+            }
+          : null,
+      storeId,
+      items: [],
+      subtotal: '0.00',
+      itemCount: options.existingCartItems ?? 0,
+    })),
+  };
   const audit = { record: vi.fn(async () => true) };
   const db = {
     withTx: vi.fn(async (_actor: string, fn: (client: object) => Promise<unknown>) => fn({})),
@@ -337,10 +449,11 @@ function build(options: BuildOptions = {}) {
     repo as unknown as OrdersRepository,
     checkoutRepo as unknown as CheckoutRepository,
     discounts as unknown as OfferDiscountService,
+    cart as unknown as CartService,
     audit as unknown as AuditService,
     config as unknown as AppConfig,
   );
-  return { service, repo, checkoutRepo, discounts, audit, calls };
+  return { service, repo, checkoutRepo, discounts, cart, audit, calls };
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<AppError> {
@@ -794,6 +907,10 @@ describe('customer order reads + cancel (T4.08)', () => {
       refundRows: [
         {
           id: '99999999-9999-4999-8999-999999999997',
+          payment_id: null,
+          return_request_id: null,
+          method: 'wallet',
+          resolution: null,
           amount: '250.00',
           status: 'pending',
           reason: 'order cancelled',
@@ -843,6 +960,10 @@ describe('customer order reads + cancel (T4.08)', () => {
       refundRows: [
         {
           id: '99999999-9999-4999-8999-999999999997',
+          payment_id: null,
+          return_request_id: null,
+          method: 'wallet',
+          resolution: null,
           amount: '250.00',
           status: 'pending',
           reason: 'order cancelled',
@@ -921,5 +1042,171 @@ describe('customer order reads + cancel (T4.08)', () => {
       'UNAUTHORIZED',
     );
     expect(deleted.repo.cancelOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe('reorder + payment summary (T5.07)', () => {
+  const RIDER: AuthenticatedUser = { ...CUSTOMER, role: 'rider' };
+  it('detail carries the payment summary and refund destination', async () => {
+    const { service } = build({
+      detail: detailRow({
+        status: 'delivered',
+        payment_method: 'wallet',
+        payment_status: 'partially_refunded',
+        total: '200.00',
+      }),
+      paymentSummary: paymentSummaryRow({
+        paid_amount: '250.00',
+        refunded_amount: '50.00',
+        pending_refund_amount: '0.00',
+        paid_wallet: '250.00',
+      }),
+      refundRows: [
+        {
+          id: '99999999-9999-4999-8999-999999999997',
+          payment_id: '99999999-9999-4999-8999-999999999996',
+          return_request_id: null,
+          method: 'wallet',
+          resolution: null,
+          amount: '50.00',
+          status: 'processed',
+          reason: 'weight adjustment',
+          created_at: '2026-12-14T00:05:00.000Z',
+          processed_at: '2026-12-14T01:05:00.000Z',
+        },
+      ],
+    });
+    const detail = await service.detail(CUSTOMER, ORDER_ID);
+    expect(detail.paymentSummary).toEqual({
+      method: 'wallet',
+      status: 'partially_refunded',
+      total: '200.00',
+      paidAmount: '250.00',
+      refundedAmount: '50.00',
+      pendingRefundAmount: '0.00',
+      netPaidAmount: '200.00',
+      amountDue: '0.00',
+      paidByMethod: { cod: '0.00', wallet: '250.00', esewa: '0.00', khalti: '0.00' },
+    });
+    expect(detail.refunds[0]).toMatchObject({
+      paymentId: '99999999-9999-4999-8999-999999999996',
+      method: 'wallet',
+      destination: 'wallet',
+    });
+  });
+
+  it('builds the fresh cart at snapshot-baseline prices and audits the replacement', async () => {
+    const { service, cart, audit } = build({ replacedCartId: CART_ID });
+    const result = await service.reorder(CUSTOMER, ORDER_ID, { ip: '198.51.100.1' });
+    expect(result).toMatchObject({
+      sourceOrderId: ORDER_ID,
+      storeId: STORE_ID,
+      replacedExistingCart: true,
+      addedItemCount: 1,
+      skippedItems: [],
+      itemCount: 1,
+    });
+    // The line handed to the cart carries the source snapshot
+    // price (90) as its flag baseline, not today's price (100).
+    expect(cart.replaceWithReorderLines).toHaveBeenCalledWith(
+      expect.anything(),
+      CUSTOMER.id,
+      STORE_ID,
+      [{ variantId: VARIANT_ID, quantity: '2.000', unitPriceAtAdd: '90.00' }],
+    );
+    expect(result.items[0]).toMatchObject({ unitPriceAtAdd: '90.00', priceChanged: true });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'order.reorder',
+        entityType: 'order',
+        entityId: ORDER_ID,
+        data: expect.objectContaining({
+          replacedCartId: CART_ID,
+          addedItemCount: 1,
+          skippedItemCount: 0,
+          replacementOrder: false,
+        }),
+      }),
+    );
+  });
+
+  it('skips unavailable lines with reasons and still lands the rest', async () => {
+    const otherVariant = '66666666-6666-4666-8666-666666666667';
+    const thirdVariant = '66666666-6666-4666-8666-666666666668';
+    const { service, cart } = build({
+      reorderSource: reorderSource({
+        status: 'cancelled',
+        lines: [
+          reorderLine(),
+          reorderLine({ variant_id: otherVariant, is_live: false, available_units: '5' }),
+          reorderLine({ variant_id: thirdVariant, available_units: '1.5' }),
+        ],
+      }),
+    });
+    const result = await service.reorder(CUSTOMER, ORDER_ID);
+    expect(result.addedItemCount).toBe(1);
+    expect(result.skippedItems).toEqual([
+      expect.objectContaining({
+        variantId: otherVariant,
+        reason: 'variant_unavailable',
+        availableUnits: '0',
+        quantity: '2.000',
+        originalUnitPrice: '90.00',
+        currentUnitPrice: '100.00',
+      }),
+      expect.objectContaining({
+        variantId: thirdVariant,
+        reason: 'insufficient_stock',
+        availableUnits: '1.5',
+      }),
+    ]);
+    expect(cart.replaceWithReorderLines).toHaveBeenCalledOnce();
+  });
+
+  it('all-skipped writes nothing, leaves the existing cart, audits nothing', async () => {
+    const { service, cart, audit } = build({
+      existingCartItems: 3,
+      reorderSource: reorderSource({
+        status: 'delivered',
+        lines: [reorderLine({ store_live: false, is_live: false })],
+      }),
+    });
+    const result = await service.reorder(CUSTOMER, ORDER_ID);
+    expect(result).toMatchObject({
+      addedItemCount: 0,
+      replacedExistingCart: false,
+      itemCount: 3,
+    });
+    expect(result.skippedItems[0]?.reason).toBe('store_unavailable');
+    expect(cart.replaceWithReorderLines).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('a replacement order reorders its claimed quantities as a priced cart', async () => {
+    const { service, audit } = build({
+      reorderSource: reorderSource({
+        status: 'delivered',
+        replacement_return_id: '99999999-9999-4999-8999-999999999995',
+        lines: [reorderLine({ quantity: '0.500', unit_price: '100.00' })],
+      }),
+    });
+    const result = await service.reorder(CUSTOMER, ORDER_ID);
+    expect(result.addedItemCount).toBe(1);
+    expect(result.items[0]).toMatchObject({ quantity: '0.500', priceChanged: false });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({ replacementOrder: true }),
+      }),
+    );
+  });
+
+  it('foreign, missing and malformed source ids are one 404; a rider is 403', async () => {
+    const { service, cart } = build({ reorderSource: null });
+    expect((await codeOf(service.reorder(CUSTOMER, ORDER_ID))).code).toBe('NOT_FOUND');
+    expect((await codeOf(service.reorder(CUSTOMER, 'not-a-uuid'))).code).toBe('NOT_FOUND');
+    expect((await codeOf(service.reorder(RIDER, ORDER_ID))).code).toBe('FORBIDDEN');
+    expect(cart.replaceWithReorderLines).not.toHaveBeenCalled();
   });
 });

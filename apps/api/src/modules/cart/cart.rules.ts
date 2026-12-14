@@ -137,3 +137,62 @@ export function cartTotals(lines: ReadonlyArray<{ currentUnitPrice: string; quan
     lineTotals: lineTotals.map(formatPaisa),
   };
 }
+
+/**
+ * Reorder line judgement (T5.07), phase5-notes §7. A source-order
+ * line is added to the fresh cart only when a plain cart add of the
+ * same quantity would be admitted today — live store/variant,
+ * quantity rules, stock covering the **ordered** quantity — and is
+ * otherwise skipped with a reason the client can render. The
+ * alternatives were rejected deliberately: clamping to the
+ * available stock silently changes how much food (and money) the
+ * customer asked for and can land under the variant minimum or off
+ * its step; adding an uncheckoutable line defers the refusal to
+ * checkout, where it blocks the whole order instead of one line.
+ * `insufficient_stock` therefore skips the line whole and reports
+ * `availableUnits`, so the client may offer the smaller quantity
+ * as its own explicit add.
+ */
+export type ReorderSkipReason =
+  | 'store_unavailable'
+  | 'variant_unavailable'
+  | 'out_of_stock'
+  | 'insufficient_stock'
+  | 'quantity_not_orderable'
+  | 'cart_limit_reached';
+
+export interface ReorderLineFacts extends VariantQtyRules {
+  /** The source order's store is still approved and not deleted. */
+  store_live: boolean;
+  /** Variant + product + store live (the catalog definition). */
+  is_live: boolean;
+  /** The variant is still sold by the source order's store. */
+  variant_store_matches: boolean;
+  available_units: string;
+}
+
+/**
+ * The reason a reorder line cannot be added, or null when it can.
+ * Judged in a fixed order — store, variant, quantity rules, stock —
+ * so a line failing several checks reports the most fundamental
+ * one (a suspended store's lines all say `store_unavailable`, not
+ * a stock story). The cart-line cap is the caller's, judged last
+ * among addable lines.
+ */
+export function reorderSkipReason(
+  quantityMilli: bigint,
+  facts: ReorderLineFacts,
+): ReorderSkipReason | null {
+  if (!facts.store_live) return 'store_unavailable';
+  if (!facts.is_live || !facts.variant_store_matches) return 'variant_unavailable';
+  try {
+    validateCartQuantity(quantityMilli, facts, null);
+  } catch {
+    return 'quantity_not_orderable';
+  }
+  const available = quantityToMilli(facts.available_units);
+  if (quantityMilli > available) {
+    return available === 0n ? 'out_of_stock' : 'insufficient_stock';
+  }
+  return null;
+}

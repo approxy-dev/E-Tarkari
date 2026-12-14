@@ -377,6 +377,9 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/stores/{id}/returns/{returnId}/schedule-pickup': 404,
   'POST /api/v1/stores/{id}/returns/{returnId}/receive': 404,
   'POST /api/v1/stores/{id}/returns/{returnId}/complete': 404,
+  // T5.07 reorder (customer only). No body is the whole request;
+  // the dummy order is nobody's (404).
+  'POST /api/v1/me/orders/{id}/reorder': 404,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */

@@ -136,7 +136,9 @@ export const CartItemSchema = registry.register(
         .describe(
           'The variant price when the line was first added, NPR decimal ' +
             'string. Increments and quantity edits keep this snapshot; ' +
-            'removing and re-adding takes a fresh one.',
+            'removing and re-adding takes a fresh one. A reorder line ' +
+            '(T5.07) instead carries the source order’s snapshot unit ' +
+            'price, so `priceChanged` means “moved since that order”.',
         ),
       currentUnitPrice: z
         .string()

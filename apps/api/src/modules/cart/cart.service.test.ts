@@ -374,3 +374,64 @@ describe('CartService.patchItem / removeItem / clear', () => {
     expect(none.abandonCart).not.toHaveBeenCalled();
   });
 });
+
+describe('CartService reorder mechanics (T5.07)', () => {
+  const client = { query: async () => ({ rows: [], rowCount: 0 }) } as never;
+
+  it('abandons the existing cart, inserts staggered snapshot lines, answers the view', async () => {
+    const fakes = build();
+    const otherVariant = '66666666-6666-4666-8666-666666666667';
+    const result = await fakes.service.replaceWithReorderLines(client, CUSTOMER.id, STORE_ID, [
+      { variantId: VARIANT_ID, quantity: '2.000', unitPriceAtAdd: '90.00' },
+      { variantId: otherVariant, quantity: '1.000', unitPriceAtAdd: '40.00' },
+    ]);
+    expect(result.replacedCartId).toBe(CART_ID);
+    expect(fakes.abandonCart).toHaveBeenCalledWith(expect.anything(), CART_ID);
+    expect(fakes.createCart).toHaveBeenCalledOnce();
+    // Snapshot prices ride in (the priceChanged baseline) and the
+    // stagger preserves source line order in the view.
+    expect(fakes.insertLine).toHaveBeenNthCalledWith(
+      1,
+      expect.anything(),
+      CART_ID,
+      VARIANT_ID,
+      '2.000',
+      '90.00',
+      0,
+    );
+    expect(fakes.insertLine).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      CART_ID,
+      otherVariant,
+      '1.000',
+      '40.00',
+      1,
+    );
+    expect(fakes.order).toEqual(['abandon', 'createCart', 'insertLine', 'insertLine', 'touch']);
+    expect(result.cart.cart?.id).toBe(CART_ID);
+  });
+
+  it('with no existing cart replaces nothing; currentEnvelope reads without writing', async () => {
+    const fresh = build({ activeCartId: null });
+    const result = await fresh.service.replaceWithReorderLines(client, CUSTOMER.id, STORE_ID, [
+      { variantId: VARIANT_ID, quantity: '1.000', unitPriceAtAdd: '90.00' },
+    ]);
+    expect(result.replacedCartId).toBeNull();
+    expect(fresh.abandonCart).not.toHaveBeenCalled();
+
+    const none = build({ view: null });
+    await expect(none.service.currentEnvelope(client, CUSTOMER.id, STORE_ID)).resolves.toEqual({
+      cart: null,
+      storeId: STORE_ID,
+      items: [],
+      subtotal: '0.00',
+      itemCount: 0,
+    });
+    const existing = build();
+    const envelope = await existing.service.currentEnvelope(client, CUSTOMER.id, STORE_ID);
+    expect(envelope.cart?.id).toBe(CART_ID);
+    expect(existing.createCart).not.toHaveBeenCalled();
+    expect(existing.abandonCart).not.toHaveBeenCalled();
+  });
+});

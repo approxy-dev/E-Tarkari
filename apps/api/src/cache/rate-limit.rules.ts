@@ -460,6 +460,14 @@ export const RATE_LIMITS = {
     limit: 60,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Reorder (T5.07): per user, sized like order placement — a
+   * real customer reorders a handful of times a day, and each
+   * call can abandon and rebuild a whole cart (up to 100 lines),
+   * so a loop churning carts is bounded. Separate bucket so
+   * reorder never spends the placement or cart-mutation budget.
+   */
+  orderReorder: { bucket: 'orderReorder', key: 'user', limit: 30, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

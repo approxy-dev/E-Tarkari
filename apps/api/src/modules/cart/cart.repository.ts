@@ -298,11 +298,16 @@ export class CartRepository {
     variantId: string,
     quantity: string,
     unitPriceAtAdd: string,
+    addedAtOffsetMs = 0,
   ): Promise<void> {
+    // `addedAtOffsetMs` (reorder, T5.07): lines inserted in one
+    // transaction share `now()`, so a bulk insert staggers
+    // `added_at` by line index to keep the view's first-added
+    // ordering the source order's line order instead of uuid order.
     await client.query(
-      `INSERT INTO cart_items (cart_id, variant_id, quantity, unit_price_at_add)
-       VALUES ($1, $2, $3, $4)`,
-      [cartId, variantId, quantity, unitPriceAtAdd],
+      `INSERT INTO cart_items (cart_id, variant_id, quantity, unit_price_at_add, added_at)
+       VALUES ($1, $2, $3, $4, now() + ($5::int * interval '1 millisecond'))`,
+      [cartId, variantId, quantity, unitPriceAtAdd, addedAtOffsetMs],
     );
   }
 

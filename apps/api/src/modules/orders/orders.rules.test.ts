@@ -13,6 +13,7 @@ import {
   orderDetailEtag,
   normalizeOfferCode,
   parseIdempotencyKey,
+  paymentSummary,
   sameFingerprint,
   type OrderFingerprint,
 } from './orders.rules.js';
@@ -239,5 +240,118 @@ describe('order detail ETag polling (T4.10)', () => {
     expect(ifNoneMatchMatches('not-a-tag', etag)).toBe(false);
     expect(ifNoneMatchMatches(undefined, etag)).toBe(false);
     expect(ifNoneMatchMatches('', etag)).toBe(false);
+  });
+});
+
+describe('payment summary (T5.07)', () => {
+  const amounts = (overrides: Record<string, unknown> = {}) => ({
+    paidAmount: '0.00',
+    refundedAmount: '0.00',
+    pendingRefundAmount: '0.00',
+    paidByMethod: { cod: '0.00', wallet: '0.00', esewa: '0.00', khalti: '0.00' },
+    ...overrides,
+  });
+
+  it('an unpaid COD order owes its total; a zero-total replacement owes nothing', () => {
+    expect(
+      paymentSummary({
+        method: 'cod',
+        status: 'pending',
+        orderStatus: 'pending',
+        total: '250.00',
+        amounts: amounts(),
+      }),
+    ).toMatchObject({ netPaidAmount: '0.00', amountDue: '250.00' });
+    expect(
+      paymentSummary({
+        method: 'cod',
+        status: 'pending',
+        orderStatus: 'pending',
+        total: '0.00',
+        amounts: amounts(),
+      }).amountDue,
+    ).toBe('0.00');
+  });
+
+  it('wallet paid then partially refunded: net is what stayed paid, due floors at zero', () => {
+    // Weight adjustment: paid 250, total fell to 200, 50 refunded.
+    const summary = paymentSummary({
+      method: 'wallet',
+      status: 'partially_refunded',
+      orderStatus: 'delivered',
+      total: '200.00',
+      amounts: amounts({
+        paidAmount: '250.00',
+        refundedAmount: '50.00',
+        paidByMethod: { cod: '0.00', wallet: '250.00', esewa: '0.00', khalti: '0.00' },
+      }),
+    });
+    expect(summary).toMatchObject({
+      paidAmount: '250.00',
+      refundedAmount: '50.00',
+      netPaidAmount: '200.00',
+      amountDue: '0.00',
+    });
+    // Refund still pending: net still counts the capture, due is
+    // zero rather than negative, pending carries the story.
+    expect(
+      paymentSummary({
+        method: 'wallet',
+        status: 'paid',
+        orderStatus: 'ready_for_pickup',
+        total: '200.00',
+        amounts: amounts({ paidAmount: '250.00', pendingRefundAmount: '50.00' }),
+      }),
+    ).toMatchObject({ netPaidAmount: '250.00', amountDue: '0.00', pendingRefundAmount: '50.00' });
+  });
+
+  it('a cancelled/rejected order owes nothing, refunded or not', () => {
+    for (const orderStatus of ['cancelled', 'rejected']) {
+      expect(
+        paymentSummary({
+          method: 'wallet',
+          status: 'refunded',
+          orderStatus,
+          total: '250.00',
+          amounts: amounts({ paidAmount: '250.00', refundedAmount: '250.00' }),
+        }),
+      ).toMatchObject({ netPaidAmount: '0.00', amountDue: '0.00' });
+      // Refund not yet processed: still no obligation to pay again.
+      expect(
+        paymentSummary({
+          method: 'wallet',
+          status: 'paid',
+          orderStatus,
+          total: '250.00',
+          amounts: amounts({ paidAmount: '250.00', pendingRefundAmount: '250.00' }),
+        }).amountDue,
+      ).toBe('0.00');
+    }
+  });
+
+  it('a return refund after delivery does not re-open a debt', () => {
+    // Total stands at what was charged; 50 came back for returned
+    // goods. Net fell, but nothing is owed again.
+    expect(
+      paymentSummary({
+        method: 'wallet',
+        status: 'partially_refunded',
+        orderStatus: 'delivered',
+        total: '250.00',
+        amounts: amounts({ paidAmount: '250.00', refundedAmount: '50.00' }),
+      }),
+    ).toMatchObject({ netPaidAmount: '200.00', amountDue: '0.00' });
+  });
+
+  it('a part-paid order owes the remainder', () => {
+    expect(
+      paymentSummary({
+        method: 'esewa',
+        status: 'pending',
+        orderStatus: 'pending',
+        total: '250.00',
+        amounts: amounts({ paidAmount: '100.00' }),
+      }).amountDue,
+    ).toBe('150.00');
   });
 });
