@@ -25,6 +25,7 @@ import { DevicesModule } from './modules/devices/devices.module.js';
 import { NotificationsInboxModule } from './modules/notifications/notifications.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
+import { DefaultImagesModule } from './modules/default-images/default-images.module.js';
 import { StoresModule } from './modules/stores/stores.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { BannersModule } from './modules/banners/banners.module.js';
@@ -106,6 +107,8 @@ import { ObservabilityModule } from './observability/observability.module.js';
     // T3.02. Object-storage upload grants (local disk in development,
     // S3-compatible stub for production) and the public file route.
     UploadsModule,
+    // System default-image library (owner picks by item name, or uploads own photo).
+    DefaultImagesModule,
     // T3.03. Store lifecycle + staff provisioning.
     StoresModule,
     // T3.05. Categories: admin CRUD + the public tree.

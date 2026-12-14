@@ -231,6 +231,12 @@ export interface paths {
   "/api/v1/categories": {
     get: operations["getCategoryTree"];
   };
+  "/api/v1/default-images": {
+    get: operations["listDefaultImages"];
+  };
+  "/api/v1/default-images/{kind}/{file}": {
+    get: operations["getDefaultImageFile"];
+  };
   "/api/v1/me": {
     get: operations["getProfile"];
     delete: operations["deleteAccount"];
@@ -2269,6 +2275,10 @@ export interface components {
      * One category (admin view; inactive categories included).
      */
     CategoryResponse: {
+      /**
+       * System default-image slug, when the image is a system default.
+       */
+      defaultImage: string | null;
       id: string;
       /**
        * Storage key of the attached image upload, when one is attached.
@@ -2818,6 +2828,10 @@ export interface components {
      */
     CreateCategoryBody: {
       /**
+       * Slug of a system default image of kind `categories` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      defaultImage?: string | null;
+      /**
        * fileKey of the caller's own confirmed `category_image` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
        */
       imageFileKey?: string | null;
@@ -2977,6 +2991,10 @@ export interface components {
        * Category the product belongs to, or `null`/omitted for uncategorized. The category must exist and be active — including every ancestor — or the write is 422 (`category_not_found` / `category_inactive`). On PATCH, omitting the field leaves the category unchanged (even if it has since been deactivated); `null` uncategorizes.
        */
       categoryId?: string | null;
+      /**
+       * Slug of a system default image of kind `products` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      defaultImage?: string | null;
       descriptionEn?: string | null;
       descriptionNe?: string | null;
       /**
@@ -3178,6 +3196,10 @@ export interface components {
        */
       avgPrepMinutes?: number;
       /**
+       * Slug of a system default image of kind `store` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      bannerDefaultImage?: string | null;
+      /**
        * fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
        */
       bannerFileKey?: string | null;
@@ -3196,6 +3218,10 @@ export interface components {
        * Latitude, within Nepal (26.3 to 30.5).
        */
       latitude: number;
+      /**
+       * Slug of a system default image of kind `store` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      logoDefaultImage?: string | null;
       /**
        * fileKey of the caller's own confirmed `store_logo` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
        */
@@ -3363,6 +3389,26 @@ export interface components {
        * Page size, default 20, clamped to 1–100.
        */
       limit?: number | null;
+    };
+    DefaultImage: {
+      /**
+       * Search terms incl. romanized Nepali, e.g. ["golbheda", "tamatar", "tomato"].
+       */
+      keywords: Array<string>;
+      kind: "products" | "categories" | "store";
+      nameEn: string;
+      nameNe: string;
+      /**
+       * Selection value sent as `defaultImage`, e.g. "tomato".
+       */
+      slug: string;
+      /**
+       * Relative URL path; resolve against the API origin to display.
+       */
+      url: string;
+    };
+    DefaultImageList: {
+      items: Array<components["schemas"]["DefaultImage"]>;
     };
     /**
      * The delivery point, within Nepal.
@@ -5172,6 +5218,10 @@ export interface components {
        * ISO 8601 timestamp.
        */
       createdAt: string;
+      /**
+       * System default-image slug when the main image is a system default, else null.
+       */
+      defaultImage: string | null;
       descriptionEn: string | null;
       descriptionNe: string | null;
       extraImages: Array<{
@@ -7300,6 +7350,10 @@ export interface components {
        */
       approvedBy: string | null;
       avgPrepMinutes: number;
+      /**
+       * System default-image slug for the banner, when it is a system default.
+       */
+      bannerDefaultImage: string | null;
       bannerFileKey: string | null;
       /**
        * Public URL of the banner, when one is set.
@@ -7324,6 +7378,10 @@ export interface components {
       id: string;
       isOpen: boolean;
       latitude: number;
+      /**
+       * System default-image slug for the logo, when it is a system default.
+       */
+      logoDefaultImage: string | null;
       /**
        * Storage key of the attached logo upload, when one is attached.
        */
@@ -7713,6 +7771,10 @@ export interface components {
      */
     UpdateCategoryBody: {
       /**
+       * Slug of a system default image of kind `categories` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      defaultImage?: string | null;
+      /**
        * fileKey of the caller's own confirmed `category_image` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
        */
       imageFileKey?: string | null;
@@ -7886,6 +7948,10 @@ export interface components {
        * Category the product belongs to, or `null`/omitted for uncategorized. The category must exist and be active — including every ancestor — or the write is 422 (`category_not_found` / `category_inactive`). On PATCH, omitting the field leaves the category unchanged (even if it has since been deactivated); `null` uncategorizes.
        */
       categoryId?: string | null;
+      /**
+       * Slug of a system default image of kind `products` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      defaultImage?: string | null;
       descriptionEn?: string | null;
       descriptionNe?: string | null;
       /**
@@ -8009,6 +8075,10 @@ export interface components {
        */
       avgPrepMinutes?: number;
       /**
+       * Slug of a system default image of kind `store` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      bannerDefaultImage?: string | null;
+      /**
        * fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
        */
       bannerFileKey?: string | null;
@@ -8031,6 +8101,10 @@ export interface components {
        * Latitude, within Nepal (26.3 to 30.5).
        */
       latitude?: number;
+      /**
+       * Slug of a system default image of kind `store` from `GET /default-images` (e.g. "tomato"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.
+       */
+      logoDefaultImage?: string | null;
       /**
        * fileKey of the caller's own confirmed `store_logo` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH.
        */
@@ -15545,6 +15619,54 @@ export interface operations {
     };
   };
   /**
+   * One system default image file
+   *
+   * Serves exactly the manifest files (`<slug>.webp`); anything else is 404. Immutable cache headers.
+   */
+  getDefaultImageFile: {
+    parameters: {
+      path: {
+        /**
+         * File name from the manifest URL, e.g. "tomato.webp".
+         */
+        file: string;
+        /**
+         * Image kind.
+         */
+        kind: "products" | "categories" | "store";
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The WebP image bytes.
+       */
+      200: {
+        content: {
+          "image/webp": string;
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Quote delivery to a point
    *
    * Public for approved stores (anonymous shoppers quote before login); a pending, suspended, closed or missing store is the same 404. The verdict is always 200: `serviceable` plus `reason` (`out_of_range` / `no_fee_tier` / `store_closed`), distance, fee and minimum order. A covering active zone prices before tiers; a zone does not extend the delivery radius.
@@ -19110,6 +19232,50 @@ export interface operations {
       403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * System default-image library
+   *
+   * Curated images a store owner/admin can pick by item name (English, Nepali, romanized keywords) instead of uploading a photo. Public: the same library for everyone, and catalog imagery must load for anonymous shoppers. Optionally narrow with `?kind=`.
+   */
+  listDefaultImages: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Narrow to one kind.
+         */
+        kind?: "products" | "categories" | "store";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The library (or one kind of it).
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["DefaultImageList"];
         };
       };
       /**
@@ -26124,6 +26290,7 @@ export const OPERATION_ROUTES = {
   getAppSupport: { method: "GET", path: "/api/v1/app/support" },
   getCart: { method: "GET", path: "/api/v1/me/cart" },
   getCategoryTree: { method: "GET", path: "/api/v1/categories" },
+  getDefaultImageFile: { method: "GET", path: "/api/v1/default-images/{kind}/{file}" },
   getDeliveryQuote: { method: "GET", path: "/api/v1/stores/{id}/delivery-quote" },
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
@@ -26175,6 +26342,7 @@ export const OPERATION_ROUTES = {
   listAdminSettlements: { method: "GET", path: "/api/v1/admin/settlements" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
   listCarts: { method: "GET", path: "/api/v1/me/carts" },
+  listDefaultImages: { method: "GET", path: "/api/v1/default-images" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listFavorites: { method: "GET", path: "/api/v1/me/favorites" },

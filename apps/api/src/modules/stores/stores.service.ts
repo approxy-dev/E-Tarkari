@@ -16,9 +16,16 @@ import type {
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import type { UploadPurpose } from '../../storage/upload-policy.js';
 import { OwnershipService, ownershipFailure } from '../ownership/ownership.service.js';
+import { mergeImageSelection } from '../default-images/default-image-selection.js';
+import { defaultImageSlugOf } from '../default-images/default-images.manifest.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import { RESERVED_SLUGS, slugCandidate, slugifyStoreName } from './slug.js';
-import { StoresRepository, type StoreRow, type StoreStaffRow } from './stores.repository.js';
+import {
+  StoresRepository,
+  type StoreFields,
+  type StoreRow,
+  type StoreStaffRow,
+} from './stores.repository.js';
 
 /**
  * Store lifecycle + staff provisioning (T3.03).
@@ -92,7 +99,13 @@ export class StoresService {
           await this.assertImages(caller, body, client);
           const slug = await this.resolveCreateSlug(client, body);
           const commissionRate = await this.repo.defaultCommissionRate(client);
-          return this.repo.insert(client, caller.id, body, slug, commissionRate);
+          return this.repo.insert(
+            client,
+            caller.id,
+            mergedStoreImageFields(body),
+            slug,
+            commissionRate,
+          );
         });
         return this.toStore(row, caller);
       } catch (error) {
@@ -156,7 +169,12 @@ export class StoresService {
       }
       await this.assertImages(caller, body, client);
 
-      const updated = await this.repo.update(client, storeId, caller.id, body);
+      const updated = await this.repo.update(
+        client,
+        storeId,
+        caller.id,
+        mergedStoreImageFields(body),
+      );
       if (updated === null) ownershipFailure();
 
       // The trigger audits the patch itself when a watched column
@@ -435,6 +453,35 @@ export class StoresService {
   }
 }
 
+/**
+ * Logo/banner may each be the owner's uploaded photo or a system
+ * default image (never both); merge into the stored values.
+ */
+function mergedStoreImageFields(
+  body: CreateStoreBody | UpdateStoreBody,
+): StoreFields &
+  Pick<CreateStoreBody, 'nameEn' | 'nameNe' | 'phone' | 'addressText' | 'latitude' | 'longitude'> {
+  const { logoDefaultImage, bannerDefaultImage, ...rest } = body;
+  const logo = mergeImageSelection({
+    kind: 'store',
+    defaultField: 'logoDefaultImage',
+    fileKey: body.logoFileKey,
+    defaultImage: logoDefaultImage,
+  });
+  const banner = mergeImageSelection({
+    kind: 'store',
+    defaultField: 'bannerDefaultImage',
+    fileKey: body.bannerFileKey,
+    defaultImage: bannerDefaultImage,
+  });
+  return {
+    ...rest,
+    ...(logo !== undefined ? { logoFileKey: logo } : {}),
+    ...(banner !== undefined ? { bannerFileKey: banner } : {}),
+  } as StoreFields &
+    Pick<CreateStoreBody, 'nameEn' | 'nameNe' | 'phone' | 'addressText' | 'latitude' | 'longitude'>;
+}
+
 function myRole(row: StoreRow, caller: AuthenticatedUser): StoreMyRole {
   if (row.owner_id === caller.id) return 'owner';
   if (row.staff_role !== null) return row.staff_role;
@@ -475,6 +522,8 @@ export function toStoreResponse(
     logoUrl: logo.url,
     bannerFileKey: banner.fileKey,
     bannerUrl: banner.url,
+    logoDefaultImage: defaultImageSlugOf(row.logo_url),
+    bannerDefaultImage: defaultImageSlugOf(row.banner_url),
     registrationNumber: row.registration_number,
     status: row.status,
     approvedBy: row.approved_by,

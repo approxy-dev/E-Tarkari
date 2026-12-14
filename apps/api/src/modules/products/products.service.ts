@@ -19,6 +19,8 @@ import type {
 } from '../../openapi/schemas/products.schema.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import { ownershipFailure } from '../ownership/ownership.service.js';
+import { mergeImageSelection } from '../default-images/default-image-selection.js';
+import { defaultImageSlugOf } from '../default-images/default-images.manifest.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
   ProductsRepository,
@@ -116,8 +118,16 @@ export class ProductsService {
         throw new AppError('PRODUCT_NAME_TAKEN');
       }
       await this.assertImages(caller, body.imageFileKey, body.extraImageFileKeys, client);
+      const { defaultImage: _defaultImage, ...fields } = body;
       const created = await this.repo.insert(client, store.id, {
-        ...body,
+        ...fields,
+        imageFileKey:
+          mergeImageSelection({
+            kind: 'products',
+            defaultField: 'defaultImage',
+            fileKey: body.imageFileKey,
+            defaultImage: body.defaultImage,
+          }) ?? null,
         sortOrder: body.sortOrder ?? (await this.repo.nextSortOrder(client, store.id)),
       });
       await this.audit.record(client, {
@@ -179,9 +189,19 @@ export class ProductsService {
         body.returnWindowHours ?? current.return_window_hours,
       );
       await this.assertImages(caller, body.imageFileKey, body.extraImageFileKeys, client);
-      assertNoMergedDuplicateImage(current, body);
+      const imageValue = mergeImageSelection({
+        kind: 'products',
+        defaultField: 'defaultImage',
+        fileKey: body.imageFileKey,
+        defaultImage: body.defaultImage,
+      });
+      assertNoMergedDuplicateImage(current, body, imageValue);
 
-      const fields: ProductFields = { ...body };
+      const { defaultImage: _defaultImage, ...rest } = body;
+      const fields: ProductFields = {
+        ...rest,
+        ...(imageValue !== undefined ? { imageFileKey: imageValue } : {}),
+      };
       const updated = await this.repo.update(client, store.id, productId, fields);
 
       const changed = changedFields(current, updated);
@@ -402,6 +422,7 @@ export class ProductsService {
       searchKeywords: row.search_keywords,
       imageFileKey: image.fileKey,
       imageUrl: image.url,
+      defaultImage: defaultImageSlugOf(row.image_url),
       extraImages: storedExtraImages(row).map((stored) => {
         const fields = this.imageFields(stored);
         return { fileKey: fields.fileKey, url: fields.url as string };
@@ -473,8 +494,12 @@ function assertClaimWindow(
  * (extras repeating the current main image, or a new main image
  * already among the extras).
  */
-function assertNoMergedDuplicateImage(current: ProductRow, body: UpdateProductBody): void {
-  const main = body.imageFileKey !== undefined ? body.imageFileKey : current.image_url;
+function assertNoMergedDuplicateImage(
+  current: ProductRow,
+  body: UpdateProductBody,
+  imageValue: string | null | undefined,
+): void {
+  const main = imageValue !== undefined ? imageValue : current.image_url;
   const extras = body.extraImageFileKeys ?? storedExtraImages(current);
   if (main !== null && extras.includes(main)) {
     throw Errors.validation([

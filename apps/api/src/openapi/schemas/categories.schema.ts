@@ -1,5 +1,6 @@
 import { registry, z } from '../registry.js';
 import { slugSchema } from './common.schema.js';
+import { defaultImageField } from './default-images.schema.js';
 
 /**
  * Category schemas (T3.05): admin CRUD under `/admin/categories` and
@@ -84,6 +85,7 @@ export const CreateCategoryBodySchema = registry.register(
             'the public tree but visible to admins.',
         }),
       imageFileKey: imageFileKeySchema,
+      defaultImage: defaultImageField('categories'),
     })
     .strict()
     .openapi({
@@ -107,6 +109,7 @@ export const UpdateCategoryBodySchema = registry.register(
       sortOrder: sortOrderSchema,
       isActive: z.boolean().optional(),
       imageFileKey: imageFileKeySchema,
+      defaultImage: defaultImageField('categories'),
     })
     .strict()
     .superRefine((body, ctx) => {
@@ -185,6 +188,10 @@ export const CategoryResponseSchema = registry.register(
         .nullable()
         .describe('Storage key of the attached image upload, when one is attached.'),
       imageUrl: z.string().nullable().describe('Public URL of the image, when one is set.'),
+      defaultImage: z
+        .string()
+        .nullable()
+        .describe('System default-image slug, when the image is a system default.'),
     })
     .openapi({
       description: 'One category (admin view; inactive categories included).',

@@ -2,6 +2,7 @@ import { NEPAL_BOUNDS } from '@etarkari/shared/constants';
 import { phoneSchema } from '../../auth/phone.schema.js';
 import { registry, z } from '../registry.js';
 import { slugSchema } from './common.schema.js';
+import { defaultImageField } from './default-images.schema.js';
 
 /**
  * Store lifecycle + staff schemas (T3.03).
@@ -121,6 +122,8 @@ const storeFields = {
   longitude: longitudeSchema,
   logoFileKey: fileKeySchema('store_logo'),
   bannerFileKey: fileKeySchema('store_banner'),
+  logoDefaultImage: defaultImageField('store'),
+  bannerDefaultImage: defaultImageField('store'),
   registrationNumber: optionalText(50),
   minOrderAmount: moneySchema.optional(),
   freeDeliveryAbove: moneySchema.nullable().optional(),
@@ -229,6 +232,14 @@ export const StoreResponseSchema = registry.register(
       logoUrl: z.string().nullable().describe('Public URL of the logo, when one is set.'),
       bannerFileKey: z.string().nullable(),
       bannerUrl: z.string().nullable().describe('Public URL of the banner, when one is set.'),
+      logoDefaultImage: z
+        .string()
+        .nullable()
+        .describe('System default-image slug for the logo, when it is a system default.'),
+      bannerDefaultImage: z
+        .string()
+        .nullable()
+        .describe('System default-image slug for the banner, when it is a system default.'),
       registrationNumber: z.string().nullable(),
       status: z.enum(['pending', 'approved', 'suspended', 'closed']),
       approvedBy: z

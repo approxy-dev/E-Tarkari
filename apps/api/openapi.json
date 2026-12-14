@@ -41,6 +41,10 @@
       "description": "Object-storage upload grants and public files."
     },
     {
+      "name": "default-images",
+      "description": "System default-image library owners pick from by item name."
+    },
+    {
       "name": "stores",
       "description": "Store lifecycle, staff provisioning and operations config."
     },
@@ -4147,6 +4151,13 @@
               "null"
             ],
             "description": "Public URL of the image, when one is set."
+          },
+          "defaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System default-image slug, when the image is a system default."
           }
         },
         "required": [
@@ -4158,7 +4169,8 @@
           "sortOrder",
           "isActive",
           "imageFileKey",
-          "imageUrl"
+          "imageUrl",
+          "defaultImage"
         ],
         "description": "One category (admin view; inactive categories included).",
         "additionalProperties": false
@@ -5394,6 +5406,16 @@
             "minLength": 1,
             "maxLength": 255,
             "description": "fileKey of the caller's own confirmed `category_image` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "defaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `categories` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "leafy-greens"
           }
         },
         "required": [
@@ -5707,6 +5729,16 @@
             "minLength": 1,
             "maxLength": 255,
             "description": "fileKey of the caller's own confirmed `product_image` upload (the main image). Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "defaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `products` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "tomato"
           },
           "extraImageFileKeys": {
             "type": "array",
@@ -6243,6 +6275,26 @@
             "maxLength": 255,
             "description": "fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
           },
+          "logoDefaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `store` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "store-banner"
+          },
+          "bannerDefaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `store` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "store-banner"
+          },
           "registrationNumber": {
             "type": [
               "string",
@@ -6593,6 +6645,64 @@
         },
         "additionalProperties": false,
         "description": "Keyset pagination query."
+      },
+      "DefaultImage": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Selection value sent as `defaultImage`, e.g. \"tomato\"."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "products",
+              "categories",
+              "store"
+            ]
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameNe": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Search terms incl. romanized Nepali, e.g. [\"golbheda\", \"tamatar\", \"tomato\"]."
+          },
+          "url": {
+            "type": "string",
+            "description": "Relative URL path; resolve against the API origin to display."
+          }
+        },
+        "required": [
+          "slug",
+          "kind",
+          "nameEn",
+          "nameNe",
+          "keywords",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "DefaultImageList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DefaultImage"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
       },
       "DeliveryQuoteQuery": {
         "type": "object",
@@ -10559,6 +10669,13 @@
             ],
             "description": "Public URL of the main image, when one is set."
           },
+          "defaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System default-image slug when the main image is a system default, else null."
+          },
           "extraImages": {
             "type": "array",
             "items": {
@@ -10703,6 +10820,7 @@
           "searchKeywords",
           "imageFileKey",
           "imageUrl",
+          "defaultImage",
           "extraImages",
           "baseUnit",
           "isOrganic",
@@ -15501,6 +15619,20 @@
             ],
             "description": "Public URL of the banner, when one is set."
           },
+          "logoDefaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System default-image slug for the logo, when it is a system default."
+          },
+          "bannerDefaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "System default-image slug for the banner, when it is a system default."
+          },
           "registrationNumber": {
             "type": [
               "string",
@@ -15598,6 +15730,8 @@
           "logoUrl",
           "bannerFileKey",
           "bannerUrl",
+          "logoDefaultImage",
+          "bannerDefaultImage",
           "registrationNumber",
           "status",
           "approvedBy",
@@ -16355,6 +16489,16 @@
             "minLength": 1,
             "maxLength": 255,
             "description": "fileKey of the caller's own confirmed `category_image` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "defaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `categories` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "leafy-greens"
           }
         },
         "additionalProperties": false,
@@ -16669,6 +16813,16 @@
             "minLength": 1,
             "maxLength": 255,
             "description": "fileKey of the caller's own confirmed `product_image` upload (the main image). Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "defaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `products` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "tomato"
           },
           "extraImageFileKeys": {
             "type": "array",
@@ -17014,6 +17168,26 @@
             "minLength": 1,
             "maxLength": 255,
             "description": "fileKey of the caller's own confirmed `store_banner` upload. Another user's, an unconfirmed or a wrong-purpose key is 422. `null` clears the image on PATCH."
+          },
+          "logoDefaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `store` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "store-banner"
+          },
+          "bannerDefaultImage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Slug of a system default image of kind `store` from `GET /default-images` (e.g. \"tomato\"), chosen instead of uploading a photo. Unknown slug or wrong kind is 422 (`unknown_default_image`); sending both a fileKey and a default image is 422 (`conflicting_image`). `null` clears the image on PATCH.",
+            "example": "store-banner"
           },
           "registrationNumber": {
             "type": [
@@ -25120,6 +25294,204 @@
         }
       }
     },
+    "/api/v1/default-images": {
+      "get": {
+        "operationId": "listDefaultImages",
+        "summary": "System default-image library",
+        "description": "Curated images a store owner/admin can pick by item name (English, Nepali, romanized keywords) instead of uploading a photo. Public: the same library for everyone, and catalog imagery must load for anonymous shoppers. Optionally narrow with `?kind=`.",
+        "tags": [
+          "default-images"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "products",
+                "categories",
+                "store"
+              ],
+              "description": "Narrow to one kind."
+            },
+            "required": false,
+            "description": "Narrow to one kind.",
+            "name": "kind",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The library (or one kind of it).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultImageList"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "items": [
+                        {
+                          "slug": "example-store",
+                          "kind": "products",
+                          "nameEn": "Example",
+                          "nameNe": "उदाहरण",
+                          "keywords": [
+                            "example"
+                          ],
+                          "url": "https://example.com/example"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/default-images/{kind}/{file}": {
+      "get": {
+        "operationId": "getDefaultImageFile",
+        "summary": "One system default image file",
+        "description": "Serves exactly the manifest files (`<slug>.webp`); anything else is 404. Immutable cache headers.",
+        "tags": [
+          "default-images"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "products",
+                "categories",
+                "store"
+              ],
+              "description": "Image kind."
+            },
+            "required": true,
+            "description": "Image kind.",
+            "name": "kind",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "File name from the manifest URL, e.g. \"tomato.webp\"."
+            },
+            "required": true,
+            "description": "File name from the manifest URL, e.g. \"tomato.webp\".",
+            "name": "file",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The WebP image bytes.",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stores": {
       "post": {
         "operationId": "createStore",
@@ -25191,6 +25563,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -25646,6 +26020,8 @@
                         "logoUrl": "https://example.com/example",
                         "bannerFileKey": "example/file-key",
                         "bannerUrl": "https://example.com/example",
+                        "logoDefaultImage": "example",
+                        "bannerDefaultImage": "example",
                         "registrationNumber": "EXAMPLE-0001",
                         "status": "pending",
                         "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -25819,6 +26195,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -26026,6 +26404,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -26450,6 +26830,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -26664,6 +27046,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -30730,7 +31114,8 @@
                       "sortOrder": 1,
                       "isActive": true,
                       "imageFileKey": "example/file-key",
-                      "imageUrl": "https://example.com/example"
+                      "imageUrl": "https://example.com/example",
+                      "defaultImage": "example"
                     }
                   }
                 }
@@ -30972,7 +31357,8 @@
                           "sortOrder": 1,
                           "isActive": true,
                           "imageFileKey": "example/file-key",
-                          "imageUrl": "https://example.com/example"
+                          "imageUrl": "https://example.com/example",
+                          "defaultImage": "example"
                         }
                       ],
                       "nextCursor": "example-cursor"
@@ -31168,7 +31554,8 @@
                       "sortOrder": 1,
                       "isActive": true,
                       "imageFileKey": "example/file-key",
-                      "imageUrl": "https://example.com/example"
+                      "imageUrl": "https://example.com/example",
+                      "defaultImage": "example"
                     }
                   }
                 }
@@ -31346,7 +31733,8 @@
                       "sortOrder": 1,
                       "isActive": true,
                       "imageFileKey": "example/file-key",
-                      "imageUrl": "https://example.com/example"
+                      "imageUrl": "https://example.com/example",
+                      "defaultImage": "example"
                     }
                   }
                 }
@@ -31579,7 +31967,8 @@
                       "sortOrder": 1,
                       "isActive": true,
                       "imageFileKey": "example/file-key",
-                      "imageUrl": "https://example.com/example"
+                      "imageUrl": "https://example.com/example",
+                      "defaultImage": "example"
                     }
                   }
                 }
@@ -31851,6 +32240,7 @@
                       "searchKeywords": "example",
                       "imageFileKey": "example/file-key",
                       "imageUrl": "https://example.com/example",
+                      "defaultImage": "example",
                       "extraImages": [
                         {
                           "fileKey": "example/file-key",
@@ -32171,6 +32561,7 @@
                           "searchKeywords": "example",
                           "imageFileKey": "example/file-key",
                           "imageUrl": "https://example.com/example",
+                          "defaultImage": "example",
                           "extraImages": [
                             {
                               "fileKey": "example/file-key",
@@ -32399,6 +32790,7 @@
                       "searchKeywords": "example",
                       "imageFileKey": "example/file-key",
                       "imageUrl": "https://example.com/example",
+                      "defaultImage": "example",
                       "extraImages": [
                         {
                           "fileKey": "example/file-key",
@@ -32596,6 +32988,7 @@
                       "searchKeywords": "example",
                       "imageFileKey": "example/file-key",
                       "imageUrl": "https://example.com/example",
+                      "defaultImage": "example",
                       "extraImages": [
                         {
                           "fileKey": "example/file-key",
@@ -37296,6 +37689,8 @@
                           "logoUrl": "https://example.com/example",
                           "bannerFileKey": "example/file-key",
                           "bannerUrl": "https://example.com/example",
+                          "logoDefaultImage": "example",
+                          "bannerDefaultImage": "example",
                           "registrationNumber": "EXAMPLE-0001",
                           "status": "pending",
                           "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -37527,6 +37922,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -37742,6 +38139,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -38030,6 +38429,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -38318,6 +38719,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",
@@ -38606,6 +39009,8 @@
                       "logoUrl": "https://example.com/example",
                       "bannerFileKey": "example/file-key",
                       "bannerUrl": "https://example.com/example",
+                      "logoDefaultImage": "example",
+                      "bannerDefaultImage": "example",
                       "registrationNumber": "EXAMPLE-0001",
                       "status": "pending",
                       "approvedBy": "00000000-0000-4000-8000-000000000000",

@@ -83,6 +83,8 @@ COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
 COPY packages/shared/package.json ./packages/shared/package.json
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY apps/api/package.json ./apps/api/package.json
+# System default-image library, served by the API (docs/default-images.md).
+COPY apps/api/assets ./apps/api/assets
 COPY db/migrations ./db/migrations
 # Reference seed only (T11.10): demo seeds deliberately stay out of the image.
 COPY db/seeds-reference ./db/seeds-reference

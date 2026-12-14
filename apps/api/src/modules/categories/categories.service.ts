@@ -19,6 +19,8 @@ import type {
 } from '../../openapi/schemas/categories.schema.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
 import { RESERVED_SLUGS, slugCandidate, slugifyCategoryName } from '../stores/slug.js';
+import { mergeImageSelection } from '../default-images/default-image-selection.js';
+import { defaultImageSlugOf } from '../default-images/default-images.manifest.js';
 import { UploadsService } from '../uploads/uploads.service.js';
 import {
   CategoriesRepository,
@@ -133,7 +135,13 @@ export class CategoriesService {
             parentId,
             sortOrder,
             isActive: body.isActive,
-            imageFileKey: body.imageFileKey ?? null,
+            imageFileKey:
+              mergeImageSelection({
+                kind: 'categories',
+                defaultField: 'defaultImage',
+                fileKey: body.imageFileKey,
+                defaultImage: body.defaultImage,
+              }) ?? null,
           });
           await this.audit.record(client, {
             actorUserId: caller.id,
@@ -237,7 +245,12 @@ export class CategoriesService {
         parentId: body.parentId,
         sortOrder: body.sortOrder,
         isActive: body.isActive,
-        imageFileKey: body.imageFileKey,
+        imageFileKey: mergeImageSelection({
+          kind: 'categories',
+          defaultField: 'defaultImage',
+          fileKey: body.imageFileKey,
+          defaultImage: body.defaultImage,
+        }),
       };
       const updated = await this.repo.update(client, id, fields);
 
@@ -403,6 +416,7 @@ export class CategoriesService {
       isActive: row.is_active,
       imageFileKey: image.fileKey,
       imageUrl: image.url,
+      defaultImage: defaultImageSlugOf(row.image_url),
     };
   }
 

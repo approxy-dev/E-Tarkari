@@ -1,6 +1,7 @@
 import { PRODUCT_UNITS } from '@etarkari/shared/enums';
 import { registry, z } from '../registry.js';
 import { VariantResponseSchema } from './variants.schema.js';
+import { defaultImageField } from './default-images.schema.js';
 
 /**
  * Product schemas (T3.06): store catalog CRUD under
@@ -125,6 +126,7 @@ const productFields = {
       'tamatar tomato"). Matched by the list `q` filter.',
   }),
   imageFileKey: imageFileKeySchema,
+  defaultImage: defaultImageField('products'),
   extraImageFileKeys: extraImageFileKeysSchema,
   isOrganic: z.boolean().optional(),
   origin: optionalText(100).openapi({
@@ -230,6 +232,7 @@ export const UpdateProductBodySchema = registry.register(
       descriptionNe: productFields.descriptionNe,
       searchKeywords: productFields.searchKeywords,
       imageFileKey: imageFileKeySchema,
+      defaultImage: defaultImageField('products'),
       extraImageFileKeys: extraImageFileKeysSchema,
       isOrganic: productFields.isOrganic,
       origin: productFields.origin,
@@ -354,6 +357,10 @@ export const ProductResponseSchema = registry.register(
         .nullable()
         .describe('Storage key of the attached main image upload, when one is attached.'),
       imageUrl: z.string().nullable().describe('Public URL of the main image, when one is set.'),
+      defaultImage: z
+        .string()
+        .nullable()
+        .describe('System default-image slug when the main image is a system default, else null.'),
       extraImages: z.array(productImageSchema),
       baseUnit: z.enum(PRODUCT_UNITS),
       isOrganic: z.boolean(),

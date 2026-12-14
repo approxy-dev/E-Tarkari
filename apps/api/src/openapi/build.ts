@@ -8,6 +8,7 @@ import { registerUsersPaths } from './paths/users.paths.js';
 import { registerAddressesPaths } from './paths/addresses.paths.js';
 import { registerDevicesPaths } from './paths/devices.paths.js';
 import { registerUploadsPaths } from './paths/uploads.paths.js';
+import { registerDefaultImagesPaths } from './paths/default-images.paths.js';
 import { registerStoreConfigPaths } from './paths/store-config.paths.js';
 import { registerStoresPaths } from './paths/stores.paths.js';
 import { registerStoreDiscoveryPaths } from './paths/store-discovery.paths.js';
@@ -133,6 +134,7 @@ function ensurePathsRegistered(): void {
   registerAddressesPaths(registry);
   registerDevicesPaths(registry);
   registerUploadsPaths(registry);
+  registerDefaultImagesPaths(registry);
   registerStoresPaths(registry);
   registerStoreConfigPaths(registry);
   registerStoreDiscoveryPaths(registry);
@@ -203,6 +205,10 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'devices', description: 'Push-token registration for the signed-in user.' },
       { name: 'notifications', description: 'The signed-in user’s notification inbox.' },
       { name: 'uploads', description: 'Object-storage upload grants and public files.' },
+      {
+        name: 'default-images',
+        description: 'System default-image library owners pick from by item name.',
+      },
       { name: 'stores', description: 'Store lifecycle, staff provisioning and operations config.' },
       { name: 'admin', description: 'Platform administration.' },
       { name: 'categories', description: 'The public category tree.' },
