@@ -296,10 +296,15 @@ function ProductDetail({
         busy={adding}
       />
       {(cartCounts[product.storeId] ?? 0) > 0 ? (
-        <Text style={styles.cartNote}>
-          {t('mobile.cartAtStore', { count: cartCounts[product.storeId] ?? 0 })}{' '}
-          {t('mobile.cartSavedNote')}
-        </Text>
+        <>
+          <Text style={styles.cartNote}>
+            {t('mobile.cartAtStore', { count: cartCounts[product.storeId] ?? 0 })}
+          </Text>
+          <SecondaryButton
+            label={t('web.cart.viewCart')}
+            onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
+          />
+        </>
       ) : null}
 
       {product.offers.length > 0 ? (

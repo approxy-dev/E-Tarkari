@@ -1,0 +1,263 @@
+import { useRouter, type Href } from 'expo-router';
+import { useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Card, CardTitle, CartLineRow, MoneyRow } from '../../../src/components/checkout-ui';
+import { EmptyState, ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
+import { InfoBanner, PrimaryButton, SecondaryButton } from '../../../src/components/ui';
+import { getApiClient } from '../../../src/lib/api';
+import { useApp } from '../../../src/lib/app-provider';
+import {
+  nonEmptyCarts,
+  priceChangedLines,
+  priceChangePending,
+  type CartLine,
+  type CartListItem,
+} from '../../../src/lib/checkout';
+import { useCustomer } from '../../../src/lib/customer-provider';
+import { formatCardMoney, localizedName } from '../../../src/lib/discovery';
+import { renderApiError } from '../../../src/lib/errors';
+import { formatCount } from '../../../src/lib/orders';
+import { theme } from '../../../src/lib/theme';
+
+/**
+ * Cart tab (T10.04): per-store carts in API order, line steppers
+ * on the min/max/step grid, remove, clear (confirmed inline),
+ * server stock/price-change warnings with price acknowledgement,
+ * and checkout per store. Every figure is the server's; mutations
+ * merge the whole-cart envelope back through the provider.
+ */
+export default function CartScreen() {
+  const { t, locale } = useApp();
+  const router = useRouter();
+  const {
+    carts,
+    cartsStatus,
+    cartsError,
+    refreshCarts,
+    applyCartResponse,
+    acknowledgedPrices,
+    acknowledgePrices,
+  } = useCustomer();
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyLineId, setBusyLineId] = useState<string | null>(null);
+  const [clearConfirmStoreId, setClearConfirmStoreId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
+
+  const usable = nonEmptyCarts(carts);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await refreshCarts();
+    } catch {
+      // The classified error is already in cartsError; a failed
+      // refresh keeps the carts on screen.
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const mutateLine = async (line: CartLine, action: () => Promise<unknown>, done?: string) => {
+    if (busyLineId !== null) return;
+    setBusyLineId(line.id);
+    setNotice(null);
+    try {
+      const response = (await action()) as Parameters<typeof applyCartResponse>[0];
+      applyCartResponse(response);
+      if (done !== undefined) setNotice({ message: done, isError: false });
+    } catch (error) {
+      setNotice({ message: renderApiError(error, locale).message, isError: true });
+      void refreshCarts().catch(() => undefined);
+    } finally {
+      setBusyLineId(null);
+    }
+  };
+
+  const clearCart = async (cart: CartListItem) => {
+    setBusyLineId(`clear-${cart.storeId}`);
+    setNotice(null);
+    try {
+      const response = await getApiClient().operations.clearCart({
+        query: { storeId: cart.storeId },
+      });
+      applyCartResponse(response);
+      setClearConfirmStoreId(null);
+      setNotice({ message: t('web.cart.cleared'), isError: false });
+    } catch (error) {
+      setNotice({ message: renderApiError(error, locale).message, isError: true });
+    } finally {
+      setBusyLineId(null);
+    }
+  };
+
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.title} accessibilityRole="header">
+        {t('web.cart.title')}
+      </Text>
+      <Notice notice={notice} />
+    </View>
+  );
+
+  if (cartsStatus === 'loading') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.body}>{header}</View>
+        <LoadingState label={t('web.cart.loading')} />
+      </View>
+    );
+  }
+  if (cartsStatus === 'error') {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.body}>{header}</View>
+        <ErrorState
+          title={t('web.cart.errorTitle')}
+          error={renderApiError(cartsError, locale)}
+          onRetry={() => void refresh()}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.body}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          tintColor={theme.primary}
+        />
+      }
+    >
+      {header}
+      {usable.length === 0 ? (
+        <EmptyState
+          title={t('web.cart.emptyTitle')}
+          body={t('web.cart.emptyDescription')}
+          actionLabel={t('web.cart.continueShopping')}
+          onAction={() => router.push('/(customer)/(tabs)/stores' as Href)}
+        />
+      ) : (
+        usable.map((cart) => {
+          const storeName = localizedName(cart.store.nameEn, cart.store.nameNe, locale);
+          const pricePending = priceChangePending(cart, acknowledgedPrices);
+          const changed = priceChangedLines(cart);
+          const storeUnavailable = cart.store.status !== 'approved';
+          return (
+            <View key={cart.storeId} style={styles.cartBlock}>
+              <View style={styles.storeRow}>
+                <Text style={styles.storeName} accessibilityRole="header">
+                  {storeName}
+                </Text>
+                <Text style={styles.storeMeta}>
+                  {t('web.cart.itemsCount', { count: formatCount(cart.itemCount, locale) })}
+                </Text>
+              </View>
+              {storeUnavailable || !cart.store.openNow ? (
+                <InfoBanner message={t('web.cart.storeUnavailable')} />
+              ) : null}
+              {cart.items.map((line) => (
+                <CartLineRow
+                  key={line.id}
+                  line={line}
+                  busy={busyLineId !== null}
+                  onStep={(quantity) =>
+                    void mutateLine(line, () =>
+                      getApiClient().operations.patchCartItem({
+                        path: { id: line.id },
+                        body: { quantity },
+                      }),
+                    )
+                  }
+                  onRemove={() =>
+                    void mutateLine(
+                      line,
+                      () => getApiClient().operations.removeCartItem({ path: { id: line.id } }),
+                      t('web.cart.removedItem', {
+                        name: localizedName(line.productNameEn, line.productNameNe, locale),
+                      }),
+                    )
+                  }
+                />
+              ))}
+
+              {pricePending ? (
+                <Card>
+                  <CardTitle title={t('web.cart.priceChangedTitle')} />
+                  <Text style={styles.note}>{t('web.cart.priceChangedDescription')}</Text>
+                  {changed.map((line) => (
+                    <Text key={line.id} style={styles.note}>
+                      {t('web.cart.priceChangedLine', {
+                        name: localizedName(line.productNameEn, line.productNameNe, locale),
+                        was: formatCardMoney(line.unitPriceAtAdd, locale),
+                        now: formatCardMoney(line.currentUnitPrice, locale),
+                      })}
+                    </Text>
+                  ))}
+                  <SecondaryButton
+                    label={t('web.cart.acceptPrices')}
+                    onPress={() => acknowledgePrices(cart)}
+                  />
+                </Card>
+              ) : null}
+
+              <Card>
+                <MoneyRow
+                  label={t('order.subtotal')}
+                  value={formatCardMoney(cart.subtotal, locale)}
+                  emphasis
+                />
+                <Text style={styles.note}>{t('web.cart.subtotalNote')}</Text>
+                <PrimaryButton
+                  label={t('web.cart.checkout')}
+                  onPress={() =>
+                    router.push(`/(customer)/checkout?storeId=${cart.storeId}` as Href)
+                  }
+                />
+                {clearConfirmStoreId === cart.storeId ? (
+                  <>
+                    <Text style={styles.note}>{t('web.cart.clearConfirm')}</Text>
+                    <SecondaryButton
+                      label={t('web.cart.clearYes')}
+                      onPress={() => void clearCart(cart)}
+                      busy={busyLineId === `clear-${cart.storeId}`}
+                    />
+                    <SecondaryButton
+                      label={t('common.cancel')}
+                      onPress={() => setClearConfirmStoreId(null)}
+                    />
+                  </>
+                ) : (
+                  <SecondaryButton
+                    label={t('web.cart.clearCart')}
+                    onPress={() => setClearConfirmStoreId(cart.storeId)}
+                  />
+                )}
+              </Card>
+            </View>
+          );
+        })
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.cream },
+  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  header: { gap: 10 },
+  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
+  cartBlock: { gap: 12 },
+  storeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  storeName: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.ink },
+  storeMeta: { fontSize: 14, color: theme.muted },
+  note: { fontSize: 14, lineHeight: 20, color: theme.muted },
+});

@@ -4,9 +4,9 @@ import { useCustomer } from '../../../src/lib/customer-provider';
 import { theme } from '../../../src/lib/theme';
 
 /**
- * Customer tabs (T10.03): home, store search, favorites, account.
- * Labels are text (no icon dependency); the cart line count rides
- * the account tab until the cart screen lands in T10.04.
+ * Customer tabs: home, store search, favorites, cart, orders,
+ * account (T10.03/T10.04). Labels are text (no icon dependency);
+ * the cart line count badges the cart tab.
  */
 export default function CustomerTabsLayout() {
   const { t } = useApp();
@@ -27,13 +27,15 @@ export default function CustomerTabsLayout() {
       <Tabs.Screen name="stores" options={{ title: t('web.nav.stores') }} />
       <Tabs.Screen name="favorites" options={{ title: t('web.account.favorites.title') }} />
       <Tabs.Screen
-        name="account"
+        name="cart"
         options={{
-          title: t('web.nav.account'),
+          title: t('web.nav.cart'),
           tabBarBadge: cartTotal > 0 ? cartTotal : undefined,
           tabBarBadgeStyle: { backgroundColor: theme.orange, color: theme.onPrimary },
         }}
       />
+      <Tabs.Screen name="orders" options={{ title: t('web.nav.orders') }} />
+      <Tabs.Screen name="account" options={{ title: t('web.nav.account') }} />
     </Tabs>
   );
 }

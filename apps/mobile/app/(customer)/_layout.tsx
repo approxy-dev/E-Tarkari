@@ -4,9 +4,11 @@ import { CustomerProvider } from '../../src/lib/customer-provider';
 import { theme } from '../../src/lib/theme';
 
 /**
- * Customer group (T10.03): tabs (home / stores / favorites /
- * account) with store, product, offer and location pushed above
- * them. Customer state (pin, favorites, cart counts) mounts here.
+ * Customer group: tabs (home / stores / favorites / cart /
+ * orders / account) with store, product, offer, location,
+ * checkout, confirmation and order detail pushed above them
+ * (T10.03/T10.04). Customer state (pin, favorites, carts,
+ * checkout draft) mounts here.
  */
 export default function CustomerLayout() {
   const { t } = useApp();
@@ -28,6 +30,12 @@ export default function CustomerLayout() {
           name="location"
           options={{ title: t('web.location.pickerTitle'), presentation: 'modal' }}
         />
+        <Stack.Screen name="checkout" options={{ title: t('web.checkout.title') }} />
+        <Stack.Screen
+          name="confirmation/[orderId]"
+          options={{ title: t('web.checkout.confirmationTitle') }}
+        />
+        <Stack.Screen name="order/[id]" options={{ title: t('web.orders.title') }} />
       </Stack>
     </CustomerProvider>
   );

@@ -1,0 +1,736 @@
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { translateError } from '@etarkari/shared/i18n';
+import {
+  AddressForm,
+  AddressOption,
+  Card,
+  CardTitle,
+  OptionRow,
+  QuoteSummary,
+  TextField,
+} from '../../src/components/checkout-ui';
+import {
+  Badge,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Notice,
+} from '../../src/components/discovery-ui';
+import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from '../../src/components/ui';
+import { getApiClient } from '../../src/lib/api';
+import { useApp } from '../../src/lib/app-provider';
+import {
+  addressFormValues,
+  attemptFor,
+  defaultAddressId,
+  defaultPaymentMethod,
+  displayedQuote,
+  emptyAddressForm,
+  freeDeliveryShortfall,
+  judgeAddressForm,
+  linesFingerprint,
+  mintIdempotencyKey,
+  minOrderShortfall,
+  moneyShortfall,
+  nonEmptyCarts,
+  normalizeOfferCode,
+  orderFingerprint,
+  placeBlockers,
+  priceChangePending,
+  quoteInputsKey,
+  quoteIsFresh,
+  randomUuid,
+  rotateAttempt,
+  selectCart,
+  type Address,
+  type AddressFormValues,
+  type AppConfig,
+  type PaymentMethod,
+  type QuoteInputs,
+  type QuoteState,
+} from '../../src/lib/checkout';
+import { useCustomer } from '../../src/lib/customer-provider';
+import { formatCardMoney, formatDistanceValue, localizedName } from '../../src/lib/discovery';
+import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
+import { theme } from '../../src/lib/theme';
+
+/**
+ * Checkout (T10.04): one store cart, an address from the book (or
+ * created/edited inline with a pin), an offer code, a server
+ * quote refreshed whenever its inputs change, COD/wallet payment
+ * (eSewa/Khalti disabled with the explanation — 501 until
+ * T11.05), and idempotent placement.
+ *
+ * Safety shape (checkout.ts): placing requires a fresh quote for
+ * the exact inputs, accepted price changes, and no blockers; the
+ * idempotency key is bound to the order fingerprint and held in
+ * the customer provider so a double-tap, a retry after a lost
+ * response, or a screen remount replays instead of
+ * double-ordering. The delivery code from the 201 is handed to
+ * confirmation in memory only, never persisted or logged. After
+ * the first placed order, the deferred push ask fires
+ * (`requestPushPermission('first-order')`, T10.02).
+ */
+export default function CheckoutScreen() {
+  const { t, locale, config: appConfig, requestPushPermission } = useApp();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ storeId?: string }>();
+  const {
+    carts,
+    cartsStatus,
+    cartsError,
+    refreshCarts,
+    location,
+    acknowledgedPrices,
+    acknowledgePrices,
+    checkoutAttempt,
+    setCheckoutAttempt,
+    setLastPlacement,
+  } = useCustomer();
+
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(params.storeId ?? null);
+  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addressesError, setAddressesError] = useState<RenderedApiError | null>(null);
+  const [addressId, setAddressId] = useState<string | null>(null);
+  const [addressForm, setAddressForm] = useState<{
+    editingId: string | null;
+    values: AddressFormValues;
+  } | null>(null);
+  const [addressFormErrors, setAddressFormErrors] = useState<Record<string, string>>({});
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [config, setConfig] = useState<AppConfig | null>(appConfig);
+  const [configError, setConfigError] = useState<RenderedApiError | null>(null);
+  const [walletBalance, setWalletBalance] = useState<string | null>(null);
+  const [walletError, setWalletError] = useState<RenderedApiError | null>(null);
+  const [offerInput, setOfferInput] = useState('');
+  const [appliedCode, setAppliedCode] = useState<string | null>(null);
+  const [instructions, setInstructions] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
+  const [paymentTouched, setPaymentTouched] = useState(false);
+  const [quoteState, setQuoteState] = useState<QuoteState>({ status: 'idle' });
+  const [placing, setPlacing] = useState(false);
+  const [placeError, setPlaceError] = useState<RenderedApiError | null>(null);
+  const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const placingRef = useRef(false);
+  const attemptRef = useRef(checkoutAttempt);
+  attemptRef.current = checkoutAttempt;
+
+  const usable = nonEmptyCarts(carts);
+  const cart = selectCart(carts, selectedStoreId ?? params.storeId ?? null);
+
+  const loadAddresses = useCallback(async () => {
+    try {
+      const list = await getApiClient().operations.listAddresses();
+      setAddresses(list);
+      setAddressesError(null);
+      setAddressId((current) =>
+        current !== null && list.some((address) => address.id === current)
+          ? current
+          : defaultAddressId(list),
+      );
+      if (list.length === 0) {
+        setAddressForm((current) => current ?? { editingId: null, values: emptyAddressForm });
+      }
+    } catch (error) {
+      setAddressesError(renderApiError(error, locale));
+    }
+  }, [locale]);
+
+  const loadConfig = useCallback(async () => {
+    try {
+      const result = await getApiClient().operations.getAppConfig();
+      setConfig(result);
+      setConfigError(null);
+      setPaymentMethod((current) => (paymentTouched ? current : defaultPaymentMethod(result)));
+    } catch (error) {
+      setConfigError(renderApiError(error, locale));
+    }
+    // paymentTouched is read for the initial default only.
+  }, [locale]);
+
+  const loadWallet = useCallback(async () => {
+    try {
+      const wallet = await getApiClient().operations.getWallet({ query: { limit: 1 } });
+      setWalletBalance(wallet.balance);
+      setWalletError(null);
+    } catch (error) {
+      setWalletError(renderApiError(error, locale));
+    }
+  }, [locale]);
+
+  useEffect(() => {
+    void refreshCarts().catch(() => undefined);
+    void loadAddresses();
+    void loadConfig();
+    void loadWallet();
+    // Mount-only bootstrap; the loaders are stable callbacks.
+  }, []);
+
+  const quoteInputs: QuoteInputs | null = useMemo(() => {
+    if (cart === null || cart.cart === null) return null;
+    return {
+      storeId: cart.storeId,
+      cartId: cart.cart.id,
+      linesFingerprint: linesFingerprint(cart),
+      addressId,
+      offerCode: appliedCode,
+    };
+  }, [cart, addressId, appliedCode]);
+
+  const quoteKey = quoteInputs === null ? null : quoteInputsKey(quoteInputs);
+
+  useEffect(() => {
+    if (quoteInputs === null || quoteKey === null || quoteInputs.addressId === null) return;
+    if (quoteState.status === 'ready' && quoteState.key === quoteKey) return;
+    const inputs = { ...quoteInputs, addressId: quoteInputs.addressId };
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setQuoteState((current) => ({
+        status: 'loading',
+        key: quoteKey,
+        previous: displayedQuote(current),
+      }));
+      getApiClient()
+        .operations.quoteCheckout({
+          body: {
+            storeId: inputs.storeId,
+            cartId: inputs.cartId,
+            addressId: inputs.addressId,
+            ...(inputs.offerCode ? { offerCode: inputs.offerCode } : {}),
+          },
+        })
+        .then((quote) => {
+          if (!cancelled) setQuoteState({ status: 'ready', key: quoteKey, quote });
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          setQuoteState((current) => ({
+            status: 'error',
+            key: quoteKey,
+            previous: displayedQuote(current),
+          }));
+          setNotice({ message: renderApiError(error, locale).message, isError: true });
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // quoteState is intentionally not a dependency: the effect is
+    // driven by the inputs key, and re-running on its own writes
+    // would loop. The ready-check above reads the latest render's.
+  }, [quoteKey]);
+
+  const quote = displayedQuote(quoteState);
+  const pricePending = cart !== null && priceChangePending(cart, acknowledgedPrices);
+  const blockers =
+    cart !== null && quoteInputs !== null
+      ? placeBlockers({
+          config,
+          addressId,
+          quoteState,
+          quoteInputs,
+          priceChangePending: pricePending,
+          paymentMethod,
+          walletBalance,
+        })
+      : [];
+  const freshQuote = quoteInputs !== null && quoteIsFresh(quoteState, quoteInputs) ? quote : null;
+
+  const saveAddress = async () => {
+    if (addressForm === null || savingAddress) return;
+    const judgement = judgeAddressForm(addressForm.values);
+    if (judgement.body === null) {
+      const errors: Record<string, string> = {};
+      for (const field of judgement.errors) {
+        errors[field] =
+          field === 'addressText'
+            ? t('web.checkout.addressRequired')
+            : field === 'recipientPhone'
+              ? t('web.checkout.phoneInvalid')
+              : field === 'wardNo'
+                ? t('web.checkout.wardInvalid')
+                : t('web.checkout.invalidPin');
+      }
+      setAddressFormErrors(errors);
+      return;
+    }
+    setSavingAddress(true);
+    setAddressFormErrors({});
+    try {
+      const saved =
+        addressForm.editingId === null
+          ? await getApiClient().operations.createAddress({ body: judgement.body })
+          : await getApiClient().operations.updateAddress({
+              path: { id: addressForm.editingId },
+              body: judgement.body,
+            });
+      setAddressForm(null);
+      setNotice({
+        message:
+          addressForm.editingId === null
+            ? t('web.checkout.addressSaved')
+            : t('web.account.addresses.updated'),
+        isError: false,
+      });
+      await loadAddresses();
+      setAddressId(saved.id);
+    } catch (error) {
+      setNotice({ message: renderApiError(error, locale).message, isError: true });
+    } finally {
+      setSavingAddress(false);
+    }
+  };
+
+  const place = async () => {
+    if (placingRef.current || cart === null || cart.cart === null || addressId === null) return;
+    if (blockers.length > 0) return;
+    placingRef.current = true;
+    setPlacing(true);
+    setPlaceError(null);
+    const fingerprint = orderFingerprint({
+      storeId: cart.storeId,
+      cartId: cart.cart.id,
+      lines: cart.items.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
+      addressId,
+      offerCode: appliedCode,
+      paymentMethod,
+      deliveryInstructions: instructions,
+    });
+    const mint = () => mintIdempotencyKey(randomUuid);
+    let attempt = attemptFor(attemptRef.current, fingerprint, mint);
+    attemptRef.current = attempt;
+    setCheckoutAttempt(attempt);
+    try {
+      const order = await getApiClient().operations.placeOrder({
+        headers: { 'Idempotency-Key': attempt.key },
+        body: {
+          storeId: cart.storeId,
+          cartId: cart.cart.id,
+          addressId,
+          paymentMethod,
+          ...(appliedCode ? { offerCode: appliedCode } : {}),
+          ...(instructions.trim() !== '' ? { deliveryInstructions: instructions.trim() } : {}),
+        },
+      });
+      attemptRef.current = null;
+      setCheckoutAttempt(null);
+      setLastPlacement(order);
+      await refreshCarts().catch(() => undefined);
+      router.replace(`/(customer)/confirmation/${order.id}` as Href);
+      // Deferred push ask: after the first order, never at
+      // install/login (T10.02). Fire-and-forget; denial is final
+      // for automatic triggers and never blocks the order flow.
+      void requestPushPermission('first-order').catch(() => undefined);
+    } catch (error) {
+      const rendered = renderApiError(error, locale);
+      setPlaceError(rendered);
+      if (rendered.code === 'IDEMPOTENCY_CONFLICT') {
+        // The key already placed a different order; only a fresh
+        // key can place this one.
+        attempt = rotateAttempt(fingerprint, mint);
+        attemptRef.current = attempt;
+        setCheckoutAttempt(attempt);
+      }
+      if (rendered.code === 'MAINTENANCE_MODE' || rendered.code === 'PAYMENT_METHOD_UNAVAILABLE') {
+        void loadConfig();
+      }
+      if (rendered.code === 'INSUFFICIENT_WALLET_BALANCE') void loadWallet();
+      // State moved under us (stock, prices, coupon): resync the
+      // cart and force a fresh quote for the next attempt. The
+      // attempt key stays bound to its fingerprint — a retry of
+      // the same order replays, a changed order re-mints.
+      await refreshCarts().catch(() => undefined);
+      setQuoteState({ status: 'idle' });
+    } finally {
+      placingRef.current = false;
+      setPlacing(false);
+    }
+  };
+
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([refreshCarts(), loadAddresses(), loadConfig(), loadWallet()]);
+      setQuoteState({ status: 'idle' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  if (cartsStatus === 'loading' && carts.length === 0) {
+    return (
+      <View style={styles.screen}>
+        <LoadingState label={t('web.checkout.loading')} />
+      </View>
+    );
+  }
+  if (cartsStatus === 'error' && carts.length === 0) {
+    return (
+      <View style={styles.screen}>
+        <ErrorState
+          title={t('web.cart.errorTitle')}
+          error={renderApiError(cartsError, locale)}
+          onRetry={() => void refresh()}
+        />
+      </View>
+    );
+  }
+  if (cart === null) {
+    return (
+      <View style={styles.screen}>
+        <View style={styles.body}>
+          <EmptyState
+            title={t('web.checkout.emptyTitle')}
+            body={t('web.checkout.emptyDescription')}
+            actionLabel={t('web.checkout.backToCart')}
+            onAction={() => router.push('/(customer)/(tabs)/cart' as Href)}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  const storeName = localizedName(cart.store.nameEn, cart.store.nameNe, locale);
+  const walletShortfall =
+    paymentMethod === 'wallet' && walletBalance !== null && freshQuote?.total != null
+      ? moneyShortfall(freshQuote.total, walletBalance)
+      : null;
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.body}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void refresh()}
+          tintColor={theme.primary}
+        />
+      }
+    >
+      <Text style={styles.title} accessibilityRole="header">
+        {t('web.checkout.title')}
+      </Text>
+      <Notice notice={notice} />
+      {placeError !== null ? <ErrorBanner message={placeError.message} /> : null}
+      {config !== null && config.maintenance ? (
+        <Card>
+          <CardTitle title={t('web.checkout.maintenanceTitle')} />
+          <Text style={styles.note}>{t('web.checkout.maintenanceDescription')}</Text>
+        </Card>
+      ) : null}
+      {configError !== null ? (
+        <Card>
+          <Text style={styles.note}>{t('web.checkout.configError')}</Text>
+          <SecondaryButton label={t('common.retry')} onPress={() => void loadConfig()} />
+        </Card>
+      ) : null}
+
+      {usable.length > 1 ? (
+        <Card>
+          <CardTitle title={t('web.checkout.storeTitle')} />
+          <Text style={styles.note}>{t('web.checkout.chooseStore')}</Text>
+          {usable.map((candidate) => (
+            <OptionRow
+              key={candidate.storeId}
+              label={localizedName(candidate.store.nameEn, candidate.store.nameNe, locale)}
+              detail={formatCardMoney(candidate.subtotal, locale)}
+              selected={candidate.storeId === cart.storeId}
+              onPress={() => setSelectedStoreId(candidate.storeId)}
+            />
+          ))}
+        </Card>
+      ) : (
+        <Card>
+          <CardTitle title={t('web.checkout.storeTitle')} />
+          <Text style={styles.note}>{t('web.orders.fromStore', { store: storeName })}</Text>
+        </Card>
+      )}
+
+      <Card>
+        <CardTitle title={t('web.checkout.addressTitle')} />
+        {addressesError !== null ? (
+          <>
+            <Text style={styles.note}>{t('web.checkout.addressesError')}</Text>
+            <SecondaryButton label={t('common.retry')} onPress={() => void loadAddresses()} />
+          </>
+        ) : addresses === null ? (
+          <Text style={styles.note}>{t('common.loading')}</Text>
+        ) : (
+          <>
+            {addresses.length > 0 ? (
+              <Text style={styles.note}>{t('web.checkout.chooseAddress')}</Text>
+            ) : null}
+            {addresses.map((address) => (
+              <AddressOption
+                key={address.id}
+                address={address}
+                selected={address.id === addressId}
+                onSelect={() => setAddressId(address.id)}
+                onEdit={() =>
+                  setAddressForm({ editingId: address.id, values: addressFormValues(address) })
+                }
+              />
+            ))}
+            {addressForm === null ? (
+              <SecondaryButton
+                label={t('web.checkout.addAddress')}
+                onPress={() => setAddressForm({ editingId: null, values: emptyAddressForm })}
+              />
+            ) : (
+              <>
+                <Text style={styles.blockTitle}>
+                  {addressForm.editingId === null
+                    ? t('web.checkout.newAddressTitle')
+                    : t('web.account.addresses.edit')}
+                </Text>
+                <AddressForm
+                  values={addressForm.values}
+                  onChange={(values) => setAddressForm({ ...addressForm, values })}
+                  errors={addressFormErrors}
+                  deliveryPin={
+                    location === null
+                      ? null
+                      : { latitude: location.latitude, longitude: location.longitude }
+                  }
+                  saving={savingAddress}
+                  saveLabel={t('web.checkout.saveAddress')}
+                  onSave={() => void saveAddress()}
+                  onCancel={() => setAddressForm(null)}
+                />
+              </>
+            )}
+          </>
+        )}
+      </Card>
+
+      <Card>
+        <CardTitle title={t('web.checkout.offerTitle')} />
+        {appliedCode !== null ? (
+          <>
+            <Text style={styles.note}>
+              {quote?.offer?.applied
+                ? t('web.checkout.offerApplied', { code: appliedCode })
+                : appliedCode}
+            </Text>
+            <SecondaryButton
+              label={t('web.checkout.removeOffer')}
+              onPress={() => {
+                setAppliedCode(null);
+                setOfferInput('');
+              }}
+            />
+          </>
+        ) : (
+          <>
+            <TextField
+              label={t('web.checkout.offerCodeLabel')}
+              value={offerInput}
+              onChangeText={setOfferInput}
+              placeholder={t('web.checkout.offerCodePlaceholder')}
+              autoCapitalize="characters"
+            />
+            <SecondaryButton
+              label={t('web.checkout.applyOffer')}
+              onPress={() => setAppliedCode(normalizeOfferCode(offerInput))}
+              disabled={normalizeOfferCode(offerInput) === null}
+            />
+          </>
+        )}
+        {quote?.offer !== null && quote?.offer !== undefined && !quote.offer.applied ? (
+          <Text style={styles.warning} accessibilityRole="alert">
+            {t('web.checkout.offerRejected', {
+              reason:
+                quote.offer.rejectionCode !== null
+                  ? translateError(quote.offer.rejectionCode, locale)
+                  : '',
+            })}
+          </Text>
+        ) : null}
+        {quote?.offer?.applied && quote.offer.code === null ? (
+          <Text style={styles.note}>{t('web.checkout.offerAutoApplied')}</Text>
+        ) : null}
+      </Card>
+
+      <Card>
+        <TextField
+          label={t('web.checkout.instructions')}
+          value={instructions}
+          onChangeText={setInstructions}
+          placeholder={t('web.checkout.instructionsPlaceholder')}
+          multiline
+          maxLength={500}
+        />
+        <Text style={styles.note}>
+          {t('web.checkout.instructionsCount', { count: instructions.length })}
+        </Text>
+      </Card>
+
+      <Card>
+        <CardTitle title={t('web.checkout.paymentTitle')} />
+        <OptionRow
+          label={t('order.cod')}
+          detail={
+            config !== null && !config.codEnabled
+              ? t('web.checkout.codUnavailable')
+              : t('web.checkout.codHint')
+          }
+          selected={paymentMethod === 'cod'}
+          disabled={config !== null && !config.codEnabled}
+          onPress={() => {
+            setPaymentMethod('cod');
+            setPaymentTouched(true);
+          }}
+        />
+        <OptionRow
+          label={t('order.wallet')}
+          detail={
+            walletError !== null
+              ? t('web.checkout.walletError')
+              : walletBalance !== null
+                ? `${t('web.checkout.walletBalance', { amount: formatCardMoney(walletBalance, locale) })} · ${t('web.checkout.walletHint')}`
+                : t('web.checkout.walletHint')
+          }
+          selected={paymentMethod === 'wallet'}
+          onPress={() => {
+            setPaymentMethod('wallet');
+            setPaymentTouched(true);
+          }}
+        />
+        {walletError !== null ? (
+          <SecondaryButton label={t('common.retry')} onPress={() => void loadWallet()} />
+        ) : null}
+        {walletShortfall !== null && walletShortfall !== '0.00' ? (
+          <Text style={styles.warning} accessibilityRole="alert">
+            {t('web.checkout.walletInsufficient', {
+              amount: formatCardMoney(walletShortfall, locale),
+            })}
+          </Text>
+        ) : null}
+        {(['esewa', 'khalti'] as const).map((method) => (
+          <View key={method} style={styles.comingSoonBlock}>
+            <OptionRow
+              label={t(`order.${method}`)}
+              detail={t('mobile.paymentComingSoon', { method: t(`order.${method}`) })}
+              selected={false}
+              disabled
+              onPress={() => undefined}
+            />
+            <Badge label={t('web.checkout.comingSoon')} tone="muted" />
+          </View>
+        ))}
+      </Card>
+
+      <Card>
+        <CardTitle title={t('web.checkout.summaryTitle')} />
+        {addressId === null ? (
+          <InfoBanner message={t('mobile.chooseAddressFirst')} />
+        ) : quoteState.status === 'error' && quote === null ? (
+          <>
+            <Text style={styles.note}>{t('web.checkout.quoteError')}</Text>
+            <SecondaryButton
+              label={t('common.retry')}
+              onPress={() => setQuoteState({ status: 'idle' })}
+            />
+          </>
+        ) : quote === null ? (
+          <Text style={styles.note}>{t('web.checkout.quoteLoading')}</Text>
+        ) : (
+          <>
+            {quoteState.status === 'loading' ? (
+              <Text style={styles.note}>{t('web.checkout.quoteLoading')}</Text>
+            ) : null}
+            <QuoteSummary quote={quote} />
+            {quote.distanceM !== null ? (
+              <Text style={styles.note}>
+                {t('web.checkout.distance', {
+                  value: formatDistanceValue(quote.distanceM, locale, t),
+                })}
+              </Text>
+            ) : null}
+            {quote.minOrderAmount !== null ? (
+              <Text style={styles.note}>
+                {quote.minOrderMet
+                  ? t('web.checkout.minOrderMet')
+                  : t('web.checkout.minOrder', {
+                      amount: formatCardMoney(quote.minOrderAmount, locale),
+                    })}
+              </Text>
+            ) : null}
+            {(() => {
+              const gap = minOrderShortfall(quote);
+              return gap !== null ? (
+                <Text style={styles.warning}>
+                  {t('web.checkout.minOrderShort', { amount: formatCardMoney(gap, locale) })}
+                </Text>
+              ) : null;
+            })()}
+            {(() => {
+              const gap = freeDeliveryShortfall(quote);
+              return gap !== null ? (
+                <Text style={styles.note}>
+                  {t('web.checkout.freeAboveHint', { amount: formatCardMoney(gap, locale) })}
+                </Text>
+              ) : null;
+            })()}
+            {quote.verdicts.length > 0 ? (
+              <View style={styles.block}>
+                <Text style={styles.blockTitle}>{t('web.checkout.verdictsTitle')}</Text>
+                {quote.verdicts.map((verdict) => (
+                  <Text key={verdict} style={styles.warning} accessibilityRole="alert">
+                    {translateError(verdict, locale)}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+          </>
+        )}
+
+        {pricePending ? (
+          <View style={styles.block}>
+            <Text style={styles.blockTitle}>{t('web.cart.priceChangedTitle')}</Text>
+            <Text style={styles.note}>{t('web.cart.priceChangedDescription')}</Text>
+            <SecondaryButton
+              label={t('web.cart.acceptPrices')}
+              onPress={() => acknowledgePrices(cart)}
+            />
+          </View>
+        ) : null}
+
+        <PrimaryButton
+          label={
+            placing
+              ? t('web.checkout.placing')
+              : freshQuote?.total != null
+                ? t('web.checkout.placeTotal', {
+                    total: formatCardMoney(freshQuote.total, locale),
+                  })
+                : t('web.checkout.placeOrder')
+          }
+          onPress={() => void place()}
+          disabled={blockers.length > 0}
+          busy={placing}
+        />
+        <SecondaryButton
+          label={t('web.checkout.backToCart')}
+          onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
+        />
+      </Card>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.cream },
+  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
+  note: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  warning: { fontSize: 14, lineHeight: 20, color: theme.danger },
+  block: { gap: 8 },
+  blockTitle: { fontSize: 16, fontWeight: '700', color: theme.ink },
+  comingSoonBlock: { gap: 6, alignItems: 'flex-start' },
+});

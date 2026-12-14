@@ -139,10 +139,15 @@ export default function StoreScreen() {
             <Text style={styles.closedNote}>{t('web.store.closedNotice')}</Text>
           ) : null}
           {(cartCounts[storeId] ?? 0) > 0 ? (
-            <Text style={styles.cartNote}>
-              {t('mobile.cartAtStore', { count: cartCounts[storeId] ?? 0 })}{' '}
-              {t('mobile.cartSavedNote')}
-            </Text>
+            <>
+              <Text style={styles.cartNote}>
+                {t('mobile.cartAtStore', { count: cartCounts[storeId] ?? 0 })}
+              </Text>
+              <SecondaryButton
+                label={t('web.cart.viewCart')}
+                onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
+              />
+            </>
           ) : null}
         </View>
       ) : null}

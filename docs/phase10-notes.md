@@ -440,3 +440,193 @@ location to show stores that deliver to you." }` — foreground
   rendering/bundle, banner carousel against a live banner
   (none seeded; routing logic unit-tested), image rendering
   against uploaded media (none in dev seed).
+
+---
+
+## 4. T10.04 — Customer cart/checkout/orders
+
+Cart (per-store, steppers, warnings), address picker with inline
+create/edit, server quote with offer code, COD/wallet checkout
+with idempotency, confirmation with the one-time delivery code,
+orders list/detail/tracking with ETag polling, cancel, reorder,
+review, and return request with photo picker — the mobile
+counterpart of web T8.05/T8.06, same rules. No API change:
+`listCarts`, cart item PATCH/DELETE, `clearCart`, addresses CRUD,
+`quoteCheckout`, `placeOrder` (Idempotency-Key), `getWallet`,
+`listOrders`, `getOrder`/`getOrderTracking` (ETag/304),
+`cancelOrder`, `reorderOrder`, `createReview`, `createReturn`,
+returns/reviews lists and the upload grant flow already carry
+everything. After the first placed order the checkout screen
+calls `requestPushPermission('first-order')` (T10.02 hook).
+
+### 4.1 Dependency gap: expo-image-picker (read first)
+
+`expo-image-picker` is **not installed** and `pnpm install/add`
+remains forbidden here (EPERM, §1.1). Exact version from the
+installed SDK's `expo/bundledNativeModules.json`:
+**`expo-image-picker` `~58.0.10`** (camera capture rides the same
+package; no separate `expo-camera` needed for the return flow).
+The provider implementation
+(`apps/mobile/src/lib/expo-photo-picker.ts`) is already written
+against it behind the `PhotoPicker` interface
+(`src/lib/photo-picker.ts`) with the same guarded-`require`
+pattern as push/location: media-library and camera permission
+requests inside the pick calls only, multi-select capped at the
+remaining slots, full quality (the grant judges exact bytes).
+It activates unchanged when the package lands; today it reports
+`unavailable / module-missing`, the return form says so honestly
+(`mobile.returnPhotosUnavailable`), and **a return can still be
+sent without photos**, which the API allows (`photoUploadIds`
+optional). No photo is ever invented. The upload flow itself
+(grant → PUT bytes → confirm, bearer only when the target is the
+API itself, never on a presigned URL) is implemented and
+unit-tested against fakes, and smoke-verified end to end.
+
+Config that must land **with** the package (adding the plugin
+entry before the package exists breaks `expo config`, so it is
+recorded here, not in `app.json`):
+
+- `app.json` `plugins`: add `"expo-image-picker"` with
+  `{ "photosPermission": "Allow E-Tarkari to access your photos
+so you can attach evidence to a return request.",
+"cameraPermission": "Allow E-Tarkari to use the camera so you
+can photograph items for a return request." }` — permissions
+  scoped to the return flow: they are requested only from the
+  return form's explicit add/take-photo taps, never at launch or
+  login (roadmap note for T10.04).
+- Android `CAMERA` / `READ_MEDIA_IMAGES` permissions come from
+  the plugin; do not hand-add broader storage permissions.
+- `expo-crypto` `~58.0.9` is also absent: idempotency keys use
+  the platform CSPRNG when present (`crypto.randomUUID` /
+  `getRandomValues`) with a Math.random v4 fallback
+  (`randomUuid` in `src/lib/checkout.ts`). The key only needs
+  per-attempt uniqueness (the API scopes keys to the customer);
+  adopt `expo-crypto` with the other packages if desired.
+- AsyncStorage (`2.2.0`, §2.1) for checkout-attempt persistence
+  on native: today the attempt lives in the customer provider
+  (survives screen remounts, double-taps and retries) and mirrors
+  to web sessionStorage. A process kill mid-checkout on native
+  loses the key, so a re-place after relaunch could double-order
+  if the first placement actually landed — the same interim as
+  the pin/language (§1.1/§3.1), closed by the same package.
+  T10.09's persisted draft should carry the attempt with it.
+
+### 4.2 Decisions where the roadmap was silent
+
+- **Navigation:** cart and orders become tabs (home / stores /
+  favorites / cart / orders / account; the badge moves from
+  account to cart), with checkout, confirmation and order detail
+  pushed above. Store/product screens replace the T10.03
+  "checkout arrives later" note with a view-cart button;
+  `mobile.cartSavedNote` is removed and `mobile.customerHomeBody`
+  no longer promises saved items.
+- **Carts live in the customer provider** (web's cart-provider
+  shape): seeded from `listCarts`, merged from each mutation's
+  whole-cart envelope, refetched when an envelope names an
+  unknown store. Cart tab and checkout therefore always agree,
+  and the badge is derived, never guessed. Price-change
+  acknowledgements are in-memory by fingerprint, as on web.
+- **Delivery code shown once, honestly.** The placement 201's
+  code is handed to confirmation in provider memory only (never
+  persisted, never logged, cleared on leaving confirmation) and
+  rendered large with a save-it warning. The API never returns
+  it again (only its HMAC is stored — checked against
+  `OrderDetail`), so confirmation without the handoff (replay
+  `deliveryCode: null`, refresh, deep link) and active order
+  detail both say it cannot be shown again, with a support call
+  button when a support phone is configured.
+- **eSewa/Khalti disabled with explanation**, never selectable:
+  placement answers 501 `NOT_IMPLEMENTED` until T11.05
+  (smoke-verified). COD honours `codEnabled`; wallet shows the
+  live balance and the exact shortfall against the fresh quote.
+- **Scheduled delivery is not offered on mobile yet** — no
+  date-time picker package is installed, and a typed datetime
+  would be a worse trap than ASAP-only. The API's
+  `scheduledFor` is simply not sent; orders still display a
+  schedule when one exists (e.g. placed on web). Recorded here
+  rather than faked; revisit with the picker package or T10.09.
+- **Tracking privacy rendered as exposed:** rider card (first
+  name, vehicle, rating) and pin only while `rider_assigned` /
+  `picked_up`, live/stale honesty, ETA range or its absence,
+  external Google Maps links for rider/store/delivery pins
+  (roadmap: external link, no in-app navigation). Polling is
+  web's ADR 0022 shape: ETag revalidation on detail + tracking,
+  10s with a rider moving / 20s earlier, backoff with
+  Retry-After floor, paused while backgrounded (`AppState`),
+  immediate poll on foreground, terminal orders never poll.
+- **Review is rating + text only** — `CreateReviewBody` has no
+  photo field (checked), so none is offered. Returns mirror the
+  API: eligibility from deliveredAt + frozen window/policy/prior
+  claims (rejected/cancelled free quantity), resolution admitted
+  per frozen policy, quantities judged in BigInt milli-units
+  with Devanagari input accepted.
+- **Address create/edit is checkout-scoped and minimal** (full
+  address book is T10.05): label, recipient, address text,
+  optional landmark/tole/municipality/district/ward, make-default,
+  and a required pin from the chosen delivery location, a city
+  preset, or typed coordinates — never invented. Validation
+  mirrors the API (Nepal box, phone normalization, ward 1–35).
+- **Strings:** 16 new `mobile.*` keys en+ne (Nepali
+  machine-written, T11.08); everything else reuses
+  `web.cart/checkout/orders`, `order.*`, `common.*` and
+  `errors.<CODE>` (quote verdicts render from the error
+  dictionary) so mobile and web say the same thing.
+
+### 4.3 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **139 passed** (93 prior + 46 new in
+  `src/lib/checkout-orders.test.ts` — cart list/merge/badge,
+  stepper grid incl. drained stock and below-minimum, warning
+  precedence, price-change fingerprint/re-ask, money
+  covers/shortfall, quote freshness/display rows/free-delivery
+  and minimum gaps, place blockers incl. COD-off/wallet-exact,
+  idempotency lifecycle (fingerprint, reuse, re-mint on change,
+  rotate on conflict, stored-attempt parsing, key shape),
+  address form incl. Devanagari ward, order list/query/merge,
+  timeline projection/repeats/terminal, poll cadence/backoff/
+  Retry-After/background pause, cancel/review/return validation
+  incl. eligibility windows and photo judging, upload-target
+  session split, photo-picker seam against a fake module incl.
+  module-missing/denied/cancelled, upload grant flow against
+  fakes incl. presigned-no-auth).
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all routes (tabs incl. cart/orders,
+  checkout, confirmation, order detail) with the guarded
+  `expo-image-picker` require. Native bundle not attempted.
+- HTTP smoke of the exact calls the app makes, fresh customer
+  phone, dev API on :4000, store/rider legs via API:
+  **67/67** — fixture store (T10.03 real-UUID clone; seeded ids
+  still not orderable) catalog; signup; empty carts/addresses,
+  wallet 0.00; add 1 kg (100.00) → step 1.5 kg (150.00); address
+  create/edit at the store pin; quote 150 + 30 = **180.00**
+  placeable, bad-offer verdict `COUPON_INVALID`, clean re-quote;
+  eSewa placement **501**; COD place **201 total = quote** with
+  code present, replay **200** same order code null, same key +
+  different order **409**; cart converted; list/detail (no code
+  field, amountDue 180.00), ETag → **304** on detail and
+  tracking, rider null pre-assignment; second order 80.00 →
+  cancel with reason → reorder 1 line → clear; store leg via
+  console session (fresh owner registered, fixture ownership
+  pointed at them for the leg and restored — mobile OTP auth is
+  customer/rider only): accept → preparing → weigh 1.4 kg →
+  customer total **170.00** → ready; rider leg (seeded approved
+  rider): online → claim **201** → tracking rider card (no
+  phone) → location ping → pin live + ETA → picked up → wrong
+  code **422** → correct code → delivered, COD collected
+  **170.00**; customer delivered (due 0.00, paid-by-cod 170.00,
+  rider null again); review **201**, duplicate **409**; return
+  photo grant → PUT → confirm → return **201 amount 50.00**
+  (140 × 0.5/1.4) with photo; wallet leg (marked ledger fixture
+  credit 500.00 — top-ups are 501 until T11.05): quote 80.00 →
+  wallet place paid → balance **420.00** → cancel queues 80.00
+  refund. Smoke orders/returns/reviews remain in the dev DB
+  (append-only history), as in earlier phases.
+- Not verified: on-device rendering/native bundle, real photo
+  picking (package absent), push prompt after first order
+  (package absent; hook wired and state machine unit-tested in
+  T10.02), background/foreground polling on a real device
+  (decision logic unit-tested; ETag behaviour smoke-verified).
