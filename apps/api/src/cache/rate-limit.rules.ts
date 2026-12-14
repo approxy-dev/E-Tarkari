@@ -814,6 +814,29 @@ export const RATE_LIMITS = {
     limit: 30,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Admin banner reads (T7.03): list and detail, inactive/expired
+   * included, per admin at the admin-settings read bound.
+   */
+  adminBannerReads: { bucket: 'adminBannerReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin banner mutations (T7.03): create/patch/delete share the
+   * admin-decision bound (30/15 min per admin) — a banner publishes
+   * to every home screen, so writes are deliberate, not a loop.
+   */
+  adminBannerMutations: {
+    bucket: 'adminBannerMutations',
+    key: 'user',
+    limit: 30,
+    windowSeconds: 15 * 60,
+  },
+  /**
+   * Public banner carousel (T7.03): per IP, because shoppers fetch
+   * it before login (and the response is cacheable for 30s).
+   * 60/min bounds scraping under the global 120/min, like the
+   * public category tree.
+   */
+  publicBanners: { bucket: 'publicBanners', key: 'ip', limit: 60, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

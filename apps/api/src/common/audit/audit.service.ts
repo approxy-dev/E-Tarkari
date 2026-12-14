@@ -702,6 +702,22 @@ export const AUDIT_ACTIONS = {
    * changes nothing writes no row at either layer.
    */
   settingsUpdate: 'settings.update',
+  /**
+   * A banner was created (T7.03). No trigger exists on `banners`,
+   * so banner events are API-written (entity `banner`) with no
+   * duplicate trigger row to avoid. Data: titles, link type/target,
+   * window, sort order, active flag, image presence — never the
+   * image storage key.
+   */
+  bannerCreate: 'banner.create',
+  /** A banner changed (T7.03). Changed field names plus old/new safe values; image only as presence. */
+  bannerUpdate: 'banner.update',
+  /**
+   * A banner was deleted (T7.03). DELETE removes the row — nothing
+   * references a banner — so this row, carrying the banner as it
+   * was in `old_data`, is the record that it existed.
+   */
+  bannerDelete: 'banner.delete',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -714,7 +730,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
  * `review` at T5.08, `rider` at T6.01,
  * `assignment` at T6.04, `payout` at T6.08, `settlement` at
- * T6.09, `settings` at T7.02). Note the DB triggers write entity_type
+ * T6.09, `settings` at T7.02, `banner` at T7.03). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -738,7 +754,8 @@ export type AuditEntityType =
   | 'assignment'
   | 'payout'
   | 'settlement'
-  | 'settings';
+  | 'settings'
+  | 'banner';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

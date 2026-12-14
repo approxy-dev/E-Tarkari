@@ -346,3 +346,149 @@ once an unrelated pre-existing substring flake in
 inside a UUID); the serial e2e gate is the authoritative run
 for global-state flips, as with the existing `cod_enabled`
 flip in `order-placement.e2e`.
+
+---
+
+## 3. T7.03 — Banners
+
+Admin CRUD `/admin/banners` (POST, keyset GET list, GET detail,
+PATCH, DELETE) plus public `GET /banners`, in a new
+`modules/banners` (the categories shape: admin + public
+controllers in one module). No migration — the 0001 `banners`
+table already carries everything (`title_en`/`title_ne`
+VARCHAR(150), `image_url` NOT NULL, the `link_type` CHECK,
+`link_target`, `sort_order`, open-ended window with
+`chk_banner_dates`, `is_active`, `created_by`; no `updated_at`,
+no placement column, no inbound FKs), `banner_image` already
+exists as a public upload purpose (0005/T3.02), and
+`app_backend` already holds full CRUD. No new error code (90
+codes stand): refusals are `VALIDATION_ERROR` field rules
+(`link_target_required`, `link_target_not_allowed`,
+`link_target_invalid`, `link_target_not_found`,
+`link_url_invalid`, `banner_window_invalid`,
+`not_owned_confirmed_upload`) and `NOT_FOUND`. Audit
+`banner.create/update/delete` joins the catalog with entity
+`banner`. OpenAPI regenerated (157 paths, 208 operations) with
+the shared client; role matrix gained the public allowlist
+entry and the five allowed-role answers (create/patch 422,
+list 200, dummy detail/delete 404). CSRF on all three
+mutations; reads `adminBannerReads` 60/min, mutations
+`adminBannerMutations` 30/15 min per admin, public
+`publicBanners` 60/min per IP (the category-tree bound).
+
+### 3.1 Decisions: delete, image, links, window
+
+**DELETE removes the row** and returns the banner as it was
+(200). Categories deactivate because products reference them
+(G13); nothing references a banner, banners are ephemeral
+marketing, and an expired campaign the admin cannot remove is
+clutter forever. The `banner.delete` audit row carries the
+banner in `old_data` and is the record it existed;
+`isActive: false` is the reversible off-switch. A second
+DELETE is 404, not idempotent success — the row is gone and
+the console should know.
+
+**Image by upload id**: `imageUploadId` is required on create
+(`image_url` is NOT NULL, so PATCH may replace but never
+clear), judged by `assertOwnedConfirmedUploadById` as the
+caller's own confirmed `banner_image` inside the writing
+transaction; the storage key lands in `image_url` and renders
+through the storage port (legacy external URLs pass through,
+the category pattern). Another admin's upload is refused like
+anyone else's — the attach check is owner-scoped everywhere,
+and the admin who publishes uploads the creative. Foreign,
+private-purpose (`return_photo`) and unconfirmed uploads are
+one 422, proven in the e2e.
+
+**Links follow the enum verbatim**, `product` included:
+`none | product | category | store | offer | url`. The pair
+is judged as a whole in `banners.rules.ts` (shared by schema,
+service and unit tests): `none` carries no target (a target
+beside it is refused, not silently dropped), entity types
+carry the target's UUID, `url` carries an https URL only —
+host required, no embedded credentials, ≤2048 chars, no
+whitespace/control characters (checked before parsing, since
+`new URL` strips tabs/newlines). That kills `javascript:`,
+`data:` and `http:` by construction. There is **no host
+allowlist**: banners are admin-authored marketing, partner
+campaigns live on partner domains, and no setting exists to
+hold one; the author is already trusted to publish to the
+home screen. Entity targets must **exist** (product/store not
+soft-deleted; a deleted product is proven refused) but need
+not be live — preparing a banner ahead of a store approval
+or offer activation is legitimate, and the target's own
+surface decides what a tap sees meanwhile. Existence is
+re-judged only when a PATCH touches the link pair, so a
+target deleted after publication cannot block an unrelated
+title fix.
+
+**Window**: bounds independently nullable (open-ended is
+legitimate), `startsAt` inclusive, `endsAt` exclusive; a
+closed window must end strictly after it starts. Judged in
+the schema on create, on the merged row under the row lock
+on PATCH (one half sent against an incompatible stored half
+is the same refusal as sending both wrong — proven for both
+the link pair and the window), and `chk_banner_dates` plus
+`banners_link_type_check` are mapped to `VALIDATION_ERROR`
+in `db-error-mapper.ts` with a unit test, as the race
+backstop. `sortOrder` is bounded ±100000 (negative pins
+ahead) and appends (`max + 1`) when omitted on create. Both
+titles required on create; PATCH is partial with at least
+one field, and a no-op patch writes no audit row.
+
+### 3.2 Public carousel and admin state
+
+`GET /banners` answers a bare array (the category-tree
+shape): active, in window now, ordered `sort_order,
+created_at, id`, with `Cache-Control: public, max-age=30,
+stale-while-revalidate=60` (the discovery bound — an expired
+banner lingers in a shared cache for half a minute at the
+outside). The public shape is only what the client renders
+and where a tap goes (id, both titles, `imageUrl`,
+`linkType`, `linkTarget`, `sortOrder`); no window, active
+flag or provenance. There is no placement filter — the
+schema has no placement column, and inventing one is a
+migration the roadmap did not ask for.
+
+The admin list includes inactive/expired/scheduled banners
+in carousel order, keyset-paginated, filterable by
+`linkType` and by derived `state` (`live | scheduled |
+expired | inactive`, inactive taking precedence over the
+window — the switch is the operator's intent). `state` is
+also on every admin response, computed by the same rule the
+SQL filter mirrors (`bannerState` in the rules file; the
+repository predicate is its exact twin), and `live` is
+exactly public-list membership.
+
+Audit coordination is the simple case: **no DB trigger
+exists on `banners`** (checked against every migration), so
+the API rows are the only rows — one per create, per
+changing patch, per delete, counted exactly in the e2e.
+Payloads carry titles, link, window, sort and the active
+flag; the image is presence only, never the storage key.
+
+One fixture trap worth naming, caught by the parallel API
+gate: the e2e's first platform-offer link target was a live
+auto-applied 10% offer, which discounted parallel suites'
+orders for as long as it existed (24 failures, all totals
+off by the discount). Link-target fixtures are now inert —
+inactive offer/category/product, pending store — which the
+existence-not-liveness rule makes legitimate, and every
+banner created is deleted in `afterAll` since the public
+list is global state.
+
+### 3.3 Verification
+
+Exact results (the T7.01/T7.02 gate set): lint 6/6 packages,
+typecheck 6/6, `format:check` clean, API tests 3260 passed /
+19 skipped (214 files; the Redis contract), API e2e 1457
+passed (57 files, `banners.e2e` 8 tests included), shared 85
+passed, `shared:check-i18n` 90 codes en+ne, `openapi:check`
+and `check:api-types` clean (157 paths, 208 operations). No
+migration or seed change, so no `db:verify`. The test
+database was recreated (`pnpm db:test-create`) before the
+API and e2e gates. Two pinned-list tests moved with the
+catalogs they pin: the audit-action list (three banner
+actions) and the shared client's operation count
+(202 → 208); the role matrix's per-operation tests account
+for the rest of the e2e growth.

@@ -132,6 +132,9 @@ const PUBLIC_ALLOWLIST = [
   // T3.05: anonymous shoppers browse the active category tree;
   // inactive categories and their subtrees are absent from it.
   'GET /api/v1/categories',
+  // T7.03: anonymous shoppers see the home-screen carousel before
+  // login; inactive/expired/scheduled banners are absent from it.
+  'GET /api/v1/banners',
   // T3.06: anonymous shoppers list/read active products of approved
   // stores; a presented credential widens for store access only
   // (inactive/unapproved), decided in the service.
@@ -211,6 +214,15 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // empty PATCH body is a no-op success (200), not a 422.
   'GET /api/v1/admin/settings': 200,
   'PATCH /api/v1/admin/settings': 200,
+  // T7.03 banners (admin only). Empty body: validation refuses
+  // create/patch (422); the list is a valid first page (200); the
+  // dummy banner id does not exist (404) — including DELETE, which
+  // removes the row.
+  'POST /api/v1/admin/banners': 422,
+  'GET /api/v1/admin/banners': 200,
+  'GET /api/v1/admin/banners/{id}': 404,
+  'PATCH /api/v1/admin/banners/{id}': 422,
+  'DELETE /api/v1/admin/banners/{id}': 404,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

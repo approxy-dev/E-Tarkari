@@ -1946,6 +1946,180 @@
         "additionalProperties": false,
         "description": "Available-orders query."
       },
+      "BannerAdminListQuery": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Page size, default 20, clamped to 1–100.",
+            "example": 20
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "live",
+              "scheduled",
+              "expired",
+              "inactive"
+            ],
+            "description": "Only banners in this derived state. `inactive` wins over the window; an active banner is `expired` at/after `endsAt`, `scheduled` before `startsAt`, else `live`.",
+            "example": "live"
+          },
+          "linkType": {
+            "type": "string",
+            "enum": [
+              "none",
+              "product",
+              "category",
+              "store",
+              "offer",
+              "url"
+            ],
+            "description": "What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.",
+            "example": "category"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin banner list query."
+      },
+      "BannerAdminListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BannerResponse"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for the next page, or null when the walk is finished."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "One keyset page of banners, ordered by `sortOrder`, then creation time, then `id`. Inactive and expired banners are included.",
+        "additionalProperties": false
+      },
+      "BannerResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "titleEn": {
+            "type": "string"
+          },
+          "titleNe": {
+            "type": "string"
+          },
+          "imageFileKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Storage key of the attached image upload, when one is attached."
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the banner image (null only when the storage adapter cannot mint one)."
+          },
+          "linkType": {
+            "type": "string",
+            "enum": [
+              "none",
+              "product",
+              "category",
+              "store",
+              "offer",
+              "url"
+            ]
+          },
+          "linkTarget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 window start (inclusive), or null."
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 8601 window end (exclusive), or null."
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "live",
+              "scheduled",
+              "expired",
+              "inactive"
+            ],
+            "description": "Derived state at read time; `live` is exactly public-list membership."
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 creation time."
+          }
+        },
+        "required": [
+          "id",
+          "titleEn",
+          "titleNe",
+          "imageFileKey",
+          "imageUrl",
+          "linkType",
+          "linkTarget",
+          "sortOrder",
+          "startsAt",
+          "endsAt",
+          "isActive",
+          "state",
+          "createdBy",
+          "createdAt"
+        ],
+        "description": "One banner (admin view; inactive and expired banners included).",
+        "additionalProperties": false
+      },
       "BatchListQuery": {
         "type": "object",
         "properties": {
@@ -3744,6 +3918,84 @@
         ],
         "additionalProperties": false,
         "description": "Save a delivery address. At most 10 active addresses per customer."
+      },
+      "CreateBannerBody": {
+        "type": "object",
+        "properties": {
+          "titleEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "titleNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "imageUploadId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id of the caller's own confirmed `banner_image` upload (T3.02). Another user's, an unconfirmed or a wrong-purpose upload is 422 (`not_owned_confirmed_upload`)."
+          },
+          "linkType": {
+            "type": "string",
+            "enum": [
+              "none",
+              "product",
+              "category",
+              "store",
+              "offer",
+              "url"
+            ],
+            "description": "What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.",
+            "example": "category"
+          },
+          "linkTarget": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The link destination, judged with `linkType`: omitted/`null` for `none` (a target beside `none` is 422), the target row’s UUID for entity types (a missing target is 422 `link_target_not_found`), an https URL for `url` (anything else — `http:`, `javascript:`, credentials in the URL — is 422 `link_url_invalid`)."
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 100000,
+            "description": "Carousel order (then creation time, then `id`). Omit on create to append after the current banners. Negative values pin ahead of the default order.",
+            "example": 1
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "ISO 8601 instant the banner starts showing (inclusive), or `null`/omitted for no start bound. On PATCH, `null` clears the bound.",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "ISO 8601 instant the banner stops showing (exclusive), or `null`/omitted for no end bound. Must be after `startsAt` when both are set (422 `banner_window_invalid`). On PATCH, `null` clears the bound.",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Default true. An inactive banner is absent from the public list whatever its window says, but visible to admins."
+          }
+        },
+        "required": [
+          "titleEn",
+          "titleNe",
+          "imageUploadId"
+        ],
+        "additionalProperties": false,
+        "description": "Create a banner (admin only). Both titles and the image upload are required; the link pair and window are judged together."
       },
       "CreateBatchBody": {
         "type": "object",
@@ -9073,6 +9325,66 @@
         "description": "The signed-in user’s own profile.",
         "additionalProperties": false
       },
+      "PublicBanner": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "titleEn": {
+            "type": "string"
+          },
+          "titleNe": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the banner image (null only when the storage adapter cannot mint one)."
+          },
+          "linkType": {
+            "type": "string",
+            "enum": [
+              "none",
+              "product",
+              "category",
+              "store",
+              "offer",
+              "url"
+            ]
+          },
+          "linkTarget": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "titleEn",
+          "titleNe",
+          "imageUrl",
+          "linkType",
+          "linkTarget",
+          "sortOrder"
+        ],
+        "description": "One live banner on the public carousel.",
+        "additionalProperties": false
+      },
+      "PublicBannerListResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PublicBanner"
+        },
+        "description": "The public carousel: active banners inside their window, ordered by `sortOrder`, then creation time, then `id`."
+      },
       "PublicOffer": {
         "allOf": [
           {
@@ -14020,6 +14332,79 @@
         },
         "additionalProperties": false,
         "description": "Partial address update. At least one field is required; `latitude` and `longitude` must be sent together. Optional text fields accept `null` to clear them."
+      },
+      "UpdateBannerBody": {
+        "type": "object",
+        "properties": {
+          "titleEn": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "titleNe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "imageUploadId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id of the caller's own confirmed `banner_image` upload (T3.02). Another user's, an unconfirmed or a wrong-purpose upload is 422 (`not_owned_confirmed_upload`)."
+          },
+          "linkType": {
+            "type": "string",
+            "enum": [
+              "none",
+              "product",
+              "category",
+              "store",
+              "offer",
+              "url"
+            ],
+            "description": "What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.",
+            "example": "category"
+          },
+          "linkTarget": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The link destination, judged with `linkType`: omitted/`null` for `none` (a target beside `none` is 422), the target row’s UUID for entity types (a missing target is 422 `link_target_not_found`), an https URL for `url` (anything else — `http:`, `javascript:`, credentials in the URL — is 422 `link_url_invalid`)."
+          },
+          "sortOrder": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 100000,
+            "description": "Carousel order (then creation time, then `id`). Omit on create to append after the current banners. Negative values pin ahead of the default order.",
+            "example": 1
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "ISO 8601 instant the banner starts showing (inclusive), or `null`/omitted for no start bound. On PATCH, `null` clears the bound.",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "ISO 8601 instant the banner stops showing (exclusive), or `null`/omitted for no end bound. Must be after `startsAt` when both are set (422 `banner_window_invalid`). On PATCH, `null` clears the bound.",
+            "example": "2026-12-20T00:00:00.000Z"
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Default true. An inactive banner is absent from the public list whatever its window says, but visible to admins."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial banner update (admin only). At least one field is required. The link pair and window are judged on the merged banner, so patching one half against an incompatible stored half is 422. `startsAt`/`endsAt: null` clears that bound; the image can be replaced but not cleared."
       },
       "UpdateBatchBody": {
         "type": "object",
@@ -40280,6 +40665,641 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/banners": {
+      "post": {
+        "operationId": "createBanner",
+        "summary": "Create a banner",
+        "description": "Admin only. Both titles and `imageUploadId` (the caller’s own confirmed `banner_image` upload) are required. `linkType`/`linkTarget` are judged as a pair: `none` carries no target, entity types carry an existing row’s UUID, `url` carries an https URL only. The window bounds are independently nullable; a closed window must end after it starts. Omit `sortOrder` to append after the current banners.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBannerBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created banner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listAdminBanners",
+        "summary": "List banners (admin)",
+        "description": "Admin only. Keyset pages in carousel order (`sortOrder`, then creation time, then `id`), inactive and expired banners included. Filter by derived `state` (live/scheduled/expired/inactive) and/or `linkType`.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one."
+            },
+            "required": false,
+            "description": "Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Page size, default 20, clamped to 1–100.",
+              "example": 20
+            },
+            "required": false,
+            "description": "Page size, default 20, clamped to 1–100.",
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "live",
+                "scheduled",
+                "expired",
+                "inactive"
+              ],
+              "description": "Only banners in this derived state. `inactive` wins over the window; an active banner is `expired` at/after `endsAt`, `scheduled` before `startsAt`, else `live`.",
+              "example": "live"
+            },
+            "required": false,
+            "description": "Only banners in this derived state. `inactive` wins over the window; an active banner is `expired` at/after `endsAt`, `scheduled` before `startsAt`, else `live`.",
+            "name": "state",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "none",
+                "product",
+                "category",
+                "store",
+                "offer",
+                "url"
+              ],
+              "description": "What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.",
+              "example": "category"
+            },
+            "required": false,
+            "description": "What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.",
+            "name": "linkType",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of banners.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerAdminListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/banners/{id}": {
+      "get": {
+        "operationId": "getAdminBanner",
+        "summary": "Get one banner (admin)",
+        "description": "Admin only. Inactive and expired banners are returned.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The banner id."
+            },
+            "required": true,
+            "description": "The banner id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The banner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such banner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateBanner",
+        "summary": "Update a banner",
+        "description": "Admin only. Partial update; at least one field is required. The link pair and window are judged on the merged banner, so patching one half against an incompatible stored half is 422. `startsAt`/`endsAt: null` clears that bound; the image can be replaced (own confirmed `banner_image` upload) but not cleared.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The banner id."
+            },
+            "required": true,
+            "description": "The banner id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBannerBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated banner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such banner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBanner",
+        "summary": "Delete a banner",
+        "description": "Admin only. Removes the row and returns the banner as it was; the `banner.delete` audit row keeps the record. To take a banner down reversibly, PATCH `isActive: false` instead.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The banner id."
+            },
+            "required": true,
+            "description": "The banner id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deleted banner, as it was.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such banner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/banners": {
+      "get": {
+        "operationId": "listPublicBanners",
+        "summary": "Get the public banner carousel",
+        "description": "Public: anonymous shoppers see the home screen before login. Active banners inside their window only, ordered by `sortOrder`, then creation time, then `id`. Briefly cacheable (`Cache-Control: public, max-age=30`).",
+        "tags": [
+          "banners"
+        ],
+        "x-roles": [
+          "public"
+        ],
+        "responses": {
+          "200": {
+            "description": "The live banners, in carousel order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBannerListResponse"
                 }
               }
             }

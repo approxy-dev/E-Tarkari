@@ -149,6 +149,23 @@ describe('mapDbError', () => {
     }
   });
 
+  it('maps banner CHECK backstops to VALIDATION_ERROR (T7.03)', () => {
+    // Live constraint names from 0001: the named window CHECK and
+    // the unnamed link_type column CHECK. The service judges the
+    // merged window/link pair first; a racing edit lands here and
+    // must answer the same 422, never a 500.
+    for (const constraint of ['chk_banner_dates', 'banners_link_type_check']) {
+      expect(mapDbError({ code: '23514', constraint }).code, constraint).toBe('VALIDATION_ERROR');
+    }
+    expect(
+      mapDbError({
+        code: '23514',
+        constraint: 'chk_banner_dates',
+        message: 'new row for relation "banners" violates check constraint "chk_banner_dates"',
+      }).code,
+    ).toBe('VALIDATION_ERROR');
+  });
+
   it('maps store-config constraint backstops to VALIDATION_ERROR (T3.04)', () => {
     // Live constraint names from 0001 (verified against the catalog).
     for (const constraint of [

@@ -18,6 +18,7 @@ import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminRidersPaths } from './paths/admin-riders.paths.js';
 import { registerAdminSettingsPaths } from './paths/admin-settings.paths.js';
+import { registerBannersPaths } from './paths/banners.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
 import { registerFavoritesPaths } from './paths/favorites.paths.js';
 import { registerCartPaths } from './paths/cart.paths.js';
@@ -50,6 +51,7 @@ import './schemas/stores.schema.js';
 import './schemas/store-config.schema.js';
 import './schemas/store-discovery.schema.js';
 import './schemas/categories.schema.js';
+import './schemas/banners.schema.js';
 import './schemas/products.schema.js';
 import './schemas/variants.schema.js';
 import './schemas/catalog.schema.js';
@@ -140,6 +142,7 @@ function ensurePathsRegistered(): void {
   registerRiderMoneyPaths(registry);
   registerSettlementPaths(registry);
   registerAdminSettingsPaths(registry);
+  registerBannersPaths(registry);
   pathsRegistered = true;
 }
 

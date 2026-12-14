@@ -309,6 +309,11 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // Opening a non-approved store trips this CHECK (T3.03): the service
   // checks status first, this is the backstop behind a racing suspend.
   [/chk_store_open_only_when_approved/i, 'STORE_NOT_APPROVED'],
+  // Banner window/link-type CHECKs (T7.03): the schema and service
+  // judge the merged window and link pair first and answer the
+  // field error; these are the race backstops behind a concurrent
+  // edit and must answer the same 422, not a 500.
+  [/chk_banner_dates|banners_link_type_check/i, 'VALIDATION_ERROR'],
   // Adding a staff member twice races to this unique (T3.03).
   [/store_staff_store_id_user_id_key/i, 'STORE_STAFF_EXISTS'],
   [/uq_product_name_per_store/i, 'PRODUCT_NAME_TAKEN'],

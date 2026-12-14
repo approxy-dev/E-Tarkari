@@ -16,6 +16,15 @@
  */
 
 export interface paths {
+  "/api/v1/admin/banners": {
+    get: operations["listAdminBanners"];
+    post: operations["createBanner"];
+  };
+  "/api/v1/admin/banners/{id}": {
+    get: operations["getAdminBanner"];
+    delete: operations["deleteBanner"];
+    patch: operations["updateBanner"];
+  };
   "/api/v1/admin/categories": {
     get: operations["listAdminCategories"];
     post: operations["createCategory"];
@@ -185,6 +194,9 @@ export interface paths {
   };
   "/api/v1/auth/refresh": {
     post: operations["refreshSession"];
+  };
+  "/api/v1/banners": {
+    get: operations["listPublicBanners"];
   };
   "/api/v1/categories": {
     get: operations["getCategoryTree"];
@@ -1271,6 +1283,74 @@ export interface components {
       radiusM?: number;
     };
     /**
+     * Admin banner list query.
+     */
+    BannerAdminListQuery: {
+      /**
+       * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+       */
+      cursor?: string;
+      /**
+       * Page size, default 20, clamped to 1–100.
+       */
+      limit?: number | null;
+      /**
+       * What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.
+       */
+      linkType?: "none" | "product" | "category" | "store" | "offer" | "url";
+      /**
+       * Only banners in this derived state. `inactive` wins over the window; an active banner is `expired` at/after `endsAt`, `scheduled` before `startsAt`, else `live`.
+       */
+      state?: "live" | "scheduled" | "expired" | "inactive";
+    };
+    /**
+     * One keyset page of banners, ordered by `sortOrder`, then creation time, then `id`. Inactive and expired banners are included.
+     */
+    BannerAdminListResponse: {
+      items: Array<components["schemas"]["BannerResponse"]>;
+      /**
+       * Cursor for the next page, or null when the walk is finished.
+       */
+      nextCursor: string | null;
+    };
+    /**
+     * One banner (admin view; inactive and expired banners included).
+     */
+    BannerResponse: {
+      /**
+       * ISO 8601 creation time.
+       */
+      createdAt: string;
+      createdBy: string | null;
+      /**
+       * ISO 8601 window end (exclusive), or null.
+       */
+      endsAt: string | null;
+      id: string;
+      /**
+       * Storage key of the attached image upload, when one is attached.
+       */
+      imageFileKey: string | null;
+      /**
+       * Public URL of the banner image (null only when the storage adapter cannot mint one).
+       */
+      imageUrl: string | null;
+      isActive: boolean;
+      linkTarget: string | null;
+      linkType: "none" | "product" | "category" | "store" | "offer" | "url";
+      sortOrder: number;
+      /**
+       * ISO 8601 window start (inclusive), or null.
+       */
+      startsAt: string | null;
+      /**
+       * Derived state at read time; `live` is exactly public-list membership.
+       */
+      state: "live" | "scheduled" | "expired" | "inactive";
+      titleEn: string;
+      titleNe: string;
+    };
+    /**
      * Batch list query.
      */
     BatchListQuery: {
@@ -2081,6 +2161,41 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Create a banner (admin only). Both titles and the image upload are required; the link pair and window are judged together.
+     */
+    CreateBannerBody: {
+      /**
+       * ISO 8601 instant the banner stops showing (exclusive), or `null`/omitted for no end bound. Must be after `startsAt` when both are set (422 `banner_window_invalid`). On PATCH, `null` clears the bound.
+       */
+      endsAt?: string | null;
+      /**
+       * Id of the caller's own confirmed `banner_image` upload (T3.02). Another user's, an unconfirmed or a wrong-purpose upload is 422 (`not_owned_confirmed_upload`).
+       */
+      imageUploadId: string;
+      /**
+       * Default true. An inactive banner is absent from the public list whatever its window says, but visible to admins.
+       */
+      isActive?: boolean;
+      /**
+       * The link destination, judged with `linkType`: omitted/`null` for `none` (a target beside `none` is 422), the target row’s UUID for entity types (a missing target is 422 `link_target_not_found`), an https URL for `url` (anything else — `http:`, `javascript:`, credentials in the URL — is 422 `link_url_invalid`).
+       */
+      linkTarget?: string | null;
+      /**
+       * What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.
+       */
+      linkType?: "none" | "product" | "category" | "store" | "offer" | "url";
+      /**
+       * Carousel order (then creation time, then `id`). Omit on create to append after the current banners. Negative values pin ahead of the default order.
+       */
+      sortOrder?: number;
+      /**
+       * ISO 8601 instant the banner starts showing (inclusive), or `null`/omitted for no start bound. On PATCH, `null` clears the bound.
+       */
+      startsAt?: string | null;
+      titleEn: string;
+      titleNe: string;
     };
     /**
      * Record one received batch of the product. Visibility only: inventory balances do not change (record a restock movement for stock). `receivedAt` is stamped by the server.
@@ -4461,6 +4576,25 @@ export interface components {
       status: "pending_verification" | "active" | "suspended" | "deleted";
     };
     /**
+     * One live banner on the public carousel.
+     */
+    PublicBanner: {
+      id: string;
+      /**
+       * Public URL of the banner image (null only when the storage adapter cannot mint one).
+       */
+      imageUrl: string | null;
+      linkTarget: string | null;
+      linkType: "none" | "product" | "category" | "store" | "offer" | "url";
+      sortOrder: number;
+      titleEn: string;
+      titleNe: string;
+    };
+    /**
+     * The public carousel: active banners inside their window, ordered by `sortOrder`, then creation time, then `id`.
+     */
+    PublicBannerListResponse: Array<components["schemas"]["PublicBanner"]>;
+    /**
      * An approved, active, in-window offer a shopper can use at this store (its own, plus platform offers). Summary only — minimum-order, first-order and per-user eligibility are quote-time verdicts.
      */
     PublicOffer: components["schemas"]["OfferSummary"] & ({
@@ -6639,6 +6773,41 @@ export interface components {
        * Ward number, 1–35. `null` clears it.
        */
       wardNo?: number | null;
+    };
+    /**
+     * Partial banner update (admin only). At least one field is required. The link pair and window are judged on the merged banner, so patching one half against an incompatible stored half is 422. `startsAt`/`endsAt: null` clears that bound; the image can be replaced but not cleared.
+     */
+    UpdateBannerBody: {
+      /**
+       * ISO 8601 instant the banner stops showing (exclusive), or `null`/omitted for no end bound. Must be after `startsAt` when both are set (422 `banner_window_invalid`). On PATCH, `null` clears the bound.
+       */
+      endsAt?: string | null;
+      /**
+       * Id of the caller's own confirmed `banner_image` upload (T3.02). Another user's, an unconfirmed or a wrong-purpose upload is 422 (`not_owned_confirmed_upload`).
+       */
+      imageUploadId?: string;
+      /**
+       * Default true. An inactive banner is absent from the public list whatever its window says, but visible to admins.
+       */
+      isActive?: boolean;
+      /**
+       * The link destination, judged with `linkType`: omitted/`null` for `none` (a target beside `none` is 422), the target row’s UUID for entity types (a missing target is 422 `link_target_not_found`), an https URL for `url` (anything else — `http:`, `javascript:`, credentials in the URL — is 422 `link_url_invalid`).
+       */
+      linkTarget?: string | null;
+      /**
+       * What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.
+       */
+      linkType?: "none" | "product" | "category" | "store" | "offer" | "url";
+      /**
+       * Carousel order (then creation time, then `id`). Omit on create to append after the current banners. Negative values pin ahead of the default order.
+       */
+      sortOrder?: number;
+      /**
+       * ISO 8601 instant the banner starts showing (inclusive), or `null`/omitted for no start bound. On PATCH, `null` clears the bound.
+       */
+      startsAt?: string | null;
+      titleEn?: string;
+      titleNe?: string;
     };
     /**
      * Partial batch update; at least one field is required. Rules are checked on the merged state, so lowering `quantity` below the stored `remainingQty`, or moving `expiryDate` before the stored `harvestDate`, is 422 even though the body alone looks fine. A no-op PATCH writes nothing and audits nothing.
@@ -10819,6 +10988,74 @@ export interface operations {
     };
   };
   /**
+   * Create a banner
+   *
+   * Admin only. Both titles and `imageUploadId` (the caller’s own confirmed `banner_image` upload) are required. `linkType`/`linkTarget` are judged as a pair: `none` carries no target, entity types carry an existing row’s UUID, `url` carries an https URL only. The window bounds are independently nullable; a closed window must end after it starts. Omit `sortOrder` to append after the current banners.
+   */
+  createBanner: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateBannerBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created banner.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["BannerResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Create a category
    *
    * Admin only. Both names are required. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. The tree is at most three levels deep; creating under a grandchild, or under a parent that does not exist, is 422. `imageFileKey` must be the caller’s own confirmed `category_image` upload.
@@ -12227,6 +12464,74 @@ export interface operations {
     };
   };
   /**
+   * Delete a banner
+   *
+   * Admin only. Removes the row and returns the banner as it was; the `banner.delete` audit row keeps the record. To take a banner down reversibly, PATCH `isActive: false` instead.
+   */
+  deleteBanner: {
+    parameters: {
+      path: {
+        /**
+         * The banner id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The deleted banner, as it was.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BannerResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such banner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Delete a delivery fee tier
    *
    * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404.
@@ -13029,6 +13334,74 @@ export interface operations {
       };
       /**
        * `NOT_FOUND`: no such address — including one belonging to another customer.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get one banner (admin)
+   *
+   * Admin only. Inactive and expired banners are returned.
+   */
+  getAdminBanner: {
+    parameters: {
+      path: {
+        /**
+         * The banner id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The banner.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BannerResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such banner.
        */
       404: {
         content: {
@@ -16202,6 +16575,86 @@ export interface operations {
     };
   };
   /**
+   * List banners (admin)
+   *
+   * Admin only. Keyset pages in carousel order (`sortOrder`, then creation time, then `id`), inactive and expired banners included. Filter by derived `state` (live/scheduled/expired/inactive) and/or `linkType`.
+   */
+  listAdminBanners: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Opaque keyset cursor from a previous response’s `nextCursor`. Omit for the first page; never construct one.
+         */
+        cursor?: string;
+        /**
+         * Page size, default 20, clamped to 1–100.
+         */
+        limit?: number | null;
+        /**
+         * What tapping the banner opens: nothing (`none`, the default), a `product`/`category`/`store`/`offer` by id, or an external https `url`. Mirrors the `banners.link_type` CHECK.
+         */
+        linkType?: "none" | "product" | "category" | "store" | "offer" | "url";
+        /**
+         * Only banners in this derived state. `inactive` wins over the window; an active banner is `expired` at/after `endsAt`, `scheduled` before `startsAt`, else `live`.
+         */
+        state?: "live" | "scheduled" | "expired" | "inactive";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * One page of banners.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BannerAdminListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List categories (admin, flat)
    *
    * Admin only. Flat keyset pages ordered by `sortOrder`, then `nameEn`, then `id`, inactive categories included. Omit `parentId` for every category, pass `root` for roots only, or a category id for its children.
@@ -17850,6 +18303,45 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Get the public banner carousel
+   *
+   * Public: anonymous shoppers see the home screen before login. Active banners inside their window only, ordered by `sortOrder`, then creation time, then `id`. Briefly cacheable (`Cache-Control: public, max-age=30`).
+   */
+  listPublicBanners: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The live banners, in carousel order.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PublicBannerListResponse"];
         };
       };
       /**
@@ -21474,6 +21966,87 @@ export interface operations {
     };
   };
   /**
+   * Update a banner
+   *
+   * Admin only. Partial update; at least one field is required. The link pair and window are judged on the merged banner, so patching one half against an incompatible stored half is 422. `startsAt`/`endsAt: null` clears that bound; the image can be replaced (own confirmed `banner_image` upload) but not cleared.
+   */
+  updateBanner: {
+    parameters: {
+      path: {
+        /**
+         * The banner id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdateBannerBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated banner.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["BannerResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such banner.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update a category
    *
    * Admin only. Partial update; at least one field is required. `parentId: null` moves the category to the root; parenting it to itself or a descendant is 422 (`category_cycle`), and the moved subtree must still fit within three levels (`category_depth_exceeded`). A slug change onto a taken slug is 409 `SLUG_TAKEN`. `imageFileKey: null` clears the image.
@@ -22996,6 +23569,7 @@ export const OPERATION_ROUTES = {
   consolePasswordReset: { method: "POST", path: "/api/v1/auth/console/password/reset" },
   consoleRefresh: { method: "POST", path: "/api/v1/auth/console/refresh" },
   createAddress: { method: "POST", path: "/api/v1/me/addresses" },
+  createBanner: { method: "POST", path: "/api/v1/admin/banners" },
   createCategory: { method: "POST", path: "/api/v1/admin/categories" },
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
@@ -23014,6 +23588,7 @@ export const OPERATION_ROUTES = {
   deactivateStoreOffer: { method: "DELETE", path: "/api/v1/stores/{id}/offers/{offerId}" },
   deleteAccount: { method: "DELETE", path: "/api/v1/me" },
   deleteAddress: { method: "DELETE", path: "/api/v1/me/addresses/{id}" },
+  deleteBanner: { method: "DELETE", path: "/api/v1/admin/banners/{id}" },
   deleteDeliveryTier: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   deleteDeliveryZone: { method: "DELETE", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   deleteProduct: { method: "DELETE", path: "/api/v1/stores/{id}/products/{productId}" },
@@ -23025,6 +23600,7 @@ export const OPERATION_ROUTES = {
   dropRiderOrder: { method: "POST", path: "/api/v1/me/rider/orders/{id}/drop" },
   failAdminRefund: { method: "POST", path: "/api/v1/admin/refunds/{id}/fail" },
   getAddress: { method: "GET", path: "/api/v1/me/addresses/{id}" },
+  getAdminBanner: { method: "GET", path: "/api/v1/admin/banners/{id}" },
   getAdminCategory: { method: "GET", path: "/api/v1/admin/categories/{id}" },
   getAdminOffer: { method: "GET", path: "/api/v1/admin/offers/{id}" },
   getAdminPaymentsReport: { method: "GET", path: "/api/v1/admin/reports/payments" },
@@ -23072,6 +23648,7 @@ export const OPERATION_ROUTES = {
   initiateOrderPayment: { method: "POST", path: "/api/v1/me/orders/{id}/payments" },
   initiateWalletTopup: { method: "POST", path: "/api/v1/me/wallet/topup" },
   listAddresses: { method: "GET", path: "/api/v1/me/addresses" },
+  listAdminBanners: { method: "GET", path: "/api/v1/admin/banners" },
   listAdminCategories: { method: "GET", path: "/api/v1/admin/categories" },
   listAdminOffers: { method: "GET", path: "/api/v1/admin/offers" },
   listAdminRefunds: { method: "GET", path: "/api/v1/admin/refunds" },
@@ -23093,6 +23670,7 @@ export const OPERATION_ROUTES = {
   listOrderPayments: { method: "GET", path: "/api/v1/me/orders/{id}/payments" },
   listOrders: { method: "GET", path: "/api/v1/me/orders" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
+  listPublicBanners: { method: "GET", path: "/api/v1/banners" },
   listRiderAssignments: { method: "GET", path: "/api/v1/me/rider/assignments" },
   listRiderAvailableOrders: { method: "GET", path: "/api/v1/me/rider/available-orders" },
   listStoreBatches: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches" },
@@ -23139,6 +23717,7 @@ export const OPERATION_ROUTES = {
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
   updateAdminSettings: { method: "PATCH", path: "/api/v1/admin/settings" },
+  updateBanner: { method: "PATCH", path: "/api/v1/admin/banners/{id}" },
   updateCategory: { method: "PATCH", path: "/api/v1/admin/categories/{id}" },
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
