@@ -9,6 +9,7 @@ import { guardRedirect, isConsoleRole } from '../lib/auth';
 import { sectionPath, visibleNav } from '../lib/nav';
 import { useI18n } from './i18n-provider';
 import { LanguageSwitcher } from './language-switcher';
+import { PendingOrdersProvider, usePendingOrders } from './pending-orders';
 import { useSession } from './session-provider';
 
 /**
@@ -20,7 +21,16 @@ import { useSession } from './session-provider';
  * anonymous redirects to login carrying the return path.
  */
 export function ConsoleShell({ children }: { children: ReactNode }) {
+  return (
+    <PendingOrdersProvider>
+      <ConsoleShellInner>{children}</ConsoleShellInner>
+    </PendingOrdersProvider>
+  );
+}
+
+function ConsoleShellInner({ children }: { children: ReactNode }) {
   const { locale, t } = useI18n();
+  const { pendingCount } = usePendingOrders();
   const { status, user, stores, selectedStore, membership, selectStore, logout } = useSession();
   const pathname = usePathname() ?? '/dashboard';
   const router = useRouter();
@@ -59,11 +69,21 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             key={section.id}
             href={path}
             aria-current={active ? 'page' : undefined}
-            className={`block rounded-lg px-3 py-2 text-sm font-medium transition ${
+            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
               active ? 'bg-brand-600 text-white' : 'text-ink hover:bg-brand-50'
             }`}
           >
-            {t(`console.nav.${section.id}`)}
+            <span>{t(`console.nav.${section.id}`)}</span>
+            {section.id === 'orders' && pendingCount > 0 ? (
+              <span
+                aria-label={t('console.orders.pendingBadge', { count: pendingCount })}
+                className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                  active ? 'bg-white text-brand-900' : 'bg-accent-100 text-accent-700'
+                }`}
+              >
+                {pendingCount}
+              </span>
+            ) : null}
           </Link>
         );
       })}

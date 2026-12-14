@@ -418,3 +418,122 @@ extracted from the T9.02 pattern).
   pure-logic tests plus the HTTP smoke of the exact endpoints; a
   human pass over `/catalog` and `/inventory` in a browser is still
   worth doing.
+
+---
+
+## 4. T9.04 — Order operations UI
+
+Live queue by status with polling + sound/badge on new pending, order
+detail with the weighing bench, accept/reject/preparing/ready,
+reject-with-reason, and returns review, on the T4.09/T5.06 APIs as
+they stand. No API change, no new dependencies. Pure logic lives in
+`apps/admin/src/lib/orders.ts` (queue grouping, new-pending diff,
+permissions, actions-by-status, BigInt weighing tolerance mirroring
+`store-orders.rules`, base-unit equivalents, reason/note validation,
+return walk); screens are `components/orders.tsx` (queue + tabs),
+`components/order-detail.tsx` (bench), `components/returns-review.tsx`
+and the shell-level `components/pending-orders.tsx` (badge/sound).
+
+### 4.1 Decisions where the roadmap was silent
+
+- **Routes**: `/orders` (queue, with returns review as the
+  `?tab=returns` tab — the nav registry has one store orders section)
+  and `/orders/[orderId]` (detail bench). Admin typing either gets
+  the forbidden panel, as with catalog/inventory.
+- **"Cancel with reason" is reject-with-reason**: the API has no
+  store cancel after acceptance by design (T4.09 — once accepted the
+  exit is the customer's cancel or support). The UI offers reject
+  (required reason, shown to the customer) while pending and says
+  plainly afterwards that the store can no longer cancel, instead of
+  a button that would 409.
+- **Visibility mirrors the API exactly**: any store member operates
+  (accept/preparing/weigh/ready; return schedule-pickup/receive);
+  reject and return approve/reject/complete are owner/manager
+  (plain staff 403, controls not rendered, with a note saying who
+  decides).
+- **Polling** (ADR 0022): queue and detail re-read every 12 s, nav
+  badge every 20 s, all paused while the tab is hidden and resumed
+  on return, in-flight-guarded so polls never stack. The store
+  queue/detail carry no ETag yet (ADR 0022 names this extension), so
+  no `If-None-Match` is sent — recorded gap, not faked. Queue polls
+  walk up to 5×100 rows so grouping is complete; detail polls stop
+  at terminal states and never clobber weighing drafts (separate
+  state).
+- **Sound/badge**: the shell provider polls the pending queue
+  console-wide, so the nav badge, `(n)` document title, aria-live
+  announcement and beep work on any page. First load/store switch is
+  a silent baseline (unit-tested diff). The beep is a Web Audio
+  two-tone oscillator (no asset/deps), only after a user interaction
+  (autoplay policy), degrading silently; mute toggle on the queue
+  persists in localStorage.
+- **Weighing tolerance hint**: `weight_tolerance_pct` is not
+  published to store clients (admin settings only), so the UI
+  pre-validates COD against the seeded 5% and prepaid against 0%
+  excess, showing the per-line maximum and blocking over-tolerance
+  with the explanation before any request; the server refusal
+  (`WEIGHT_TOLERANCE_EXCEEDED`) is still surfaced on the line and in
+  the banner if an admin has tightened the setting. Publishing the
+  setting to store clients is a possible later API change.
+- **Base unit + sold unit**: the order-item snapshot carries no
+  variant `baseQty`, so beside the sold unit the UI shows the exact
+  unit conversion (kg↔g, dozen↔piece, litre→ml; bunch/pack have
+  none) in BigInt/string arithmetic — not stock arithmetic, which
+  the snapshot cannot support. Recorded gap.
+- **Keyboard bench**: each weighing line is a labelled form; Enter
+  saves and focus advances to the next unweighed line; ready stays
+  disabled with the remaining count until every line is weighed
+  (`0` counts). Status is never colour alone (labelled badges).
+- **Privacy**: the delivery code is never returned by the store API
+  and never displayed/logged; customer phone/address render only as
+  the detail returns them; precise lat/lng are not shown (distance
+  only). Return evidence photos download only for customer/admin, so
+  the store sees the photo count — recorded gap.
+- i18n: `console.orders.*` and `console.returns.*` en+ne; Nepali
+  machine-written and unreviewed, as before.
+
+### 4.2 Verification (exact counts)
+
+- Admin unit tests: **93 passed** (8 files; 14 new in
+  `orders.test.ts` — permission mirror, single-transition actions,
+  return walk, queue grouping, new-pending baseline/diff, poll/sound
+  predicates, tolerance boundary in exact BigInt incl. the 2.100/
+  2.101 kg edge, weigh validation incl. Devanagari digits and
+  zero/under, ready gating, base-unit equivalents, reason/note
+  rules, orders+returns i18n coverage en+ne).
+- Repo-wide `pnpm lint` (6/6; admin hardcoded-string gate ok, 39 tsx
+  files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne). Admin
+  build green: `/orders` 190 kB and `/orders/[orderId]` 189 kB
+  first load; console restarted on the new build, both routes 200,
+  unknown section still 404. Prettier clean on changed files.
+- Live API smoke (scripted HTTP with the console `Origin` header,
+  exact calls the UI makes, **55 passed, 0 failed**): owner OTP →
+  register → create store → `create-admin` CLI admin →
+  enrollment-required login → TOTP enroll → approve → open →
+  delivery tier → returnable product + kg variant → restock → staff
+  provisioned → reset-password first login → customer OTP signup →
+  address → **COD order 2 kg placed (total 250.00, delivery code
+  returned once)** → queue pending-first + pending-filter poll →
+  staff detail (no delivery code in the payload) → staff accept →
+  double-accept 409 → preparing → ready-before-weigh 409 →
+  **over-tolerance weigh 2.200 refused `WEIGHT_TOLERANCE_EXCEEDED`**
+  → weigh at the 2.100 ceiling (total follows to 260.00) →
+  **ready_for_pickup (pending→ready acceptance)** → second order:
+  staff reject 403 → owner reject with trimmed reason → third order
+  customer-cancelled with reason → queue statuses reflect all three
+  → rider signup/onboard/documents/KYC-approve/online → claim →
+  pickup → code verify → delivered (COD paid) → customer return
+  claim → review queue → staff approve 403 → owner approve with
+  note → staff schedule-pickup/receive → staff complete 403 → owner
+  complete (refund queued) → second claim → owner reject with
+  reason. Smoke fixtures remain in the dev DB, as before. Two
+  earlier smoke attempts hit a rider-phone-prefix validation error
+  and then the per-IP rate limit (429) from back-to-back runs; the
+  recorded run is the clean one after the window reset.
+- Not verified: real-browser interaction (no browser here) — sound,
+  keyboard focus advance, title/nav badge and form behaviour are
+  covered by the pure-logic tests plus the HTTP smoke of the exact
+  endpoints; a human pass over `/orders` in a browser (including
+  hearing the beep and weighing with Enter only) is still worth
+  doing. Prepaid over-weigh refusal is unit-tested client-side and
+  enforced server-side, but the smoke drove COD only.
