@@ -220,15 +220,17 @@ export const envSchema = z
       }, 'must be a valid regular expression'),
 
     /**
-     * Object storage (T3.02). `local` is the development adapter: bytes
-     * on this machine's disk under STORAGE_LOCAL_DIR, served back by the
-     * API itself. It is refused in production/staging below, for the
-     * SMS_PROVIDER=log reason: a fleet cannot share one disk, and a
-     * redeploy would orphan every confirmed file. `s3` selects the
-     * S3-compatible adapter, which is a fail-loud stub until T11.04 —
-     * selecting it requires the full S3_* set (checked below) so the
+     * Object storage (T3.02, live at T11.04). `local` is the
+     * development adapter: bytes on this machine's disk under
+     * STORAGE_LOCAL_DIR, served back by the API itself. It is refused
+     * in production/staging below, for the SMS_PROVIDER=log reason: a
+     * fleet cannot share one disk, and a redeploy would orphan every
+     * confirmed file. `s3` selects the S3-compatible adapter
+     * (SigV4 presigned PUT/GET, `src/storage/`): selecting it
+     * requires the full S3_* set (checked below) so the
      * missing-credentials failure is a boot error, not a first-upload
-     * surprise, and the stub then names what implementation work remains.
+     * surprise. Bucket layout, policies and the owner checklist are
+     * docs/runbooks/storage.md.
      */
     STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
     /**
@@ -241,16 +243,45 @@ export const envSchema = z
     /** S3-compatible endpoint, supplied by the provider account. Never guessed. */
     S3_ENDPOINT: z.string().url().optional(),
     S3_REGION: z.string().min(1).optional(),
+    /**
+     * The private bucket: rider documents and return photos always
+     * land here, and public purposes too unless S3_PUBLIC_BUCKET
+     * splits them out. Never make this bucket public-read.
+     */
     S3_BUCKET: z.string().min(1).optional(),
+    /**
+     * Optional second bucket for public purposes (catalog imagery),
+     * so the public-read policy / CDN origin can never reach a
+     * private object even by misconfiguration. Unset: one bucket,
+     * and the runbook's prefix policy is the only wall between a
+     * public image and a KYC document — the split is recommended.
+     */
+    S3_PUBLIC_BUCKET: z.string().min(1).optional(),
     S3_ACCESS_KEY_ID: z.string().min(1).optional(),
     S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     /**
-     * Public base URL for public-purpose objects (CDN or bucket public
-     * path), without a trailing key. Optional: without it public files
-     * get no publicUrl from the S3 adapter. Private purposes never use
+     * Addressing style. `false` (default) is virtual-host style
+     * (`<bucket>.<endpoint-host>/<key>`), what AWS S3 expects.
+     * `true` is path style (`<endpoint>/<bucket>/<key>`), required
+     * by MinIO and accepted by R2/B2. Wrong choice = provider 403s,
+     * so it is explicit config, never guessed from the endpoint.
+     */
+    S3_FORCE_PATH_STYLE: bool.default(false),
+    /**
+     * Public base URL for public-purpose objects (CDN or bucket
+     * public path), without a trailing key. Optional: without it
+     * public files get no publicUrl from the S3 adapter and clients
+     * fall back to the API public route. Private purposes never use
      * it, configured or not.
      */
     S3_PUBLIC_BASE_URL: z.string().url().optional(),
+    /**
+     * How long a minted private-document download URL lives. Capped
+     * at 300 by the schema (roadmap §8: signed URLs expire ≤ 5 min)
+     * so no deployment can quietly widen the window a leaked KYC
+     * URL stays usable; the adapters enforce the same cap again.
+     */
+    S3_SIGNED_DOWNLOAD_TTL_SECONDS: z.coerce.number().int().min(30).max(300).default(300),
 
     /**
      * Online payment providers (T5.03). Each provider is enabled
@@ -388,10 +419,14 @@ export const envSchema = z
     }
 
     // Selecting S3 without its full configuration is a boot error in
-    // every environment, not only production: the adapter is a stub
-    // until T11.04, and "which variables are missing" must be answered
-    // by the schema (naming each one) rather than rediscovered at the
-    // first upload. S3_PUBLIC_BASE_URL stays optional (see its field).
+    // every environment, not only production: "which variables are
+    // missing" must be answered by the schema (naming each one)
+    // rather than rediscovered at the first upload.
+    // S3_PUBLIC_BUCKET / S3_PUBLIC_BASE_URL stay optional (see their
+    // fields). A plaintext endpoint is refused outside loopback:
+    // presigned URLs are bearer capabilities and the secret-key
+    // signatures deserve TLS; loopback stays allowed so a local
+    // MinIO proof (docs/runbooks/storage.md) needs no certificate.
     if (value.STORAGE_PROVIDER === 's3') {
       const required: Array<keyof typeof value> = [
         'S3_ENDPOINT',
@@ -408,6 +443,35 @@ export const envSchema = z
             message: 'is required when STORAGE_PROVIDER=s3',
           });
         }
+      }
+      if (value.S3_ENDPOINT) {
+        // superRefine also runs when the field itself is malformed;
+        // the url() check owns that error, so only parse what parses.
+        let endpoint: URL | null = null;
+        try {
+          endpoint = new URL(value.S3_ENDPOINT);
+        } catch {
+          endpoint = null;
+        }
+        if (endpoint) {
+          const loopback = ['localhost', '127.0.0.1', '::1'].includes(endpoint.hostname);
+          if (endpoint.protocol !== 'https:' && !loopback) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['S3_ENDPOINT'],
+              message: 'must be https (http is allowed only for a loopback MinIO)',
+            });
+          }
+        }
+      }
+      if (value.S3_PUBLIC_BUCKET && value.S3_PUBLIC_BUCKET === value.S3_BUCKET) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['S3_PUBLIC_BUCKET'],
+          message:
+            'must differ from S3_BUCKET: naming the private bucket as the public ' +
+            'bucket would put KYC documents behind the public-read policy',
+        });
       }
     }
 

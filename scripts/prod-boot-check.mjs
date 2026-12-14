@@ -16,9 +16,9 @@
  *
  * Secrets for the check are generated in-process and never printed;
  * provider values are dummy-shaped placeholders on reserved
- * `.invalid` hosts, so nothing external is contacted (the SMS/S3/push
- * adapters are fail-loud stubs until T11.04/T11.05 and are not called
- * during boot). Point DATABASE_URL/REDIS_URL at staging or a local
+ * `.invalid` hosts, so nothing external is contacted (SMS/push are
+ * fail-loud stubs until T11.05; the S3 adapter is live since T11.04
+ * but makes no call during boot). Point DATABASE_URL/REDIS_URL at staging or a local
  * stack — never at production data: the check boots a real API
  * process, and with PROD_CHECK_RUN_JOBS=true it would also register
  * job schedulers under REDIS_KEY_PREFIX.

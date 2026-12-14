@@ -83,8 +83,8 @@ export class UploadsService {
   /**
    * `POST /me/uploads`: validate against the purpose policy, mint the
    * target, then insert the pending grant and its audit row in one
-   * transaction. Target first, so the S3 stub fails the request
-   * without leaving a pending row for the cleanup job.
+   * transaction. Target first, so a failing adapter fails the
+   * request without leaving a pending row for the cleanup job.
    */
   async create(
     caller: AuthenticatedUser,
@@ -213,6 +213,11 @@ export class UploadsService {
     if (prefix === null || !sniffContentType(prefix, row.content_type)) {
       throw Errors.validation([{ field: 'contentType', rule: 'magic_bytes_mismatch' }]);
     }
+    // Retag before the row transitions (S3 lifecycle exemption).
+    // If this throws, confirm fails and the client retries; the
+    // reverse order could confirm a row whose object lifecycle
+    // later deletes.
+    await this.storage.markObjectConfirmed(row.storage_key);
 
     const confirmed = await this.db.withTx(caller.id, async (client) => {
       const updated = await this.repo.markConfirmed(client, caller.id, row.id, new Date());

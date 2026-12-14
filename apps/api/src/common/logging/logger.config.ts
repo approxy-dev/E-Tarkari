@@ -88,7 +88,11 @@ const REDACT_PATHS = [
   // Signed private-document URLs are bearer capabilities (T6.02):
   // a service logging a response shape must not mint a log line
   // that can fetch a KYC document for five minutes.
+  // Presigned upload URLs (T11.04) are the same shape in the
+  // other direction: whoever holds one may PUT bytes under
+  // the grant's key until it expires.
   '*.signedUrl',
+  '*.uploadUrl',
   '*.signature',
 ];
 

@@ -40,7 +40,8 @@
     "docs:error-codes:check": "node scripts/error-codes-table.mjs --check",
     "smoke:api": "node scripts/smoke-api.mjs",
     "smoke:web": "node scripts/smoke-web.mjs",
-    "smoke:prod-boot": "node scripts/prod-boot-check.mjs"
+    "smoke:prod-boot": "node scripts/prod-boot-check.mjs",
+    "smoke:storage": "node scripts/storage-smoke.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

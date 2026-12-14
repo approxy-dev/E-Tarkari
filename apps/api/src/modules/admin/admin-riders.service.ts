@@ -11,6 +11,7 @@ import {
   decodeCursor,
   type CursorPage,
 } from '../../common/pagination/pagination.js';
+import { AppConfig } from '../../config/config.module.js';
 import { EncryptionService } from '../../crypto/crypto.module.js';
 import { DbService } from '../../db/db.service.js';
 import type {
@@ -86,9 +87,6 @@ const CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const CITIZENSHIP_PURPOSE = 'riders.citizenship_no_enc';
 const LICENSE_PURPOSE = 'riders.license_no_enc';
 
-/** Signed document URLs live five minutes (roadmap §8 cap). */
-const SIGNED_URL_TTL_MS = 5 * 60 * 1000;
-
 @Injectable()
 export class AdminRidersService {
   private readonly logger = new Logger('AdminRiders');
@@ -102,6 +100,7 @@ export class AdminRidersService {
     private readonly encryption: EncryptionService,
     @Inject(STORAGE_PORT) private readonly storage: StoragePort,
     private readonly notifications: NotificationService,
+    private readonly config: AppConfig,
   ) {}
 
   /** The KYC queue (or any slice), oldest first, keyset-paginated. */
@@ -134,7 +133,7 @@ export class AdminRidersService {
   /**
    * One rider with documents and freshly minted signed URLs.
    * Minting is per read and never cached: each detail answer is a
-   * new five-minute capability bundle for the requesting admin.
+   * new short-lived capability bundle for the requesting admin.
    */
   async get(caller: AuthenticatedUser, riderId: string): Promise<AdminRiderDetail> {
     this.assertAdmin(caller);
@@ -147,7 +146,9 @@ export class AdminRidersService {
         documents: await this.repo.documents(client, found.id, found.user_id),
       };
     });
-    const expiresAt = new Date(Date.now() + SIGNED_URL_TTL_MS);
+    // Signed document URLs live at most five minutes (roadmap §8
+    // cap); S3_SIGNED_DOWNLOAD_TTL_SECONDS may shorten, never widen.
+    const expiresAt = new Date(Date.now() + this.config.S3_SIGNED_DOWNLOAD_TTL_SECONDS * 1000);
     const rendered: AdminRiderDocument[] = [];
     for (const doc of documents) {
       rendered.push(await this.toDocument(caller, doc, expiresAt));

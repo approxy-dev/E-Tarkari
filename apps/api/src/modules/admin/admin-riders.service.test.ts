@@ -180,6 +180,7 @@ function build(
     encryption as unknown as EncryptionService,
     { createSignedDownloadUrl } as unknown as StoragePort,
     mockNotifications().service,
+    { S3_SIGNED_DOWNLOAD_TTL_SECONDS: 300 } as never,
   );
   return {
     service,

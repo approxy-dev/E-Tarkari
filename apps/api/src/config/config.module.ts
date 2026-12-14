@@ -183,8 +183,17 @@ export class AppConfig implements Env {
   get S3_SECRET_ACCESS_KEY(): string | undefined {
     return this.env.S3_SECRET_ACCESS_KEY;
   }
+  get S3_PUBLIC_BUCKET(): string | undefined {
+    return this.env.S3_PUBLIC_BUCKET;
+  }
+  get S3_FORCE_PATH_STYLE(): boolean {
+    return this.env.S3_FORCE_PATH_STYLE;
+  }
   get S3_PUBLIC_BASE_URL(): string | undefined {
     return this.env.S3_PUBLIC_BASE_URL;
+  }
+  get S3_SIGNED_DOWNLOAD_TTL_SECONDS(): number {
+    return this.env.S3_SIGNED_DOWNLOAD_TTL_SECONDS;
   }
 
   get ESEWA_ENABLED(): boolean {

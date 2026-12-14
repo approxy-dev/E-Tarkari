@@ -80,6 +80,7 @@ function build(options: { existing?: UploadRow | null } = {}): Fakes {
     readPrefix: vi.fn(async () => PNG_HEAD),
     openReadStream: vi.fn(async () => ({ stream: Readable.from([PNG_HEAD]), sizeBytes: 108 })),
     deleteObject: vi.fn(async () => undefined),
+    markObjectConfirmed: vi.fn(async () => undefined),
     publicUrl: vi.fn((key: string) => `/api/v1/uploads/${key}`),
     createSignedDownloadUrl: vi.fn(async () => ({ url: '/signed', expiresAt: new Date() })),
     verifySignedDownload: vi.fn(async () => true),

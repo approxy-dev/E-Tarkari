@@ -525,7 +525,8 @@ export class MaintenanceJobs {
    *
    * Rows first, bytes second, best-effort per object: a crash or a
    * storage outage between the two leaves orphan bytes (invisible —
-   * no row names them — and swept by bucket lifecycle at T11.04),
+   * no row names them — swept by the bucket lifecycle rule in
+   * docs/runbooks/storage.md §5),
    * never a row promising a file that is gone. One run deletes at
    * most 500 rows; the hourly cadence drains any backlog. Idempotent:
    * a second run finds nothing the first already took.

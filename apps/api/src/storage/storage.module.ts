@@ -10,18 +10,23 @@ import { STORAGE_PORT, type StoragePort } from './storage.port.js';
  * `STORAGE_PORT` and never a concrete class, so a test can substitute
  * a fake and a vendor name never reaches the uploads service.
  *
- * The boot warning mirrors SMS: `local` is refused in
+ * The boot line mirrors SMS: `local` is refused in
  * production/staging by the schema, so the reachable surprise is a
  * development/test process whose uploads live on this disk — worth
- * one line, because a confirmed file that vanishes with the container
- * otherwise looks like data loss. `s3` warns that every upload will
- * fail until T11.04 implements the adapter.
+ * one warning, because a confirmed file that vanishes with the
+ * container otherwise looks like data loss. `s3` logs the endpoint
+ * host and bucket layout (never credentials) so an operator can
+ * confirm which storage a process is talking to from its first log
+ * lines.
  */
 @Injectable()
 class StorageSelection implements OnModuleInit {
   private readonly logger = new Logger('Storage');
 
-  constructor(private readonly config: AppConfig) {}
+  constructor(
+    private readonly config: AppConfig,
+    private readonly s3: S3StorageAdapter,
+  ) {}
 
   onModuleInit(): void {
     if (this.config.STORAGE_PROVIDER === 'local') {
@@ -31,10 +36,7 @@ class StorageSelection implements OnModuleInit {
           'Development only; production/staging refuse this adapter.',
       );
     } else {
-      this.logger.warn(
-        'STORAGE_PROVIDER=s3 is not implemented: every upload will fail with ' +
-          'NOT_IMPLEMENTED until T11.04. See src/storage/s3-storage.adapter.ts.',
-      );
+      this.logger.log(`STORAGE_PROVIDER=s3: ${this.s3.describe()}`);
     }
   }
 }

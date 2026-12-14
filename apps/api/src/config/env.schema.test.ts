@@ -516,6 +516,70 @@ describe('validateEnv object storage (T3.02)', () => {
     expect(env.S3_PUBLIC_BASE_URL).toBeUndefined();
   });
 
+  it('defaults the T11.04 storage knobs and accepts the split-bucket layout', () => {
+    const base = {
+      STORAGE_PROVIDER: 's3',
+      S3_ENDPOINT: 'https://storage.example.invalid',
+      S3_REGION: 'example-1',
+      S3_BUCKET: 'example-private',
+      S3_ACCESS_KEY_ID: 'example-access-key',
+      S3_SECRET_ACCESS_KEY: 'example-secret-key',
+    };
+    const env = validateEnv(base);
+    expect(env.S3_PUBLIC_BUCKET).toBeUndefined();
+    expect(env.S3_FORCE_PATH_STYLE).toBe(false);
+    expect(env.S3_SIGNED_DOWNLOAD_TTL_SECONDS).toBe(300);
+
+    const split = validateEnv({
+      ...base,
+      S3_PUBLIC_BUCKET: 'example-public',
+      S3_FORCE_PATH_STYLE: 'true',
+      S3_SIGNED_DOWNLOAD_TTL_SECONDS: '120',
+    });
+    expect(split.S3_PUBLIC_BUCKET).toBe('example-public');
+    expect(split.S3_FORCE_PATH_STYLE).toBe(true);
+    expect(split.S3_SIGNED_DOWNLOAD_TTL_SECONDS).toBe(120);
+  });
+
+  it('refuses naming the private bucket as the public bucket', () => {
+    expect(() =>
+      validateEnv({
+        STORAGE_PROVIDER: 's3',
+        S3_ENDPOINT: 'https://storage.example.invalid',
+        S3_REGION: 'example-1',
+        S3_BUCKET: 'same-bucket',
+        S3_PUBLIC_BUCKET: 'same-bucket',
+        S3_ACCESS_KEY_ID: 'example-access-key',
+        S3_SECRET_ACCESS_KEY: 'example-secret-key',
+      }),
+    ).toThrow(/S3_PUBLIC_BUCKET/);
+  });
+
+  it('refuses a plaintext S3 endpoint outside loopback, allows loopback MinIO', () => {
+    const base = {
+      STORAGE_PROVIDER: 's3',
+      S3_REGION: 'example-1',
+      S3_BUCKET: 'example-private',
+      S3_ACCESS_KEY_ID: 'example-access-key',
+      S3_SECRET_ACCESS_KEY: 'example-secret-key',
+    };
+    expect(() => validateEnv({ ...base, S3_ENDPOINT: 'http://storage.example.invalid' })).toThrow(
+      /S3_ENDPOINT/,
+    );
+    expect(validateEnv({ ...base, S3_ENDPOINT: 'http://127.0.0.1:9000' }).S3_ENDPOINT).toBe(
+      'http://127.0.0.1:9000',
+    );
+  });
+
+  it('caps the signed-download TTL at five minutes (roadmap §8)', () => {
+    expect(() => validateEnv({ S3_SIGNED_DOWNLOAD_TTL_SECONDS: '301' })).toThrow(
+      /S3_SIGNED_DOWNLOAD_TTL_SECONDS/,
+    );
+    expect(() => validateEnv({ S3_SIGNED_DOWNLOAD_TTL_SECONDS: '10' })).toThrow(
+      /S3_SIGNED_DOWNLOAD_TTL_SECONDS/,
+    );
+  });
+
   it('refuses a malformed S3 endpoint without echoing it', () => {
     let message = '';
     try {

@@ -179,6 +179,11 @@ export class LocalStorageAdapter implements StoragePort {
     }
   }
 
+  async markObjectConfirmed(): Promise<void> {
+    // No bucket lifecycle on local disk; the cleanup job is the
+    // only sweeper and it reads rows, not tags.
+  }
+
   publicUrl(storageKey: string, purpose: UploadPurpose): string | null {
     // Defence in depth: the service already refuses to ask for private
     // purposes, but the adapter will not mint a public URL for one

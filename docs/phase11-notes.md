@@ -428,3 +428,107 @@ checklist plus `redis-jobs.md` §6 and record results here.
 4. First staging deploy from a tag + rollback rehearsal on the
    host; then production. Real SMS/storage/push contracts remain
    T11.04/T11.05 — pilot launch needs SMS at minimum.
+
+---
+
+## 4. T11.04 — Object storage live
+
+Roadmap acceptance: _KYC document URL expires; product image loads
+via CDN/public path._ No cloud account exists yet, so the adapter is
+real and the acceptance was proven against a real S3-compatible
+server (MinIO) plus a full API process; pointing it at the provider
+bucket is the owner action (§4.4). Procedure:
+[`runbooks/storage.md`](./runbooks/storage.md).
+
+### 4.1 Design
+
+- **Hand-rolled SigV4, no AWS SDK.** The SDK is not in the
+  dependency tree and five operations do not justify its transitive
+  weight. `src/storage/sigv4.ts` implements presigned URLs and
+  header signing on `node:crypto`, pinned byte-for-byte to the two
+  worked examples in the AWS documentation (presigned GET signature
+  `aeeed9bb…`, ranged-GET Authorization signature `f0e8bdb8…`,
+  canonical-request hash `7344ae5b…`).
+- **Two-bucket split.** Private purposes always land in `S3_BUCKET`;
+  public purposes in `S3_PUBLIC_BUCKET` when set, else the same
+  bucket under purpose prefixes with a prefix-scoped public-read
+  policy. Boot refuses public bucket = private bucket. Keys are
+  identical in both layouts.
+- **Presigned PUT binds content-type, content-length and the
+  `etarkari-state=unconfirmed` tag** into the signature; confirm
+  still verifies size + magic bytes server-side (HEAD + ranged GET)
+  and retags `confirmed` before the row transitions. The bucket
+  lifecycle rule expires only the unconfirmed tag after 2 days —
+  a prefix rule could not tell a confirmed KYC document from an
+  abandoned one. Layers: grant expiry (1 h) → hourly
+  `upload-cleanup` job → lifecycle backstop.
+- **Private download** is a presigned GET, TTL from
+  `S3_SIGNED_DOWNLOAD_TTL_SECONDS` (schema-capped 30–300 s, adapter
+  re-enforces ≤300). Difference from local: the minting actor is
+  the mint-time audit row, not bound into the signature, and the
+  fetch is unaudited (the provider serves it). The API signed route
+  answers its one 404 under S3.
+- **Config**: `S3_PUBLIC_BUCKET`, `S3_FORCE_PATH_STYLE` (virtual-host
+  default for AWS; path style for MinIO/R2/B2),
+  `S3_SIGNED_DOWNLOAD_TTL_SECONDS` added; plaintext endpoint refused
+  outside loopback. Schema is now 67 variables; deploy inventory and
+  both env templates updated. Logger redacts `*.uploadUrl` beside
+  `*.signedUrl` (sentinel test) — presigned URLs are bearer
+  capabilities in both directions; adapter errors name operation +
+  provider code only, never key/URL/secret.
+- `pnpm smoke:storage` (`scripts/storage-smoke.mjs`) is the owner
+  acceptance check against any endpoint; objects are cleaned up,
+  credentials/signed URLs never printed.
+
+### 4.2 Proof (exact)
+
+- Unit: SigV4 vectors 6/6; adapter contract vs an in-process fake
+  S3 that recomputes signatures from received requests and enforces
+  expiry/binding/policy shape 11/11 (grant→PUT→stat/prefix/stream,
+  public anonymous 200 / private 403, presigned GET live→tampered
+  403→expired 403, wrong type/size PUT 403, PUT grant expiry,
+  delete idempotent, error mapping without key/secret, single-bucket
+  and virtual-host layouts, tag lifecycle). Storage suites 34/34.
+- Live MinIO (`RELEASE.2025-04-22`, GitHub binary to scratch,
+  loopback :19000, path style, two buckets, §3 public policy + §5
+  tag lifecycle applied to both): `smoke:storage` **14/14** —
+  including KYC URL 403 after TTL and product image via public
+  path. Tag readback verified (`unconfirmed` → `confirmed`);
+  browser CORS preflight 204 reflecting origin with
+  `content-type,x-amz-tagging` allowed. Findings recorded in the
+  runbook: MinIO CE takes CORS from env, not the bucket API, and
+  rejects an abort-multipart lifecycle rule with empty prefix
+  (uploads are single PUT; rule omitted).
+- Full stack: real API process (`STORAGE_PROVIDER=s3` → MinIO,
+  seeded dev DB) HTTP proof **18/18**: OTP login, grant → presigned
+  PUT direct to MinIO → confirm → `publicUrl` fetch 200, API public
+  route streams from S3, rider document anonymous bucket GET 403 /
+  owner download 200 / public route 404, API content PUT 422 under
+  S3. Cleanup: unconfirmed grant backdated, API restarted with jobs
+  on; `upload-cleanup finished rows=1 filesDeleted=1 filesFailed=0`,
+  row and object both gone.
+- Gates: lint 6/6, typecheck 6/6, prettier clean on changed files,
+  secrets scan 0 findings, API unit **1818 passed / 21 skipped**
+  (162 files), uploads + admin-riders e2e **15/15** against
+  `etarkari_test`, `smoke:prod-boot` 22/22. Environment repair
+  en route: the local cluster's `postgis.control` symlink chain
+  pointed outside the extracted tree; repointed to the extracted
+  `postgis-3.control` so `db:test-create` works.
+
+### 4.3 Known limits
+
+- Provider quirks beyond MinIO (R2 tag-filter lifecycle support,
+  B2 addressing) are runbook-noted, not proven; the smoke is the
+  check when the account exists.
+- Confirm retag failure fails confirm (retryable by design); a
+  provider without object tagging cannot use the lifecycle layer
+  and relies on the cleanup job alone.
+
+### 4.4 Owner actions
+
+1. Create the storage account + two buckets (private/public),
+   scoped API key, policies, CORS and lifecycle per
+   `runbooks/storage.md` §§1–7; fill `deploy/.env.api` (+
+   `NEXT_PUBLIC_IMAGE_BASE_URL` in `.env.prod` for the CDN origin).
+2. Run `pnpm smoke:storage` against staging buckets; record the
+   result here. That closes the acceptance on real infrastructure.

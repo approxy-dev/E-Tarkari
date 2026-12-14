@@ -160,6 +160,10 @@ describe('log redaction', () => {
           headers: { referer: 'https://x.invalid/?signature=SENTINEL-signature' },
         },
         document: { signedUrl: '/api/v1/uploads/signed/x?signature=SENTINEL-signature' },
+        grant: {
+          uploadUrl:
+            'https://bucket.example.invalid/rider_document/x.pdf?X-Amz-Signature=SENTINEL-signature',
+        },
       },
       'request',
     );

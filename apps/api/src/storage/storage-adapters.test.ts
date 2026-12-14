@@ -5,13 +5,13 @@ import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppConfig } from '../config/config.module.js';
 import { LocalStorageAdapter } from './local-storage.adapter.js';
-import { S3StorageAdapter, S3_REQUIREMENTS } from './s3-storage.adapter.js';
 import { generateStorageKey } from './upload-policy.js';
 
 /**
- * The two storage adapters (T3.02): local disk behaviour against a
- * real temp directory (path safety, streaming cap, atomic landing),
- * and the S3 stub failing loudly with its requirements list.
+ * The local storage adapter (T3.02): disk behaviour against a real
+ * temp directory (path safety, streaming cap, atomic landing). The
+ * S3 adapter (T11.04) has its own contract suite against a fake S3
+ * in s3-storage.adapter.test.ts.
  */
 
 const HMAC_KEY = 'test-hmac-key-at-least-32-bytes-long-value';
@@ -198,65 +198,5 @@ describe('LocalStorageAdapter', () => {
     const privateKey = generateStorageKey('rider_document', 'application/pdf');
     expect(adapter.publicUrl(privateKey, 'rider_document')).toBeNull();
     expect(adapter.publicUrl('../etc/passwd', 'product_image')).toBeNull();
-  });
-});
-
-describe('S3StorageAdapter (stub)', () => {
-  const adapter = new S3StorageAdapter(fakeConfig({}));
-
-  it('fails loudly with the requirements list on every bucket operation', async () => {
-    const attempts = [
-      () =>
-        adapter.createUploadTarget({
-          uploadId: 'x',
-          storageKey: 'product_image/x.jpg',
-          contentType: 'image/jpeg',
-          sizeBytes: 1,
-          expiresAt: new Date(),
-        }),
-      () => adapter.statObject('product_image/x.jpg'),
-      () => adapter.readPrefix('product_image/x.jpg', 8),
-      () => adapter.openReadStream('product_image/x.jpg'),
-      () => adapter.deleteObject('product_image/x.jpg'),
-      () =>
-        adapter.createSignedDownloadUrl({
-          storageKey: 'rider_document/x.pdf',
-          purpose: 'rider_document',
-          actorUserId: '11111111-1111-4111-8111-111111111111',
-          expiresAt: new Date(),
-        }),
-      () =>
-        adapter.verifySignedDownload({
-          storageKey: 'rider_document/x.pdf',
-          actorUserId: '11111111-1111-4111-8111-111111111111',
-          expiresAt: 0,
-          signature: 'x',
-        }),
-    ];
-    for (const attempt of attempts) {
-      await expect(attempt()).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
-    }
-    try {
-      await adapter.statObject('product_image/x.jpg');
-      expect.unreachable();
-    } catch (error) {
-      const message = (error as Error).message;
-      for (const requirement of S3_REQUIREMENTS) expect(message).toContain(requirement);
-      expect(message).toContain('T11.04');
-    }
-  });
-
-  it('joins a configured public base URL for public purposes only', () => {
-    const withBase = new S3StorageAdapter(
-      fakeConfig({ S3_PUBLIC_BASE_URL: 'https://cdn.example.invalid/files/' }),
-    );
-    const key = generateStorageKey('banner_image', 'image/png');
-    expect(withBase.publicUrl(key, 'banner_image')).toBe(
-      `https://cdn.example.invalid/files/${key}`,
-    );
-    const privateKey = generateStorageKey('return_photo', 'image/png');
-    expect(withBase.publicUrl(privateKey, 'return_photo')).toBeNull();
-    // No base configured: no invented URL.
-    expect(adapter.publicUrl(key, 'banner_image')).toBeNull();
   });
 });

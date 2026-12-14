@@ -10,11 +10,13 @@ import type { UploadContentType, UploadPurpose } from './upload-policy.js';
  *   - `local` — development disk. The "presigned" upload URL points
  *     back at the API (`PUT /me/uploads/:id/content`), which streams
  *     the body to disk; public files are served by the API too.
- *   - `s3` — S3-compatible stub. Every operation that would touch a
- *     bucket throws `NOT_IMPLEMENTED` listing what a human must supply
- *     and decide (T11.04). Config already refuses `s3` without the
- *     full S3_* set and refuses `local` in production/staging, so
- *     there is no configuration in which uploads silently go nowhere.
+ *   - `s3` — S3-compatible object storage (T11.04): presigned PUT
+ *     uploads and presigned GET private downloads straight against
+ *     the bucket, header-signed HEAD/GET/DELETE for confirm,
+ *     cleanup and API-streamed downloads. Config refuses `s3`
+ *     without the full S3_* set and refuses `local` in
+ *     production/staging, so there is no configuration in which
+ *     uploads silently go nowhere.
  *
  * Keys are always server-generated (`generateStorageKey`); adapters
  * re-validate the shape before use (`parseStorageKey`).
@@ -63,8 +65,8 @@ export interface StoragePort {
 
   /**
    * Mints the upload target for a grant. Called before the grant row
-   * is inserted, so a stub adapter fails the create request without
-   * leaving a pending row behind.
+   * is inserted, so a failing adapter fails the create request
+   * without leaving a pending row behind.
    */
   createUploadTarget(input: {
     uploadId: string;
@@ -78,8 +80,8 @@ export interface StoragePort {
    * Receives the bytes for a grant through the API itself (the local
    * adapter's upload URL). Streams with a hard cap — never buffers the
    * body in memory — and returns how many bytes were stored. The S3
-   * adapter throws: its bytes go straight to the bucket, so this route
-   * has nothing to receive.
+   * adapter refuses: its bytes go straight to the bucket, so this
+   * route has nothing to receive.
    */
   receiveUpload(input: {
     storageKey: string;
@@ -100,6 +102,20 @@ export interface StoragePort {
   deleteObject(storageKey: string): Promise<void>;
 
   /**
+   * Marks the object confirmed at the storage layer, after confirm
+   * verified size + magic bytes and before the row transitions.
+   * Under S3 this retags the object from `etarkari-state=unconfirmed`
+   * (bound into the presigned PUT) to `confirmed`, which is what
+   * exempts it from the bucket lifecycle rule that expires
+   * unconfirmed objects (docs/runbooks/storage.md §5) — a prefix
+   * rule could not tell a confirmed KYC document from an abandoned
+   * one. Failure fails the confirm (retryable, row still pending):
+   * confirming without the retag would let lifecycle delete a live
+   * file. The local adapter has no lifecycle and no-ops.
+   */
+  markObjectConfirmed(storageKey: string): Promise<void>;
+
+  /**
    * The public URL for a confirmed public-purpose object, or null when
    * this adapter cannot mint one (S3 without S3_PUBLIC_BASE_URL).
    * Callers must only ask for public purposes; private purposes never
@@ -116,8 +132,9 @@ export interface StoragePort {
    * them), and callers must never log or audit the URL itself.
    * Public purposes are refused: they already have a public URL,
    * and signing one would only teach clients to treat imagery as
-   * private. The S3 stub throws `NOT_IMPLEMENTED` (presigned GET
-   * is T11.04 work, listed in its requirements).
+   * private. Under S3 the URL is a presigned GET against the
+   * bucket and the actor binding is the mint-time audit row, not
+   * the signature (see the adapter).
    */
   createSignedDownloadUrl(input: {
     storageKey: string;
@@ -132,9 +149,9 @@ export interface StoragePort {
    * Every failure — expired, tampered, malformed — is the same
    * `false`; the caller answers one 404 so the route is not an
    * oracle for which part was wrong. Only adapters whose signed
-   * URLs point back at this API can verify (local); the S3 stub
-   * throws, because its URLs will point at the bucket and this
-   * route will have nothing to verify.
+   * URLs point back at this API can verify (local); under S3 the
+   * URLs point at the bucket, the provider verifies, and this
+   * answers `false` so the route keeps its one-404 shape.
    */
   verifySignedDownload(input: {
     storageKey: string;
