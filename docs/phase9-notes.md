@@ -1,0 +1,165 @@
+# Phase 9 notes — Admin + store console
+
+Recorded task by task as Phase 9 lands, in the style of
+[`phase8-notes.md`](./phase8-notes.md): decisions where the roadmap was
+silent, traps found by checking the running system, and exact
+verification counts. Spec: [`ROADMAP.md`](./ROADMAP.md) §11.
+
+Date: 2026-12-14
+Branch: `main`
+Base commit: `ed288ec` (Phase 8 exit)
+
+---
+
+## 1. T9.01 — Console foundation
+
+Typed client with cookie credentials + CSRF, auth pages including MFA
+enrollment and one-time recovery-code display, role-based shell/nav,
+bilingual i18n, brand theme. No API change (the T2.13 console auth
+already had every endpoint, including owner registration), no new
+dependencies. The Phase 0 placeholder shell is replaced.
+
+### 1.1 Decisions where the roadmap was silent
+
+- **No locale URL segment.** The web store routes `/en/…` `/ne/…`
+  because its URLs are shared/indexed; §11 instead puts the console
+  locale in the profile preference with a header switcher. So routes
+  are plain (`/login`, `/dashboard`, `/orders`, …), the active locale
+  is provider state seeded from the stored preference after mount and
+  overridden by the profile's `preferredLanguage` at session
+  bootstrap, and the switcher persists locally plus PATCHes `/me`
+  when signed in. Accepted cost: SSR renders English, so a
+  Nepali-preferring user can see one English paint; the stored
+  preference applies in the first effect, before the session resolves.
+- **Owner registration exists and is wired.** `POST
+/auth/console/register` (T2.13) registers a `store_owner` with a
+  `signup` SMS code + password and issues the cookie session, so
+  `/register` is phone → details → optional enrollment → empty
+  dashboard, which is the T9.01 acceptance path verbatim. Enrollment
+  is skippable for owners (only admins are forced by the API) and
+  re-offered from the dashboard/`/enroll`.
+- **Password reset ships in the foundation.** §11 lists it in the auth
+  inventory and it is the provisioned-staff first-login path (T3.03
+  staff accounts have no password), so `/reset-password`
+  (`reset_password` code + new password) lands now rather than
+  stranding staff until T9.06. Password _change_ waits for the
+  profile/security screens.
+- **Recovery-code login is wired** (`login/totp` accepts exactly one
+  of `code`/`recoveryCode`): the TOTP step toggles between
+  authenticator code and single-use recovery code.
+- **One nav registry** (`src/lib/nav.ts`) drives the sidebar, the
+  placeholder routes and the access check, so a section cannot be in
+  nav but 404, or reachable by URL while hidden. Admin: dashboard,
+  queues, stores, offers, kyc, users, refunds, payouts, settlements,
+  categories, banners, settings, audit, reports (+ notifications,
+  profile). Store: dashboard, orders, catalog, inventory, offers,
+  settlements, sales, staff (+ notifications, profile).
+  `offers`/`settlements`/`dashboard` are shared routes whose variant
+  renders by role in later tasks.
+- **Visibility = account role + selected-store membership**
+  (`myRole` from `GET /stores/mine`; the §11 store picker is in the
+  header and persists the selection). Plain staff see operations
+  only: settlements (owner/manager money, T6.09), sales (a T9.05
+  money page — hidden from staff even though the sales-report
+  endpoint itself would answer them; stricter UI, deliberate) and
+  staff management are hidden, and typing the URL answers a forbidden
+  panel, not content. Managers see money + staff (staff writes stay
+  owner-only server-side). An owner with no store yet keeps full
+  store nav over the empty dashboard; an owner who is plain staff at
+  the _selected_ store loses money nav while that store is selected.
+  Hiding is UX only — endpoints re-check server-side.
+- **Placeholder sections are one dynamic route**
+  (`app/(console)/[section]`, `dynamicParams = false` so unknown
+  segments are a real 404 — the first build answered `/nope` with a
+  200 shell, caught by curl). Each later task replaces its section
+  with a static route, which takes precedence automatically.
+- **QR rendering is in-house** (`src/lib/qr.ts`): no QR library
+  exists in the workspace and no-new-deps is a project rule. Byte
+  mode, EC level M, versions 1–10 (213-byte capacity; a realistic
+  otpauth URI is ~138 bytes → version 8). Verified against the
+  reference `qrcode` library during development: exact module
+  equality at the chosen mask for inputs spanning versions 1–10
+  (mask _choice_ can differ between penalty-rule variants; both are
+  valid codes). A known-answer matrix is pinned in `qr.test.ts`. The
+  manual secret is always shown beside the QR, and an over-long URI
+  falls back to it.
+- **Brand**: same tokens/assets as web (phase8-notes §5.6) — logo
+  lockup in auth/shell headers, mark favicons, cream background,
+  `themeColor #0B5D2E`, light-only. `globals.css` is copied from web,
+  not shared, so the apps can diverge deliberately; palette changes
+  must be kept in step manually.
+
+### 1.2 Auth/session shape
+
+- Typed client (`src/lib/api.ts`) mirrors T8.01: `NEXT_PUBLIC_API_URL`
+  is the API **origin** (generated paths carry `/api/v1`; a legacy
+  trailing `/api/v1` is stripped), `credentials: 'include'`, CSRF
+  token read from the `et_csrf` cookie at call time and sent as
+  `X-CSRF-Token` on unsafe methods. `.env.example` fixed from the
+  Phase 0 suffixed spelling and now warns about the origin trap:
+  credentialled CORS is allowlisted per origin (`CONSOLE_ORIGINS`,
+  default `http://localhost:3001`), so serving the console from
+  another origin fails every browser call while curl still works.
+- Session bootstrap (`session-provider.tsx`, adapted from T8.02):
+  `GET /me`, one refresh rotation on 401 only when the localStorage
+  hint (console-specific key) says this browser signed in before,
+  refresh timer ahead of access-cookie expiry, Web Locks
+  serialisation across tabs. Two console additions: a customer/rider
+  profile behind the cookie is a **wrong-role** anonymous state the
+  login page explains (never a signed-in console), and owner/staff
+  sessions load `GET /stores/mine` for the picker/membership (failure
+  is non-fatal; nav falls back to account-role standing).
+- Login is a state machine over the API's three answers (session /
+  `mfaRequired` / `mfaEnrollmentRequired`). The enrollment-required
+  interstitial is the admin-without-TOTP state: no session cookie
+  exists until enrollment confirms, and the enroll token lives in
+  component state only — never storage, never a URL. Same hygiene for
+  the MFA token, the enrollment secret (dropped from state on
+  confirm) and recovery codes (shown once, download/copy, explicit
+  "I have saved these" gate before continuing; nothing is logged).
+- Guard: loading renders a status line (no login flash), anonymous
+  redirects to `/login?next=…` with the target sanitised to a
+  same-site path (open-redirect and auth-loop shapes rejected,
+  unit-tested). Logout rotates once on 401 before giving up, so it
+  ends the server session, not just the UI.
+- Errors funnel through `renderApiError` exactly like web:
+  `errors.<CODE>` localised with params, validation `params.fields`
+  mapped per-field (including password-policy rules →
+  `validation.password.*`), transport failure →
+  `common.networkError`, raw exception text never renders, request id
+  shown as the support reference.
+- i18n: new `console.*` namespace in both shared dictionaries
+  (meta/brand/a11y/roles/nav/shell/dashboard/auth/enroll/validation);
+  the hardcoded-string gate is copied from web and part of `lint`
+  (21 tsx files clean). Nepali copy is machine-written and
+  unreviewed, same standing risk as the rest (T11.08).
+
+### 1.3 Verification (exact counts)
+
+- Admin unit tests: **36 passed** (5 files: auth 16, nav 9, api/errors
+  4, qr 4, string gate 3) — including staff nav restriction and
+  URL-forcing access checks, login-response classification,
+  enrollment-required classification, bootstrap wrong-role/refresh
+  discipline, CSRF-header-only-on-unsafe wiring.
+- Lint (eslint + string gate), typecheck, build: green. Build routes:
+  `/` 307 → `/dashboard`; `/login`, `/register`, `/reset-password`,
+  `/enroll`, `/dashboard` and 20 placeholder sections static/SSG,
+  first load 152–163 kB; unknown section 404 (curl-verified after
+  the `dynamicParams` fix); brand assets 200.
+- Shared: `pnpm shared:check-i18n` green (90 error codes, en+ne);
+  shared rebuilt so the console keys typecheck.
+- Live API smoke (API on the seeded dev DB, scripted HTTP with the
+  console `Origin` header, **19 passed, 0 failed**): owner OTP →
+  register (session cookies + credentialled CORS headers asserted) →
+  `/me` → empty `/stores/mine` → enroll start **403 without CSRF** →
+  enroll start/confirm with a computed TOTP → 10 recovery codes →
+  logout → login `mfaRequired` with no session cookie →
+  recovery-code login → logout → email login → TOTP login (fresh
+  step, replay avoided) → refresh rotation; plus a `create-admin`
+  CLI admin: login answers `mfaEnrollmentRequired` with no cookie →
+  enroll via token → confirm → admin `/me`. The smoke owner/admin
+  remain in the dev DB as fixtures, like earlier phases' smokes.
+- Not verified: real-browser interaction (no browser in this
+  environment) — form behaviour is covered by the pure-logic tests
+  and the HTTP smoke of the exact endpoints the forms call; a human
+  pass over login/enroll in a browser is still worth doing.

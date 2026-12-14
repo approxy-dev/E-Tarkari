@@ -1,24 +1,81 @@
 @import 'tailwindcss';
 
 /*
- * E-Tarkari design tokens (Phase 0 placeholder palette; the full design system
- * lands with the consoles in Phase 6).
- * Radish/greens: a vegetable-market feel that stays professional in a dashboard.
+ * E-Tarkari design tokens — Boss's brand palette, same tokens as the
+ * customer web store (phase8-notes §5.6; source BRAND.md from the
+ * real logo: pin + leaf + e-swirl, dark-green wordmark, orange
+ * tagline). Copied, not shared, so console and store can diverge
+ * deliberately; keep palette changes in step with apps/web.
+ *
+ * Components prefer semantic tokens (`bg-surface`, `text-ink`,
+ * `border-line`) and the brand scale (`bg-brand-600` primary buttons,
+ * `text-brand-800` links, `text-brand-900` headings) so a palette
+ * change stays one file. The scale anchors on the palette itself:
+ * 300 lime, 500 fresh, 600 primary, 800 primary (text), 900 deep;
+ * 50/100/200 are tints of primary/lime for washes, 400/700 are
+ * in-between steps for gradients/hover. Accent is harvest orange;
+ * accent-700 is a darker shade of it reserved for orange *text*,
+ * because #D97A16 on white is 3.11:1 (large/bold only, WCAG AA) —
+ * the palette colour itself is unchanged, only its usage.
+ *
+ * Contrast (WCAG AA, computed in phase8-notes §5.6): white on
+ * primary 8.02, white on deep 12.07, deep on lime 6.41, muted on
+ * cream 5.31, ink on cream 14.85, accent-700 on accent-100 4.64.
+ * Fresh (#1E9E4A, 3.47 on white) and lime (1.88) never carry normal
+ * text: fresh is for large/active accents, lime is a badge
+ * background under deep text.
+ *
+ * Light-only for the pilot, deliberately (re-confirmed in the T8.08
+ * accessibility pass, phase8-notes §8): the shell previously flipped
+ * background/text under `prefers-color-scheme: dark` while components kept
+ * light surfaces, which produced unreadable mixes. A real dark theme is a
+ * design task of its own, not a contrast fix; until then
+ * `color-scheme: light` keeps form controls and scrollbars consistent.
  */
 @theme {
-  --color-brand-50: #f0fdf4;
-  --color-brand-100: #dcfce7;
-  --color-brand-200: #bbf7d0;
-  --color-brand-300: #86efac;
-  --color-brand-400: #4ade80;
-  --color-brand-500: #22c55e;
-  --color-brand-600: #16a34a;
-  --color-brand-700: #15803d;
-  --color-brand-800: #166534;
-  --color-brand-900: #14532d;
+  --color-brand-50: #eef6e9;
+  --color-brand-100: #dcefd2;
+  --color-brand-200: #b9df9f;
+  --color-brand-300: #9acd32;
+  --color-brand-400: #5dbb63;
+  --color-brand-500: #1e9e4a;
+  --color-brand-600: #0b5d2e;
+  --color-brand-700: #094e26;
+  --color-brand-800: #0b5d2e;
+  --color-brand-900: #073f1f;
 
-  --color-accent-500: #e11d48;
-  --color-accent-600: #be123c;
+  /* Named palette tokens (BRAND.md), for one-off brand surfaces. */
+  --color-brand-primary: #0b5d2e;
+  --color-brand-deep: #073f1f;
+  --color-brand-fresh: #1e9e4a;
+  --color-brand-lime: #9acd32;
+  --color-brand-orange: #d97a16;
+  --color-brand-cream: #faf7f0;
+
+  /* Harvest orange: offers/prices accents, sparingly. */
+  --color-accent-50: #fdf3e7;
+  --color-accent-100: #fbe3c8;
+  --color-accent-200: #f5c88f;
+  --color-accent-500: #d97a16;
+  --color-accent-600: #b86410;
+  --color-accent-700: #9a540e;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+
+  /* Semantic surfaces/text (light pilot): cream page, white cards. */
+  --color-surface: #ffffff;
+  --color-surface-muted: #faf7f0;
+  --color-ink: #14261a;
+  --color-ink-muted: #5a6b5e;
+  --color-line: #e3e8df;
+
+  /* Fresh-market shape: 12px controls, 16px cards, soft green shadow. */
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --shadow-card: 0 1px 3px rgb(11 93 46 / 0.08), 0 4px 14px rgb(11 93 46 / 0.06);
+  --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
   /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
   --font-sans:
@@ -26,15 +83,62 @@
     sans-serif;
 }
 
+:root {
+  color-scheme: light;
+  /* BRAND.md variables, verbatim, for non-Tailwind consumers. */
+  --brand-primary: #0b5d2e;
+  --brand-deep: #073f1f;
+  --brand-fresh: #1e9e4a;
+  --brand-lime: #9acd32;
+  --brand-orange: #d97a16;
+  --brand-cream: #faf7f0;
+  --brand-surface: #ffffff;
+  --brand-ink: #14261a;
+  --brand-muted: #5a6b5e;
+  --brand-border: #e3e8df;
+}
+
 html,
 body {
-  @apply bg-neutral-50 text-neutral-900 antialiased;
+  @apply bg-surface-muted text-ink antialiased;
   font-family: var(--font-sans);
 }
 
-@media (prefers-color-scheme: dark) {
-  html,
-  body {
-    @apply bg-neutral-950 text-neutral-100;
+@layer base {
+  /* Bold headings in deep green; utility classes still win where set. */
+  h1,
+  h2,
+  h3 {
+    color: var(--brand-deep);
+  }
+}
+
+@layer base {
+  /*
+   * Focus is always visible (T8.08): components style their own
+   * focus-visible rings, and this is the floor under any control that
+   * forgot one — keyboard users must never lose the cursor. Brand-700
+   * on cream/white is >9:1, far past the 3:1 non-text minimum.
+   */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 2px;
+  }
+
+  /*
+   * Reduced motion (T8.08): the carousel already refuses to auto-advance
+   * and its slide transition opts out; this makes every other transition
+   * and animation (skeleton pulses, hover zooms) near-instant for
+   * visitors who asked their OS for less motion.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
