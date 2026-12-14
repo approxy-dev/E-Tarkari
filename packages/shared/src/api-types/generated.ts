@@ -1003,6 +1003,9 @@ export interface components {
        * Only riders in this availability status.
        */
       status?: "offline" | "online" | "busy";
+      /**
+       * Only riders registered with this vehicle type.
+       */
       vehicleType?: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
     };
     /**
@@ -13914,6 +13917,8 @@ export interface operations {
   };
   /**
    * Get one saved delivery address
+   *
+   * One of the caller’s own addresses. An id belonging to another customer answers the same 404 as a missing one.
    */
   getAddress: {
     parameters: {
@@ -18172,6 +18177,9 @@ export interface operations {
          * Only riders in this availability status.
          */
         status?: "offline" | "online" | "busy";
+        /**
+         * Only riders registered with this vehicle type.
+         */
         vehicleType?: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
       };
       header: Record<string, never>;

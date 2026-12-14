@@ -93,6 +93,9 @@ export function registerAddressesPaths(registry: OpenAPIRegistry): void {
     path: servedPath('me/addresses', '{id}'),
     operationId: 'getAddress',
     summary: 'Get one saved delivery address',
+    description:
+      'One of the caller’s own addresses. An id belonging to another ' +
+      'customer answers the same 404 as a missing one.',
     tags: ['addresses'],
     'x-roles': ['customer'],
     security: [{ bearerAuth: [] }],

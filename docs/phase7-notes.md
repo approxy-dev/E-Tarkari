@@ -1505,3 +1505,132 @@ the three failures in each run all in suites this task
 did not touch and all green serially. The serial e2e
 gate above is the exact-count authority, as with the
 global-flip precedents.
+
+## 10. T7.10 — API completeness pass
+
+No new endpoint, no migration, no new error code (90 stand), no
+behaviour change: this task makes the built surface provable —
+every table classified, every operation described and exemplified,
+the error table generated, and a smoke script that needs no
+Postman. OpenAPI regenerated (170 paths, 221 operations, same
+counts; the document grows from examples) with the shared client
+(only the two description fixes below appear there).
+
+### 10.1 Appendix A audit: direct, embedded, internal
+
+[`api-completeness.md`](./api-completeness.md) classifies all 49
+tables the migrations create — Appendix A's 48 plus
+`rider_location_history_default`, the partition Appendix A never
+listed — as **direct** (endpoints whose subject is the table),
+**embedded** (rows read/written inside a parent representation:
+`order_items`, `offer_targets`, `wallet_transactions`,
+`store_payout_items`, return items/photos, `order_status_history`,
+`offer_redemptions`) or **internal** with the justification stated
+(`otp_codes`, `refresh_tokens`, `user_mfa`, `user_recovery_codes`
+are credential material; `device_tokens` is write-only;
+`rider_location_history` is write-only with ops-cron retention).
+No table was unreachable-without-justification and no endpoint was
+added: the two candidate gaps are product decisions recorded as
+backlog in that document — an admin `offer_redemptions` list if
+the Phase 9 console needs the drill-down, and a rider
+location-history replay surface only with the Phase 11
+retention/privacy decisions.
+
+### 10.2 OpenAPI descriptions and examples, generated and asserted
+
+Ground truth: all 221 operations already had summaries; exactly
+one lacked a description (`GET /me/addresses/{id}`) and one
+parameter was undescribed (admin riders `vehicleType`) — both
+fixed at source. No operation had a body example, though schemas
+carry 467 property-level examples. Hand-writing 221 bodies would
+rot, so `src/openapi/examples.ts` layers examples over the
+generated document in `buildOpenApiDocument` (so `openapi.json`,
+Swagger and boot verification read the same copy): a schema's own
+`example` wins; otherwise values are generated from the schema —
+first enum value, pattern-satisfying candidates, canonical
+placeholders (all-zero UUID, fixed timestamp), property-name
+steering (phones, `*Ne` Nepali, money/quantity strings, secrets
+spelled `example-not-a-real-…`). Request examples carry required
+fields only (a minimal valid body); response examples show every
+property; error examples are the real envelope with the code the
+response description names, checked against `API_ERROR_STATUS`
+so example status and code cannot disagree — except non-envelope
+error bodies (readiness 503), which get schema examples like any
+other body. Every example is labelled illustrative in its
+summary; binary bodies are the only exclusion. Six used-but-
+undeclared tags (orders, payments, returns, reviews, reports,
+banners) gained descriptions. `examples.test.ts` (5 tests) keeps
+it true: summaries/descriptions/parameter descriptions present,
+every JSON body exemplified and structurally schema-shaped
+(types, required, enum/const, patterns, bounds), error examples
+status-matching, tags declared. A new route without examples now
+fails the suite instead of drifting.
+
+### 10.3 Error-code table, generated between markers
+
+The README table still listed the Phase 2 set of 46 codes.
+`scripts/error-codes-table.mjs` (plain Node, no deps, source-
+parsed like `check-i18n.mjs`) renders all 90 from `ERROR_CODES`,
+`API_ERROR_STATUS` and the English dictionary between markers in
+`apps/api/README.md`, failing loudly if the three sources
+disagree; `pnpm docs:error-codes` rewrites, `:check` fails when
+stale. It emits Prettier's column-padded form so `format:check`
+and the drift check agree on the same bytes; regeneration is
+idempotent (verified: second run "already current").
+
+### 10.4 Smoke script, and what running it found
+
+`scripts/smoke-api.mjs` (`pnpm smoke:api`, plain Node ≥ 20,
+global fetch): public leg always (health, ready, app config,
+categories, banners, support), optional store+catalog leg
+(`SMOKE_STORE_SLUG`), optional OTP-authenticated leg
+(`SMOKE_PHONE`/`SMOKE_OTP`, profile/notifications/cart/
+favorites/orders/wallet/logout, skipped when absent), PASS/
+FAIL/SKIP per check, exit 0 only when nothing failed, bodies
+shape-checked and never printed. Run green against the locally
+booted API on the seeded dev DB: **16 passed, 0 failed, 1
+skipped** (signup then login legs both exercised; the smoke
+account remains in the dev DB — its audit rows correctly block
+deletion). The skip is a finding: the demo seed's fixed store
+ids are not RFC 4122 UUIDs and `GET /me/cart?storeId=` validates
+the format, so the seeded store cannot be cart-read (422
+`format_uuid`); the script skips that one check with the reason
+rather than masking it. Real API-created stores are unaffected;
+fixing seed ids would churn every fixture that references them,
+so it is recorded here for whoever next touches the seed.
+
+### 10.5 API README refresh
+
+The README described Phase 2 (28 paths, "catalog/cart/orders do
+not exist yet", 46 codes, 52 env vars, 4 jobs). It now states
+the Phases 3–7 surface (family table + pagination contract:
+keyset `cursor`/`limit` clamped 1–100, `{items, nextCursor}`),
+170 paths/221 operations, 57 env vars, 101 rate-limit buckets
+(auth-critical table kept, rules file exhaustive), all 13 jobs
+with cadences, current test counts, the completeness audit, and
+the new docs/smoke commands. Claims were checked against code,
+not the roadmap.
+
+### 10.6 Verification
+
+Exact results: lint 6/6 packages, typecheck 6/6, `format:check`
+clean, API unit (`src/`) 157 files **1758 passed, 19 skipped**
+(Redis contract; `examples.test.ts` 5 included), serial e2e 63
+files **1564 passed**, shared 85 passed, `shared:check-i18n` 90
+codes en+ne, `openapi:check`, `check:api-types` and
+`docs:error-codes:check` clean, smoke 16/0/1 against the seeded
+dev DB (§10.4). No migration or seed change, so no `db:verify`.
+The test database was recreated before the e2e gate. Flake note,
+the T7.09 precedent exactly: two serial e2e attempts failed in
+suites this task did not touch (payments-report 422s,
+admin-queues list agreement — global-state interference on the
+shared test database; both green in isolation), and the third
+serial run is the green 1564 above. The parallel full API run
+could not complete its DB suites: the VM's `/tmp` (Postgres
+root and data) was wiped mid-gates, so DB suites skipped
+(2645 passed, 835 skipped, 236 files) — recorded rather than
+rerun, since the serial e2e gate and the unit gate are the
+exact-count authorities and both are green. Pinned lists that
+moved: none — operation count, error codes and role matrix are
+unchanged; the generated client diff is the two description
+fixes only.

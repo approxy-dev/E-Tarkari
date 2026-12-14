@@ -332,7 +332,10 @@ export const AdminRiderListQuerySchema = registry.register(
         .enum(RIDER_STATUSES)
         .optional()
         .openapi({ description: 'Only riders in this availability status.' }),
-      vehicleType: z.enum(VEHICLE_TYPES).optional(),
+      vehicleType: z
+        .enum(VEHICLE_TYPES)
+        .optional()
+        .openapi({ description: 'Only riders registered with this vehicle type.' }),
       cursor: z
         .string()
         .min(1)

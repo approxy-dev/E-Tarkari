@@ -42,6 +42,7 @@ import { registerRiderMoneyPaths } from './paths/rider-money.paths.js';
 import { registerSettlementPaths } from './paths/settlement.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
+import { enrichOpenApiDocument } from './examples.js';
 // Importing these modules is what registers their schemas in the one registry.
 import './schemas/app-config.schema.js';
 import './schemas/common.schema.js';
@@ -100,6 +101,10 @@ export const OPENAPI_INFO = {
     'Errors always use one envelope: `{ statusCode, code, messageKey, params?, requestId }`.',
     'The status code is derived from the code, so the two cannot disagree. Clients should',
     'switch on `code` and render text from their own dictionary in English or Nepali.',
+    '',
+    'Every operation carries an illustrative example generated from its schema',
+    '(T7.10): values are placeholders, not real data — request examples show the',
+    'required fields only, response examples show the full shape.',
   ].join('\n'),
 } as const;
 
@@ -179,7 +184,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
   // `openapi` is pinned to 3.1.0 so the generator picks its 3.1 schema
   // specifics. `x-error-status` is machinery a generated client needs and
   // cannot recover from prose, so it is published as an extension.
-  return new OpenApiGeneratorV31(registry.definitions, {
+  const document = new OpenApiGeneratorV31(registry.definitions, {
     sortComponents: 'alphabetically',
   }).generateDocument({
     openapi: '3.1.0',
@@ -200,10 +205,16 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'inventory', description: 'Store stock positions, movements and thresholds.' },
       { name: 'batches', description: 'Store stock batches: receiving, expiry and near-expiry.' },
       { name: 'favorites', description: 'The customer’s saved products, price/stock current.' },
-      { name: 'cart', description: 'The customer’s cart, one active cart per store.' },
-      { name: 'checkout', description: 'Advisory checkout quotes and order placement.' },
       { name: 'offers', description: 'Store and platform offers, approval and the public list.' },
       { name: 'riders', description: 'Rider onboarding, KYC profile and documents.' },
+      { name: 'orders', description: 'Customer, store and rider order operations.' },
+      { name: 'payments', description: 'Order payments, wallet, refunds and payment reports.' },
+      { name: 'returns', description: 'Return claims and their store-side review.' },
+      { name: 'reviews', description: 'Customer reviews of delivered orders.' },
+      { name: 'reports', description: 'Admin and store aggregate reports.' },
+      { name: 'banners', description: 'The public home-screen banner carousel.' },
+      { name: 'cart', description: 'The customer’s cart, one active cart per store.' },
+      { name: 'checkout', description: 'Advisory checkout quotes and order placement.' },
       {
         name: 'auth',
         description: 'Customer/rider OTP authentication and console password/TOTP authentication.',
@@ -211,4 +222,8 @@ export function buildOpenApiDocument(): OpenApiDocument {
     ],
     'x-error-status': ERROR_CODE_TABLE,
   });
+  // Descriptions/examples are metadata layered over the generated
+  // document (T7.10); enriching here keeps openapi.json, Swagger and the
+  // boot-time verification reading the same enriched copy.
+  return enrichOpenApiDocument(document);
 }

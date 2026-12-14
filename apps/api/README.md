@@ -1,19 +1,25 @@
 # E-Tarkari API
 
 NestJS REST API (ES modules, ADR 0002) for the customer app, rider app,
-admin/store console and web store. As of Phase 2 it implements identity and
-access end to end — mobile OTP auth, console password auth with TOTP MFA,
-rotating refresh sessions, role/ownership authorization, profile, address
-book, device tokens, account deletion, admin suspend, audit events and
-maintenance jobs — plus health/readiness and the public app config. Phase 3
-has begun: T3.02 adds object-storage upload grants (local-disk adapter in
-development, S3-compatible stub for production). Catalog, cart, orders,
-payments and rider operations do not exist yet; there are no routes for them.
+admin/store console and web store. Phases 2–7 are complete: identity and
+access (mobile OTP, console password + TOTP, rotating refresh sessions,
+role/ownership authorization), stores/catalog/inventory, discovery, cart,
+checkout, orders and offers, payments/wallet/refunds/returns/reviews,
+rider dispatch/delivery/payouts and store settlement, and
+owner/admin management with notifications, reports and support basics.
+Provider integrations that need real credentials (SMS, eSewa/Khalti,
+push, S3) are fail-loud stubs until Phase 11 — the API refuses to fake
+them. The client apps are Phases 8–10.
 
-The machine-readable contract is [`openapi.json`](openapi.json) (OpenAPI 3.1,
-28 paths, 34 operations), generated from the same Zod schemas the routes
-validate with (ADR 0005). Every operation carries an `x-roles` extension
-naming its audience; the guards enforce that same declaration (ADR 0017).
+The machine-readable contract is [`openapi.json`](openapi.json) (OpenAPI
+3.1, 170 paths, 221 operations), generated from the same Zod schemas the
+routes validate with (ADR 0005). Every operation carries a summary, a
+description, an illustrative schema-generated example for each JSON body
+(values are placeholders, not real data), and an `x-roles` extension
+naming its audience; the guards enforce that same declaration (ADR
+0017). Which database tables each endpoint family exposes — and which
+are deliberately internal — is audited in
+[`docs/api-completeness.md`](../../docs/api-completeness.md).
 
 ## Run
 
@@ -39,13 +45,15 @@ pnpm --filter @etarkari/api start    # node dist/main.js
 
 Surfaces once it is up:
 
-| URL                                           | What                                                 |
-| --------------------------------------------- | ---------------------------------------------------- |
-| `GET http://localhost:4000/health`            | liveness; no dependencies checked                    |
-| `GET http://localhost:4000/ready`             | readiness (database, cache); 503 when not ready      |
-| `http://localhost:4000/docs`                  | Swagger UI (only when `SWAGGER_ENABLED`, never prod) |
-| `GET http://localhost:4000/api/v1/...`        | the versioned API; everything below is under it      |
-| `GET http://localhost:4000/api/v1/app/config` | public client config (delivery tiers, flags)         |
+| URL                                           | What                                                  |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `GET http://localhost:4000/health`            | liveness; no dependencies checked                     |
+| `GET http://localhost:4000/ready`             | readiness (database, cache); 503 when not ready       |
+| `http://localhost:4000/docs`                  | Swagger UI (only when `SWAGGER_ENABLED`, never prod)  |
+| `GET http://localhost:4000/api/v1/...`        | the versioned API; everything below is under it       |
+| `GET http://localhost:4000/api/v1/app/config` | public client config (flags, support phone, language) |
+| `GET http://localhost:4000/api/v1/banners`    | public home-screen banners (active, in window)        |
+| `GET http://localhost:4000/api/v1/categories` | public category tree                                  |
 
 Boot is fail-fast: the environment is validated before Nest is constructed
 and a bad deployment exits naming the offending variables — never their
@@ -55,7 +63,7 @@ whose declared audience disagrees with the document fails the boot.
 
 ## Environment
 
-Validated at startup by `src/config/env.schema.ts` (52 variables;
+Validated at startup by `src/config/env.schema.ts` (57 variables;
 `.env.example` lists exactly the same set, pinned by a test). "Required"
 below means the schema refuses to boot without it in that environment;
 several secrets are optional in development so the API can boot before auth
@@ -140,6 +148,28 @@ additionally requires `REDIS_URL`, `COOKIE_SECURE=true` and
 `MIGRATION_DATABASE_URL` must differ from `DATABASE_URL`; the encryption
 keyring must be internally consistent.
 
+## API surface (Phases 3–7)
+
+Representative families; `openapi.json` is exhaustive and every
+operation's `x-roles` names its audience. Ownership is separate from
+role and answers 404 by default, so existence is not an oracle.
+
+| Phase                          | Surface                                                                                                                                                                                       |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3 — stores, catalog, inventory | Store lifecycle + staff provisioning, hours/delivery tiers/zones, categories, products/variants, inventory positions/movements/thresholds, stock batches, upload grants, admin store approval |
+| 4 — discovery to orders        | Public store discovery + catalog, favorites, cart, checkout quote, offers (store/platform, admin approval), order placement (idempotency-key replay), customer/store order operations         |
+| 5 — money                      | Order payments + provider webhooks, wallet balance/ledger/topup, refunds, returns, reviews, admin payments report                                                                             |
+| 6 — rider & settlement         | Rider onboarding/KYC/documents, availability + location, dispatch offers + pull claiming, delivery execution with handover code, earnings/payouts/COD remittance, store settlement            |
+| 7 — management                 | Admin users/settings/banners/queues/audit, notification inbox (push/SMS dispatched by job), admin + store reports, public support info + order issue reporting                                |
+
+### Pagination
+
+Unbounded lists are keyset-paginated: `?cursor=&limit=` with `limit`
+defaulting to 20 and clamped to 1–100, answering `{ items, nextCursor }`
+(`nextCursor: null` ends the walk). The cursor is opaque — pass back
+exactly what the previous response returned, never construct one. There
+is no offset pagination on append-heavy tables.
+
 ## Auth flows
 
 Five roles, two surfaces (ADR 0014, ADR 0015). Customers and riders sign in
@@ -149,7 +179,7 @@ httpOnly cookies. Admins must additionally enroll TOTP; store owners/staff
 may. Public signup can only ever create `customer`, `rider` (OTP) or
 `store_owner` (console register); `admin` exists only via the
 [create-admin CLI](#create-an-admin), `store_staff` is created by a store
-owner in Phase 3.
+owner (`POST /stores/{id}/staff`).
 
 Access tokens are HS256 JWTs (`jose`, ADR 0010) with claims
 `sub, role, sid, jti, iss, aud, iat, exp`, 15 minutes by default. `sid` is
@@ -276,8 +306,11 @@ Policy lives in `src/cache/rate-limit.rules.ts`; OTP/SMS numbers come from
 the environment. Exceeding a limit answers `429 RATE_LIMITED` with
 `Retry-After`. The coarse global limit is Express middleware (so unmatched
 paths count too); narrower limits are guards or service checks where the key
-needs a normalized identifier or a verified identity. `/health` and `/ready`
-are exempt from the global limit — a 429 there would read as "not ready".
+needs a normalized identifier or a verified identity. /health`and`/ready`are exempt from the global limit — a 429 there would read as "not ready".
+Every mutating or enumerable route family has its own named bucket (101
+in`rate-limit.rules.ts` — per user where identity is known, per IP
+otherwise); the table below lists the auth-critical ones, and the rules
+file is the exhaustive policy.
 
 | Route / action                                     | Key                 | Limit (default)                                                                                            |
 | -------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -314,59 +347,108 @@ are **422** `VALIDATION_ERROR` (with `params.fields: [{field, rule}]` naming
 fields and rules, never submitted values); 400 is reserved for syntactically
 unparseable bodies.
 
-All 46 codes in `ERROR_CODES`, with the English string clients show (every
-code also has a Nepali string; `pnpm shared:check-i18n` enforces both).
-Codes for catalog/cart/orders/payments/KYC are defined ahead of the phases
-that will emit them.
+All 90 codes in `ERROR_CODES`, with the English string clients show
+(every code also has a Nepali string; `pnpm shared:check-i18n` enforces
+both). The table is generated from the shared codes, statuses and
+English dictionary — regenerate with `pnpm docs:error-codes` after
+adding a code (`pnpm docs:error-codes:check` fails when it is stale).
 
-| Code                        | HTTP | messageKey                         | English string                                                     |
-| --------------------------- | ---- | ---------------------------------- | ------------------------------------------------------------------ |
-| `INTERNAL_ERROR`            | 500  | `errors.INTERNAL_ERROR`            | Something went wrong. Please try again.                            |
-| `VALIDATION_ERROR`          | 422  | `errors.VALIDATION_ERROR`          | Please check the details you entered.                              |
-| `UNAUTHORIZED`              | 401  | `errors.UNAUTHORIZED`              | Please log in to continue.                                         |
-| `FORBIDDEN`                 | 403  | `errors.FORBIDDEN`                 | You do not have permission to do that.                             |
-| `NOT_FOUND`                 | 404  | `errors.NOT_FOUND`                 | We could not find that.                                            |
-| `RATE_LIMITED`              | 429  | `errors.RATE_LIMITED`              | Too many attempts. Please wait and try again.                      |
-| `OUT_OF_STOCK`              | 409  | `errors.OUT_OF_STOCK`              | Not enough stock for this item.                                    |
-| `STORE_CLOSED`              | 409  | `errors.STORE_CLOSED`              | This store is closed right now.                                    |
-| `STORE_NOT_APPROVED`        | 409  | `errors.STORE_NOT_APPROVED`        | This store is not accepting orders yet.                            |
-| `OUT_OF_RANGE`              | 422  | `errors.OUT_OF_RANGE`              | This address is outside the delivery area.                         |
-| `MIN_ORDER_NOT_MET`         | 422  | `errors.MIN_ORDER_NOT_MET`         | Your order is below the store minimum.                             |
-| `QTY_STEP_INVALID`          | 422  | `errors.QTY_STEP_INVALID`          | Choose a valid quantity for this item.                             |
-| `QTY_MIN_INVALID`           | 422  | `errors.QTY_MIN_INVALID`           | Quantity is below the minimum.                                     |
-| `QTY_MAX_INVALID`           | 422  | `errors.QTY_MAX_INVALID`           | Quantity is above the maximum.                                     |
-| `PRICE_CHANGED`             | 409  | `errors.PRICE_CHANGED`             | A price changed. Please review your cart.                          |
-| `COUPON_INVALID`            | 422  | `errors.COUPON_INVALID`            | This coupon cannot be used.                                        |
-| `COUPON_EXPIRED`            | 422  | `errors.COUPON_EXPIRED`            | This coupon has expired.                                           |
-| `COUPON_LIMIT_REACHED`      | 409  | `errors.COUPON_LIMIT_REACHED`      | This coupon has reached its limit.                                 |
-| `PAYMENT_FAILED`            | 402  | `errors.PAYMENT_FAILED`            | Payment failed. Please try again.                                  |
-| `PAYMENT_AMOUNT_MISMATCH`   | 409  | `errors.PAYMENT_AMOUNT_MISMATCH`   | Payment amount did not match the order.                            |
-| `ORDER_NOT_PAYABLE`         | 409  | `errors.ORDER_NOT_PAYABLE`         | This order cannot be paid now.                                     |
-| `INVALID_ORDER_STATE`       | 409  | `errors.INVALID_ORDER_STATE`       | This order cannot change to that state.                            |
-| `WEIGHT_TOLERANCE_EXCEEDED` | 422  | `errors.WEIGHT_TOLERANCE_EXCEEDED` | The entered weight is outside the allowed range.                   |
-| `DELIVERY_CODE_INVALID`     | 422  | `errors.DELIVERY_CODE_INVALID`     | The delivery code is not correct.                                  |
-| `ACCOUNT_SUSPENDED`         | 403  | `errors.ACCOUNT_SUSPENDED`         | Your account is suspended. Contact support.                        |
-| `OTP_LOCKED`                | 429  | `errors.OTP_LOCKED`                | Too many wrong codes. Request a new one shortly.                   |
-| `KYC_REQUIRED`              | 403  | `errors.KYC_REQUIRED`              | Your rider account is not approved yet.                            |
-| `EMAIL_TAKEN`               | 409  | `errors.EMAIL_TAKEN`               | That email is already in use.                                      |
-| `PHONE_TAKEN`               | 409  | `errors.PHONE_TAKEN`               | That phone number is already in use.                               |
-| `INVALID_CREDENTIALS`       | 401  | `errors.INVALID_CREDENTIALS`       | The phone/email or password is not correct.                        |
-| `OTP_INVALID`               | 401  | `errors.OTP_INVALID`               | That code is not correct or has expired.                           |
-| `REFRESH_INVALID`           | 401  | `errors.REFRESH_INVALID`           | Your session has ended. Please log in again.                       |
-| `REFRESH_REUSED`            | 401  | `errors.REFRESH_REUSED`            | Your session was ended for security. Please log in again.          |
-| `ACCOUNT_UNAVAILABLE`       | 401  | `errors.ACCOUNT_UNAVAILABLE`       | This account is no longer available.                               |
-| `MFA_REQUIRED`              | 401  | `errors.MFA_REQUIRED`              | Enter your authenticator code to continue.                         |
-| `MFA_INVALID`               | 401  | `errors.MFA_INVALID`               | That authenticator or recovery code is not correct.                |
-| `CSRF_INVALID`              | 403  | `errors.CSRF_INVALID`              | Your session could not be verified. Please reload and try again.   |
-| `ACCOUNT_HAS_ACTIVE_ORDERS` | 409  | `errors.ACCOUNT_HAS_ACTIVE_ORDERS` | You still have orders in progress. Please wait until they finish.  |
-| `ACCOUNT_STATUS_CONFLICT`   | 409  | `errors.ACCOUNT_STATUS_CONFLICT`   | This account cannot change to that status.                         |
-| `ADDRESS_LIMIT_REACHED`     | 409  | `errors.ADDRESS_LIMIT_REACHED`     | You have reached the maximum number of saved addresses.            |
-| `ADDRESS_DEFAULT_CONFLICT`  | 409  | `errors.ADDRESS_DEFAULT_CONFLICT`  | Another address was set as default at the same time. Please retry. |
-| `ROLE_IMMUTABLE`            | 409  | `errors.ROLE_IMMUTABLE`            | An account role cannot be changed.                                 |
-| `ROLE_MISMATCH`             | 409  | `errors.ROLE_MISMATCH`             | This account type cannot be used here.                             |
-| `RELATED_RECORD_NOT_FOUND`  | 409  | `errors.RELATED_RECORD_NOT_FOUND`  | Something this refers to no longer exists.                         |
-| `DB_TIMEOUT`                | 503  | `errors.DB_TIMEOUT`                | The server is busy. Please try again.                              |
-| `NOT_IMPLEMENTED`           | 501  | `errors.NOT_IMPLEMENTED`           | This feature is not available yet.                                 |
+<!-- error-codes:start -->
+
+| Code                                 | HTTP | messageKey                                  | English string                                                                                                          |
+| ------------------------------------ | ---- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `INTERNAL_ERROR`                     | 500  | `errors.INTERNAL_ERROR`                     | Something went wrong. Please try again.                                                                                 |
+| `VALIDATION_ERROR`                   | 422  | `errors.VALIDATION_ERROR`                   | Please check the details you entered.                                                                                   |
+| `UNAUTHORIZED`                       | 401  | `errors.UNAUTHORIZED`                       | Please log in to continue.                                                                                              |
+| `FORBIDDEN`                          | 403  | `errors.FORBIDDEN`                          | You do not have permission to do that.                                                                                  |
+| `NOT_FOUND`                          | 404  | `errors.NOT_FOUND`                          | We could not find that.                                                                                                 |
+| `RATE_LIMITED`                       | 429  | `errors.RATE_LIMITED`                       | Too many attempts. Please wait and try again.                                                                           |
+| `OUT_OF_STOCK`                       | 409  | `errors.OUT_OF_STOCK`                       | Not enough stock for this item.                                                                                         |
+| `STORE_CLOSED`                       | 409  | `errors.STORE_CLOSED`                       | This store is closed right now.                                                                                         |
+| `STORE_NOT_APPROVED`                 | 409  | `errors.STORE_NOT_APPROVED`                 | This store is not accepting orders yet.                                                                                 |
+| `OUT_OF_RANGE`                       | 422  | `errors.OUT_OF_RANGE`                       | This address is outside the delivery area.                                                                              |
+| `MIN_ORDER_NOT_MET`                  | 422  | `errors.MIN_ORDER_NOT_MET`                  | Your order is below the store minimum.                                                                                  |
+| `QTY_STEP_INVALID`                   | 422  | `errors.QTY_STEP_INVALID`                   | Choose a valid quantity for this item.                                                                                  |
+| `QTY_MIN_INVALID`                    | 422  | `errors.QTY_MIN_INVALID`                    | Quantity is below the minimum.                                                                                          |
+| `QTY_MAX_INVALID`                    | 422  | `errors.QTY_MAX_INVALID`                    | Quantity is above the maximum.                                                                                          |
+| `PRICE_CHANGED`                      | 409  | `errors.PRICE_CHANGED`                      | A price changed. Please review your cart.                                                                               |
+| `COUPON_INVALID`                     | 422  | `errors.COUPON_INVALID`                     | This coupon cannot be used.                                                                                             |
+| `COUPON_EXPIRED`                     | 422  | `errors.COUPON_EXPIRED`                     | This coupon has expired.                                                                                                |
+| `COUPON_LIMIT_REACHED`               | 409  | `errors.COUPON_LIMIT_REACHED`               | This coupon has reached its limit.                                                                                      |
+| `PAYMENT_FAILED`                     | 402  | `errors.PAYMENT_FAILED`                     | Payment failed. Please try again.                                                                                       |
+| `PAYMENT_AMOUNT_MISMATCH`            | 409  | `errors.PAYMENT_AMOUNT_MISMATCH`            | Payment amount did not match the order.                                                                                 |
+| `ORDER_NOT_PAYABLE`                  | 409  | `errors.ORDER_NOT_PAYABLE`                  | This order cannot be paid now.                                                                                          |
+| `INVALID_ORDER_STATE`                | 409  | `errors.INVALID_ORDER_STATE`                | This order cannot change to that state.                                                                                 |
+| `WEIGHT_TOLERANCE_EXCEEDED`          | 422  | `errors.WEIGHT_TOLERANCE_EXCEEDED`          | The entered weight is outside the allowed range.                                                                        |
+| `DELIVERY_CODE_INVALID`              | 422  | `errors.DELIVERY_CODE_INVALID`              | The delivery code is not correct.                                                                                       |
+| `ACCOUNT_SUSPENDED`                  | 403  | `errors.ACCOUNT_SUSPENDED`                  | Your account is suspended. Contact support.                                                                             |
+| `OTP_LOCKED`                         | 429  | `errors.OTP_LOCKED`                         | Too many wrong codes. Request a new one shortly.                                                                        |
+| `KYC_REQUIRED`                       | 403  | `errors.KYC_REQUIRED`                       | Your rider account is not approved yet.                                                                                 |
+| `EMAIL_TAKEN`                        | 409  | `errors.EMAIL_TAKEN`                        | That email is already in use.                                                                                           |
+| `PHONE_TAKEN`                        | 409  | `errors.PHONE_TAKEN`                        | That phone number is already in use.                                                                                    |
+| `INVALID_CREDENTIALS`                | 401  | `errors.INVALID_CREDENTIALS`                | The phone/email or password is not correct.                                                                             |
+| `OTP_INVALID`                        | 401  | `errors.OTP_INVALID`                        | That code is not correct or has expired.                                                                                |
+| `REFRESH_INVALID`                    | 401  | `errors.REFRESH_INVALID`                    | Your session has ended. Please log in again.                                                                            |
+| `REFRESH_REUSED`                     | 401  | `errors.REFRESH_REUSED`                     | Your session was ended for security. Please log in again.                                                               |
+| `ACCOUNT_UNAVAILABLE`                | 401  | `errors.ACCOUNT_UNAVAILABLE`                | This account is no longer available.                                                                                    |
+| `MFA_REQUIRED`                       | 401  | `errors.MFA_REQUIRED`                       | Enter your authenticator code to continue.                                                                              |
+| `MFA_INVALID`                        | 401  | `errors.MFA_INVALID`                        | That authenticator or recovery code is not correct.                                                                     |
+| `CSRF_INVALID`                       | 403  | `errors.CSRF_INVALID`                       | Your session could not be verified. Please reload and try again.                                                        |
+| `ACCOUNT_HAS_ACTIVE_ORDERS`          | 409  | `errors.ACCOUNT_HAS_ACTIVE_ORDERS`          | You still have orders in progress. Please wait until they finish.                                                       |
+| `ACCOUNT_STATUS_CONFLICT`            | 409  | `errors.ACCOUNT_STATUS_CONFLICT`            | This account cannot change to that status.                                                                              |
+| `ADDRESS_LIMIT_REACHED`              | 409  | `errors.ADDRESS_LIMIT_REACHED`              | You have reached the maximum number of saved addresses.                                                                 |
+| `ADDRESS_DEFAULT_CONFLICT`           | 409  | `errors.ADDRESS_DEFAULT_CONFLICT`           | Another address was set as default at the same time. Please retry.                                                      |
+| `ROLE_IMMUTABLE`                     | 409  | `errors.ROLE_IMMUTABLE`                     | An account role cannot be changed.                                                                                      |
+| `ROLE_MISMATCH`                      | 409  | `errors.ROLE_MISMATCH`                      | This account type cannot be used here.                                                                                  |
+| `RELATED_RECORD_NOT_FOUND`           | 409  | `errors.RELATED_RECORD_NOT_FOUND`           | Something this refers to no longer exists.                                                                              |
+| `DB_TIMEOUT`                         | 503  | `errors.DB_TIMEOUT`                         | The server is busy. Please try again.                                                                                   |
+| `NOT_IMPLEMENTED`                    | 501  | `errors.NOT_IMPLEMENTED`                    | This feature is not available yet.                                                                                      |
+| `SLUG_TAKEN`                         | 409  | `errors.SLUG_TAKEN`                         | That slug is already in use.                                                                                            |
+| `STORE_HAS_OPEN_ORDERS`              | 409  | `errors.STORE_HAS_OPEN_ORDERS`              | This store still has orders in progress and cannot be deleted yet.                                                      |
+| `STORE_STAFF_EXISTS`                 | 409  | `errors.STORE_STAFF_EXISTS`                 | This person is already staff of this store.                                                                             |
+| `PRODUCT_NAME_TAKEN`                 | 409  | `errors.PRODUCT_NAME_TAKEN`                 | This store already has a product with that name.                                                                        |
+| `VARIANT_NAME_TAKEN`                 | 409  | `errors.VARIANT_NAME_TAKEN`                 | This product already has an option with that name.                                                                      |
+| `VARIANT_SKU_TAKEN`                  | 409  | `errors.VARIANT_SKU_TAKEN`                  | This product already has an option with that SKU.                                                                       |
+| `STORE_STATUS_CONFLICT`              | 409  | `errors.STORE_STATUS_CONFLICT`              | This store's current status does not allow that change.                                                                 |
+| `FAVORITE_LIMIT_REACHED`             | 409  | `errors.FAVORITE_LIMIT_REACHED`             | You have reached the maximum number of saved favorites. Remove one to save another.                                     |
+| `CART_LIMIT_REACHED`                 | 409  | `errors.CART_LIMIT_REACHED`                 | Your cart is full. Remove an item to add another.                                                                       |
+| `COUPON_NOT_APPLICABLE`              | 422  | `errors.COUPON_NOT_APPLICABLE`              | This coupon does not apply to the items in your cart.                                                                   |
+| `COUPON_FIRST_ORDER_ONLY`            | 422  | `errors.COUPON_FIRST_ORDER_ONLY`            | This coupon is for your first order only.                                                                               |
+| `COUPON_MIN_ORDER_NOT_MET`           | 422  | `errors.COUPON_MIN_ORDER_NOT_MET`           | Your order is below this coupon's minimum.                                                                              |
+| `ITEM_UNAVAILABLE`                   | 409  | `errors.ITEM_UNAVAILABLE`                   | An item in your cart is no longer available.                                                                            |
+| `DELIVERY_UNAVAILABLE`               | 422  | `errors.DELIVERY_UNAVAILABLE`               | Delivery is not available to this address right now.                                                                    |
+| `INSUFFICIENT_WALLET_BALANCE`        | 402  | `errors.INSUFFICIENT_WALLET_BALANCE`        | Your wallet balance is not enough for this payment.                                                                     |
+| `COUPON_CODE_TAKEN`                  | 409  | `errors.COUPON_CODE_TAKEN`                  | That coupon code is already in use.                                                                                     |
+| `OFFER_STATUS_CONFLICT`              | 409  | `errors.OFFER_STATUS_CONFLICT`              | This offer's current status does not allow that change.                                                                 |
+| `PAYMENT_METHOD_UNAVAILABLE`         | 422  | `errors.PAYMENT_METHOD_UNAVAILABLE`         | This payment method is not available right now. Please choose another.                                                  |
+| `IDEMPOTENCY_CONFLICT`               | 409  | `errors.IDEMPOTENCY_CONFLICT`               | This order request was already used for a different order. Please try placing the order again.                          |
+| `ORDER_ITEMS_UNWEIGHED`              | 409  | `errors.ORDER_ITEMS_UNWEIGHED`              | Weigh or confirm every item before marking this order ready.                                                            |
+| `PAYMENT_STATUS_CONFLICT`            | 409  | `errors.PAYMENT_STATUS_CONFLICT`            | This payment's current status does not allow that change.                                                               |
+| `REFUND_STATUS_CONFLICT`             | 409  | `errors.REFUND_STATUS_CONFLICT`             | This refund's current status does not allow that change.                                                                |
+| `RETURN_NOT_ELIGIBLE`                | 422  | `errors.RETURN_NOT_ELIGIBLE`                | This item cannot be returned or refunded. The claim window may have closed, or the quantity may exceed what you bought. |
+| `RETURN_STATUS_CONFLICT`             | 409  | `errors.RETURN_STATUS_CONFLICT`             | This return's current status does not allow that change.                                                                |
+| `REVIEW_ALREADY_EXISTS`              | 409  | `errors.REVIEW_ALREADY_EXISTS`              | You have already reviewed this order.                                                                                   |
+| `CITIZENSHIP_TAKEN`                  | 409  | `errors.CITIZENSHIP_TAKEN`                  | That citizenship number is already registered. Check the number and try again.                                          |
+| `DRIVING_LICENSE_TAKEN`              | 409  | `errors.DRIVING_LICENSE_TAKEN`              | That driving license number is already registered. Check the number and try again.                                      |
+| `VEHICLE_NUMBER_TAKEN`               | 409  | `errors.VEHICLE_NUMBER_TAKEN`               | That vehicle number is already registered. Check the number and try again.                                              |
+| `RIDER_ALREADY_ONBOARDED`            | 409  | `errors.RIDER_ALREADY_ONBOARDED`            | You already have a rider profile. You can update it instead.                                                            |
+| `KYC_STATUS_CONFLICT`                | 409  | `errors.KYC_STATUS_CONFLICT`                | This rider's current KYC status does not allow that change.                                                             |
+| `KYC_DOCUMENTS_INCOMPLETE`           | 422  | `errors.KYC_DOCUMENTS_INCOMPLETE`           | The required KYC documents are not all present and accepted yet.                                                        |
+| `RIDER_BUSY`                         | 409  | `errors.RIDER_BUSY`                         | You cannot change availability while a delivery is in progress. Finish or drop the delivery first.                      |
+| `LOCATION_REQUIRED`                  | 422  | `errors.LOCATION_REQUIRED`                  | A current location is required to go online. Turn on location and try again.                                            |
+| `ASSIGNMENT_NOT_AVAILABLE`           | 409  | `errors.ASSIGNMENT_NOT_AVAILABLE`           | This delivery offer is no longer available. It may have expired or another rider took it.                               |
+| `RIDER_OFFLINE`                      | 409  | `errors.RIDER_OFFLINE`                      | That rider is offline and cannot be assigned. Ask them to go online first.                                              |
+| `DELIVERY_CODE_NOT_VERIFIED`         | 409  | `errors.DELIVERY_CODE_NOT_VERIFIED`         | Ask the customer for the delivery code and verify it before completing this delivery.                                   |
+| `DELIVERY_CODE_LOCKED`               | 429  | `errors.DELIVERY_CODE_LOCKED`               | Too many incorrect delivery codes for this order. Verification is locked; contact the store for help.                   |
+| `PAYOUT_EXCEEDS_BALANCE`             | 422  | `errors.PAYOUT_EXCEEDS_BALANCE`             | This payout is more than your available balance. Hand in any cash you collected, then try again.                        |
+| `PAYOUT_STATUS_CONFLICT`             | 409  | `errors.PAYOUT_STATUS_CONFLICT`             | This payout cannot be changed in its current state.                                                                     |
+| `COD_REMITTANCE_EXCEEDS_OUTSTANDING` | 422  | `errors.COD_REMITTANCE_EXCEEDS_OUTSTANDING` | This amount is more than the cash this rider still has to hand in.                                                      |
+| `SETTLEMENT_CONFLICT`                | 409  | `errors.SETTLEMENT_CONFLICT`                | Some of these orders are already settled and cannot be settled again.                                                   |
+| `SETTLEMENT_STATUS_CONFLICT`         | 409  | `errors.SETTLEMENT_STATUS_CONFLICT`         | This settlement cannot be changed in its current state.                                                                 |
+| `ACCOUNT_ANONYMISATION_BLOCKED`      | 409  | `errors.ACCOUNT_ANONYMISATION_BLOCKED`      | This account still has open orders or unsettled money and cannot be anonymised yet.                                     |
+| `MAINTENANCE_MODE`                   | 503  | `errors.MAINTENANCE_MODE`                   | We are doing maintenance right now and cannot take new orders. Please try again shortly.                                |
+
+<!-- error-codes:end -->
 
 ## Create an admin
 
@@ -429,10 +511,13 @@ Skip behaviour is deliberate and visible in the counts:
 - The role-matrix suite's deny side runs even without a database (guards
   never read the user row); its allowed-role and audit sides need one.
 
-At Phase 2 exit, with PostgreSQL reachable and Redis absent:
-`@etarkari/api` 85 files, **1105 passed, 19 skipped** (the Redis contract),
-of which the e2e gate is 11 files, **196 passed**. See
-`docs/phase2-notes.md` §25 for the full final-verification record.
+Counts move every task; the phase notes record them exactly. At T7.09
+(the last task before this README refresh), with PostgreSQL reachable
+and Redis absent: the serial e2e gate was 63 files, **1564 passed**,
+and the best parallel full run 235 files, **3453 passed, 19 skipped**
+(the Redis contract). Parallel runs share one database, so suites that
+flip global state (settings, maintenance) can interfere; the serial
+e2e run is the exact-count authority. See `docs/phase7-notes.md`.
 
 ## Jobs
 
@@ -442,12 +527,21 @@ schedulers on the `maintenance` queue; without it, in-process timers calling
 the same definitions (ADR 0019). Production cannot be in timer mode: the env
 schema refuses production without `REDIS_URL`.
 
-| Job               | Cadence      | Work                                                              |
-| ----------------- | ------------ | ----------------------------------------------------------------- |
-| `otp-cleanup`     | daily        | delete `otp_codes` older than 1 day                               |
-| `refresh-cleanup` | daily        | delete `refresh_tokens` expired over 7 days ago                   |
-| `drift-check`     | every 15 min | count `v_inventory_drift`; non-zero logs at `error` (the alert)   |
-| `upload-cleanup`  | hourly       | delete unconfirmed upload grants past their 1-hour window + bytes |
+| Job                        | Cadence      | Work                                                              |
+| -------------------------- | ------------ | ----------------------------------------------------------------- |
+| `otp-cleanup`              | daily        | delete `otp_codes` older than 1 day                               |
+| `refresh-cleanup`          | daily        | delete `refresh_tokens` expired over 7 days ago                   |
+| `drift-check`              | every 15 min | count `v_inventory_drift`; non-zero logs at `error` (the alert)   |
+| `upload-cleanup`           | hourly       | delete unconfirmed upload grants past their 1-hour window + bytes |
+| `batch-expiry`             | daily        | flip stock batches past their expiry date                         |
+| `cart-cleanup`             | daily        | abandon active carts untouched for seven days                     |
+| `order-expiry`             | every minute | auto-cancel pending orders past the accept timeout                |
+| `assignment-expiry`        | every 15 s   | expire stale dispatch offers and re-offer                         |
+| `rider-location-staleness` | every minute | force online riders silent over 10 minutes offline                |
+| `stale-ready-order-alert`  | every 5 min  | alert + re-dispatch ready orders waiting past the threshold       |
+| `rider-licence-expiry`     | daily        | approved riders past licence expiry go offline + `expired`        |
+| `money-reconciliation`     | daily        | payments/refunds/wallet reconciliation; mismatch logs at `error`  |
+| `notification-dispatch`    | every 15 s   | claim queued push/SMS notifications and send via the adapters     |
 
 There is no HTTP endpoint to trigger a job. Partition maintenance for
 `rider_location_history` is deliberately **not** an API job — it needs DDL
@@ -462,11 +556,25 @@ pnpm --filter @etarkari/api openapi:check    # fail if the committed document is
 pnpm --filter @etarkari/shared generate:api-types  # regenerate the typed client from openapi.json
 pnpm --filter @etarkari/shared check:api-types     # fail if generated.ts is stale
 pnpm shared:check-i18n                       # every error code has en + ne strings
+pnpm docs:error-codes                        # regenerate the error table above
+pnpm docs:error-codes:check                  # fail if that table is stale
+pnpm smoke:api                               # HTTP smoke against a running API
 ```
 
 After changing a route or schema, run `openapi:export` then
 `generate:api-types` and commit both generated files with the change; CI
-regenerates both and fails on a dirty diff. The client
+regenerates both and fails on a dirty diff. Descriptions and examples
+are layered over the generated document in `src/openapi/examples.ts`
+(request examples show required fields only, response examples the full
+shape, error examples the real envelope with a status-matching code);
+`src/openapi/examples.test.ts` asserts every operation keeps a summary,
+a description, described parameters and a schema-shaped example, so
+coverage cannot silently rot. `pnpm smoke:api`
+(`scripts/smoke-api.mjs`, plain Node, no Postman) checks health,
+readiness, config, categories, banners and support against
+`SMOKE_API_BASE_URL` (default `http://localhost:4000`), plus an optional
+store/catalog leg (`SMOKE_STORE_SLUG`) and an optional OTP-authenticated
+leg (`SMOKE_PHONE` + `SMOKE_OTP`, development/staging only). The client
 (`@etarkari/shared/api-types`, `createApiClient`) is generated by a vendored
 generator, not `openapi-typescript` (ADR 0018). Adding an endpoint means
 declaring its audience (`@Public()` / `@Roles(...)` / `@AnyRole()`), its Zod
@@ -483,10 +591,15 @@ src/
   crypto/     Argon2id, AES-256-GCM keyring, HMAC, password policy (ADR 0006)
   auth/       OTP, tokens/sessions, mobile + console auth, TOTP
   common/     guards, decorators, error envelope, pino logging, validation pipe
-  modules/    users, addresses, devices, admin, ownership, health, app-config, jobs, uploads
+  modules/    users, addresses, devices, admin, ownership, health, app-config,
+              stores, categories, products, inventory, batches, favorites, cart,
+              checkout, offers, orders, payments, returns, reviews, riders,
+              settlements, banners, audit, notifications, reports, support,
+              uploads, jobs
   storage/    object-storage port, local-disk adapter, S3 stub, upload policy
-  openapi/    Zod registry, path registrations, document build + verification
+  openapi/    Zod registry, path registrations, document build, examples, verification
   sms/        provider port, log provider, budget guard, bilingual templates
+  push/       push provider port, log provider, fail-loud stubs
 scripts/      create-admin CLI, openapi-export
 test/         e2e + integration suites and the test-database helper
 ```
