@@ -58,7 +58,9 @@ export function registerOrdersPaths(registry: OpenAPIRegistry): void {
       '`IDEMPOTENCY_CONFLICT`. Placement re-validates everything ' +
       'the quote judged and refuses with the quote’s verdict codes ' +
       '(`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, ' +
-      '`OUT_OF_STOCK`, the coupon codes, …). `cod` honours the ' +
+      '`OUT_OF_STOCK`, the coupon codes, …). `maintenance_mode` ' +
+      'refuses new placement with 503 `MAINTENANCE_MODE` (after the ' +
+      'replay check, so retries still answer). `cod` honours the ' +
       '`cod_enabled` platform setting; `wallet` debits the wallet ' +
       'ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until ' +
       'the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges ' +

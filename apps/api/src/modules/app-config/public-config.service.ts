@@ -3,18 +3,26 @@ import type { AppConfigResponse } from '@etarkari/shared/api-types';
 import { DbService } from '../../db/db.service.js';
 
 /**
- * Reads the small slice of `platform_settings` the mobile apps need at startup.
+ * Reads the small slice of `platform_settings` the clients need at
+ * startup. Five keys, named in the query — this list is the public
+ * allowlist, and adding a key here is a decision that any
+ * anonymous caller may read it (T7.02 added the last three):
  *
- * Two values, one query:
+ *  - `min_app_version` — a force-update gate. An app below it shows
+ *    "update required" and cannot continue, which is the only way
+ *    to retire a client that talks to an API version being removed.
+ *  - `maintenance_mode` — the maintenance switch, published as
+ *    both `maintenance` (the original name) and `maintenanceMode`.
+ *  - `support_phone` — the published support line (`''` = none).
+ *  - `default_language` — first-launch language for new users.
+ *  - `cod_enabled` — so checkout can hide COD before placement
+ *    refuses it.
  *
- *  - `min_app_version` — a force-update gate. An app below it shows "update
- *    required" and cannot continue, which is the only way to retire a client
- *    that talks to an API version being removed.
- *  - `maintenance_mode` — a global switch for a planned outage.
- *
- * Read straight from the table rather than cached. It is one indexed primary-key
- * lookup per app launch, and a maintenance switch that takes effect a minute
- * late because of a cache is worse than the query.
+ * Read straight from the table rather than cached. It is one
+ * indexed primary-key lookup per app launch, and a maintenance
+ * switch that takes effect a minute late because of a cache is
+ * worse than the query — an admin PATCH is visible on the very
+ * next config fetch.
  */
 @Injectable()
 export class PublicConfigService {
@@ -25,21 +33,37 @@ export class PublicConfigService {
   /**
    * Returns the values, or defaults when a key is absent.
    *
-   * A missing row must not break app startup: the defaults say "no minimum" and
-   * "not in maintenance", which is the safe interpretation of an empty table.
+   * A missing row must not break app startup: the defaults say
+   * "no minimum", "not in maintenance", COD on, Nepali, and no
+   * support number — the seeded values, which is the safe
+   * interpretation of an empty table. A malformed row (written
+   * around the admin API's per-key schemas) likewise falls back
+   * per key rather than throwing.
    */
   async read(): Promise<AppConfigResponse> {
     const rows = await this.db.query<{ key: string; value: unknown }>(
       `SELECT key, value
          FROM platform_settings
-        WHERE key IN ('min_app_version', 'maintenance_mode')`,
+        WHERE key IN ('min_app_version', 'maintenance_mode', 'support_phone',
+                      'default_language', 'cod_enabled')`,
     );
 
     const byKey = new Map(rows.map((row) => [row.key, row.value]));
+    const maintenance = byKey.get('maintenance_mode') === true;
+    const supportPhone = byKey.get('support_phone');
+    const defaultLanguage = byKey.get('default_language');
 
     return {
       minAppVersion: this.readVersions(byKey.get('min_app_version')),
-      maintenance: byKey.get('maintenance_mode') === true,
+      maintenance,
+      maintenanceMode: maintenance,
+      supportPhone: typeof supportPhone === 'string' ? supportPhone : '',
+      defaultLanguage: defaultLanguage === 'en' ? 'en' : 'ne',
+      // Absent row is the seeded default (enabled); a present row
+      // enables COD only when exactly JSON true — the placement
+      // read's fail-closed rule, so config never promises COD the
+      // checkout would refuse.
+      codEnabled: !byKey.has('cod_enabled') || byKey.get('cod_enabled') === true,
     };
   }
 

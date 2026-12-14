@@ -185,6 +185,12 @@ export const ERROR_CODES = [
   // ACCOUNT_HAS_ACTIVE_ORDERS, which stays the customer self-delete
   // answer.
   'ACCOUNT_ANONYMISATION_BLOCKED',
+  // Platform settings (T7.02): `maintenance_mode` is on, so new order
+  // placement is refused (503, like DB_TIMEOUT — retry later, the
+  // request itself is fine). In-flight orders, payments and every
+  // admin/store/rider flow keep working so work drains; the flag is
+  // also published on `GET /app/config` for the client screen.
+  'MAINTENANCE_MODE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -376,6 +382,8 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   SETTLEMENT_STATUS_CONFLICT: 409,
   // T7.01: anonymisation conflicts with open work/money state.
   ACCOUNT_ANONYMISATION_BLOCKED: 409,
+  // T7.02: maintenance refuses new orders only; retryable later.
+  MAINTENANCE_MODE: 503,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

@@ -297,6 +297,7 @@ interface BuildOptions {
   lines?: QuoteLineRow[];
   cart?: { store_id: string; status: string } | null;
   codEnabled?: boolean;
+  maintenanceMode?: boolean;
   walletBalance?: string;
   outcome?: { evaluation: OfferEvaluation | null; requestedCode: string | null };
   placed?: PlacedOrderRow;
@@ -329,6 +330,7 @@ function build(options: BuildOptions = {}) {
         : options.address,
     ),
     codEnabled: vi.fn(async () => options.codEnabled ?? true),
+    maintenanceMode: vi.fn(async () => options.maintenanceMode ?? false),
     walletBalance: vi.fn(async () => options.walletBalance ?? '0.00'),
     insertOrder: vi.fn(async () => {
       calls.push('insertOrder');
@@ -599,7 +601,12 @@ describe('order placement', () => {
     expect((await codeOf(gone.service.place(CUSTOMER, BODY, KEY))).code).toBe('UNAUTHORIZED');
   });
 
-  it('answers eSewa/Khalti 501 and switched-off COD 422, writing nothing', async () => {
+  it('answers maintenance 503, eSewa/Khalti 501 and switched-off COD 422, writing nothing', async () => {
+    const maintenance = build({ maintenanceMode: true });
+    const maintenanceError = await codeOf(maintenance.service.place(CUSTOMER, BODY, KEY));
+    expect(maintenanceError.code).toBe('MAINTENANCE_MODE');
+    expect(maintenanceError.statusCode).toBe(503);
+    expect(maintenance.repo.insertOrder).not.toHaveBeenCalled();
     for (const paymentMethod of ['esewa', 'khalti'] as const) {
       const { service, repo } = build();
       const error = await codeOf(service.place(CUSTOMER, { ...BODY, paymentMethod }, KEY));

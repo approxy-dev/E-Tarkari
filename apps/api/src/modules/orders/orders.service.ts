@@ -165,6 +165,15 @@ export class OrdersService {
           return { order: toWire(existing, items, null), replayed: true };
         }
 
+        // Maintenance (T7.02): refuse new orders while the switch
+        // is on, after the replay check above so a retry of an
+        // already-placed order still answers it. In-flight
+        // orders, payments and store/rider/admin flows are
+        // untouched — work drains, nothing new starts. There is
+        // no admin bypass: placement is customer-only.
+        if (await this.repo.maintenanceMode(client)) {
+          throw new AppError('MAINTENANCE_MODE');
+        }
         if (body.paymentMethod === 'esewa' || body.paymentMethod === 'khalti') {
           throw Errors.notImplemented(
             `${body.paymentMethod} payments are not implemented until Phase 5`,

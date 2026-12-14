@@ -142,5 +142,26 @@ export interface AppConfigResponse {
     android: string;
     ios: string;
   };
+  /**
+   * The `maintenance_mode` platform setting. Kept under its original
+   * name for clients already reading it; `maintenanceMode` below is
+   * the same value under the setting's own name (T7.02). When true
+   * the apps show a maintenance screen and the API refuses new order
+   * placement with 503 `MAINTENANCE_MODE`; in-flight work drains.
+   */
   maintenance: boolean;
+  /** Same value as `maintenance` (T7.02 alias). */
+  maintenanceMode: boolean;
+  /**
+   * The published support number (`support_phone`), E.164, or `''`
+   * when none is configured — clients hide the call action then.
+   */
+  supportPhone: string;
+  /** Language for new users / first launch (`default_language`). */
+  defaultLanguage: 'en' | 'ne';
+  /**
+   * Whether cash on delivery is offered (`cod_enabled`). Checkout
+   * hides COD when false; placement refuses it regardless.
+   */
+  codEnabled: boolean;
 }

@@ -17,6 +17,7 @@ import { registerCatalogPaths } from './paths/catalog.paths.js';
 import { registerInventoryPaths } from './paths/inventory.paths.js';
 import { registerBatchPaths } from './paths/batches.paths.js';
 import { registerAdminRidersPaths } from './paths/admin-riders.paths.js';
+import { registerAdminSettingsPaths } from './paths/admin-settings.paths.js';
 import { registerAdminStoresPaths } from './paths/admin-stores.paths.js';
 import { registerFavoritesPaths } from './paths/favorites.paths.js';
 import { registerCartPaths } from './paths/cart.paths.js';
@@ -67,6 +68,7 @@ import './schemas/returns.schema.js';
 import './schemas/reviews.schema.js';
 import './schemas/rider.schema.js';
 import './schemas/settlement.schema.js';
+import './schemas/admin-settings.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -137,6 +139,7 @@ function ensurePathsRegistered(): void {
   registerDeliveryPaths(registry);
   registerRiderMoneyPaths(registry);
   registerSettlementPaths(registry);
+  registerAdminSettingsPaths(registry);
   pathsRegistered = true;
 }
 

@@ -30,6 +30,10 @@ describe('PublicConfigService', () => {
     await expect(new PublicConfigService(service).read()).resolves.toEqual({
       minAppVersion: { android: '1.0.0', ios: '1.0.0' },
       maintenance: false,
+      maintenanceMode: false,
+      supportPhone: '',
+      defaultLanguage: 'ne',
+      codEnabled: true,
     });
   });
 
@@ -37,6 +41,7 @@ describe('PublicConfigService', () => {
     const { service } = dbReturning([{ key: 'maintenance_mode', value: true }]);
     const result = await new PublicConfigService(service).read();
     expect(result.maintenance).toBe(true);
+    expect(result.maintenanceMode).toBe(true);
   });
 
   it('falls back to no minimum when the version row is absent', async () => {
@@ -46,6 +51,10 @@ describe('PublicConfigService', () => {
     await expect(new PublicConfigService(service).read()).resolves.toEqual({
       minAppVersion: { android: '0.0.0', ios: '0.0.0' },
       maintenance: false,
+      maintenanceMode: false,
+      supportPhone: '',
+      defaultLanguage: 'ne',
+      codEnabled: true,
     });
   });
 
@@ -53,10 +62,9 @@ describe('PublicConfigService', () => {
     // `value` is JSONB: an operator can store a string, a number or an array.
     // None of those may crash the endpoint.
     const { service } = dbReturning([{ key: 'min_app_version', value: 'not-an-object' }]);
-    await expect(new PublicConfigService(service).read()).resolves.toEqual({
-      minAppVersion: { android: '0.0.0', ios: '0.0.0' },
-      maintenance: false,
-    });
+    const result = await new PublicConfigService(service).read();
+    expect(result.minAppVersion).toEqual({ android: '0.0.0', ios: '0.0.0' });
+    expect(result.maintenance).toBe(false);
   });
 
   it('keeps one platform when the other is missing', async () => {
@@ -73,7 +81,7 @@ describe('PublicConfigService', () => {
     expect(result.maintenance).toBe(false);
   });
 
-  it('reads only the two keys it exposes', async () => {
+  it('reads only the five keys it exposes', async () => {
     const { service, query } = dbReturning([]);
     await new PublicConfigService(service).read();
     const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
@@ -83,5 +91,42 @@ describe('PublicConfigService', () => {
     // A `SELECT *` would make every future settings row world-readable by
     // accident, which is the mistake this assertion exists to prevent.
     expect(sql).not.toMatch(/SELECT\s+\*/i);
+    // Exactly the public allowlist — no commission, radius or
+    // tolerance key may ride along.
+    for (const key of [
+      'min_app_version',
+      'maintenance_mode',
+      'support_phone',
+      'default_language',
+      'cod_enabled',
+    ]) {
+      expect(sql).toContain(`'${key}'`);
+    }
+    expect(sql).not.toMatch(/commission|dispatch_radius|weight_tolerance|timeout/);
+  });
+
+  it('publishes support phone, language and COD state (T7.02)', async () => {
+    const { service } = dbReturning([
+      { key: 'support_phone', value: '+9779812345678' },
+      { key: 'default_language', value: 'en' },
+      { key: 'cod_enabled', value: false },
+    ]);
+    const result = await new PublicConfigService(service).read();
+    expect(result.supportPhone).toBe('+9779812345678');
+    expect(result.defaultLanguage).toBe('en');
+    expect(result.codEnabled).toBe(false);
+  });
+
+  it('falls back per key on malformed T7.02 values', async () => {
+    const { service } = dbReturning([
+      { key: 'support_phone', value: 9812345678 },
+      { key: 'default_language', value: 'fr' },
+      // Present but not JSON true: COD fails closed, like placement.
+      { key: 'cod_enabled', value: 'true' },
+    ]);
+    const result = await new PublicConfigService(service).read();
+    expect(result.supportPhone).toBe('');
+    expect(result.defaultLanguage).toBe('ne');
+    expect(result.codEnabled).toBe(false);
   });
 });

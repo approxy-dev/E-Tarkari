@@ -13,8 +13,8 @@ import { PublicConfigService } from './public-config.service.js';
  * force-update gate that requires a valid token is useless when the reason for
  * the update is that tokens are no longer accepted.
  *
- * It exposes two settings chosen for that purpose, not the settings table: adding
- * a key here is a decision about what any anonymous caller may read.
+ * It exposes five settings chosen for that purpose, not the settings table:
+ * adding a key here is a decision about what any anonymous caller may read.
  */
 @Controller('app')
 @Public()

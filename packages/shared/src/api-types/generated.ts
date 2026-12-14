@@ -91,6 +91,10 @@ export interface paths {
   "/api/v1/admin/riders/{id}/kyc/reject": {
     post: operations["adminRejectRiderKyc"];
   };
+  "/api/v1/admin/settings": {
+    get: operations["getAdminSettings"];
+    patch: operations["updateAdminSettings"];
+  };
   "/api/v1/admin/settlements": {
     get: operations["listAdminSettlements"];
     post: operations["adminCreateSettlement"];
@@ -1191,9 +1195,21 @@ export interface components {
      */
     AppConfig: {
       /**
-       * When true the apps show a maintenance screen and stop all requests.
+       * Whether cash on delivery is offered; checkout hides COD when false.
+       */
+      codEnabled: boolean;
+      /**
+       * Language for new users / first launch.
+       */
+      defaultLanguage: "en" | "ne";
+      /**
+       * When true the apps show a maintenance screen; new order placement is refused (503 MAINTENANCE_MODE) while in-flight work drains.
        */
       maintenance: boolean;
+      /**
+       * The same value as `maintenance`, under the setting’s own name (T7.02).
+       */
+      maintenanceMode: boolean;
       minAppVersion: {
         /**
          * Lowest supported Android version, e.g. "1.2.0".
@@ -1204,6 +1220,10 @@ export interface components {
          */
         ios: string;
       };
+      /**
+       * Published support number (E.164), or "" when none is configured.
+       */
+      supportPhone: string;
     };
     /**
      * Approve a requested return.
@@ -2786,7 +2806,7 @@ export interface components {
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED, MAINTENANCE_MODE.
        */
       code: string;
       /**
@@ -4255,6 +4275,47 @@ export interface components {
       variantId: string;
       variantNameEn: string;
       variantNameNe: string;
+    };
+    /**
+     * One allowlisted platform setting with its default and provenance.
+     */
+    PlatformSetting: {
+      /**
+       * The seeded default for this key.
+       */
+      defaultValue: boolean | number | string | ({
+        android: string;
+        ios: string;
+      });
+      /**
+       * What the setting controls.
+       */
+      description: string;
+      /**
+       * The allowlisted setting key.
+       */
+      key: string;
+      /**
+       * When the row was last written, or null when never written.
+       */
+      updatedAt: string | null;
+      /**
+       * The admin who last wrote it, or null for a seed/never written.
+       */
+      updatedBy: string | null;
+      /**
+       * The current value (the seeded default when no row exists yet).
+       */
+      value: boolean | number | string | ({
+        android: string;
+        ios: string;
+      });
+    };
+    /**
+     * Every allowlisted platform setting, in catalog order. Internal platform_settings rows are never included.
+     */
+    PlatformSettingsResponse: {
+      settings: Array<components["schemas"]["PlatformSetting"]>;
     };
     /**
      * Mark a `requested`/`processing` payout `paid` (the DB guard refuses unless the amount equals the linked earnings, and the earnings flip to `paid` with it). Processing an already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`. The body may be empty.
@@ -6729,6 +6790,58 @@ export interface components {
        * Total redemptions across all customers, or `null`/omitted for unlimited. May not be set below the already-used count.
        */
       usageLimitTotal?: number | null;
+    };
+    /**
+     * A partial map of platform-setting key to new value. Only allowlisted keys; an unknown key or a value outside its per-key schema is a 422 naming the key, and nothing is written. An empty object is a no-op success.
+     */
+    UpdatePlatformSettingsBody: {
+      /**
+       * Cash on delivery offered. False refuses COD placement (422).
+       */
+      cod_enabled?: boolean;
+      /**
+       * Language for new users / first launch.
+       */
+      default_language?: "en" | "ne";
+      /**
+       * Default % of the delivery fee a new rider keeps (0–100, ≤2 decimals).
+       */
+      default_rider_commission_pct?: number;
+      /**
+       * Default commission % copied to new stores (0–100, ≤2 decimals).
+       */
+      default_store_commission_pct?: number;
+      /**
+       * Metres from the store within which riders are offered a ready order.
+       */
+      dispatch_radius_m?: number;
+      /**
+       * Maintenance switch: published on GET /app/config and refuses new order placement (503 MAINTENANCE_MODE) while in-flight work drains.
+       */
+      maintenance_mode?: boolean;
+      /**
+       * Force-update gate per platform (dotted triples). Both platforms are required together so one cannot be reset by omission.
+       */
+      min_app_version?: {
+        android: string;
+        ios: string;
+      };
+      /**
+       * Minutes a store has to accept a pending order before auto-cancel.
+       */
+      order_accept_timeout_minutes?: number;
+      /**
+       * Minutes a ready order may wait unassigned before operations is alerted.
+       */
+      stale_ready_order_alert_minutes?: number;
+      /**
+       * Published support number (Nepali mobile, stored E.164), or "" to clear.
+       */
+      support_phone?: string;
+      /**
+       * COD items may be packed up to this % above the ordered quantity (0–50; prepaid: 0).
+       */
+      weight_tolerance_pct?: number;
     };
     /**
      * Partial product update; at least one field is required. `baseUnit` is immutable and is not accepted. `isActive` toggles public visibility. Renaming onto another live product’s English name in the same store is 409 `PRODUCT_NAME_TAKEN`. `imageFileKey: null` clears the main image; `extraImageFileKeys: []` clears the extras.
@@ -13361,6 +13474,61 @@ export interface operations {
     };
   };
   /**
+   * List platform settings (admin)
+   *
+   * Admin only. Every allowlisted setting with its current value, seeded default, description and last-writer provenance, in catalog order. Internal platform_settings rows are never included.
+   */
+  getAdminSettings: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The allowlisted settings.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PlatformSettingsResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Read one store settlement (admin)
    *
    * Admin only. The batch, its store, and the orders it holds (snapshot amounts; a failed batch’s items carry `releasedAt`).
@@ -13499,7 +13667,7 @@ export interface operations {
   /**
    * Startup configuration for mobile clients
    *
-   * The force-update gate and maintenance switch. Public because a client must read this before it can authenticate.
+   * The force-update gate, maintenance switch, support phone, default language and COD availability. Public because a client must read this before it can authenticate. Reads the settings table per request, so an admin settings patch is visible immediately.
    */
   getAppConfig: {
     parameters: {
@@ -19207,7 +19375,7 @@ export interface operations {
   /**
    * Place an order (idempotent)
    *
-   * Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.
+   * Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `maintenance_mode` refuses new placement with 503 `MAINTENANCE_MODE` (after the replay check, so retries still answer). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.
    */
   placeOrder: {
     parameters: {
@@ -21238,6 +21406,74 @@ export interface operations {
     };
   };
   /**
+   * Patch platform settings (admin)
+   *
+   * Admin only. A partial map of allowlisted key to new value, each value judged by its per-key schema (bounds mirror the consumers). An unknown key or invalid value is a 422 naming the key and nothing is written — the patch is all-or-nothing; an empty object and already-current values are no-op successes. A committed change is visible immediately: GET /app/config, order placement (cod_enabled, maintenance_mode) and the jobs read the table per request/run, with no cache to bust. Changed rows are snapshotted by the DB trigger (`platform_settings.update`) beside one API `settings.update` audit row carrying every changed key old → new. Cookie-authenticated callers must send the CSRF header.
+   */
+  updateAdminSettings: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UpdatePlatformSettingsBody"];
+      };
+    };
+    responses: {
+      /**
+       * The full allowlisted list as committed.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PlatformSettingsResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Update a category
    *
    * Admin only. Partial update; at least one field is required. `parentId: null` moves the category to the root; parenting it to itself or a descendant is 422 (`category_cycle`), and the moved subtree must still fit within three levels (`category_depth_exceeded`). A slug change onto a taken slug is 409 `SLUG_TAKEN`. `imageFileKey: null` clears the image.
@@ -22795,6 +23031,7 @@ export const OPERATION_ROUTES = {
   getAdminRefund: { method: "GET", path: "/api/v1/admin/refunds/{id}" },
   getAdminRider: { method: "GET", path: "/api/v1/admin/riders/{id}" },
   getAdminRiderPayout: { method: "GET", path: "/api/v1/admin/rider-payouts/{id}" },
+  getAdminSettings: { method: "GET", path: "/api/v1/admin/settings" },
   getAdminSettlement: { method: "GET", path: "/api/v1/admin/settlements/{id}" },
   getAdminStore: { method: "GET", path: "/api/v1/admin/stores/{id}" },
   getAppConfig: { method: "GET", path: "/api/v1/app/config" },
@@ -22901,6 +23138,7 @@ export const OPERATION_ROUTES = {
   startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
+  updateAdminSettings: { method: "PATCH", path: "/api/v1/admin/settings" },
   updateCategory: { method: "PATCH", path: "/api/v1/admin/categories/{id}" },
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },

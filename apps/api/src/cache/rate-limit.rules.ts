@@ -797,6 +797,23 @@ export const RATE_LIMITS = {
     limit: 30,
     windowSeconds: 15 * 60,
   },
+  /**
+   * Admin settings reads (T7.02): the allowlisted list, per admin
+   * at the admin-user read bound — a console page load, not a poll.
+   */
+  adminSettingsReads: { bucket: 'adminSettingsReads', key: 'user', limit: 60, windowSeconds: 60 },
+  /**
+   * Admin settings mutations (T7.02): one PATCH can flip COD or
+   * maintenance platform-wide, so it shares the admin-decision
+   * bound (30/15 min per admin) — deliberate toggles by hand,
+   * never a loop flapping the platform switch.
+   */
+  adminSettingsMutations: {
+    bucket: 'adminSettingsMutations',
+    key: 'user',
+    limit: 30,
+    windowSeconds: 15 * 60,
+  },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

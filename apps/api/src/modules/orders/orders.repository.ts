@@ -367,6 +367,21 @@ export class OrdersRepository {
     return rows[0]!.value === true;
   }
 
+  /**
+   * The `maintenance_mode` platform setting, read inside the
+   * placing transaction (T7.02, the `codEnabled` pattern). Only
+   * exactly JSON `true` is maintenance: an absent or malformed
+   * row must not take the platform down — the opposite default
+   * from COD, because a typo'd maintenance value refusing every
+   * order is the worse failure.
+   */
+  async maintenanceMode(client: TxClient): Promise<boolean> {
+    const { rows } = await client.query<{ value: unknown }>(
+      `SELECT value FROM platform_settings WHERE key = 'maintenance_mode'`,
+    );
+    return rows.length > 0 && rows[0]!.value === true;
+  }
+
   /** The customer's wallet balance; no wallet row yet is zero. */
   async walletBalance(client: TxClient, customerId: string): Promise<string> {
     const { rows } = await client.query<{ balance: string }>(

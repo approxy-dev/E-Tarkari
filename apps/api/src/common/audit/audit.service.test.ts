@@ -119,6 +119,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'settlement.create',
         'settlement.process',
         'settlement.fail',
+        'settings.update',
         'category.deactivate',
         'category.update',
         'product.create',

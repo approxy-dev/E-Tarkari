@@ -690,6 +690,18 @@ export const AUDIT_ACTIONS = {
    * store), orders released.
    */
   settlementFail: 'settlement.fail',
+  /**
+   * An admin patched platform settings (T7.02). The DB trigger
+   * snapshots each changed row as `platform_settings.update`
+   * (entity `platform_settings`, full old/new row — including the
+   * published support number, which is a public line, not a
+   * personal one); this API row is the one decision record for
+   * the whole patch beside those snapshots — the `store.approve`
+   * pairing — carrying every changed key's old → new in one row
+   * (support phone masked last-4, §3 rule 8). A patch that
+   * changes nothing writes no row at either layer.
+   */
+  settingsUpdate: 'settings.update',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -702,7 +714,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
  * `review` at T5.08, `rider` at T6.01,
  * `assignment` at T6.04, `payout` at T6.08, `settlement` at
- * T6.09). Note the DB triggers write entity_type
+ * T6.09, `settings` at T7.02). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -725,7 +737,8 @@ export type AuditEntityType =
   | 'rider'
   | 'assignment'
   | 'payout'
-  | 'settlement';
+  | 'settlement'
+  | 'settings';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

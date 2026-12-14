@@ -174,7 +174,8 @@
     "COD_REMITTANCE_EXCEEDS_OUTSTANDING": 422,
     "SETTLEMENT_CONFLICT": 409,
     "SETTLEMENT_STATUS_CONFLICT": 409,
-    "ACCOUNT_ANONYMISATION_BLOCKED": 409
+    "ACCOUNT_ANONYMISATION_BLOCKED": 409,
+    "MAINTENANCE_MODE": 503
   },
   "components": {
     "securitySchemes": {
@@ -1843,12 +1844,36 @@
           },
           "maintenance": {
             "type": "boolean",
-            "description": "When true the apps show a maintenance screen and stop all requests."
+            "description": "When true the apps show a maintenance screen; new order placement is refused (503 MAINTENANCE_MODE) while in-flight work drains."
+          },
+          "maintenanceMode": {
+            "type": "boolean",
+            "description": "The same value as `maintenance`, under the setting’s own name (T7.02)."
+          },
+          "supportPhone": {
+            "type": "string",
+            "description": "Published support number (E.164), or \"\" when none is configured."
+          },
+          "defaultLanguage": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ],
+            "description": "Language for new users / first launch."
+          },
+          "codEnabled": {
+            "type": "boolean",
+            "description": "Whether cash on delivery is offered; checkout hides COD when false."
           }
         },
         "required": [
           "minAppVersion",
-          "maintenance"
+          "maintenance",
+          "maintenanceMode",
+          "supportPhone",
+          "defaultLanguage",
+          "codEnabled"
         ],
         "description": "Configuration a client reads before authenticating.",
         "additionalProperties": false
@@ -5326,7 +5351,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED, MAINTENANCE_MODE."
           },
           "messageKey": {
             "type": "string",
@@ -8528,6 +8553,121 @@
           "scheduledFor"
         ],
         "description": "The placed order summary. 201 on first placement; 200 with the same body (but `deliveryCode: null`) on an idempotent replay.",
+        "additionalProperties": false
+      },
+      "PlatformSetting": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The allowlisted setting key."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "android": {
+                    "type": "string"
+                  },
+                  "ios": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "android",
+                  "ios"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "The current value (the seeded default when no row exists yet)."
+          },
+          "defaultValue": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "android": {
+                    "type": "string"
+                  },
+                  "ios": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "android",
+                  "ios"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "The seeded default for this key."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the setting controls."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the row was last written, or null when never written."
+          },
+          "updatedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The admin who last wrote it, or null for a seed/never written."
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "defaultValue",
+          "description",
+          "updatedAt",
+          "updatedBy"
+        ],
+        "description": "One allowlisted platform setting with its default and provenance.",
+        "additionalProperties": false
+      },
+      "PlatformSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformSetting"
+            }
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "description": "Every allowlisted platform setting, in catalog order. Internal platform_settings rows are never included.",
         "additionalProperties": false
       },
       "ProcessRiderPayoutBody": {
@@ -14182,6 +14322,86 @@
         "additionalProperties": false,
         "description": "Partial offer update; at least one field is required and the merged state must satisfy every create rule (so switching to `free_delivery` also sends `discountValue: \"0.00\"` and `maxDiscountAmount: null`). A material change to a store offer — anything except an `isActive`-only toggle, and except a no-op — returns it to `pending` approval (a `rejected` offer resubmits the same way); platform offers stay `approved`."
       },
+      "UpdatePlatformSettingsBody": {
+        "type": "object",
+        "properties": {
+          "cod_enabled": {
+            "type": "boolean",
+            "description": "Cash on delivery offered. False refuses COD placement (422)."
+          },
+          "maintenance_mode": {
+            "type": "boolean",
+            "description": "Maintenance switch: published on GET /app/config and refuses new order placement (503 MAINTENANCE_MODE) while in-flight work drains."
+          },
+          "default_store_commission_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Default commission % copied to new stores (0–100, ≤2 decimals)."
+          },
+          "default_rider_commission_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Default % of the delivery fee a new rider keeps (0–100, ≤2 decimals)."
+          },
+          "weight_tolerance_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "description": "COD items may be packed up to this % above the ordered quantity (0–50; prepaid: 0)."
+          },
+          "order_accept_timeout_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 1440,
+            "description": "Minutes a store has to accept a pending order before auto-cancel."
+          },
+          "dispatch_radius_m": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 50000,
+            "description": "Metres from the store within which riders are offered a ready order."
+          },
+          "stale_ready_order_alert_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 240,
+            "description": "Minutes a ready order may wait unassigned before operations is alerted."
+          },
+          "support_phone": {
+            "type": "string",
+            "description": "Published support number (Nepali mobile, stored E.164), or \"\" to clear."
+          },
+          "default_language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ne"
+            ],
+            "description": "Language for new users / first launch."
+          },
+          "min_app_version": {
+            "type": "object",
+            "properties": {
+              "android": {
+                "type": "string"
+              },
+              "ios": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "android",
+              "ios"
+            ],
+            "additionalProperties": false,
+            "description": "Force-update gate per platform (dotted triples). Both platforms are required together so one cannot be reset by omission."
+          }
+        },
+        "additionalProperties": false,
+        "description": "A partial map of platform-setting key to new value. Only allowlisted keys; an unknown key or a value outside its per-key schema is a 422 naming the key, and nothing is written. An empty object is a no-op success."
+      },
       "UpdateProductBody": {
         "type": "object",
         "properties": {
@@ -15467,7 +15687,7 @@
       "get": {
         "operationId": "getAppConfig",
         "summary": "Startup configuration for mobile clients",
-        "description": "The force-update gate and maintenance switch. Public because a client must read this before it can authenticate.",
+        "description": "The force-update gate, maintenance switch, support phone, default language and COD availability. Public because a client must read this before it can authenticate. Reads the settings table per request, so an admin settings patch is visible immediately.",
         "tags": [
           "app"
         ],
@@ -30295,7 +30515,7 @@
       "post": {
         "operationId": "placeOrder",
         "summary": "Place an order (idempotent)",
-        "description": "Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.",
+        "description": "Places one order at one store from the caller’s active cart or direct `items`, delivered to a saved address, in one transaction: stock is reserved, a coupon usage consumed, the cart converted, a wallet payment debited. The `Idempotency-Key` header is required and scoped to the customer: the first placement answers 201 with the 4-digit delivery code (returned once; only its HMAC is stored), a replay with the same key and the same order answers 200 with the original order and `deliveryCode: null`, and the same key with a different order is 409 `IDEMPOTENCY_CONFLICT`. Placement re-validates everything the quote judged and refuses with the quote’s verdict codes (`STORE_CLOSED`, `OUT_OF_RANGE`, `MIN_ORDER_NOT_MET`, `OUT_OF_STOCK`, the coupon codes, …). `maintenance_mode` refuses new placement with 503 `MAINTENANCE_MODE` (after the replay check, so retries still answer). `cod` honours the `cod_enabled` platform setting; `wallet` debits the wallet ledger; `esewa`/`khalti` answer 501 `NOT_IMPLEMENTED` until the provider adapters go live (T11.05). `scheduledFor` (30 minutes to 7 days ahead) judges store-open at that time. Cookie-authenticated callers must send the CSRF header.",
         "tags": [
           "checkout"
         ],
@@ -39881,6 +40101,185 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "operationId": "getAdminSettings",
+        "summary": "List platform settings (admin)",
+        "description": "Admin only. Every allowlisted setting with its current value, seeded default, description and last-writer provenance, in catalog order. Internal platform_settings rows are never included.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The allowlisted settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateAdminSettings",
+        "summary": "Patch platform settings (admin)",
+        "description": "Admin only. A partial map of allowlisted key to new value, each value judged by its per-key schema (bounds mirror the consumers). An unknown key or invalid value is a 422 naming the key and nothing is written — the patch is all-or-nothing; an empty object and already-current values are no-op successes. A committed change is visible immediately: GET /app/config, order placement (cod_enabled, maintenance_mode) and the jobs read the table per request/run, with no cache to bust. Changed rows are snapshotted by the DB trigger (`platform_settings.update`) beside one API `settings.update` audit row carrying every changed key old → new. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlatformSettingsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The full allowlisted list as committed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
                 }
               }
             }

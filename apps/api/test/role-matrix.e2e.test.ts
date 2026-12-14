@@ -207,6 +207,10 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/admin/users': 200,
   'GET /api/v1/admin/users/{id}': 404,
   'POST /api/v1/admin/users/{id}/anonymise': 422,
+  // T7.02 platform settings. The list is the allowlist (200); an
+  // empty PATCH body is a no-op success (200), not a 422.
+  'GET /api/v1/admin/settings': 200,
+  'PATCH /api/v1/admin/settings': 200,
   'PATCH /api/v1/me': 422, // at least one field required
   'PATCH /api/v1/me/addresses/{id}': 422, // at least one field required
   'POST /api/v1/auth/console/logout': 204, // disposable console session

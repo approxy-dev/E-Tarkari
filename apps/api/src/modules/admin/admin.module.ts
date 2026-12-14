@@ -12,6 +12,8 @@ import { UsersModule } from '../users/users.module.js';
 import { AdminDispatchController } from './admin-dispatch.controller.js';
 import { AdminPayoutsController } from './admin-payouts.controller.js';
 import { AdminPayoutsService } from './admin-payouts.service.js';
+import { AdminSettingsController } from './admin-settings.controller.js';
+import { AdminSettingsService } from './admin-settings.service.js';
 import { AdminSettlementsController } from './admin-settlements.controller.js';
 import { AdminRidersController } from './admin-riders.controller.js';
 import { AdminRidersRepository } from './admin-riders.repository.js';
@@ -29,10 +31,10 @@ import { AdminUsersService } from './admin-users.service.js';
  * (T6.04; the stateless `DispatchService` is provided here
  * directly, the jobs module's AuditService pattern) and rider
  * payouts + COD remittance (T6.08; the stateless
- * `MoneyRepository` likewise) and store settlement (T6.09; the
+ * `MoneyRepository` likewise), store settlement (T6.09; the
  * stateless `SettlementRepository`/`SettlementService`
- * likewise, shared with the store read in `StoresModule`).
- * Imports `UsersModule`
+ * likewise, shared with the store read in `StoresModule`) and
+ * platform settings (T7.02). Imports `UsersModule`
  * for the shared `UsersRepository`, `SessionModule` for
  * revocation and audit, and `StorageModule` for the port that
  * derives store image URLs and mints signed KYC document URLs
@@ -48,6 +50,7 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminDispatchController,
     AdminPayoutsController,
     AdminSettlementsController,
+    AdminSettingsController,
   ],
   providers: [
     AdminUsersRepository,
@@ -62,6 +65,7 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminPayoutsService,
     SettlementRepository,
     SettlementService,
+    AdminSettingsService,
     CsrfGuard,
   ],
 })

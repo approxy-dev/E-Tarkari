@@ -185,3 +185,164 @@ concurrency 13 checks. The test database was recreated
 T6.02–T6.10. Two pinned-list tests moved with the catalogs
 they pin: the audit-action list (`user.anonymise`) and the
 shared client's operation count (197 → 200).
+
+---
+
+## 2. T7.02 — Platform settings admin
+
+`GET/PATCH /admin/settings` over the eleven seeded
+`platform_settings` keys, public config extended, and the one
+consumer that did not exist yet wired: maintenance now refuses
+new order placement. No migration — `app_backend` already holds
+UPDATE on the table (0002 revokes only ledgers/stock/wallets),
+the audit trigger already watches value changes, and every key
+was already seeded (0001 ×8, 0007, 0012, 0016). One new error
+code (90 codes): `MAINTENANCE_MODE` (503, en+ne). Audit
+`settings.update` joins the catalog with entity type `settings`.
+OpenAPI regenerated (154 paths, 202 operations) with the shared
+client; role matrix gained the two allowed-role answers (list
+200, empty PATCH 200 — a no-op, not a 422). CSRF on the PATCH;
+reads `adminSettingsReads` 60/min, mutations
+`adminSettingsMutations` 30/15 min per admin (the T7.01 bounds:
+one PATCH can flip COD or maintenance platform-wide).
+
+### 2.1 Shape and allowlist
+
+The catalog (`admin-settings.rules.ts`) is the single source:
+key, seeded default, description, in console order —
+`cod_enabled`, `maintenance_mode`, the two default commissions,
+`weight_tolerance_pct`, `order_accept_timeout_minutes`,
+`dispatch_radius_m`, `stale_ready_order_alert_minutes`,
+`support_phone`, `default_language`, `min_app_version`. The
+admin read answers `{settings: [{key, value, defaultValue,
+description, updatedAt, updatedBy}]}` — a list, not a map, so
+the console renders defaults and provenance without a second
+endpoint; the PATCH answers the same full list as committed.
+Descriptions come from the catalog, not the row (the 0001 seed
+text for `maintenance_mode` predates the placement refusal).
+An absent row answers its default with null provenance; a
+malformed stored value (written around the API) is returned as
+stored — the admin read shows the truth so the console can fix
+it, while consumers keep falling back to their defaults. A row
+whose key is not in the catalog is internal: never in the admin
+read, refused by the PATCH, never on the public config (the
+e2e plants one and checks both surfaces).
+
+The PATCH body is a partial key→value map, `.strict()`, each
+key its own Zod schema, all judged in the pipe before any
+write — so an unknown key or invalid shape is a 422 naming the
+key (`unknown_field:<key>` / the field path) and the valid half
+of a refused patch is never written; atomicity does not depend
+on rollback. Inside one `withTx` (actor = admin) the patched
+rows lock `FOR UPDATE` in key order, unchanged values write
+nothing (structural equality, key-order-insensitive for
+`min_app_version`), changed values upsert with `updated_by`.
+Empty patch and already-current values are 200 no-ops with no
+audit rows at either layer.
+
+Per-key bounds mirror the consumers, imported from their rules
+where a consumer exists so the console can never write a value
+a consumer would judge malformed and silently replace with its
+default: accept timeout integer 5–1440, dispatch radius integer
+100–50000, stale-ready integer 5–240. The rest: commissions
+0–100 with at most two decimals (copied into `NUMERIC(5,2)`
+columns; a third decimal would round away at copy time),
+weight tolerance 0–50, booleans strict, `default_language`
+`en|ne`, `min_app_version` both platforms together as dotted
+triples (one cannot be reset by omission), `support_phone` a
+Nepali mobile normalized to E.164 through the shared
+normalizer or `''` to clear (the seeded state; landlines are
+not accepted — every other phone in the system is a mobile and
+the support channel is call/WhatsApp on one).
+
+### 2.2 Public config and immediacy
+
+`GET /app/config` now publishes five named keys:
+`minAppVersion`, `maintenance` + `maintenanceMode` (same value;
+the original name stays for clients already reading it, the
+alias is the setting's own name), `supportPhone` (`''` when
+unconfigured), `defaultLanguage`, `codEnabled`. The query names
+its keys, so no internal row can ride along, and the unit test
+pins the allowlist and the absence of commission/radius/
+tolerance keys. Malformed rows fall back per key (COD fails
+closed — present-but-not-`true` is off, exactly the placement
+rule, so config never promises COD checkout would refuse;
+language falls back to `ne`, phone to `''`).
+
+There is no settings cache anywhere to bust: config reads per
+request, placement reads inside its transaction, jobs read per
+run, commission copies read at store/rider creation. A
+committed PATCH is visible to the very next read of any of
+them, which the e2e proves for the admin read and config in
+the same breath as the patch.
+
+### 2.3 Enforcement: COD already, maintenance now
+
+`cod_enabled` needed no new wiring: placement has honoured it
+since T4.07 (422 `PAYMENT_METHOD_UNAVAILABLE`, read inside the
+placing transaction), and COD has no payment-initiation path to
+block (`cod` is refused there as not payable). The e2e flips it
+through the admin PATCH — not SQL — and proves refusal and
+restoration.
+
+`maintenance_mode` was config-only. It now also refuses new
+order placement with 503 `MAINTENANCE_MODE`, read inside the
+placing transaction **after** the idempotency-replay check: a
+retry of an order placed before the switch still answers it,
+in-flight orders/payments and store/rider/admin flows are
+untouched, and there is no admin bypass to design because
+placement is customer-only. That is the deliberate scope: the
+flag stops new work starting while existing work drains; it is
+not a full API shutdown (that is infrastructure), and blocking
+only placement is consistent because placement is the one
+write that creates new obligations. Only exactly JSON `true`
+is maintenance — an absent/malformed row must not take the
+platform down, the opposite default from COD. The checkout
+quote stays advisory and unblocked; the client screen from
+config is the first line, the 503 is the guarantee.
+
+### 2.4 Audit coordination
+
+The `store.approve` pairing (§3 rule 8). The DB trigger
+snapshots each changed row as `platform_settings.update`
+(entity `platform_settings`, entity_id null — the table has no
+`id` column for the generic trigger to copy — full old/new row,
+actor from `app.user_id`). The API writes **one**
+`settings.update` decision row per patch (entity `settings`)
+carrying every changed key old → new in `old_data`/`new_data`,
+with `support_phone` masked last-4 per rule 8. The trigger
+snapshot does carry the stored support number: that is the
+published support line, not a personal number, and redacting
+`value` in the generic trigger would gut the audit for every
+other key — recorded here as the deliberate exception. The e2e
+counts exactly: a two-key patch is one API row plus two trigger
+rows, a no-op is zero of either.
+
+The e2e snapshots all eleven values up front, restores each
+flip in a `finally`, and restores the snapshot again in
+`afterAll` — settings are global state shared with every other
+suite, and a failed assertion must not leave COD or maintenance
+flipped for the next file.
+
+### 2.5 Verification
+
+Exact results (the T7.01 gate set): lint 6/6 packages,
+typecheck 6/6, `format:check` clean, API tests 3202 passed /
+19 skipped (211 files; the Redis contract), API e2e 1419
+passed (56 files, `admin-settings.e2e` 8 tests included),
+shared 85 passed, `shared:check-i18n` 90 codes en+ne,
+`openapi:check` and `check:api-types` clean (154 paths, 202
+operations). No migration or seed change, so no `db:verify`.
+The test database was recreated (`pnpm db:test-create`) before
+the API and e2e gates. Two pinned-list tests moved with the
+catalogs they pin: the audit-action list (`settings.update`)
+and the shared client's operation count (200 → 202); the role
+matrix's per-operation tests account for the rest of the e2e
+growth. One honest flake note: the parallel API run (e2e files
+included, shared database) once caught a parallel suite placing
+an order inside this suite's brief maintenance window, and
+once an unrelated pre-existing substring flake in
+`delivery-execution.e2e` (a 4-digit delivery code appearing
+inside a UUID); the serial e2e gate is the authoritative run
+for global-state flips, as with the existing `cod_enabled`
+flip in `order-placement.e2e`.

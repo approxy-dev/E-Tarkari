@@ -21,7 +21,20 @@ export const AppConfigSchema = registry.register(
         .openapi({ additionalProperties: false }),
       maintenance: z
         .boolean()
-        .describe('When true the apps show a maintenance screen and stop all requests.'),
+        .describe(
+          'When true the apps show a maintenance screen; new order placement is ' +
+            'refused (503 MAINTENANCE_MODE) while in-flight work drains.',
+        ),
+      maintenanceMode: z
+        .boolean()
+        .describe('The same value as `maintenance`, under the setting’s own name (T7.02).'),
+      supportPhone: z
+        .string()
+        .describe('Published support number (E.164), or "" when none is configured.'),
+      defaultLanguage: z.enum(['en', 'ne']).describe('Language for new users / first launch.'),
+      codEnabled: z
+        .boolean()
+        .describe('Whether cash on delivery is offered; checkout hides COD when false.'),
     })
     .openapi({
       description: 'Configuration a client reads before authenticating.',

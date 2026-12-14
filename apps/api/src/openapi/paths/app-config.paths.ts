@@ -21,8 +21,9 @@ export function registerAppConfigPaths(registry: OpenAPIRegistry): void {
     operationId: 'getAppConfig',
     summary: 'Startup configuration for mobile clients',
     description:
-      'The force-update gate and maintenance switch. Public because a client must read this ' +
-      'before it can authenticate.',
+      'The force-update gate, maintenance switch, support phone, default language and ' +
+      'COD availability. Public because a client must read this before it can authenticate. ' +
+      'Reads the settings table per request, so an admin settings patch is visible immediately.',
     tags: ['app'],
     'x-roles': ['public'],
     responses: {
