@@ -127,6 +127,35 @@ export class UsersRepository {
   }
 
   /**
+   * Money still in motion for this customer (T11.09): a pending
+   * refund or an open return on a finished order. The order itself
+   * is terminal, so `hasActiveOrders` passes — but deleting now
+   * would strand the refund in a wallet nobody can sign into
+   * (COD refunds land as wallet credit), the same blockers the
+   * admin anonymisation path refuses on (ADR 0023). Judged in the
+   * deletion transaction under the user-row lock.
+   */
+  async deletionMoneyBlockers(
+    client: TxClient,
+    userId: string,
+  ): Promise<{ pendingRefunds: number; openReturns: number }> {
+    const { rows } = await client.query<{ pending_refunds: number; open_returns: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM refunds r
+           JOIN orders o ON o.id = r.order_id
+           WHERE r.status = 'pending' AND o.customer_id = $1)
+           AS pending_refunds,
+         (SELECT count(*)::int FROM return_requests rr
+           WHERE rr.status IN ('requested', 'approved', 'pickup_scheduled', 'received')
+             AND rr.customer_id = $1)
+           AS open_returns`,
+      [userId],
+    );
+    const row = rows[0] as NonNullable<(typeof rows)[0]>;
+    return { pendingRefunds: row.pending_refunds, openReturns: row.open_returns };
+  }
+
+  /**
    * Anonymises the account row itself (account deletion, T2.15).
    *
    * The row survives — order history references it and accounting needs the
@@ -194,6 +223,30 @@ export class UsersRepository {
   async deleteDeviceTokens(client: TxClient, userId: string): Promise<number> {
     const { rows } = await client.query<{ id: string }>(
       `DELETE FROM device_tokens WHERE user_id = $1 RETURNING id`,
+      [userId],
+    );
+    return rows.length;
+  }
+
+  /**
+   * Deletes the inbox outright (T11.09): notification params carry
+   * store names and amounts, and erasure must not wait for the
+   * retention purge's 180/365-day lines. The admin anonymisation
+   * path already deletes these rows (ADR 0023); self-delete now
+   * matches it.
+   */
+  async deleteNotifications(client: TxClient, userId: string): Promise<number> {
+    const { rows } = await client.query<{ id: string }>(
+      `DELETE FROM notifications WHERE user_id = $1 RETURNING id`,
+      [userId],
+    );
+    return rows.length;
+  }
+
+  /** Deletes favourites: preference data with no accounting value. */
+  async deleteFavorites(client: TxClient, userId: string): Promise<number> {
+    const { rows } = await client.query<{ customer_id: string }>(
+      `DELETE FROM favorites WHERE customer_id = $1 RETURNING customer_id`,
       [userId],
     );
     return rows.length;

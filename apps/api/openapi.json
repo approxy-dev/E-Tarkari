@@ -21485,7 +21485,7 @@
       "delete": {
         "operationId": "deleteAccount",
         "summary": "Delete the signed-in customer’s account",
-        "description": "Anonymises the account, scrubs saved addresses, removes device tokens and revokes every session, in one transaction. Order history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists. Cookie-authenticated callers must send the CSRF header.",
+        "description": "Anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. Order history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. Cookie-authenticated callers must send the CSRF header.",
         "tags": [
           "users"
         ],
@@ -21544,7 +21544,7 @@
             }
           },
           "409": {
-            "description": "`ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress.",
+            "description": "`ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open.",
             "content": {
               "application/json": {
                 "schema": {

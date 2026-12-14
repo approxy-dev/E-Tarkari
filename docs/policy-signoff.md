@@ -93,7 +93,11 @@ deliberately **not invented**:
 - [ ] Rider minimum-age and store/rider agreement terms (the
       customer terms do not cover the rider/store contract;
       decide if separate documents are needed).
-- [ ] Privacy retention periods once T11.09 decides them.
+- [ ] Privacy retention periods decided in T11.09
+      (`docs/runbooks/data-protection.md` §3: notifications
+      180/365 days, device tokens 180 days, location history
+      3 months, audit kept) — sign off or change before the
+      privacy page leaves draft.
 - [ ] Nepali legal copy native-speaker review
       (`docs/nepali-review.md` §2.3).
 - [ ] Play/App Store privacy-policy URL = the production

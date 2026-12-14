@@ -32,8 +32,9 @@ import {
  * batch expiry T3.09, stale-cart abandonment T4.04, order expiry
  * T4.10, money reconciliation T5.09, licence expiry T6.03,
  * assignment expiry T6.04, stale-ready alert and rider location
- * staleness T6.10, notification dispatch T7.07): three cleanups,
- * three reconciliation/alert checks, six lifecycle flips and one
+ * staleness T6.10, notification dispatch T7.07, push receipts
+ * T11.05, alert evaluation T11.07, retention purge T11.09):
+ * cleanups, reconciliation/alert checks, lifecycle flips and one
  * delivery dispatcher, as plain functions over the database (plus
  * the storage port for upload bytes and the push/SMS ports for
  * notification delivery).
@@ -95,6 +96,17 @@ export const NOTIFICATION_DISPATCH_JOB = 'notification-dispatch';
 export const PUSH_RECEIPTS_JOB = 'push-receipts';
 /** Operational signals judged and routed to a human, every 5 min (T11.07). */
 export const ALERT_EVALUATION_JOB = 'alert-evaluation';
+/** Aged notifications + stale device tokens purged, daily (T11.09). */
+export const RETENTION_PURGE_JOB = 'retention-purge';
+
+/** Read inbox rows are kept 180 days (T11.09 retention decision). */
+export const NOTIFICATION_READ_RETENTION_DAYS = 180;
+/** Unread/terminal rows are kept 365 days; pending rows never purge. */
+export const NOTIFICATION_UNREAD_RETENTION_DAYS = 365;
+/** Device tokens unseen for 180 days are stale registrations. */
+export const DEVICE_TOKEN_RETENTION_DAYS = 180;
+/** Per-table delete bound per run; the daily cadence drains backlog. */
+export const RETENTION_PURGE_BATCH_LIMIT = 5000;
 
 /**
  * Where a non-zero drift count is reported.
@@ -485,6 +497,17 @@ export class MaintenanceJobs {
         initialDelayMs: 90 * 1000,
         run: () => this.evaluateAlerts(clock()),
       },
+      {
+        name: RETENTION_PURGE_JOB,
+        // Daily: the boundaries are 180/365 days, so one run a day
+        // purges everything that crossed them; each table's delete
+        // is batch-bounded so a first run against years of history
+        // cannot lock the inbox. First run 13 minutes after boot,
+        // after push-receipts, staggered from the other dailies.
+        intervalMs: DAY_MS,
+        initialDelayMs: 13 * 60 * 1000,
+        run: () => this.purgeRetainedData(clock()),
+      },
     ];
   }
 
@@ -604,6 +627,80 @@ export class MaintenanceJobs {
       return result.rowCount ?? 0;
     });
     return { rowsAffected: deleted };
+  }
+
+  /**
+   * Retention purge (T11.09; policy in
+   * `docs/runbooks/data-protection.md` §3): the two row families
+   * whose growth is unbounded and whose value expires.
+   *
+   * Notifications: read rows older than
+   * {@link NOTIFICATION_READ_RETENTION_DAYS} days and unread rows
+   * older than {@link NOTIFICATION_UNREAD_RETENTION_DAYS} days are
+   * deleted — but only in a terminal status. A `pending` push/SMS
+   * row is undelivered work, not history: however old it is, this
+   * job never deletes it, because silently dropping a queued
+   * notification would hide the stuck queue the alert-evaluation
+   * queue-depth signal exists to surface. Push/SMS rows carry no
+   * `read_at` (only the inbox marks read), so delivered/failed/
+   * skipped rows fall under the 365-day line. The inbox is the
+   * user's record until those lines; anonymisation deletes a
+   * user's rows immediately, ahead of this schedule.
+   *
+   * Device tokens: `last_seen_at` older than
+   * {@link DEVICE_TOKEN_RETENTION_DAYS} days. Provider-evidenced
+   * dead tokens are already pruned at send/receipt time (T11.05);
+   * this bounds registrations whose device simply never returned
+   * (re-registering refreshes `last_seen_at`, so a live device is
+   * never purged). Push tickets need no line here: `push-receipts`
+   * sweeps them past Expo's 24-hour receipt retention.
+   *
+   * What this job deliberately never touches: `audit_logs`
+   * (evidence; `app_backend` holds no DELETE on it and the
+   * append-only trigger refuses — keep-and-archive is an owner
+   * decision, data-protection.md §3) and
+   * `rider_location_history` (partition DROP under the owner-role
+   * cron; DDL is not granted to `app_backend`).
+   *
+   * Each delete is batch-bounded ({@link RETENTION_PURGE_BATCH_LIMIT}
+   * oldest first, indexed by migration 0022) inside one null-actor
+   * transaction; cutoffs are computed from the injected clock and
+   * bound as parameters, the cleanup pattern. Idempotent: a rerun
+   * finds nothing the first run took, and a backlog larger than
+   * one batch drains over successive daily runs.
+   */
+  async purgeRetainedData(nowMs: number): Promise<JobResult> {
+    const readCutoff = new Date(nowMs - NOTIFICATION_READ_RETENTION_DAYS * DAY_MS);
+    const unreadCutoff = new Date(nowMs - NOTIFICATION_UNREAD_RETENTION_DAYS * DAY_MS);
+    const deviceCutoff = new Date(nowMs - DEVICE_TOKEN_RETENTION_DAYS * DAY_MS);
+    const { notifications, deviceTokens } = await this.db.withTx(null, async (client) => {
+      const purgedNotifications = await client.query(
+        `DELETE FROM notifications
+          WHERE id IN (SELECT id FROM notifications
+                        WHERE status <> 'pending'
+                          AND ((read_at IS NOT NULL AND created_at < $1)
+                               OR (read_at IS NULL AND created_at < $2))
+                        ORDER BY created_at
+                        LIMIT $3)`,
+        [readCutoff, unreadCutoff, RETENTION_PURGE_BATCH_LIMIT],
+      );
+      const purgedDevices = await client.query(
+        `DELETE FROM device_tokens
+          WHERE id IN (SELECT id FROM device_tokens
+                        WHERE last_seen_at < $1
+                        ORDER BY last_seen_at
+                        LIMIT $2)`,
+        [deviceCutoff, RETENTION_PURGE_BATCH_LIMIT],
+      );
+      return {
+        notifications: purgedNotifications.rowCount ?? 0,
+        deviceTokens: purgedDevices.rowCount ?? 0,
+      };
+    });
+    return {
+      rowsAffected: notifications + deviceTokens,
+      detail: `notifications=${notifications} deviceTokens=${deviceTokens}`,
+    };
   }
 
   /**

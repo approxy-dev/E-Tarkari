@@ -1165,3 +1165,134 @@ owner actions (`policy-signoff.md` §5).
 4. Set `EXPO_PUBLIC_WEB_URL` / `NEXT_PUBLIC_WEB_URL` with the
    production web origin so mobile/console legal links render;
    paste the production privacy URL into the store listings.
+
+## 9. T11.09 — Data protection + ops
+
+Roadmap acceptance: _restore drill timed and documented; runbooks
+in `docs/runbooks/`._ Both landed credential-free:
+[`runbooks/data-protection.md`](./runbooks/data-protection.md)
+(backup/PITR policy, drill, retention table, deletion policy,
+admin handover) and [`runbooks/incident.md`](./runbooks/incident.md)
+(severity, first look, levers, per-failure playbooks, bilingual
+comms templates). What is **not** claimed: PITR itself — no managed
+database exists yet, so the PITR procedure is the ADR 0024
+requirement with owner verification steps, and the drill below is
+a local logical-backup restore, stated as such.
+
+### 9.1 Restore drill (local, timed)
+
+Against the seeded local database (20 MB, migrations through
+0021, 55 public tables): `pg_dump -Fc` 376,076 bytes in **0.35 s**,
+`pg_restore` into a scratch database in **1.07 s**, verification
+**0.13 s** — **1.55 s total**. Row counts for all 55 tables and
+MD5 checksums (`schema_migrations` version+checksum pairs, full-row
+text of `users`/`orders`/`audit_logs`) matched exactly; 4 location
+partitions and citext/pg_trgm/postgis restored. Two honest limits,
+both now in the runbook: a logical dump's RPO is ≤ 24 h (PITR is
+the production answer, ≥ 7 days, owner-verified at signup), and
+`--no-owner --no-privileges` does **not** reproduce least
+privilege — the scratch restore lacked `app_backend`'s
+notifications DELETE and left partition functions PUBLIC-executable,
+so a real restore bootstraps roles first or re-applies grants and
+re-checks the shape SQL test R3–R5 asserts. Scratch DB and dump
+deleted after. (Environment note: the local `/tmp` tmpfs filled
+during a second with-privileges restore attempt and
+`pg_available_extensions` broke on a dangling alternatives symlink
+in the pgroot tree; both fixed locally, neither is repo state.
+`db:verify` then rebuilt and reseeded the local database as
+designed.)
+
+### 9.2 Retention — implemented and decided
+
+- **New API job `retention-purge`** (16th job, daily, ~13 min
+  first run): terminal notifications read > 180 days / unread >
+  365 days deleted, `pending` **never** (undelivered work is a
+  stuck queue for the queue-depth alert, not history); device
+  tokens unseen > 180 days deleted. Batch-bounded 5,000/table,
+  oldest first, null actor, `app_backend` DELETE already held —
+  no new grant. Migration **0022** adds the two scan indexes
+  only. This closes the Phase 7 deferral ("no retention purge
+  yet" in `ops-jobs.md`, now rewritten).
+- **Location partitions:** functions already existed and are
+  owner-only; the missing piece was the cron itself —
+  `scripts/partition-maintenance.sh` ensures current/+1/+2
+  months, drops past **3-month** retention (~90–120 days),
+  exits 2 on rows stranded in the default partition. Proven on
+  the scratch restore: a 2019 partition dropped, a stranded
+  default row failed the script with exit 2, unset
+  `MIGRATION_DATABASE_URL` exits 1 without echoing it.
+- **Audit logs: kept, no purge at any age.** Evidence; the DB
+  already refuses (`app_backend` no UPDATE/DELETE, append-only
+  trigger). Owner archive-export procedure documented instead of
+  silent deletion; pre-0017 PII copies noted.
+- Verified existing: OTP 1-day, refresh 7-days-past-expiry,
+  upload 1-hour, push-ticket ≤ 24 h sweep, provider-evidenced
+  device-token pruning. One retention table for every family in
+  `data-protection.md` §3; `policy-signoff.md` updated from
+  "once T11.09 decides" to sign-off of the decided periods.
+
+### 9.3 Account-deletion policy final + two code gaps fixed
+
+Policy documented aligned with the T11.08 legal draft and ADR
+0023 (self-delete vs admin-mediated, wallet lost-not-blocked,
+retention exceptions: backups age out, audit counts remain, KYC
+bytes lifecycle-swept, order snapshots retained). Comparing the
+paths found self-delete weaker than admin anonymisation; fixed:
+
+- `DELETE /me` now also blocks on money in motion — pending
+  refund / open return on finished orders refuse 409
+  `ACCOUNT_ANONYMISATION_BLOCKED` with `params.blockers`
+  (previously a COD refund could land in a wallet nobody can
+  sign into). Active-order refusal unchanged.
+- Self-delete now deletes notifications and favourites in the
+  same transaction (admin path already did), counts in the
+  `user.delete_account` audit row. OpenAPI + shared types
+  regenerated (180 paths, description-only diff).
+
+### 9.4 Incident + admin handover runbooks
+
+`incident.md`: SEV1–4 table, 5-minute first look (ops summary →
+health/ready → what changed → Sentry/logs), levers in speed order
+(maintenance mode — placement refused, in-flight drains; provider
+kill switches; worker stop; image rollback; stop writers; PITR),
+playbooks for DB/Redis/SMS/payment/push/storage/bad-deploy/
+breach, EN+NE comms templates (Nepali machine-drafted, joins the
+review queue), contacts table owner-fill. Job counts corrected
+15 → 16 in `ops-jobs.md`, `redis-jobs.md`, `deploy.md` smoke.
+Admin handover (`data-protection.md` §5): `create-admin` +
+immediate TOTP enrolment, recovery-code custody, second-admin
+rule, break-glass ladder (recovery code → owner-role MFA reset
+two-person → fresh admin via CLI), compromised-admin procedure,
+seed/demo admin removal out-of-band; demo admin exists only in
+seeded dev databases (`db:seed` refuses production).
+
+### 9.5 Verification (exact)
+
+- `pnpm db:verify` (local PG16, `PGPORT=5432` override): **22
+  migrations applied**, SQL **384 passed / 0 failed across 21
+  suites** (+6 new `0022_retention_indexes` R1–R6, incl. the
+  purge predicate on fixtures and the privilege shape),
+  hardening **49/49**, concurrency **13/13**.
+- API unit: **1888 passed / 21 skipped** (168 files; +2:
+  retention-purge job, deletion money-blocker). Targeted:
+  maintenance-jobs + users.service + jobs integration **50/50**
+  — integration proves retention-purge as `app_backend` against
+  real PostgreSQL (rows=3: notifications=2 deviceTokens=1,
+  pending/recent kept, rerun 0). Users e2e **8/8**.
+- Lint **6/6**, typecheck **6/6** (`npx pnpm@9.12.0`).
+  Prettier clean on changed files; secrets scan **0 findings**
+  (8 rules). Nothing committed or pushed.
+
+### 9.6 Owner actions
+
+1. Provider signup: PITR ≥ 7 days verified, restore-to-branch
+   rehearsed/timed, exact provider steps written into
+   `data-protection.md` §1; nightly dump cron + off-provider
+   bucket; encryption-key backup stored separately.
+2. Install the monthly partition cron with alerting on non-zero
+   exit; schedule the quarterly restore drill.
+3. Sign off retention periods + deletion policy with the legal
+   pages; fill incident contacts; staff the support phone;
+   native-speaker review of incident Nepali templates.
+4. At handover: two named admins created + TOTP-enrolled,
+   recovery-code custody confirmed, demo users absent.

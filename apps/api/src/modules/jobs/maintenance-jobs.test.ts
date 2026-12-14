@@ -15,6 +15,7 @@ import {
   PUSH_RECEIPTS_JOB,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
+  RETENTION_PURGE_JOB,
   RIDER_LICENCE_EXPIRY_JOB,
   RIDER_LOCATION_STALENESS_JOB,
   STALE_READY_ORDER_ALERT_JOB,
@@ -107,7 +108,7 @@ function build(
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the fifteen jobs with their cadences and staggered first runs', () => {
+  it('registers the sixteen jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -126,6 +127,7 @@ describe('MaintenanceJobs definitions', () => {
       [NOTIFICATION_DISPATCH_JOB, 15 * 1000, 10 * 1000],
       [PUSH_RECEIPTS_JOB, 15 * 60 * 1000, 12 * 60 * 1000],
       [ALERT_EVALUATION_JOB, 5 * 60 * 1000, 90 * 1000],
+      [RETENTION_PURGE_JOB, DAY_MS, 13 * 60 * 1000],
     ]);
   });
 
@@ -172,6 +174,30 @@ describe('refresh-cleanup', () => {
     expect(fakes.txActors).toEqual([null]);
     expect(fakes.queries[0]?.text).toBe('DELETE FROM refresh_tokens WHERE expires_at < $1');
     expect(fakes.queries[0]?.params).toEqual([new Date(NOW - 7 * DAY_MS)]);
+  });
+});
+
+describe('retention-purge (T11.09)', () => {
+  it('purges aged terminal notifications and stale device tokens, null actor', async () => {
+    const fakes = build({ rowCount: 4 });
+    const result = await fakes.jobs.purgeRetainedData(NOW);
+    // The fake reports 4 rows per delete; the detail splits them.
+    expect(result).toEqual({ rowsAffected: 8, detail: 'notifications=4 deviceTokens=4' });
+    expect(fakes.txActors).toEqual([null]);
+    expect(fakes.queries).toHaveLength(2);
+    // Read > 180d / unread > 365d, pending never, batch-bounded.
+    expect(fakes.queries[0]?.text).toContain("status <> 'pending'");
+    expect(fakes.queries[0]?.text).toContain('read_at IS NOT NULL');
+    expect(fakes.queries[0]?.params).toEqual([
+      new Date(NOW - 180 * DAY_MS),
+      new Date(NOW - 365 * DAY_MS),
+      5000,
+    ]);
+    // Device tokens unseen > 180d, batch-bounded.
+    expect(fakes.queries[1]?.text).toContain('DELETE FROM device_tokens');
+    expect(fakes.queries[1]?.params).toEqual([new Date(NOW - 180 * DAY_MS), 5000]);
+    // Audit evidence is never a purge target.
+    expect(fakes.queries.some((q) => q.text.includes('audit_logs'))).toBe(false);
   });
 });
 

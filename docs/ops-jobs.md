@@ -26,8 +26,9 @@ Scheduled work for E-Tarkari, in two families that must not be confused:
 | `notification-dispatch`    | every 15 s (~10 s)     | API (`RUN_JOBS`) | claim lease + attempts guard; at most 50 rows/run, rerun no-op for terminal rows   | claim due `pending` push/SMS rows (`FOR UPDATE SKIP LOCKED`, attempts at claim, 2-min lease), send outside the claim tx (push via `PUSH_PROVIDER`; SMS via `SmsService` under the daily budget), mark `sent`/`skipped`/`failed` or retry with backoff (15 s doubling, 5 attempts); prune dead device tokens; Expo sends batch ≤100/request and record tickets for `push-receipts`; redacted `last_error` only (T7.07, T11.05) |
 | `push-receipts`            | every 15 min (~12 min) | API (`RUN_JOBS`) | resolved tickets deleted; rerun no-op for resolved rows; at most 1000 checked/run  | read Expo push receipts for tickets ≥15 min old (Expo clears receipts after 24 h; older tickets swept), delete resolved tickets, prune `device_tokens` Expo reports `DeviceNotRegistered`; no-op sweep when the provider has no receipts (T11.05)                                                                                                                                                                             |
 | `alert-evaluation`         | every 5 min (~90 s)    | API (`RUN_JOBS`) | read-only signals; per-key cooldown dedupes delivery, resolved sent once           | judge drift / stale refunds (>48 h) / low-stock / stale-ready / queue depths / readiness / job failures against thresholds and route firing+resolved alerts to `ALERT_WEBHOOK_URL` (log fallback), criticals mirrored to Sentry (T11.07; `docs/runbooks/observability.md`)                                                                                                                                                    |
+| `retention-purge`          | daily (~13 min)        | API (`RUN_JOBS`) | delete predicates, batch-bounded 5,000/table; rerun deletes nothing the first took | delete terminal `notifications` read > 180 days / unread > 365 days (never `pending`) and `device_tokens` unseen > 180 days; audit logs and location partitions are never purged here (T11.09, `docs/runbooks/data-protection.md` §3)                                                                                                                                                                                         |
 
-All fifteen are owned by the one API instance with `RUN_JOBS=true`
+All sixteen are owned by the one API instance with `RUN_JOBS=true`
 (see below) and run as `app_backend` with a null actor; none needs
 the owner role or DDL. The only scheduled work outside that
 instance is the monthly partition cron at the end of this file.
@@ -58,7 +59,8 @@ order-expiry ~30 s, rider-location-staleness ~45 s, drift-check
 ~1 min, alert-evaluation ~90 s, stale-ready-order-alert ~2 min, otp-cleanup ~5 min,
 refresh-cleanup ~6 min, upload-cleanup ~7 min, batch-expiry
 ~8 min, cart-cleanup ~9 min, money-reconciliation ~10 min,
-rider-licence-expiry ~11 min, push-receipts ~12 min) rather than a full interval later,
+rider-licence-expiry ~11 min, push-receipts ~12 min,
+retention-purge ~13 min) rather than a full interval later,
 so a frequently restarted deployment still cleans up — and
 orders that expired while the API was down are cancelled first.
 The jobs are idempotent; an extra run is harmless (the two
@@ -76,7 +78,8 @@ order-expiry `cancelled=<n> failed=<n> timeoutMinutes=<n>`,
 rider-licence-expiry `expired=<n>`, money-reconciliation `findings=<n> orderMismatches=<n> walletMismatches=<n> staleRefunds=<n>`,
 notification-dispatch `claimed=<n> sent=<n> skipped=<n> failed=<n> retried=<n> prunedDevices=<n>`,
 push-receipts `checked=<n> resolved=<n> prunedDevices=<n> expired=<n>`,
-alert-evaluation `firing=<n> delivered=<n> resolved=<n> drift=<n> staleRefunds=<n> lowStock=<n> staleReady=<n>`), or
+alert-evaluation `firing=<n> delivered=<n> resolved=<n> drift=<n> staleRefunds=<n> lowStock=<n> staleReady=<n>`, retention-purge
+`notifications=<n> deviceTokens=<n>`), or
 `job <name> failed durationMs=<ms>: <error>` at `error`.
 
 - A non-zero cart-cleanup count additionally logs at `warn` with the
@@ -202,11 +205,20 @@ alert-evaluation `firing=<n> delivered=<n> resolved=<n> drift=<n> staleRefunds=<
   `last_error` and the dispatch logs carry only redacted codes
   (`push_provider_error`, `no_device_tokens`, …) plus the
   notification id — never a body, token or phone. A non-zero
-  `failed` count additionally logs at `warn`. There is no
-  retention purge yet: inbox rows are the user's record,
-  anonymisation deletes them, and how long read history is kept
-  is a product/retention decision deferred to hardening (T11) —
-  growth is bounded by consequential events, not by polling.
+  `failed` count additionally logs at `warn`. Retention is the
+  `retention-purge` job below (T11.09).
+- Retention purge (T11.09) deletes terminal notifications read
+  over 180 days ago or unread over 365 days ago — never `pending`
+  rows, however old: an undelivered push/SMS row is a stuck queue
+  for the queue-depth alert to surface, not history to erase —
+  and device tokens unseen for over 180 days (provider-evidenced
+  dead tokens prune sooner; re-registering refreshes
+  `last_seen_at`). Each delete is bounded to 5,000 oldest rows
+  per run (migration 0022 indexes), so a backlog drains over
+  successive days. It never touches `audit_logs` (evidence;
+  `app_backend` holds no DELETE) or `rider_location_history`
+  (owner-cron partition DROP below). Policy:
+  `docs/runbooks/data-protection.md` §3.
 - Timer mode: a failed run is logged and the next tick is the retry. A tick
   that arrives while the previous run is still going is skipped and logged,
   never stacked.
@@ -231,8 +243,9 @@ it is removed there.
 Stale-offer-expiry landed with dispatch (T6.04), licence
 expiry at T6.03, the stale `ready_for_pickup` alert plus
 rider location staleness at T6.10, and notification dispatch
-at T7.07, push receipts at T11.05 and alert evaluation at
-T11.07 — fifteen API jobs in all, confirmed against the
+at T7.07, push receipts at T11.05, alert evaluation at
+T11.07 and retention purge at T11.09 — sixteen API jobs in
+all, confirmed against the
 definitions in `maintenance-jobs.ts` (names,
 cadences, first runs, batch limits and log details above). To add a job: add a definition in
 `apps/api/src/modules/jobs/maintenance-jobs.ts` (name, interval, idempotent

@@ -20,8 +20,9 @@ set this.` If that line appears in two instances' logs, fix the
   deployment config — do not rely on the safety net below.
 - Safety net, not a licence: with BullMQ, two `RUN_JOBS=true`
   instances **share** the work instead of duplicating it (verified
-  live at T11.02: 13 schedulers total after both registered — 15 since
-  T11.05/T11.07 added `push-receipts` and `alert-evaluation` — each 15-second
+  live at T11.02: 13 schedulers total after both registered — 16 since
+  T11.05/T11.07/T11.09 added `push-receipts`, `alert-evaluation`
+  and `retention-purge` — each 15-second
   job executed once per tick across both processes, a manual and a
   delayed enqueue each executed exactly once). Registration is an
   upsert keyed by job name, so restarts/redeploys update the same
@@ -57,12 +58,12 @@ set this.` If that line appears in two instances' logs, fix the
   revoked. Without persistence the system still self-heals (§5) —
   schedulers re-register within ~60 s of Redis returning — but
   rate-limit windows and deny entries reset, and the first job
-  iteration after re-registration fires immediately for all 15 jobs.
+  iteration after re-registration fires immediately for all 16 jobs.
   Persistence is cheap at this keyspace size; take it.
 - **Key prefix:** `REDIS_KEY_PREFIX` namespaces everything
   (`etarkari:` cache keys, `etarkari:bull:maintenance:...` queue
   keys). Two environments may share one Redis only with different
-  prefixes (verified live: a second prefix got its own schedulers (13 at T11.02; 15 now)
+  prefixes (verified live: a second prefix got its own schedulers (13 at T11.02; 16 now)
   and ran its own jobs; the first environment was untouched).
   Prefer separate instances per environment anyway; prefix isolation
   is the fallback, not the plan.
@@ -147,16 +148,16 @@ change. Record results in the phase notes.
 1. Boot one API with `RUN_JOBS=true`, one with `false`, both with
    `REDIS_URL` set. Logs: jobs instance registers 15 schedulers;
    other logs `RUN_JOBS=false`. `/ready` shows `redis: up` on both.
-2. Scheduler count in Redis is exactly 15
+2. Scheduler count in Redis is exactly 16
    (`--scan --pattern '<prefix>bull:maintenance:repeat:*'`, excluding
    `:timestamp` job keys); intervals match `docs/ops-jobs.md`
    (15 s assignment/notification, 60 s order-expiry/staleness,
    15 min drift, daily cleanups).
-3. Watch logs 2 minutes: all 15 jobs finish once (first iteration is
+3. Watch logs 2 minutes: all 16 jobs finish once (first iteration is
    immediate on registration); 15-second jobs repeat on cadence;
    nothing runs on the `RUN_JOBS=false` instance.
 4. Start a second `RUN_JOBS=true` instance briefly: scheduler count
-   stays 15 and each tick still executes once across both. Remove it.
+   stays 16 and each tick still executes once across both. Remove it.
 5. Rate limits: 11 OTP verifies for one phone → 429 from the 11th,
    counter key `rl:route:otpVerify:phone:<phone>` = 11+; 11 console
    logins for one identifier → 429, `rl:login:id:<hash>` present.

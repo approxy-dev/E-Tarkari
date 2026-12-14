@@ -9,6 +9,7 @@ import {
   MaintenanceJobs,
   OTP_CLEANUP_JOB,
   REFRESH_CLEANUP_JOB,
+  RETENTION_PURGE_JOB,
 } from '../src/modules/jobs/maintenance-jobs.js';
 import {
   databaseAvailable,
@@ -129,6 +130,58 @@ describeDb('maintenance jobs (integration)', () => {
     );
     // The one-day-expired row stays: seven days of grace for reuse forensics.
     expect(remaining.map((r) => r.token_hash)).toEqual([graceHash, liveHash]);
+  });
+
+  it('retention-purge drops aged terminal notifications + stale devices, keeps pending/recent (T11.09)', async () => {
+    const userId = await insertUser(helper);
+    createdUsers.push(userId);
+    await helper.query(
+      `INSERT INTO notifications (user_id, type, title, channel, status, read_at, created_at) VALUES
+         ($1, 'retention_it', 'old read',    'in_app', 'sent',    now() - interval '181 days', now() - interval '181 days'),
+         ($1, 'retention_it', 'recent read', 'in_app', 'sent',    now() - interval '10 days',  now() - interval '10 days'),
+         ($1, 'retention_it', 'old unread',  'in_app', 'sent',    NULL,                        now() - interval '366 days'),
+         ($1, 'retention_it', 'mid unread',  'in_app', 'sent',    NULL,                        now() - interval '200 days'),
+         ($1, 'retention_it', 'old pending', 'push',   'pending', NULL,                        now() - interval '400 days')`,
+      [userId],
+    );
+    const staleToken = `retention-stale-${randomUUID()}`;
+    const liveToken = `retention-live-${randomUUID()}`;
+    await helper.query(
+      `INSERT INTO device_tokens (user_id, push_token, platform, last_seen_at) VALUES
+         ($1, $2, 'android', now() - interval '181 days'),
+         ($1, $3, 'android', now() - interval '1 day')`,
+      [userId, staleToken, liveToken],
+    );
+
+    // Runs as app_backend through the same definition the scheduler uses:
+    // the privilege proof that no owner role or new grant is needed.
+    const result = await service.enqueueJob(RETENTION_PURGE_JOB);
+    expect(result?.rowsAffected).toBeGreaterThanOrEqual(3);
+    expect(result?.detail).toMatch(/^notifications=\d+ deviceTokens=\d+$/);
+
+    const remaining = await helper.query<{ title: string }>(
+      `SELECT title FROM notifications WHERE user_id = $1 AND type = 'retention_it'
+        ORDER BY created_at`,
+      [userId],
+    );
+    expect(remaining.map((r) => r.title)).toEqual(['old pending', 'mid unread', 'recent read']);
+    const devices = await helper.query<{ push_token: string }>(
+      'SELECT push_token FROM device_tokens WHERE user_id = $1',
+      [userId],
+    );
+    expect(devices.map((r) => r.push_token)).toEqual([liveToken]);
+
+    // Idempotent: a second run takes nothing of this fixture.
+    await service.enqueueJob(RETENTION_PURGE_JOB);
+    const afterRerun = await helper.query<{ title: string }>(
+      `SELECT title FROM notifications WHERE user_id = $1 AND type = 'retention_it'`,
+      [userId],
+    );
+    expect(afterRerun).toHaveLength(3);
+    await helper.query(`DELETE FROM notifications WHERE user_id = $1 AND type = 'retention_it'`, [
+      userId,
+    ]);
+    await helper.query('DELETE FROM device_tokens WHERE user_id = $1', [userId]);
   });
 
   it('drift-check reports the view count and alerts only when non-zero', async () => {

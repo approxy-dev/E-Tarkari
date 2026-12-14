@@ -137,6 +137,10 @@ restore rehearsal before launch and drilled in T11.09. Plus a
 nightly logical `pg_dump` copied off the provider (object storage,
 T11.04) as a provider-independent copy.
 
+Full policy, the timed local restore drill, retention and the
+admin handover: `data-protection.md`. Incident procedure:
+`incident.md`.
+
 If PostgreSQL is self-hosted in compose (staging/fallback shape),
 there is no PITR: minimum is a nightly `pg_dump` shipped off-host
 plus host volume snapshots, RPO ~24 h, stated plainly wherever that
@@ -164,7 +168,8 @@ api/worker to 0 or put Caddy in maintenance), restore via PITR to
 just before the deploy, then start the previous image — that is a
 restore, with data loss bounded by the restore point, and it is an
 owner decision. Rehearse image rollback on staging every release;
-rehearse PITR restore in T11.09.
+rehearse PITR restore per
+`data-protection.md` §1 (local logical drill proven T11.09).
 
 ## 7. Managed PostgreSQL / Redis override
 
@@ -222,7 +227,7 @@ DATABASE_URL=… REDIS_URL=… pnpm smoke:prod-boot   # against staging/local, n
       store catalog when `SMOKE_STORE_SLUG` set)
 - [ ] Web store loads over HTTPS, Nepali/English switch works,
       catalog images render; admin console login page loads
-- [ ] `worker` logs show 13 schedulers registered and 15-second job
+- [ ] `worker` logs show 16 schedulers registered and 15-second job
       heartbeat; `api` logs show `RUN_JOBS=false`
 - [ ] TLS certificates valid for all three hostnames; HTTP
       redirects to HTTPS

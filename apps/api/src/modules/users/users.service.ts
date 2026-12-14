@@ -94,8 +94,10 @@ export class UsersService {
    *
    * One transaction, in this order: lock the user row (serialising against
    * address mutations, profile patches and a second delete), refuse while
-   * a non-terminal order exists, anonymise the user, scrub addresses,
-   * delete device tokens, revoke every session, and write the
+   * a non-terminal order exists or money is still in motion (pending
+   * refund / open return, T11.09), anonymise the user, scrub addresses,
+   * delete device tokens, notifications and favourites, revoke every
+   * session, and write the
    * `user.delete_account` audit row carrying the counts. Order history is
    * deliberately untouched — it is accounting record, and its delivery
    * snapshot stands on its own. The partial unique indexes then let the
@@ -124,11 +126,31 @@ export class UsersService {
       if (await this.repo.hasActiveOrders(client, caller.id)) {
         throw new AppError('ACCOUNT_HAS_ACTIVE_ORDERS');
       }
+      // Money in motion on finished orders blocks too (T11.09): a
+      // pending refund or open return would otherwise land in a
+      // wallet nobody can sign into. Same refusal shape as the
+      // admin anonymisation path (ADR 0023), blockers named.
+      const money = await this.repo.deletionMoneyBlockers(client, caller.id);
+      const blockers = [
+        ...(money.pendingRefunds > 0 ? ['pending_refund'] : []),
+        ...(money.openReturns > 0 ? ['open_return'] : []),
+      ];
+      if (blockers.length > 0) {
+        throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
+          blockers: blockers.join(','),
+          fields: blockers.map((blocker) => ({
+            field: `blockers.${blocker}`,
+            rule: 'anonymisation_blocked',
+          })),
+        });
+      }
 
       const anonymised = await this.repo.anonymiseForDeletion(client, caller.id);
       if (!anonymised) throw Errors.unauthorized();
       const deletedAddresses = await this.repo.scrubAddressesForDeletion(client, caller.id);
       const deletedDeviceTokens = await this.repo.deleteDeviceTokens(client, caller.id);
+      const deletedNotifications = await this.repo.deleteNotifications(client, caller.id);
+      const deletedFavorites = await this.repo.deleteFavorites(client, caller.id);
       const { revokedTokens, familyIds: revokedFamilies } =
         await this.sessions.revokeAllForUserInTx(client, caller.id);
 
@@ -137,7 +159,13 @@ export class UsersService {
         action: AUDIT_ACTIONS.userDeleteAccount,
         entityType: 'user',
         entityId: caller.id,
-        data: { deletedAddresses, deletedDeviceTokens, revokedTokens },
+        data: {
+          deletedAddresses,
+          deletedDeviceTokens,
+          deletedNotifications,
+          deletedFavorites,
+          revokedTokens,
+        },
         ip: context.ip ?? null,
       });
       return revokedFamilies;

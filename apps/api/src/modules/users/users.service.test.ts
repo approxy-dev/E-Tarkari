@@ -42,6 +42,8 @@ interface Fakes {
   anonymise: ReturnType<typeof vi.fn>;
   scrubAddresses: ReturnType<typeof vi.fn>;
   deleteDeviceTokens: ReturnType<typeof vi.fn>;
+  deleteNotifications: ReturnType<typeof vi.fn>;
+  deleteFavorites: ReturnType<typeof vi.fn>;
   revokeInTx: ReturnType<typeof vi.fn>;
   denySessions: ReturnType<typeof vi.fn>;
   auditRecord: ReturnType<typeof vi.fn>;
@@ -53,6 +55,7 @@ function build(
   options: {
     current?: UserRow | null;
     activeOrders?: boolean;
+    moneyBlockers?: { pendingRefunds: number; openReturns: number };
     txFails?: boolean;
   } = {},
 ): Fakes {
@@ -93,14 +96,26 @@ function build(
     order.push('deleteDeviceTokens');
     return 1;
   });
+  const deleteNotifications = vi.fn(async () => {
+    order.push('deleteNotifications');
+    return 5;
+  });
+  const deleteFavorites = vi.fn(async () => {
+    order.push('deleteFavorites');
+    return 2;
+  });
   const repo = {
     findLiveById: async () => current,
     lockLiveById: async () => current,
     updateProfile,
     hasActiveOrders: async () => options.activeOrders ?? false,
+    deletionMoneyBlockers: async () =>
+      options.moneyBlockers ?? { pendingRefunds: 0, openReturns: 0 },
     anonymiseForDeletion: anonymise,
     scrubAddressesForDeletion: scrubAddresses,
     deleteDeviceTokens,
+    deleteNotifications,
+    deleteFavorites,
   } as unknown as UsersRepository;
 
   const revokeInTx = vi.fn(async () => {
@@ -127,6 +142,8 @@ function build(
     anonymise,
     scrubAddresses,
     deleteDeviceTokens,
+    deleteNotifications,
+    deleteFavorites,
     revokeInTx,
     denySessions,
     auditRecord,
@@ -221,6 +238,17 @@ describe('UsersService.deleteAccount', () => {
     expect(fakes.denySessions).not.toHaveBeenCalled();
   });
 
+  it('blocks on a pending refund / open return and scrubs nothing (T11.09)', async () => {
+    const fakes = build({ moneyBlockers: { pendingRefunds: 1, openReturns: 2 } });
+    const error = await fakes.service.deleteAccount(CALLER, { ip: null }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
+    expect((error as AppError).params?.blockers).toBe('pending_refund,open_return');
+    expect(fakes.anonymise).not.toHaveBeenCalled();
+    expect(fakes.deleteNotifications).not.toHaveBeenCalled();
+    expect(fakes.denySessions).not.toHaveBeenCalled();
+  });
+
   it('anonymises, scrubs, revokes and audits in one tx, then deny-lists after commit', async () => {
     const fakes = build();
     await fakes.service.deleteAccount(CALLER, { ip: '203.0.113.9' });
@@ -230,6 +258,8 @@ describe('UsersService.deleteAccount', () => {
       'anonymise',
       'scrubAddresses',
       'deleteDeviceTokens',
+      'deleteNotifications',
+      'deleteFavorites',
       'revokeInTx',
       'audit',
       'commit',
@@ -243,7 +273,13 @@ describe('UsersService.deleteAccount', () => {
         action: 'user.delete_account',
         entityType: 'user',
         entityId: CALLER.id,
-        data: { deletedAddresses: 2, deletedDeviceTokens: 1, revokedTokens: 3 },
+        data: {
+          deletedAddresses: 2,
+          deletedDeviceTokens: 1,
+          deletedNotifications: 5,
+          deletedFavorites: 2,
+          revokedTokens: 3,
+        },
         ip: '203.0.113.9',
       }),
     );

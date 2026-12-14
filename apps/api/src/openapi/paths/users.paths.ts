@@ -94,11 +94,13 @@ export function registerUsersPaths(registry: OpenAPIRegistry): void {
     summary: 'Delete the signed-in customer’s account',
     description:
       'Anonymises the account, scrubs saved addresses, removes device ' +
-      'tokens and revokes every session, in one transaction. Order history ' +
-      'is kept for accounting. The same phone can register again ' +
-      'afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a ' +
-      'non-terminal order exists. Cookie-authenticated callers must send ' +
-      'the CSRF header.',
+      'tokens, notifications and favourites, and revokes every session, ' +
+      'in one transaction. Order history is kept for accounting. The ' +
+      'same phone can register again afterwards. Blocked with 409 ' +
+      '`ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, ' +
+      'and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: ' +
+      '`pending_refund`, `open_return`) while money is still in motion. ' +
+      'Cookie-authenticated callers must send the CSRF header.',
     tags: ['users'],
     'x-roles': ['customer'],
     security: [{ bearerAuth: [] }],
@@ -106,7 +108,10 @@ export function registerUsersPaths(registry: OpenAPIRegistry): void {
       204: { description: 'The account is deleted and every session revoked. No body.' },
       401: UNAUTHORIZED_RESPONSE,
       403: FORBIDDEN_RESPONSE,
-      409: errorResponse('`ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress.'),
+      409: errorResponse(
+        '`ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress; ' +
+          '`ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open.',
+      ),
       ...COMMON_ERROR_RESPONSES,
     },
   });
