@@ -55,6 +55,9 @@ import {
  * `etarkari_test`.
  */
 
+const toDevanagariDigits = (value: string): string =>
+  value.replace(/[0-9]/g, (digit) => '०१२३४५६७८९'[Number(digit)] ?? digit);
+
 const available = await databaseAvailable();
 const describeDb = available ? describe : describe.skip;
 
@@ -466,7 +469,7 @@ describeDb('phase 7 exit smoke (e2e)', () => {
       params: { orderNumber, storeName: 'नेपालगन्ज ताजा तरकारी' },
       readAt: null,
     });
-    expect(customerInbox[0]?.body).toContain(orderNumber);
+    expect(customerInbox[0]?.body).toContain(toDevanagariDigits(orderNumber));
 
     // 3. The store accepts; the customer is notified again,
     //    the unread badge moves to exactly two, and marking

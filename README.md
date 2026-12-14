@@ -30,16 +30,18 @@ sign-off, a staffed support phone, PITR verification, the first
 hosted CI run, and Boss's go/no-go signature — all 31 items with
 statuses in `docs/runbooks/pilot.md` §7. Verification records:
 `docs/phase8-notes.md` §9, `docs/phase9-notes.md` §10,
-`docs/phase10-notes.md` §11, `docs/phase11-notes.md` §§1–10.
+`docs/phase10-notes.md` §11, `docs/phase11-notes.md` §§1–11 (§11 is
+the final verification: unit 2818/2818, e2e 1601/1601,
+COD smoke 25/25).
 
-| Package           | What it is                                                                                        | Status                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 180 paths; unit/e2e counts per phase notes (latest targeted security batch in phase11-notes §10) |
-| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                                                            |
-| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                                                   |
-| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)                                           |
-| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                                                          |
-| `db/`             | PostGIS schema (migrations `0001`–`0022`), demo + reference seeds, SQL test suite                 | 384 SQL checks, 49 hardening, 13 concurrency (`pnpm db:verify`)                                                             |
+| Package           | What it is                                                                                        | Status                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 180 paths / 231 operations; final counts in phase11-notes §11 |
+| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                         |
+| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                |
+| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)        |
+| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                       |
+| `db/`             | PostGIS schema (migrations `0001`–`0022`), demo + reference seeds, SQL test suite                 | 384 SQL checks, 49 hardening, 13 concurrency (`pnpm db:verify`)                          |
 
 What does **not** exist yet, so nobody goes looking for it: a
 deployed staging/production environment, real provider accounts

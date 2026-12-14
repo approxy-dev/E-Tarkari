@@ -304,6 +304,8 @@ describeDb('admin platform settings (e2e)', () => {
         [
           'codEnabled',
           'defaultLanguage',
+          'esewaEnabled',
+          'khaltiEnabled',
           'maintenance',
           'maintenanceMode',
           'minAppVersion',
