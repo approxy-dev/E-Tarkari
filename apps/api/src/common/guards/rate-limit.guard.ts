@@ -141,7 +141,11 @@ export class RateLimitGuard implements CanActivate {
 
 /** A `@RateLimit` decorator's numbers, shaped for the limiter. */
 function toRule(options: RateLimitOptions): RateLimitRule {
-  return { limit: options.limit, windowSeconds: options.windowSeconds, failClosed: options.failClosed };
+  return {
+    limit: options.limit,
+    windowSeconds: options.windowSeconds,
+    failClosed: options.failClosed,
+  };
 }
 
 /** Reads a non-empty string field from an unvalidated body. */

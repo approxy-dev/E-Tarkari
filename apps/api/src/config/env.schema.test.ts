@@ -498,15 +498,13 @@ describe('validateEnv object storage (T3.02)', () => {
     expect(() =>
       validateEnv({ ...prodBase, NODE_ENV: 'staging', SWAGGER_ENABLED: 'true' }),
     ).toThrow(/SWAGGER_ENABLED/);
-    expect(() =>
-      validateEnv({ ...prodBase, NODE_ENV: 'staging', COOKIE_SECURE: 'false' }),
-    ).toThrow(/COOKIE_SECURE/);
-    expect(() =>
-      validateEnv({ ...prodBase, CORS_ORIGINS: 'http://localhost:3000' }),
-    ).toThrow(/CORS_ORIGINS/);
-    expect(() => validateEnv({ ...prodBase, APP_URL: 'http://localhost:4000' })).toThrow(
-      /APP_URL/,
+    expect(() => validateEnv({ ...prodBase, NODE_ENV: 'staging', COOKIE_SECURE: 'false' })).toThrow(
+      /COOKIE_SECURE/,
     );
+    expect(() => validateEnv({ ...prodBase, CORS_ORIGINS: 'http://localhost:3000' })).toThrow(
+      /CORS_ORIGINS/,
+    );
+    expect(() => validateEnv({ ...prodBase, APP_URL: 'http://localhost:4000' })).toThrow(/APP_URL/);
     expect(() => validateEnv({ ...devBase, JWT_ACCESS_TTL_SECONDS: '7200' })).toThrow(
       /JWT_ACCESS_TTL_SECONDS/,
     );

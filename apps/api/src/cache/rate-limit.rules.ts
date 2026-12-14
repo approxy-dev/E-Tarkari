@@ -31,7 +31,13 @@ export const RATE_LIMITS = {
    * stop different attacks: the IP key stops one host trying many accounts, the
    * identifier key stops a botnet trying one account from many hosts.
    */
-  consoleLoginIp: { bucket: 'consoleLoginIp', key: 'ip', limit: 20, windowSeconds: 15 * 60, failClosed: true },
+  consoleLoginIp: {
+    bucket: 'consoleLoginIp',
+    key: 'ip',
+    limit: 20,
+    windowSeconds: 15 * 60,
+    failClosed: true,
+  },
   consoleLoginIdentifier: {
     bucket: 'consoleLoginIdentifier',
     key: 'identifier',
@@ -40,7 +46,13 @@ export const RATE_LIMITS = {
     failClosed: true,
   },
   /** TOTP attempts are per authenticated user: the password is already known. */
-  consoleTotp: { bucket: 'consoleTotp', key: 'user', limit: 5, windowSeconds: 5 * 60, failClosed: true },
+  consoleTotp: {
+    bucket: 'consoleTotp',
+    key: 'user',
+    limit: 5,
+    windowSeconds: 5 * 60,
+    failClosed: true,
+  },
   /**
    * Rotation proof (password + current factor at enroll/start) gets its
    * own bucket at the same numbers: sharing `consoleTotp` would let a
@@ -56,9 +68,21 @@ export const RATE_LIMITS = {
     failClosed: true,
   },
   /** A second-factor prompt must not be brute-forced in 6 digits. */
-  otpVerify: { bucket: 'otpVerify', key: 'phone', limit: 10, windowSeconds: 15 * 60, failClosed: true },
+  otpVerify: {
+    bucket: 'otpVerify',
+    key: 'phone',
+    limit: 10,
+    windowSeconds: 15 * 60,
+    failClosed: true,
+  },
   refresh: { bucket: 'refresh', key: 'ip', limit: 60, windowSeconds: 60 },
-  passwordReset: { bucket: 'passwordReset', key: 'phone', limit: 5, windowSeconds: 60 * 60, failClosed: true },
+  passwordReset: {
+    bucket: 'passwordReset',
+    key: 'phone',
+    limit: 5,
+    windowSeconds: 60 * 60,
+    failClosed: true,
+  },
   /**
    * Enrollment starts mint a fresh secret each time; bounded per user so a
    * stolen enroll token cannot churn secrets (and invalidate the legitimate
