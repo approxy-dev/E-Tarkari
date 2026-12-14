@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { renderApiError, type RenderedApiError } from './errors';
 import type { Locale } from './i18n';
+import { readCache, withRetry } from './offline';
 
 /**
  * One async resource with the app's classified states (T10.03,
@@ -11,10 +12,17 @@ import type { Locale } from './i18n';
  * refetching and only replaces it on success. A changing `key`
  * (filter signature, pin, locale-independent inputs) restarts the
  * load; stale responses are dropped by sequence number.
+ *
+ * Offline (T10.09): with a `cacheKey`, a saved copy renders
+ * immediately (stale-while-revalidate) and survives a failed
+ * refresh — the state says `fromCache` so the screen can show the
+ * saved-data note instead of pretending the figures are live.
+ * Reads retry transport/server failures automatically with
+ * backoff (`withRetry`, offline.ts); classified refusals do not.
  */
 export type ResourceState<T> =
   | { status: 'loading' }
-  | { status: 'ready'; data: T }
+  | { status: 'ready'; data: T; fromCache?: boolean; savedAtMs?: number }
   | { status: 'error'; error: RenderedApiError };
 
 export interface Resource<T> {
@@ -24,7 +32,18 @@ export interface Resource<T> {
   refresh: () => void;
 }
 
-export function useResource<T>(key: string, loader: () => Promise<T>, locale: Locale): Resource<T> {
+export interface ResourceOptions {
+  /** Read-cache key (offline.ts allowlist); omit to never cache. */
+  cacheKey?: string;
+  cacheTtlMs?: number;
+}
+
+export function useResource<T>(
+  key: string,
+  loader: () => Promise<T>,
+  locale: Locale,
+  options: ResourceOptions = {},
+): Resource<T> {
   const [state, setState] = useState<ResourceState<T>>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
   const sequence = useRef(0);
@@ -32,15 +51,26 @@ export function useResource<T>(key: string, loader: () => Promise<T>, locale: Lo
   loaderRef.current = loader;
   const localeRef = useRef(locale);
   localeRef.current = locale;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const run = useCallback((mode: 'load' | 'refresh') => {
     const ticket = ++sequence.current;
-    if (mode === 'load') setState({ status: 'loading' });
-    else setRefreshing(true);
-    loaderRef
-      .current()
+    const { cacheKey, cacheTtlMs } = optionsRef.current;
+    const cached = cacheKey === undefined ? null : readCache.get<T>(cacheKey, cacheTtlMs);
+    if (mode === 'load') {
+      // Saved copy first (never a spinner over data we already
+      // have), then revalidate underneath it.
+      setState(
+        cached === null
+          ? { status: 'loading' }
+          : { status: 'ready', data: cached.data, fromCache: true, savedAtMs: cached.storedAtMs },
+      );
+    } else setRefreshing(true);
+    withRetry('read', () => loaderRef.current())
       .then((data) => {
         if (sequence.current !== ticket) return;
+        if (cacheKey !== undefined) readCache.set(cacheKey, data);
         setState({ status: 'ready', data });
       })
       .catch((error: unknown) => {
@@ -49,7 +79,7 @@ export function useResource<T>(key: string, loader: () => Promise<T>, locale: Lo
         // classified error only replaces an empty screen. Callers
         // that need the failure surfaced use their own banner.
         setState((previous) =>
-          mode === 'refresh' && previous.status === 'ready'
+          previous.status === 'ready'
             ? previous
             : { status: 'error', error: renderApiError(error, localeRef.current) },
         );
@@ -62,6 +92,25 @@ export function useResource<T>(key: string, loader: () => Promise<T>, locale: Lo
   useEffect(() => {
     run('load');
   }, [key, run]);
+
+  // The persisted cache hydrates asynchronously on cold start;
+  // if it lands after this screen's first load failed offline,
+  // adopt the saved copy instead of staying on the error state.
+  useEffect(() => {
+    const { cacheKey, cacheTtlMs } = optionsRef.current;
+    if (cacheKey === undefined) return;
+    return readCache.subscribe(() => {
+      setState((previous) => {
+        if (previous.status === 'ready' && !previous.fromCache) return previous;
+        const hit = readCache.get<T>(cacheKey, cacheTtlMs);
+        if (hit === null) return previous;
+        if (previous.status === 'ready' && previous.savedAtMs === hit.storedAtMs) {
+          return previous;
+        }
+        return { status: 'ready', data: hit.data, fromCache: true, savedAtMs: hit.storedAtMs };
+      });
+    });
+  }, [key]);
 
   const reload = useCallback(() => run('load'), [run]);
   const refresh = useCallback(() => run('refresh'), [run]);

@@ -50,6 +50,7 @@ export default function ProductScreen() {
     `product|${productId}`,
     () => getApiClient().operations.getPublicProduct({ path: { id: productId } }),
     locale,
+    { cacheKey: `product|${productId}` },
   );
 
   if (product.state.status === 'loading') {
@@ -128,12 +129,18 @@ function ProductDetail({
     if (variant === null || stepper === null || adding) return;
     setAdding(true);
     try {
-      await addToCart({
+      const outcome = await addToCart({
         storeId: product.storeId,
         variantId: variant.id,
         quantity: stepper.quantity,
       });
-      setNotice({ message: t('web.catalog.addedToCart', { name }), isError: false });
+      setNotice({
+        message:
+          outcome === 'queued'
+            ? t('mobile.addedToCartQueued', { name })
+            : t('web.catalog.addedToCart', { name }),
+        isError: false,
+      });
     } catch (error) {
       setNotice({
         message: renderApiError(error, locale).message || t('mobile.addFailed'),

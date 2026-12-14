@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, CardTitle, CartLineRow, MoneyRow } from '../../../src/components/checkout-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { InfoBanner, PrimaryButton, SecondaryButton } from '../../../src/components/ui';
-import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import {
   nonEmptyCarts,
@@ -33,8 +33,12 @@ export default function CartScreen() {
     carts,
     cartsStatus,
     cartsError,
+    cartsFromCache,
     refreshCarts,
-    applyCartResponse,
+    mutateCart,
+    pendingCartMutations,
+    cartSyncConflicts,
+    dismissCartSyncConflicts,
     acknowledgedPrices,
     acknowledgePrices,
   } = useCustomer();
@@ -57,14 +61,30 @@ export default function CartScreen() {
     }
   };
 
-  const mutateLine = async (line: CartLine, action: () => Promise<unknown>, done?: string) => {
+  // Mutations go through the provider so offline intent queues
+  // and replays in order (T10.09); 'queued' is a success state
+  // with its own copy, not an error.
+  const mutateLine = async (
+    cart: CartListItem,
+    line: CartLine,
+    mutation: { kind: 'update'; quantity: string } | { kind: 'remove' },
+    done?: string,
+  ) => {
     if (busyLineId !== null) return;
     setBusyLineId(line.id);
     setNotice(null);
     try {
-      const response = (await action()) as Parameters<typeof applyCartResponse>[0];
-      applyCartResponse(response);
-      if (done !== undefined) setNotice({ message: done, isError: false });
+      const outcome = await mutateCart({
+        ...mutation,
+        storeId: cart.storeId,
+        itemId: line.id,
+        queuedAtMs: Date.now(),
+      });
+      if (outcome === 'queued') {
+        setNotice({ message: t('mobile.cartChangeQueued'), isError: false });
+      } else if (done !== undefined) {
+        setNotice({ message: done, isError: false });
+      }
     } catch (error) {
       setNotice({ message: renderApiError(error, locale).message, isError: true });
       void refreshCarts().catch(() => undefined);
@@ -77,12 +97,16 @@ export default function CartScreen() {
     setBusyLineId(`clear-${cart.storeId}`);
     setNotice(null);
     try {
-      const response = await getApiClient().operations.clearCart({
-        query: { storeId: cart.storeId },
+      const outcome = await mutateCart({
+        kind: 'clear',
+        storeId: cart.storeId,
+        queuedAtMs: Date.now(),
       });
-      applyCartResponse(response);
       setClearConfirmStoreId(null);
-      setNotice({ message: t('web.cart.cleared'), isError: false });
+      setNotice({
+        message: outcome === 'queued' ? t('mobile.cartChangeQueued') : t('web.cart.cleared'),
+        isError: false,
+      });
     } catch (error) {
       setNotice({ message: renderApiError(error, locale).message, isError: true });
     } finally {
@@ -96,6 +120,16 @@ export default function CartScreen() {
         {t('web.cart.title')}
       </Text>
       <Notice notice={notice} />
+      {cartsFromCache ? <SavedDataNote /> : null}
+      {pendingCartMutations.length > 0 ? (
+        <InfoBanner message={t('mobile.cartPendingSync', { count: pendingCartMutations.length })} />
+      ) : null}
+      {cartSyncConflicts.length > 0 ? (
+        <>
+          <InfoBanner message={t('mobile.cartSyncFailed', { count: cartSyncConflicts.length })} />
+          <SecondaryButton label={t('common.confirm')} onPress={dismissCartSyncConflicts} />
+        </>
+      ) : null}
     </View>
   );
 
@@ -164,18 +198,12 @@ export default function CartScreen() {
                   key={line.id}
                   line={line}
                   busy={busyLineId !== null}
-                  onStep={(quantity) =>
-                    void mutateLine(line, () =>
-                      getApiClient().operations.patchCartItem({
-                        path: { id: line.id },
-                        body: { quantity },
-                      }),
-                    )
-                  }
+                  onStep={(quantity) => void mutateLine(cart, line, { kind: 'update', quantity })}
                   onRemove={() =>
                     void mutateLine(
+                      cart,
                       line,
-                      () => getApiClient().operations.removeCartItem({ path: { id: line.id } }),
+                      { kind: 'remove' },
                       t('web.cart.removedItem', {
                         name: localizedName(line.productNameEn, line.productNameNe, locale),
                       }),

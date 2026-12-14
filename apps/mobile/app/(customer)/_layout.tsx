@@ -1,4 +1,6 @@
 import { Stack } from 'expo-router';
+import { View } from 'react-native';
+import { CheckoutDraftBanner, OfflineBanner } from '../../src/components/offline-banner';
 import { useApp } from '../../src/lib/app-provider';
 import { CustomerProvider } from '../../src/lib/customer-provider';
 import { theme } from '../../src/lib/theme';
@@ -15,36 +17,40 @@ export default function CustomerLayout() {
   const { t } = useApp();
   return (
     <CustomerProvider>
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: theme.primary },
-          headerTintColor: theme.onPrimary,
-          headerTitleStyle: { fontWeight: '600' },
-          contentStyle: { backgroundColor: theme.cream },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="store/[id]" options={{ title: t('web.nav.stores') }} />
-        <Stack.Screen name="product/[id]" options={{ title: t('web.catalog.title') }} />
-        <Stack.Screen name="offer/[id]" options={{ title: t('mobile.offerTitle') }} />
-        <Stack.Screen
-          name="location"
-          options={{ title: t('web.location.pickerTitle'), presentation: 'modal' }}
-        />
-        <Stack.Screen name="checkout" options={{ title: t('web.checkout.title') }} />
-        <Stack.Screen
-          name="confirmation/[orderId]"
-          options={{ title: t('web.checkout.confirmationTitle') }}
-        />
-        <Stack.Screen name="order/[id]" options={{ title: t('web.orders.title') }} />
-        <Stack.Screen name="profile" options={{ title: t('web.account.profile.title') }} />
-        <Stack.Screen name="addresses" options={{ title: t('web.account.addresses.title') }} />
-        <Stack.Screen name="wallet" options={{ title: t('web.account.wallet.title') }} />
-        <Stack.Screen
-          name="notifications"
-          options={{ title: t('web.account.notifications.title') }}
-        />
-      </Stack>
+      <View style={{ flex: 1 }}>
+        <OfflineBanner />
+        <CheckoutDraftBanner />
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: theme.primary },
+            headerTintColor: theme.onPrimary,
+            headerTitleStyle: { fontWeight: '600' },
+            contentStyle: { backgroundColor: theme.cream },
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="store/[id]" options={{ title: t('web.nav.stores') }} />
+          <Stack.Screen name="product/[id]" options={{ title: t('web.catalog.title') }} />
+          <Stack.Screen name="offer/[id]" options={{ title: t('mobile.offerTitle') }} />
+          <Stack.Screen
+            name="location"
+            options={{ title: t('web.location.pickerTitle'), presentation: 'modal' }}
+          />
+          <Stack.Screen name="checkout" options={{ title: t('web.checkout.title') }} />
+          <Stack.Screen
+            name="confirmation/[orderId]"
+            options={{ title: t('web.checkout.confirmationTitle') }}
+          />
+          <Stack.Screen name="order/[id]" options={{ title: t('web.orders.title') }} />
+          <Stack.Screen name="profile" options={{ title: t('web.account.profile.title') }} />
+          <Stack.Screen name="addresses" options={{ title: t('web.account.addresses.title') }} />
+          <Stack.Screen name="wallet" options={{ title: t('web.account.wallet.title') }} />
+          <Stack.Screen
+            name="notifications"
+            options={{ title: t('web.account.notifications.title') }}
+          />
+        </Stack>
+      </View>
     </CustomerProvider>
   );
 }

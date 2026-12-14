@@ -227,6 +227,11 @@ function SharingCard({ profile }: { profile: RiderProfile }) {
             : t('mobile.riderSharingManual')}
       </Text>
       <Text style={styles.hint}>{t('mobile.riderSharingHint')}</Text>
+      {sharing.queuedLocationCount > 0 ? (
+        <Text style={styles.hint} accessibilityLiveRegion="polite">
+          {t('mobile.riderLocationQueued', { count: sharing.queuedLocationCount })}
+        </Text>
+      ) : null}
       <Notice notice={notice} />
       {showPin ? (
         <View style={styles.block}>
@@ -498,6 +503,10 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
     setCode('');
     if (result.ok) {
       setNotice({ message: t('mobile.riderCodeVerified'), isError: false });
+      return;
+    }
+    if (result.error instanceof Error && result.error.message === 'offline-verify') {
+      setNotice({ message: t('mobile.riderCodeNeedsConnection'), isError: true });
       return;
     }
     const rendered = renderApiError(result.error, locale);

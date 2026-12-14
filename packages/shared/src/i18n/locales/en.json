@@ -3529,6 +3529,27 @@
       "paid": "Paid to you.",
       "rejected": "Rejected — the earnings are unpaid again and can be re-requested.",
       "cancelled": "Cancelled — the earnings are unpaid again."
-    }
+    },
+    "offlineBody": "Saved pages still work. Changes you make will sync when you reconnect.",
+    "savedData": "Showing saved data while we refresh.",
+    "savedDataOffline": "Showing saved data from before you went offline.",
+    "cartChangeQueued": "Saved on this phone — it will sync when you reconnect.",
+    "cartPendingSync": "{count} cart change(s) waiting to sync.",
+    "cartSyncFailed": "{count} saved cart change(s) could not be applied. Your cart now shows the store's latest.",
+    "addedToCartQueued": "{name} will be added to your cart when you reconnect.",
+    "checkoutSaveOffline": "Save order for when you reconnect",
+    "checkoutQueuedTitle": "Order saved on this phone",
+    "checkoutQueuedBody": "You are offline, so nothing has been placed yet. When you reconnect we will check the latest total and ask you to confirm before placing.",
+    "checkoutConfirmTitle": "Confirm your saved order",
+    "checkoutConfirmBody": "You are back online. Check the total below, then confirm to place this order. It has not been placed yet.",
+    "checkoutTotalsChanged": "The total changed while you were offline: was {was}, now {now}.",
+    "checkoutConfirmPlace": "Confirm and place order",
+    "checkoutDiscardDraft": "Discard saved order",
+    "checkoutDraftReady": "Your saved order is ready to review.",
+    "checkoutDraftCartChanged": "Your cart changed since this order was saved, so the saved order was discarded. Please review your cart and check out again.",
+    "checkoutDraftExpired": "Your saved order is too old to confirm, so it was discarded. Please review your cart and check out again.",
+    "checkoutPendingCartSync": "Cart changes are still syncing. Wait for them to finish, then confirm.",
+    "riderLocationQueued": "{count} location update(s) saved on this phone; the latest will send when you reconnect.",
+    "riderCodeNeedsConnection": "You are offline. The delivery code can only be checked with a connection — nothing was sent, so no attempt was used."
   }
 }

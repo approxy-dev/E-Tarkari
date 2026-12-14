@@ -1255,3 +1255,167 @@ everything (phase6-notes §8). Pure logic in
 - Not verified: on-device rendering/native bundle, masked-input
   behaviour on a real keyboard, push notification on payout
   decision (server provider stub, §2.1).
+
+---
+
+## 9. T10.09 — Offline / resilience
+
+Cached catalog/cart, queued cart mutations and rider location
+points, offline banners, and queue-and-confirm checkout whose
+idempotency key persists with the draft — an airplane-mode
+checkout attempt cannot create a duplicate on reconnect. No API
+change: cart mutations, checkout quote/place (semantic
+idempotency replay) and the location ping already carry
+everything. Pure logic in `src/lib/offline.ts`, wiring in
+`connectivity-provider.tsx` / `customer-provider.tsx` /
+`rider-ops-provider.tsx`, banner in
+`src/components/offline-banner.tsx`.
+
+### 9.1 Dependency gaps: NetInfo + AsyncStorage (read first)
+
+Neither `@react-native-community/netinfo` nor
+`@react-native-async-storage/async-storage` is installed and
+`pnpm install/add` remains forbidden here (EPERM, §1.1). Exact
+versions from the installed SDK's `expo/bundledNativeModules.json`:
+**NetInfo `12.0.1`**, **AsyncStorage `2.2.0`** (the latter already
+recorded in §2.1). Both real implementations are written behind
+guarded `require` seams (`loadNetInfoModule`,
+`loadAsyncStorageModule` — same optional-dependency pattern as
+push/location, stub-throw verified in the web bundle) and
+activate unchanged when the packages land; neither needs an
+`app.json` plugin entry (autolinked native modules, no config
+plugin). Until then, honestly:
+
+- **Connectivity is inferred** from request outcomes (the API
+  fetch seam reports answered vs transport-failed on a bus) plus
+  the web `online`/`offline` events, which are real today.
+- **Persistence is web localStorage, process-lifetime on
+  native**: read-cache snapshot, cart queue and checkout draft
+  survive a web reload but not a native cold start. The
+  in-process state still covers the acceptance path (offline tap
+  → reconnect → confirm in one session); a native kill mid-draft
+  loses the draft, never duplicates an order.
+
+### 9.2 Decisions where the roadmap was silent
+
+- **Hysteresis, both directions.** One transport failure is
+  `suspect` (no banner, no queueing behaviour change); two
+  consecutive declare `offline` (banner + queueing). Any answered
+  request — even a 500 — proves the link and clears to `online`.
+  A platform source declaring offline is believed at once; its
+  "back online" only reaches `suspect` until a probe
+  (`GET /app/config`, banner retry + foreground return) or a real
+  request succeeds, and one failure from there re-declares
+  offline. The banner (`common.offline` + retry, polite live
+  region, ≥48dp) mounts above both role stacks and never blocks
+  cached browsing.
+- **Read cache is allowlisted, bounded and secret-refusing.**
+  Home banners/categories/stores, store, unfiltered catalog
+  first page, product, favorites first page and the cart list
+  are stale-while-revalidate (saved copy renders first, a failed
+  refresh keeps it, screens show the saved-data note); 60
+  entries / ~512 kB LRU, 24 h maximum age. Wallet, orders,
+  addresses, rider money, KYC and anything signed are never
+  cached, and a payload carrying secret-shaped fields
+  (`deliveryCode`, tokens, `signedUrl`, identity numbers) is
+  refused even under an allowed key. Cart/favorite mutations
+  invalidate their entries; sign-out/session-end/user-switch
+  wipes cache + queue + draft so a shared phone leaks nothing.
+- **Cart mutations queue only when provably safe.** While
+  declared offline, adds/updates/removes/clears queue in order
+  (coalesced: latest quantity wins, remove drops queued updates,
+  clear drops that store's queued adds) and replay on reconnect;
+  server refusals drop only that mutation and surface as a
+  conflict count in the cart tab, later intent still applies,
+  and the refreshed cart carries stock/price warnings. An add
+  attempted online whose answer is lost is **not** queued (add
+  increments server-side; replay could double the line) — it
+  errors and the cart resyncs. Queued adds record the base line
+  quantity and replay reconciles first: if the line already
+  reached base + quantity, a previous replay landed and its
+  answer was lost, so the add is skipped. Absolute mutations
+  (update/remove/clear) may queue on a lost answer. The queue
+  clears on logout; switching store in checkout discards a saved
+  draft for the other store, while queued cart mutations are
+  per-store intent and replay for their own store regardless.
+- **Checkout is queue-and-confirm, never silent.** Offline (or a
+  lost placement answer) saves a draft — cart, address, offer,
+  payment, instructions, last-seen total and the attempt's
+  idempotency key — and places nothing. Only quote/config
+  blockers may queue; maintenance, no address, unaccepted price
+  changes and payment refusals still block. On reconnect a
+  banner points at checkout, the draft's fields restore, a fresh
+  quote is required, totals-changed is called out with both
+  figures, and an explicit confirm tap places with the **same
+  key** — so a secretly-landed original replays instead of
+  duplicating, even when totals are unchanged (confirm is still
+  required). A changed cart fingerprint or a >24 h draft is
+  discarded loudly, never placed under a silently re-minted key;
+  `IDEMPOTENCY_CONFLICT` rotates the key into the draft and
+  still needs a fresh confirm. Pending cart sync for the store
+  blocks both queueing and confirming until replay settles.
+- **Location queue flushes latest-only.** Points gathered
+  offline queue bounded (latest 20, oldest dropped, count shown
+  in the sharing card; memory-only, never persisted or logged).
+  The ping endpoint moves the current pin on every call and
+  appends history at most once per 30 s server-side, accepting
+  no trail or client timestamp — replaying a backlog would walk
+  the pin backwards and flood the history gate, so reconnect
+  sends only the newest point once the streamer's minimum
+  interval allows; superseded/dropped counts are recorded
+  locally (the API has no field for them). Delivery-code verify
+  is `never-queue`: offline it refuses before sending, with copy
+  saying no attempt was spent.
+- **Retry classes are explicit.** Reads, absolute cart
+  mutations, favorite toggles and location pings auto-retry
+  transport/server failures with backoff + jitter and
+  Retry-After floors (`withRetry`, wired into
+  `useResource`/`usePagedList`); cart adds and payouts are
+  manual, order placement is manual-confirm, code verify never
+  queues. 21 new `mobile.*` keys en+ne (Nepali machine-written,
+  T11.08), reusing `common.offline`/`common.retry`.
+
+### 9.3 Verification (2026-12-14, no emulator/device available)
+
+- Mobile unit tests: **269 passed** (242 prior + 27 new in
+  `src/lib/offline.test.ts` — connectivity hysteresis both
+  directions, transport classification, retry classes/backoff/
+  `withRetry` refusals, cache allowlist/staleness/LRU/byte
+  bounds/secret-payload refusal/persistence round-trip, queue
+  coalescing/replay order/conflict-vs-transport stop/add
+  reconciliation, draft round-trip/key stability/queueable
+  blockers/reconnect judgement, location bounds/latest-only
+  flush, offline strings en+ne). One transient ENOSPC collect
+  failure from a full `/tmp` tmpfs; clean 269/269 after clearing
+  metro/node caches only.
+- Shared tests **87 passed**; `shared:check-i18n` ok (90 error
+  codes en+ne); shared rebuilt for the new keys.
+- Repo-wide `pnpm lint` **6/6 tasks**, `pnpm typecheck` **6/6
+  tasks**; prettier clean on changed files.
+- `expo config --type public` validates; `expo export
+--platform web` bundles all routes with the guarded
+  NetInfo/AsyncStorage requires (optional-import stubs verified
+  in the bundle). Native bundle not attempted.
+- HTTP smoke of the exact calls the app makes, fresh phones, dev
+  API on :4000, fixture store, admin leg via `create-admin` CLI
+  - TOTP enrollment: **38/38** — config; fixture tomato;
+    customer signup/address/cart/quote 130.00; **airplane proxy:
+    the place call aimed at a dead port fails at transport and
+    creates no order (DB count 0)**; reconnect re-quote unchanged;
+    confirm with the draft's key places 201 (code once); same-key
+    retry replays the same order with `deliveryCode: null`;
+    **exactly one order row** in the DB; same key + different
+    order 409 `IDEMPOTENCY_CONFLICT`, still one row; cart replay
+    sequence (update 2 → reconcile read → add lands qty 3 /
+    subtotal 300.00, reconcile predicate, conflicting 422 dropped,
+    later remove applies, cart empty); rider signup/onboard/
+    documents/KYC approve/online; location flush sends the newest
+    queued point, 5-ping flood all 200 with history appends
+    throttled to ≤1 per 30 s window; rider offline. Smoke
+    customer/rider/admin/order remain in the dev DB, as in earlier
+    phases.
+- Not verified: real airplane mode / on-device rendering and
+  native bundle (no device; dead-port + DB counts are the honest
+  proxy), NetInfo/AsyncStorage behaviour (packages absent; seams
+  unit-shaped and bundle-verified), native draft survival across
+  a cold start (process-lifetime until AsyncStorage lands, §9.1).

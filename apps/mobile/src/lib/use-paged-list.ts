@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { renderApiError, type RenderedApiError } from './errors';
 import type { Locale } from './i18n';
+import { readCache, withRetry } from './offline';
 
 /**
  * Keyset-paginated list (T10.03): first page, load-more appending
@@ -10,7 +11,9 @@ import type { Locale } from './i18n';
  * across filters (API contract). Errors are classified like
  * everywhere else (admin T9.09): a first-page failure is the
  * error+retry state; a load-more/refresh failure keeps the items
- * already shown and reports through `pageError`.
+ * already shown and reports through `pageError`. With a
+ * `cacheKey` the first page is stale-while-revalidate from the
+ * read cache (T10.09) and reads auto-retry transport failures.
  */
 export interface Page<T> {
   items: T[];
@@ -19,7 +22,7 @@ export interface Page<T> {
 
 export type PagedState<T> =
   | { status: 'loading' }
-  | { status: 'ready'; items: T[]; nextCursor: string | null }
+  | { status: 'ready'; items: T[]; nextCursor: string | null; fromCache?: boolean }
   | { status: 'error'; error: RenderedApiError };
 
 export interface PagedList<T> {
@@ -32,10 +35,17 @@ export interface PagedList<T> {
   loadMore: () => void;
 }
 
+export interface PagedListOptions {
+  /** Read-cache key for the first page only (offline.ts allowlist). */
+  cacheKey?: string;
+  cacheTtlMs?: number;
+}
+
 export function usePagedList<T>(
   key: string,
   fetchPage: (cursor: string | null) => Promise<Page<T>>,
   locale: Locale,
+  options: PagedListOptions = {},
 ): PagedList<T> {
   const [state, setState] = useState<PagedState<T>>({ status: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
@@ -48,24 +58,41 @@ export function usePagedList<T>(
   localeRef.current = locale;
   const stateRef = useRef(state);
   stateRef.current = state;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const firstPage = useCallback((mode: 'load' | 'refresh') => {
     const ticket = ++sequence.current;
-    if (mode === 'load') setState({ status: 'loading' });
-    else setRefreshing(true);
+    const { cacheKey, cacheTtlMs } = optionsRef.current;
+    const cached = cacheKey === undefined ? null : readCache.get<Page<T>>(cacheKey, cacheTtlMs);
+    if (mode === 'load') {
+      // Saved first page renders at once (T10.09); the fresh page
+      // replaces it when it lands, and a failed revalidate keeps
+      // the saved copy with its fromCache flag for the note.
+      setState(
+        cached === null
+          ? { status: 'loading' }
+          : {
+              status: 'ready',
+              items: cached.data.items,
+              nextCursor: cached.data.nextCursor,
+              fromCache: true,
+            },
+      );
+    } else setRefreshing(true);
     setPageError(null);
-    fetchRef
-      .current(null)
+    withRetry('read', () => fetchRef.current(null))
       .then((page) => {
         if (sequence.current !== ticket) return;
+        if (cacheKey !== undefined) readCache.set(cacheKey, page);
         setState({ status: 'ready', items: page.items, nextCursor: page.nextCursor });
       })
       .catch((error: unknown) => {
         if (sequence.current !== ticket) return;
         const rendered = renderApiError(error, localeRef.current);
         setState((previous) => {
-          if (mode === 'refresh' && previous.status === 'ready') {
-            setPageError(rendered);
+          if (previous.status === 'ready') {
+            if (mode === 'refresh') setPageError(rendered);
             return previous;
           }
           return { status: 'error', error: rendered };
@@ -79,6 +106,26 @@ export function usePagedList<T>(
   useEffect(() => {
     firstPage('load');
   }, [key, firstPage]);
+
+  // Adopt the persisted first page if hydration lands after an
+  // offline first-load failure (see use-resource.ts).
+  useEffect(() => {
+    const { cacheKey, cacheTtlMs } = optionsRef.current;
+    if (cacheKey === undefined) return;
+    return readCache.subscribe(() => {
+      setState((previous) => {
+        if (previous.status === 'ready' && !previous.fromCache) return previous;
+        const hit = readCache.get<Page<T>>(cacheKey, cacheTtlMs);
+        if (hit === null) return previous;
+        return {
+          status: 'ready',
+          items: hit.data.items,
+          nextCursor: hit.data.nextCursor,
+          fromCache: true,
+        };
+      });
+    });
+  }, [key]);
 
   const loadMore = useCallback(() => {
     const current = stateRef.current;

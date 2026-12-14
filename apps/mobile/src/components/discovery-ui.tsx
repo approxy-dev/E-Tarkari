@@ -323,12 +323,17 @@ export function ProductCard({
     if (variant === null || adding) return;
     setAdding(true);
     try {
-      await addToCart({
+      const outcome = await addToCart({
         storeId: product.storeId,
         variantId: variant.id,
         quantity: variant.minOrderQty,
       });
-      onNotice(t('web.catalog.addedToCart', { name }), false);
+      onNotice(
+        outcome === 'queued'
+          ? t('mobile.addedToCartQueued', { name })
+          : t('web.catalog.addedToCart', { name }),
+        false,
+      );
     } catch (error) {
       onNotice(renderApiError(error, locale).message || t('mobile.addFailed'), true);
     } finally {

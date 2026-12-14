@@ -34,6 +34,24 @@ import {
   type ChosenLocation,
   type LocationProvider,
 } from './location';
+import { useConnectivity } from './connectivity-provider';
+import {
+  addAlreadyApplied,
+  enqueueCartMutation,
+  isNetworkFailure,
+  parseCartQueue,
+  parseCheckoutDraft,
+  readCache,
+  replayCartQueue,
+  serializeCartQueue,
+  serializeCheckoutDraft,
+  CART_QUEUE_STORAGE_KEY,
+  CHECKOUT_DRAFT_STORAGE_KEY,
+  type CartMutation,
+  type CartReplayConflict,
+  type CheckoutDraft,
+} from './offline';
+import { getPersistentStore } from './persistent-store';
 import type { PhotoPicker } from './photo-picker';
 
 /**
@@ -70,6 +88,15 @@ import type { PhotoPicker } from './photo-picker';
  * - Photo picker: the guarded-require expo-image-picker seam
  *   (photo-picker.ts); unavailable in this build, return without
  *   photos still works.
+ * - Offline (T10.09): the cart list is read-cached (saved copy
+ *   renders first, refresh replaces it); cart mutations made
+ *   while declared offline queue in order and replay on
+ *   reconnect (adds only queue when provably unsent, and replay
+ *   reconciles against the recorded base quantity); the
+ *   queue-and-confirm checkout draft persists with its
+ *   idempotency key. Queue + draft persist through the
+ *   persistent-store seam (web localStorage today, AsyncStorage
+ *   when it lands) and are wiped on sign-out (app-provider).
  * - Unread notifications (T10.05): one count shared by the
  *   account tab badge, the hub row and the inbox, so marking
  *   read moves every badge immediately. Refresh triggers mirror
@@ -90,6 +117,8 @@ interface CustomerState {
   carts: readonly CartListItem[];
   cartsStatus: CartsStatus;
   cartsError: unknown;
+  /** True while the shown carts are the saved copy, not a fresh read. */
+  cartsFromCache: boolean;
   refreshCarts: () => Promise<void>;
   /** Merges a cart mutation envelope; refetches when the store is unknown. */
   applyCartResponse: (response: CartResponse) => void;
@@ -99,7 +128,20 @@ interface CustomerState {
     storeId: string;
     variantId: string;
     quantity: string;
-  }) => Promise<CartResponse>;
+  }) => Promise<'applied' | 'queued'>;
+  /**
+   * One cart mutation, online or queued offline (T10.09).
+   * Resolves 'queued' when recorded for replay; rejects with the
+   * server's refusal, or with a transport failure for an add
+   * whose outcome is unknown (never queued — replay could
+   * double the line; the cart resyncs instead).
+   */
+  mutateCart: (mutation: CartMutation) => Promise<'applied' | 'queued'>;
+  pendingCartMutations: readonly CartMutation[];
+  cartSyncConflicts: readonly CartReplayConflict[];
+  dismissCartSyncConflicts: () => void;
+  checkoutDraft: CheckoutDraft | null;
+  setCheckoutDraft: (draft: CheckoutDraft | null) => void;
   acknowledgedPrices: ReadonlySet<string>;
   acknowledgePrices: (cart: CartListItem) => void;
   checkoutAttempt: CheckoutAttempt | null;
@@ -153,9 +195,24 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     parseStoredLocation(webStorage()?.getItem(LOCATION_STORAGE_KEY) ?? null),
   );
   const [favorites, dispatchFavorites] = useReducer(favoritesReducer, initialFavoritesState);
-  const [carts, setCarts] = useState<CartListItem[]>([]);
-  const [cartsStatus, setCartsStatus] = useState<CartsStatus>('loading');
+  const { offline, state: connectivityState } = useConnectivity();
+  const offlineRef = useRef(offline);
+  offlineRef.current = offline;
+  const [carts, setCarts] = useState<CartListItem[]>(
+    () => readCache.get<CartListItem[]>('carts')?.data ?? [],
+  );
+  const [cartsStatus, setCartsStatus] = useState<CartsStatus>(() =>
+    readCache.get('carts') === null ? 'loading' : 'ready',
+  );
+  const [cartsFromCache, setCartsFromCache] = useState<boolean>(
+    () => readCache.get('carts') !== null,
+  );
   const [cartsError, setCartsError] = useState<unknown>(null);
+  const [cartQueue, setCartQueue] = useState<CartMutation[]>([]);
+  const cartQueueRef = useRef<CartMutation[]>([]);
+  const replayingRef = useRef(false);
+  const [cartSyncConflicts, setCartSyncConflicts] = useState<CartReplayConflict[]>([]);
+  const [checkoutDraft, setCheckoutDraftState] = useState<CheckoutDraft | null>(null);
   const [acknowledgedPrices, setAcknowledgedPrices] = useState<ReadonlySet<string>>(new Set());
   const [checkoutAttempt, setCheckoutAttemptState] = useState<CheckoutAttempt | null>(() =>
     parseAttempt(webSessionStorage()?.getItem(CHECKOUT_ATTEMPT_KEY)),
@@ -195,7 +252,9 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       const result = await getApiClient().operations.listCarts();
       setCarts(result.carts);
       setCartsStatus('ready');
+      setCartsFromCache(false);
       setCartsError(null);
+      readCache.set('carts', result.carts);
     } catch (error) {
       // Keep whatever is on screen; only an empty first load is
       // the error state (the cart tab's retry re-runs this).
@@ -216,6 +275,8 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       }
       setCarts(merged);
       setCartsStatus('ready');
+      setCartsFromCache(false);
+      readCache.set('carts', merged);
     },
     [refreshCarts],
   );
@@ -287,6 +348,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       } else {
         await getApiClient().operations.addFavorite({ path: { productId } });
       }
+      readCache.invalidate('favorites');
       dispatchFavorites({ type: 'toggle-success', productId, favorited: !favoritedBefore });
       return !favoritedBefore;
     } catch (error) {
@@ -303,14 +365,182 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const persistQueue = useCallback((queue: CartMutation[]) => {
+    cartQueueRef.current = queue;
+    setCartQueue(queue);
+    void getPersistentStore()
+      .setItem(CART_QUEUE_STORAGE_KEY, serializeCartQueue(queue))
+      .catch(() => undefined);
+  }, []);
+
+  const executeCartMutation = useCallback(
+    async (mutation: CartMutation, reconcileAdd: boolean): Promise<CartResponse | null> => {
+      const operations = getApiClient().operations;
+      switch (mutation.kind) {
+        case 'add': {
+          // Reconcile before replaying an increment: if the line
+          // already reached base + quantity, an earlier replay
+          // landed and its answer was lost — adding again would
+          // double it. A failed reconcile read is a transport
+          // failure and stops replay with the queue intact.
+          if (!reconcileAdd) {
+            return operations.addCartItem({
+              body: {
+                storeId: mutation.storeId,
+                variantId: mutation.variantId,
+                quantity: mutation.quantity,
+              },
+            });
+          }
+          const current = await operations.listCarts();
+          const line = current.carts
+            .find((cart) => cart.storeId === mutation.storeId)
+            ?.items.find((item) => item.variantId === mutation.variantId);
+          if (addAlreadyApplied(line?.quantity ?? null, mutation.baseQuantity, mutation.quantity)) {
+            setCarts(current.carts);
+            readCache.set('carts', current.carts);
+            return null;
+          }
+          return operations.addCartItem({
+            body: {
+              storeId: mutation.storeId,
+              variantId: mutation.variantId,
+              quantity: mutation.quantity,
+            },
+          });
+        }
+        case 'update':
+          return operations.patchCartItem({
+            path: { id: mutation.itemId },
+            body: { quantity: mutation.quantity },
+          });
+        case 'remove':
+          return operations.removeCartItem({ path: { id: mutation.itemId } });
+        case 'clear':
+          return operations.clearCart({ query: { storeId: mutation.storeId } });
+      }
+    },
+    [],
+  );
+
+  const replayQueue = useCallback(async (): Promise<void> => {
+    if (replayingRef.current || cartQueueRef.current.length === 0) return;
+    replayingRef.current = true;
+    try {
+      const outcome = await replayCartQueue(cartQueueRef.current, (mutation) =>
+        executeCartMutation(mutation, true),
+      );
+      persistQueue(outcome.remaining);
+      for (const response of outcome.responses) {
+        if (response !== null) applyCartResponse(response);
+      }
+      if (outcome.conflicts.length > 0) {
+        setCartSyncConflicts((previous) => [...previous, ...outcome.conflicts]);
+      }
+      if (outcome.applied > 0 || outcome.conflicts.length > 0) {
+        // Server truth after replay (stock/price warnings ride
+        // the refreshed lines; conflicts surface in the cart tab).
+        await refreshCarts().catch(() => undefined);
+      }
+    } finally {
+      replayingRef.current = false;
+    }
+  }, [applyCartResponse, executeCartMutation, persistQueue, refreshCarts]);
+
+  const mutateCart = useCallback(
+    async (mutation: CartMutation): Promise<'applied' | 'queued'> => {
+      if (offlineRef.current) {
+        // Declared offline: the mutation provably never sent, so
+        // even a quantity-relative add may queue safely.
+        persistQueue(enqueueCartMutation(cartQueueRef.current, mutation));
+        return 'queued';
+      }
+      try {
+        const response = await executeCartMutation(mutation, false);
+        if (response !== null) applyCartResponse(response);
+        return 'applied';
+      } catch (error) {
+        if (isNetworkFailure(error) && mutation.kind !== 'add') {
+          // Absolute/idempotent mutations queue safely even when
+          // the outcome is unknown. An add does not: it may have
+          // landed, and replaying would increment twice. The
+          // caller surfaces the error and the cart resyncs.
+          persistQueue(enqueueCartMutation(cartQueueRef.current, mutation));
+          return 'queued';
+        }
+        throw error;
+      }
+    },
+    [applyCartResponse, executeCartMutation, persistQueue],
+  );
+
   const addToCart = useCallback(
     async (input: { storeId: string; variantId: string; quantity: string }) => {
-      const cart = await getApiClient().operations.addCartItem({ body: input });
-      applyCartResponse(cart);
-      return cart;
+      const baseQuantity =
+        cartsRef.current
+          .find((cart) => cart.storeId === input.storeId)
+          ?.items.find((item) => item.variantId === input.variantId)?.quantity ?? '0';
+      return mutateCart({ kind: 'add', ...input, baseQuantity, queuedAtMs: Date.now() });
     },
-    [applyCartResponse],
+    [mutateCart],
   );
+
+  const dismissCartSyncConflicts = useCallback(() => setCartSyncConflicts([]), []);
+
+  const setCheckoutDraft = useCallback((draft: CheckoutDraft | null) => {
+    setCheckoutDraftState(draft);
+    void (
+      draft === null
+        ? getPersistentStore().removeItem(CHECKOUT_DRAFT_STORAGE_KEY)
+        : getPersistentStore().setItem(CHECKOUT_DRAFT_STORAGE_KEY, serializeCheckoutDraft(draft))
+    ).catch(() => undefined);
+  }, []);
+
+  // Hydrate queue + draft once (web localStorage / AsyncStorage
+  // when it lands; process-lifetime on native today).
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [queueRaw, draftRaw] = await Promise.all([
+        getPersistentStore().getItem(CART_QUEUE_STORAGE_KEY),
+        getPersistentStore().getItem(CHECKOUT_DRAFT_STORAGE_KEY),
+      ]);
+      if (cancelled) return;
+      const queue = parseCartQueue(queueRaw);
+      if (queue.length > 0 && cartQueueRef.current.length === 0) {
+        persistQueue(queue);
+        if (!offlineRef.current) void replayQueue();
+      }
+      const draft = parseCheckoutDraft(draftRaw);
+      if (draft !== null) {
+        setCheckoutDraftState((current) => current ?? draft);
+        // The draft's key is the checkout attempt: confirming
+        // must reuse it so a secretly-landed original replays.
+        setCheckoutAttemptState(
+          (current) => current ?? { key: draft.idempotencyKey, fingerprint: draft.fingerprint },
+        );
+      }
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [persistQueue, replayQueue]);
+
+  // Replay on reconnect (and on mount when already online with a
+  // hydrated queue). Suspect does not replay: one failure is not
+  // proof of a link worth spending mutations on.
+  const previousConnectivityRef = useRef(connectivityState.status);
+  useEffect(() => {
+    const previous = previousConnectivityRef.current;
+    previousConnectivityRef.current = connectivityState.status;
+    if (connectivityState.status === 'online' && previous !== 'online') {
+      void replayQueue();
+    }
+  }, [connectivityState.status, replayQueue]);
+  useEffect(() => {
+    if (!offlineRef.current) void replayQueue();
+    // Mount-only: hydrated queue from a previous session.
+  }, [replayQueue]);
 
   const acknowledgePrices = useCallback((cart: CartListItem) => {
     const fingerprint = priceChangeFingerprint(cart);
@@ -345,11 +575,18 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       carts,
       cartsStatus,
       cartsError,
+      cartsFromCache,
       refreshCarts,
       applyCartResponse,
       cartCounts,
       cartTotal: cartBadgeCount(carts),
       addToCart,
+      mutateCart,
+      pendingCartMutations: cartQueue,
+      cartSyncConflicts,
+      dismissCartSyncConflicts,
+      checkoutDraft,
+      setCheckoutDraft,
       acknowledgedPrices,
       acknowledgePrices,
       checkoutAttempt,
@@ -372,10 +609,17 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       carts,
       cartsStatus,
       cartsError,
+      cartsFromCache,
       refreshCarts,
       applyCartResponse,
       cartCounts,
       addToCart,
+      mutateCart,
+      cartQueue,
+      cartSyncConflicts,
+      dismissCartSyncConflicts,
+      checkoutDraft,
+      setCheckoutDraft,
       acknowledgedPrices,
       acknowledgePrices,
       checkoutAttempt,

@@ -39,6 +39,7 @@ import {
 } from './push';
 import type { SessionStatus } from './routing';
 import { SessionRefreshCoordinator, type RefreshOutcome } from './session-refresh';
+import { clearOfflineData } from './persistent-store';
 import { tokenStore, type StoredSession } from './token-store';
 
 /**
@@ -203,6 +204,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // pruned server-side. Explicit logout unregisters first.
       pushCoordinator.reset();
       setPushPromptState(pushCoordinator.pushPromptState);
+      // Saved catalog/cart intent belongs to the departing
+      // customer; a shared phone must not leak it (T10.09).
+      void clearOfflineData().catch(() => undefined);
       setExistingAccountNotice(false);
       sessionRef.current = null;
       setAccessToken(null);
@@ -280,6 +284,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (auth: ApiSchema<'MobileAuthResponse'>, expectedRole?: AuthRole) => {
+      if (sessionRef.current !== null && sessionRef.current.user.id !== auth.user.id) {
+        void clearOfflineData().catch(() => undefined);
+      }
       const session: StoredSession = {
         accessToken: auth.accessToken,
         refreshToken: auth.refreshToken,

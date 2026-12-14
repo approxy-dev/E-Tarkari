@@ -9,6 +9,7 @@ import { GateScreen } from '../src/components/gate-screen';
 import { LanguagePickScreen } from '../src/components/language-pick';
 import { notificationRoute, type PushTap } from '../src/lib/account';
 import { AppProvider, useApp } from '../src/lib/app-provider';
+import { ConnectivityProvider } from '../src/lib/connectivity-provider';
 import {
   loadExpoNotificationsModule,
   subscribeNotificationTaps,
@@ -119,7 +120,9 @@ export default function RootLayout() {
     <ErrorBoundary>
       <SafeAreaProvider>
         <AppProvider>
-          <RootNavigator />
+          <ConnectivityProvider>
+            <RootNavigator />
+          </ConnectivityProvider>
         </AppProvider>
       </SafeAreaProvider>
     </ErrorBoundary>

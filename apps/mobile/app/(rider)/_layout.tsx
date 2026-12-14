@@ -1,4 +1,6 @@
 import { Stack } from 'expo-router';
+import { View } from 'react-native';
+import { OfflineBanner } from '../../src/components/offline-banner';
 import { useApp } from '../../src/lib/app-provider';
 import { RiderOpsProvider } from '../../src/lib/rider-ops-provider';
 import { RiderProvider } from '../../src/lib/rider-provider';
@@ -17,17 +19,20 @@ export default function RiderLayout() {
   return (
     <RiderProvider>
       <RiderOpsProvider>
-        <Stack
-          screenOptions={{
-            headerStyle: { backgroundColor: theme.primary },
-            headerTintColor: theme.onPrimary,
-            headerTitleStyle: { fontWeight: '600' },
-            contentStyle: { backgroundColor: theme.cream },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="onboarding" options={{ title: t('mobile.riderOnboardingTitle') }} />
-        </Stack>
+        <View style={{ flex: 1 }}>
+          <OfflineBanner />
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: theme.primary },
+              headerTintColor: theme.onPrimary,
+              headerTitleStyle: { fontWeight: '600' },
+              contentStyle: { backgroundColor: theme.cream },
+            }}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="onboarding" options={{ title: t('mobile.riderOnboardingTitle') }} />
+          </Stack>
+        </View>
       </RiderOpsProvider>
     </RiderProvider>
   );

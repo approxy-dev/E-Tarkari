@@ -16,6 +16,7 @@ import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import { formatCardMoney, localizedName, type FavoriteItem } from '../../../src/lib/discovery';
 import { theme } from '../../../src/lib/theme';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { usePagedList } from '../../../src/lib/use-paged-list';
 
 const PAGE_SIZE = 20;
@@ -39,6 +40,7 @@ export default function FavoritesScreen() {
         query: { ...(cursor ? { cursor } : {}), limit: PAGE_SIZE },
       }),
     locale,
+    { cacheKey: 'favorites' },
   );
 
   // Merge page ids into the shared heart state.
@@ -59,6 +61,7 @@ export default function FavoritesScreen() {
       <Notice
         notice={list.pageError === null ? null : { message: list.pageError.message, isError: true }}
       />
+      {list.state.status === 'ready' && list.state.fromCache ? <SavedDataNote /> : null}
     </View>
   );
 

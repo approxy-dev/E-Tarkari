@@ -1,6 +1,7 @@
 import { createApiClient, type ApiClient, type ApiFetch } from '@etarkari/shared/api-types';
 import Constants from 'expo-constants';
 import { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './api-base';
+import { reportRequestOutcome } from './connectivity-bus';
 import { bearerSessionFetch, type BearerSessionHooks } from './session-refresh';
 
 export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl };
@@ -78,12 +79,23 @@ export interface MobileApiClientOptions {
 export function createMobileApiClient(options: MobileApiClientOptions = {}): ApiClient {
   const fetchImpl: ApiFetch =
     options.fetch ??
-    ((url, init) =>
-      fetch(url, {
-        method: init.method,
-        headers: init.headers,
-        body: init.body,
-      }) as ReturnType<ApiFetch>);
+    (async (url, init) => {
+      // Connectivity inference (T10.09): any answered request —
+      // even a 500 — proves the link; only a transport throw
+      // counts toward offline. Outcomes carry no payload.
+      try {
+        const response = await fetch(url, {
+          method: init.method,
+          headers: init.headers,
+          body: init.body,
+        });
+        reportRequestOutcome('answered');
+        return response as Awaited<ReturnType<ApiFetch>>;
+      } catch (error) {
+        reportRequestOutcome('network-failure');
+        throw error;
+      }
+    });
   return createApiClient({
     baseUrl: normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()),
     credentials: 'omit',

@@ -10,6 +10,7 @@ import {
   StoreCard,
 } from '../../../src/components/discovery-ui';
 import { LocationBar } from '../../../src/components/location-bar';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -34,11 +35,15 @@ export default function CustomerHomeScreen() {
     'banners',
     () => getApiClient().operations.listPublicBanners(),
     locale,
+    {
+      cacheKey: 'banners',
+    },
   );
   const categories = useResource(
     'categories',
     () => getApiClient().operations.getCategoryTree(),
     locale,
+    { cacheKey: 'categories' },
   );
   const pinKey =
     location === null
@@ -51,6 +56,7 @@ export default function CustomerHomeScreen() {
         query: buildStoresQuery({ location, limit: 10 }),
       }),
     locale,
+    { cacheKey: `home-stores|${pinKey}` },
   );
 
   const refreshing = banners.refreshing || categories.refreshing || stores.refreshing;
@@ -108,6 +114,11 @@ export default function CustomerHomeScreen() {
       ) : null}
 
       <LocationBar onPress={() => router.push('/(customer)/location' as Href)} />
+      {(banners.state.status === 'ready' && banners.state.fromCache) ||
+      (categories.state.status === 'ready' && categories.state.fromCache) ||
+      (stores.state.status === 'ready' && stores.state.fromCache) ? (
+        <SavedDataNote />
+      ) : null}
 
       <Pressable
         accessibilityRole="button"

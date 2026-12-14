@@ -23,6 +23,7 @@ import {
   opsPollingFor,
   serverOffsetMs,
   shouldStream,
+  STREAM_RULES,
   streamerFailed,
   streamerOfferFix,
   streamerSent,
@@ -38,6 +39,14 @@ import {
   type StreamerState,
   type TodaySummary,
 } from './rider-ops';
+import { useConnectivity } from './connectivity-provider';
+import {
+  emptyLocationQueue,
+  enqueueLocationPoint,
+  isNetworkFailure,
+  locationFlushDecision,
+  type LocationQueue,
+} from './offline';
 import { useRider } from './rider-provider';
 
 /**
@@ -86,6 +95,8 @@ export interface SharingState {
   lastPingAtMs: number | null;
   /** GPS was expected but the last fix failed; manual area offered. */
   gpsProblem: boolean;
+  /** Location points saved on-device while offline (T10.09). */
+  queuedLocationCount: number;
 }
 
 export type OpsActionResult = { ok: true } | { ok: false; error: unknown };
@@ -155,10 +166,15 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
   const [today, setToday] = useState<OpsResource<TodaySummary>>(idleResource);
   const [completion, setCompletion] = useState<RiderDeliveryCompletion | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { offline, state: connectivityState } = useConnectivity();
+  const offlineRef = useRef(offline);
+  offlineRef.current = offline;
+  const locationQueueRef = useRef<LocationQueue>(emptyLocationQueue);
   const [sharing, setSharing] = useState<SharingState>({
     source: 'unknown',
     lastPingAtMs: null,
     gpsProblem: false,
+    queuedLocationCount: 0,
   });
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [appState, setAppState] = useState<string>(AppState.currentState ?? 'active');
@@ -391,7 +407,13 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
       setOffers(idleResource());
       setAvailable(idleResource());
       streamerRef.current = createStreamerState();
-      setSharing({ source: 'unknown', lastPingAtMs: null, gpsProblem: false });
+      locationQueueRef.current = emptyLocationQueue;
+      setSharing({
+        source: 'unknown',
+        lastPingAtMs: null,
+        gpsProblem: false,
+        queuedLocationCount: 0,
+      });
       sharingSourceRef.current = 'unknown';
     }
   }, [status]);
@@ -415,6 +437,16 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
 
   // ---- location streamer -------------------------------------------------------------
 
+  const queueLocationPoint = useCallback((pin: Pin) => {
+    locationQueueRef.current = enqueueLocationPoint(locationQueueRef.current, {
+      latitude: pin.latitude,
+      longitude: pin.longitude,
+      atMs: Date.now(),
+    });
+    const count = locationQueueRef.current.points.length;
+    setSharing((previous) => ({ ...previous, queuedLocationCount: count }));
+  }, []);
+
   const sendPing = useCallback(
     async (pin: Pin): Promise<boolean> => {
       if (pingInFlightRef.current) return false;
@@ -435,13 +467,51 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
           Date.now(),
           retryAfterOf(error),
         );
+        // Transport failure: the point is saved on-device
+        // (bounded queue, offline.ts) and the newest flushes on
+        // reconnect. Coordinates are never logged or persisted.
+        if (isNetworkFailure(error)) queueLocationPoint(pin);
         return false;
       } finally {
         pingInFlightRef.current = false;
       }
     },
-    [refreshProfile],
+    [queueLocationPoint, refreshProfile],
   );
+
+  // Reconnect flush (T10.09): send only the newest queued point,
+  // once the streamer's minimum interval allows — the ping
+  // endpoint keeps the current pin and gates history server-side,
+  // so replaying a trail would only walk the pin backwards.
+  const flushLocationQueue = useCallback(async (): Promise<void> => {
+    if (locationQueueRef.current.points.length === 0 || pingInFlightRef.current) return;
+    const mode = statusRef.current === 'busy' ? 'busy' : 'online';
+    const decision = locationFlushDecision(
+      locationQueueRef.current,
+      Date.now(),
+      streamerRef.current.lastSentAtMs,
+      STREAM_RULES[mode].minIntervalMs,
+    );
+    if (decision.send === null) return;
+    locationQueueRef.current = decision.queue;
+    setSharing((previous) => ({ ...previous, queuedLocationCount: 0 }));
+    const sent = await sendPing({
+      latitude: decision.send.latitude,
+      longitude: decision.send.longitude,
+    });
+    if (!sent && offlineRef.current) {
+      // sendPing already re-queued the point on transport failure.
+    }
+  }, [sendPing]);
+
+  const previousConnectivityRef = useRef(connectivityState.status);
+  useEffect(() => {
+    const previous = previousConnectivityRef.current;
+    previousConnectivityRef.current = connectivityState.status;
+    if (connectivityState.status === 'online' && previous !== 'online') {
+      void flushLocationQueue();
+    }
+  }, [connectivityState.status, flushLocationQueue]);
 
   const streaming = approved && shouldStream(status, appState);
 
@@ -471,6 +541,14 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
         const outcome = await locationProvider.currentPosition();
         if (cancelled) return;
         if (outcome.kind === 'available') {
+          if (offlineRef.current) {
+            // Declared offline: save the point, spend no request.
+            queueLocationPoint({
+              latitude: outcome.latitude,
+              longitude: outcome.longitude,
+            });
+            return;
+          }
           const decision = streamerOfferFix(
             streamerRef.current,
             { latitude: outcome.latitude, longitude: outcome.longitude },
@@ -486,6 +564,11 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
           if (decision.send !== null) await sendPing(decision.send);
         }
       } else if (source === 'manual') {
+        if (offlineRef.current) {
+          const pin = streamerRef.current.pending?.pin ?? streamerRef.current.lastSentPin;
+          if (pin !== null) queueLocationPoint(pin);
+          return;
+        }
         const decision = streamerTick(streamerRef.current, Date.now(), mode, 'manual');
         streamerRef.current = decision.state;
         if (decision.send !== null) await sendPing(decision.send);
@@ -499,7 +582,7 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [streaming, status, locationProvider, sendPing]);
+  }, [streaming, status, locationProvider, queueLocationPoint, sendPing]);
 
   const noteOnlinePin = useCallback(
     (pin: Pin, source: 'gps' | 'manual') => {
@@ -626,6 +709,13 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
   const verifyCode = useCallback(
     (orderId: string, code: string) =>
       runAction('verify', async () => {
+        if (offlineRef.current) {
+          // Never queued, never auto-retried (offline.ts
+          // never-queue): the code is checked only with a live
+          // connection, so no lockout attempt is spent offline.
+          // The UI maps this marker to riderCodeNeedsConnection.
+          throw new Error('offline-verify');
+        }
         try {
           // The code travels once, in this call only; it is never
           // stored in state, logged or persisted.

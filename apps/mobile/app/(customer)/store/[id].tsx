@@ -12,6 +12,7 @@ import {
   RemoteImage,
   SearchField,
 } from '../../../src/components/discovery-ui';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -66,11 +67,13 @@ export default function StoreScreen() {
     `store|${storeId}`,
     () => getApiClient().operations.getStoreById({ path: { id: storeId } }),
     locale,
+    { cacheKey: `store|${storeId}` },
   );
   const categories = useResource(
     'categories',
     () => getApiClient().operations.getCategoryTree(),
     locale,
+    { cacheKey: 'categories' },
   );
   const catalog = usePagedList(
     catalogSignature(storeId, filter),
@@ -80,6 +83,9 @@ export default function StoreScreen() {
         query: buildCatalogQuery(filter, cursor, PAGE_SIZE),
       }),
     locale,
+    // Only the unfiltered first page is the saved catalog;
+    // search/filter results are never served from cache.
+    filter.query === '' && filter.categoryId === null ? { cacheKey: `catalog|${storeId}` } : {},
   );
 
   const filtered = filter.query !== '' || filter.categoryId !== null;
@@ -97,6 +103,10 @@ export default function StoreScreen() {
           error={store.state.error}
           onRetry={store.reload}
         />
+      ) : null}
+      {(store.state.status === 'ready' && store.state.fromCache) ||
+      (catalog.state.status === 'ready' && catalog.state.fromCache) ? (
+        <SavedDataNote />
       ) : null}
       {store.state.status === 'ready' ? (
         <View style={styles.storeHeader}>

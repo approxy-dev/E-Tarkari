@@ -18,6 +18,7 @@ import {
   LoadingState,
   Notice,
 } from '../../src/components/discovery-ui';
+import { SavedDataNote } from '../../src/components/offline-banner';
 import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from '../../src/components/ui';
 import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
@@ -51,7 +52,14 @@ import {
   type QuoteInputs,
   type QuoteState,
 } from '../../src/lib/checkout';
+import { useConnectivity } from '../../src/lib/connectivity-provider';
 import { useCustomer } from '../../src/lib/customer-provider';
+import {
+  isNetworkFailure,
+  judgeDraftOnReconnect,
+  queueableBlockers,
+  type CheckoutDraft,
+} from '../../src/lib/offline';
 import { formatCardMoney, formatDistanceValue, localizedName } from '../../src/lib/discovery';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
 import { theme } from '../../src/lib/theme';
@@ -81,6 +89,7 @@ export default function CheckoutScreen() {
     carts,
     cartsStatus,
     cartsError,
+    cartsFromCache,
     refreshCarts,
     location,
     acknowledgedPrices,
@@ -88,7 +97,11 @@ export default function CheckoutScreen() {
     checkoutAttempt,
     setCheckoutAttempt,
     setLastPlacement,
+    checkoutDraft,
+    setCheckoutDraft,
+    pendingCartMutations,
   } = useCustomer();
+  const { offline } = useConnectivity();
 
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(params.storeId ?? null);
   const [addresses, setAddresses] = useState<Address[] | null>(null);
@@ -240,6 +253,67 @@ export default function CheckoutScreen() {
       : [];
   const freshQuote = quoteInputs !== null && quoteIsFresh(quoteState, quoteInputs) ? quote : null;
 
+  // Queue-and-confirm draft (T10.09): restore its fields once so
+  // the re-quote judges exactly the saved order, and keep the
+  // checkout attempt bound to the draft's idempotency key.
+  const restoredDraftRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (checkoutDraft === null) return;
+    if (restoredDraftRef.current === checkoutDraft.idempotencyKey) return;
+    restoredDraftRef.current = checkoutDraft.idempotencyKey;
+    setSelectedStoreId(checkoutDraft.storeId);
+    setAddressId(checkoutDraft.addressId);
+    setAppliedCode(checkoutDraft.offerCode);
+    setOfferInput(checkoutDraft.offerCode ?? '');
+    setInstructions(checkoutDraft.deliveryInstructions);
+    setPaymentMethod(checkoutDraft.paymentMethod);
+    setPaymentTouched(true);
+    attemptRef.current = {
+      key: checkoutDraft.idempotencyKey,
+      fingerprint: checkoutDraft.fingerprint,
+    };
+    setCheckoutAttempt(attemptRef.current);
+  }, [checkoutDraft, setCheckoutAttempt]);
+
+  const pendingForStore =
+    cart === null
+      ? 0
+      : pendingCartMutations.filter((mutation) => mutation.storeId === cart.storeId).length;
+
+  const currentFingerprint =
+    cart !== null && cart.cart !== null && addressId !== null
+      ? orderFingerprint({
+          storeId: cart.storeId,
+          cartId: cart.cart.id,
+          lines: cart.items.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
+          addressId,
+          offerCode: appliedCode,
+          paymentMethod,
+          deliveryInstructions: instructions,
+        })
+      : null;
+
+  const draftJudgement =
+    checkoutDraft !== null && !offline && pendingForStore === 0 && freshQuote !== null
+      ? judgeDraftOnReconnect(checkoutDraft, currentFingerprint, freshQuote.total, Date.now())
+      : null;
+
+  // A draft whose cart moved (or that aged out) is discarded
+  // loudly, never placed under a silently re-minted key.
+  useEffect(() => {
+    if (draftJudgement === null || draftJudgement.kind === 'confirm') return;
+    setCheckoutDraft(null);
+    restoredDraftRef.current = null;
+    setNotice({
+      message: t(
+        draftJudgement.kind === 'expired'
+          ? 'mobile.checkoutDraftExpired'
+          : 'mobile.checkoutDraftCartChanged',
+      ),
+      isError: true,
+    });
+  }, [draftJudgement, setCheckoutDraft, t]);
+
   const saveAddress = async () => {
     if (addressForm === null || savingAddress) return;
     const judgement = judgeAddressForm(addressForm.values);
@@ -285,8 +359,50 @@ export default function CheckoutScreen() {
     }
   };
 
+  const saveDraft = (attempt: { key: string; fingerprint: string }) => {
+    if (cart === null || cart.cart === null || addressId === null) return;
+    const draft: CheckoutDraft = {
+      storeId: cart.storeId,
+      cartId: cart.cart.id,
+      addressId,
+      offerCode: appliedCode,
+      paymentMethod,
+      deliveryInstructions: instructions.trim(),
+      idempotencyKey: attempt.key,
+      fingerprint: attempt.fingerprint,
+      quotedTotal: quote?.total ?? null,
+      createdAtMs: Date.now(),
+    };
+    restoredDraftRef.current = draft.idempotencyKey;
+    setCheckoutDraft(draft);
+  };
+
   const place = async () => {
     if (placingRef.current || cart === null || cart.cart === null || addressId === null) return;
+    if (pendingForStore > 0) return;
+    if (offline) {
+      // Queue-and-confirm: nothing is sent while offline. The
+      // draft carries the attempt key minted below, so the
+      // eventual confirm can only ever replay/create one order.
+      if (!queueableBlockers(blockers)) return;
+      const fingerprint = orderFingerprint({
+        storeId: cart.storeId,
+        cartId: cart.cart.id,
+        lines: cart.items.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
+        addressId,
+        offerCode: appliedCode,
+        paymentMethod,
+        deliveryInstructions: instructions,
+      });
+      const attempt = attemptFor(attemptRef.current, fingerprint, () =>
+        mintIdempotencyKey(randomUuid),
+      );
+      attemptRef.current = attempt;
+      setCheckoutAttempt(attempt);
+      saveDraft(attempt);
+      setPlaceError(null);
+      return;
+    }
     if (blockers.length > 0) return;
     placingRef.current = true;
     setPlacing(true);
@@ -318,6 +434,8 @@ export default function CheckoutScreen() {
       });
       attemptRef.current = null;
       setCheckoutAttempt(null);
+      setCheckoutDraft(null);
+      restoredDraftRef.current = null;
       setLastPlacement(order);
       await refreshCarts().catch(() => undefined);
       router.replace(`/(customer)/confirmation/${order.id}` as Href);
@@ -327,13 +445,31 @@ export default function CheckoutScreen() {
       void requestPushPermission('first-order').catch(() => undefined);
     } catch (error) {
       const rendered = renderApiError(error, locale);
+      if (isNetworkFailure(error)) {
+        // Outcome unknown: the order may have landed. Save the
+        // draft with the SAME key — confirming after reconnect
+        // replays that order instead of creating a duplicate.
+        saveDraft(attempt);
+        setPlaceError(null);
+        return;
+      }
       setPlaceError(rendered);
       if (rendered.code === 'IDEMPOTENCY_CONFLICT') {
         // The key already placed a different order; only a fresh
-        // key can place this one.
+        // key can place this one. A saved draft gets the rotated
+        // key and still needs an explicit confirm.
         attempt = rotateAttempt(fingerprint, mint);
         attemptRef.current = attempt;
         setCheckoutAttempt(attempt);
+        if (checkoutDraft !== null) {
+          setCheckoutDraft({
+            ...checkoutDraft,
+            idempotencyKey: attempt.key,
+            fingerprint: attempt.fingerprint,
+            quotedTotal: quote?.total ?? checkoutDraft.quotedTotal,
+          });
+          restoredDraftRef.current = attempt.key;
+        }
       }
       if (rendered.code === 'MAINTENANCE_MODE' || rendered.code === 'PAYMENT_METHOD_UNAVAILABLE') {
         void loadConfig();
@@ -383,6 +519,19 @@ export default function CheckoutScreen() {
     return (
       <View style={styles.screen}>
         <View style={styles.body}>
+          {checkoutDraft !== null ? (
+            <Card>
+              <CardTitle title={t('mobile.checkoutQueuedTitle')} />
+              <Text style={styles.note}>{t('mobile.checkoutDraftCartChanged')}</Text>
+              <SecondaryButton
+                label={t('mobile.checkoutDiscardDraft')}
+                onPress={() => {
+                  setCheckoutDraft(null);
+                  restoredDraftRef.current = null;
+                }}
+              />
+            </Card>
+          ) : null}
           <EmptyState
             title={t('web.checkout.emptyTitle')}
             body={t('web.checkout.emptyDescription')}
@@ -416,7 +565,44 @@ export default function CheckoutScreen() {
         {t('web.checkout.title')}
       </Text>
       <Notice notice={notice} />
+      {cartsFromCache ? <SavedDataNote /> : null}
       {placeError !== null ? <ErrorBanner message={placeError.message} /> : null}
+      {checkoutDraft !== null ? (
+        <Card>
+          <CardTitle
+            title={t(offline ? 'mobile.checkoutQueuedTitle' : 'mobile.checkoutConfirmTitle')}
+          />
+          <Text style={styles.note}>
+            {t(offline ? 'mobile.checkoutQueuedBody' : 'mobile.checkoutConfirmBody')}
+          </Text>
+          {draftJudgement?.kind === 'confirm' && draftJudgement.totalsChanged ? (
+            <Text style={styles.warning} accessibilityRole="alert">
+              {t('mobile.checkoutTotalsChanged', {
+                was: formatCardMoney(checkoutDraft.quotedTotal ?? '0.00', locale),
+                now: formatCardMoney(freshQuote?.total ?? '0.00', locale),
+              })}
+            </Text>
+          ) : null}
+          {pendingForStore > 0 ? (
+            <Text style={styles.note}>{t('mobile.checkoutPendingCartSync')}</Text>
+          ) : null}
+          {!offline ? (
+            <PrimaryButton
+              label={placing ? t('web.checkout.placing') : t('mobile.checkoutConfirmPlace')}
+              onPress={() => void place()}
+              disabled={blockers.length > 0 || pendingForStore > 0}
+              busy={placing}
+            />
+          ) : null}
+          <SecondaryButton
+            label={t('mobile.checkoutDiscardDraft')}
+            onPress={() => {
+              setCheckoutDraft(null);
+              restoredDraftRef.current = null;
+            }}
+          />
+        </Card>
+      ) : null}
       {config !== null && config.maintenance ? (
         <Card>
           <CardTitle title={t('web.checkout.maintenanceTitle')} />
@@ -701,20 +887,29 @@ export default function CheckoutScreen() {
           </View>
         ) : null}
 
-        <PrimaryButton
-          label={
-            placing
-              ? t('web.checkout.placing')
-              : freshQuote?.total != null
-                ? t('web.checkout.placeTotal', {
-                    total: formatCardMoney(freshQuote.total, locale),
-                  })
-                : t('web.checkout.placeOrder')
-          }
-          onPress={() => void place()}
-          disabled={blockers.length > 0}
-          busy={placing}
-        />
+        {checkoutDraft === null ? (
+          <PrimaryButton
+            label={
+              placing
+                ? t('web.checkout.placing')
+                : offline
+                  ? t('mobile.checkoutSaveOffline')
+                  : freshQuote?.total != null
+                    ? t('web.checkout.placeTotal', {
+                        total: formatCardMoney(freshQuote.total, locale),
+                      })
+                    : t('web.checkout.placeOrder')
+            }
+            onPress={() => void place()}
+            disabled={
+              pendingForStore > 0 || (offline ? !queueableBlockers(blockers) : blockers.length > 0)
+            }
+            busy={placing}
+          />
+        ) : null}
+        {pendingForStore > 0 && checkoutDraft === null ? (
+          <Text style={styles.note}>{t('mobile.checkoutPendingCartSync')}</Text>
+        ) : null}
         <SecondaryButton
           label={t('web.checkout.backToCart')}
           onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
