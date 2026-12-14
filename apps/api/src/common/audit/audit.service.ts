@@ -446,6 +446,24 @@ export const AUDIT_ACTIONS = {
    * the comment text itself.
    */
   reviewCreate: 'review.create',
+  /**
+   * A rider profile change the DB trigger does not already audit
+   * (T6.01). `trg_audit_riders_i` snapshots every INSERT as
+   * `riders.insert` (entity `riders`, citizenship/license enc+hash
+   * redacted), so there is deliberately no `rider.onboard` — the
+   * `store.create`/`offer.create` precedent (roadmap §3 rule 8).
+   * `trg_audit_riders_u` fires on kyc_status / commission / bonus /
+   * license_expiry / vehicle_number changes as `riders.update`, so a
+   * PATCH writes `rider.update` only when none of those moved.
+   * Document attach/replace always writes it: `rider_documents` has
+   * no trigger, and when the attach also resets KYC the trigger row
+   * beside it carries the status diff while this row carries the
+   * document type (the `store.approve` pairing). Data: changed field
+   * names / document type, whether KYC was reset — never a
+   * citizenship/license number (not even masked), address, home
+   * location or a document file key.
+   */
+  riderUpdate: 'rider.update',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -456,7 +474,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
  * T3.03, `category` at T3.05, `product` at T3.06, `variant` at
  * T3.07, `batch` at T3.09, `offer` at T4.06, `order` at T4.07,
  * `payment` at T5.02, `refund` at T5.05, `return` at T5.06,
- * `review` at T5.08). Note the DB triggers write entity_type
+ * `review` at T5.08, `rider` at T6.01). Note the DB triggers write entity_type
  * as the table name (`stores`, `product_variants`) for their rows;
  * API-written events use the singular (`store`, `variant`).
  */
@@ -475,7 +493,8 @@ export type AuditEntityType =
   | 'payment'
   | 'refund'
   | 'return'
-  | 'review';
+  | 'review'
+  | 'rider';
 
 export interface AuditEvent {
   /** Who acted. Null only where there is genuinely no actor (a reuse attempt we cannot attribute). */

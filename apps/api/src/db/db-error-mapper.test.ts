@@ -404,6 +404,34 @@ describe('mapDbError', () => {
     );
   });
 
+  it('maps rider KYC prose and onboarding constraints (T6.01)', () => {
+    // enforce_order_transition / guard_rider_assignment (0001)
+    // sentences, verbatim — one test per message.
+    const prose: Array<[string, string]> = [
+      ['rider is not KYC-approved', 'KYC_REQUIRED'],
+      ['rider is not available (must be KYC-approved and online)', 'KYC_REQUIRED'],
+      // assert_user_role on riders.user_id (the onboarding backstop
+      // behind the rider-role guard).
+      ['riders.user_id must reference a rider user', 'ROLE_MISMATCH'],
+    ];
+    for (const [message, code] of prose) {
+      expect(mapDbError({ code: 'P0001', message }).code, message).toBe(code);
+    }
+    const constraints: Array<[string, string, string]> = [
+      ['23505', 'riders_citizenship_no_hash_key', 'CITIZENSHIP_TAKEN'],
+      ['23505', 'riders_license_no_hash_key', 'DRIVING_LICENSE_TAKEN'],
+      ['23505', 'riders_vehicle_number_key', 'VEHICLE_NUMBER_TAKEN'],
+      ['23505', 'riders_user_id_key', 'RIDER_ALREADY_ONBOARDED'],
+      ['23514', 'chk_online_requires_kyc', 'KYC_REQUIRED'],
+      ['23514', 'chk_online_has_location', 'VALIDATION_ERROR'],
+      ['23514', 'riders_rider_commission_rate_check', 'VALIDATION_ERROR'],
+      ['23505', 'rider_documents_rider_id_doc_type_key', 'VALIDATION_ERROR'],
+    ];
+    for (const [sqlstate, constraint, code] of constraints) {
+      expect(mapDbError({ code: sqlstate, constraint }).code, constraint).toBe(code);
+    }
+  });
+
   it('marks serialization and deadlock as retryable', () => {
     expect(mapDbError({ code: '40001', message: 'could not serialize access' }).retryable).toBe(
       true,

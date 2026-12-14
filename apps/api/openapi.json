@@ -77,6 +77,10 @@
       "description": "Store and platform offers, approval and the public list."
     },
     {
+      "name": "riders",
+      "description": "Rider onboarding, KYC profile and documents."
+    },
+    {
       "name": "auth",
       "description": "Customer/rider OTP authentication and console password/TOTP authentication."
     }
@@ -152,7 +156,11 @@
     "REFUND_STATUS_CONFLICT": 409,
     "RETURN_NOT_ELIGIBLE": 422,
     "RETURN_STATUS_CONFLICT": 409,
-    "REVIEW_ALREADY_EXISTS": 409
+    "REVIEW_ALREADY_EXISTS": 409,
+    "CITIZENSHIP_TAKEN": 409,
+    "DRIVING_LICENSE_TAKEN": 409,
+    "VEHICLE_NUMBER_TAKEN": 409,
+    "RIDER_ALREADY_ONBOARDED": 409
   },
   "components": {
     "securitySchemes": {
@@ -811,6 +819,21 @@
         },
         "additionalProperties": false,
         "description": "Approve a `pending` store, reinstate a `suspended` one, or reopen a `closed` one. Sets `approvedBy`/`approvedAt` to the acting admin and now; the store stays closed (`isOpen` false) until the owner opens it. Approving an already-`approved` store is 409 `STORE_STATUS_CONFLICT`. The body may be empty; `reason` is optional here and recorded in the audit log when sent."
+      },
+      "AttachRiderDocumentBody": {
+        "type": "object",
+        "properties": {
+          "uploadId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A confirmed `rider_document` upload owned by the caller (upload and confirm through `/me/uploads` first). Another user’s upload, an unconfirmed one, or a different purpose is refused with the same 422."
+          }
+        },
+        "required": [
+          "uploadId"
+        ],
+        "additionalProperties": false,
+        "description": "Attach (or replace) the document of the docType in the path. Replace semantics: one document per docType, the new upload supersedes the old and its review status resets to `pending`."
       },
       "BatchListQuery": {
         "type": "object",
@@ -3258,6 +3281,78 @@
         "additionalProperties": false,
         "description": "Review a delivered order. One review per order; a second is 409 `REVIEW_ALREADY_EXISTS`, never an edit."
       },
+      "CreateRiderBody": {
+        "type": "object",
+        "properties": {
+          "addressText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": 26.3,
+            "maximum": 30.5,
+            "description": "Home latitude, within Nepal (26.3 to 30.5).",
+            "example": 28.687
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": 80,
+            "maximum": 88.3,
+            "description": "Home longitude, within Nepal (80 to 88.3).",
+            "example": 80.589
+          },
+          "citizenshipNumber": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 40,
+            "description": "Citizenship number as printed on the document. Spaces and hyphens are allowed and ignored. Stored encrypted; never returned — responses carry only the masked last four digits."
+          },
+          "licenseNumber": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 40,
+            "description": "Driving license number as printed on the document. Spaces and hyphens are allowed and ignored. Stored encrypted; never returned — responses carry only the masked last four digits."
+          },
+          "licenseExpiry": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Driving license expiry date, `YYYY-MM-DD`. Must be in the future (Asia/Kathmandu) at onboarding and on every change.",
+            "example": "2028-01-15"
+          },
+          "vehicleType": {
+            "type": "string",
+            "enum": [
+              "bicycle",
+              "motorcycle",
+              "scooter",
+              "electric_bike"
+            ],
+            "description": "Vehicle the rider delivers with.",
+            "example": "motorcycle"
+          },
+          "vehicleNumber": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40,
+            "description": "Vehicle registration number as printed on the plate. Spaces and hyphens are allowed and ignored; the canonical compact form is stored and returned. Required for every vehicle type (the schema column is NOT NULL UNIQUE) — bicycle riders enter a frame or other identifying number.",
+            "example": "SU1PA1111"
+          }
+        },
+        "required": [
+          "addressText",
+          "latitude",
+          "longitude",
+          "citizenshipNumber",
+          "licenseNumber",
+          "licenseExpiry",
+          "vehicleType",
+          "vehicleNumber"
+        ],
+        "additionalProperties": false,
+        "description": "Onboard as a rider. The account must already hold the rider role (chosen at OTP signup, T2.12); onboarding creates the KYC profile in `pending`. Documents attach afterwards, one per docType."
+      },
       "CreateStoreBody": {
         "type": "object",
         "properties": {
@@ -3996,7 +4091,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS."
+            "description": "Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED."
           },
           "messageKey": {
             "type": "string",
@@ -8714,6 +8809,180 @@
         "additionalProperties": false,
         "description": "Review list query: newest first."
       },
+      "RiderDocument": {
+        "type": "object",
+        "properties": {
+          "docType": {
+            "type": "string",
+            "enum": [
+              "nid_front",
+              "nid_back",
+              "license",
+              "vehicle_registration",
+              "selfie"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "description": "Per-document review status; `pending` until an admin reviews (T6.02)."
+          },
+          "uploadId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The confirmed `rider_document` upload holding the bytes, downloadable by the owner or an admin through `/me/uploads/:id/download`. Null only if the upload row is gone. There is no public URL."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp of the current attachment."
+          }
+        },
+        "required": [
+          "docType",
+          "status",
+          "uploadId",
+          "createdAt"
+        ],
+        "description": "One attached KYC document. Private: no file key, no public URL.",
+        "additionalProperties": false
+      },
+      "RiderProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider profile id (distinct from the user id)."
+          },
+          "addressText": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Home latitude."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Home longitude."
+          },
+          "citizenshipNumberMasked": {
+            "type": "string",
+            "description": "Citizenship number, masked to the last four: `****1234`. Never the full number."
+          },
+          "licenseNumberMasked": {
+            "type": "string",
+            "description": "License number, masked to the last four: `****1234`. Never the full number."
+          },
+          "licenseExpiry": {
+            "type": "string",
+            "description": "License expiry date, `YYYY-MM-DD`."
+          },
+          "vehicleType": {
+            "type": "string",
+            "enum": [
+              "bicycle",
+              "motorcycle",
+              "scooter",
+              "electric_bike"
+            ]
+          },
+          "vehicleNumber": {
+            "type": "string",
+            "description": "Canonical compact vehicle number."
+          },
+          "kycStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "description": "`pending` at onboarding; only `approved` riders may go online."
+          },
+          "kycRejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why KYC was rejected, when it was; cleared on resubmission."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "offline",
+              "online",
+              "busy"
+            ],
+            "description": "Availability: `offline` until T6.03."
+          },
+          "riderCommissionRate": {
+            "type": "string",
+            "description": "Percentage of the delivery fee the rider keeps, decimal string. Seeded from `default_rider_commission_pct` at onboarding; admin-edited only (T6.02)."
+          },
+          "perDeliveryBonus": {
+            "type": "string",
+            "description": "Flat per-delivery bonus in NPR, decimal string."
+          },
+          "ratingAvg": {
+            "type": "string",
+            "description": "Maintained review average, decimal string."
+          },
+          "ratingCount": {
+            "type": "integer"
+          },
+          "totalDeliveries": {
+            "type": "integer"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderDocument"
+            },
+            "description": "Attached KYC documents, at most one per docType."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "ISO 8601 timestamp."
+          }
+        },
+        "required": [
+          "id",
+          "addressText",
+          "latitude",
+          "longitude",
+          "citizenshipNumberMasked",
+          "licenseNumberMasked",
+          "licenseExpiry",
+          "vehicleType",
+          "vehicleNumber",
+          "kycStatus",
+          "kycRejectionReason",
+          "status",
+          "riderCommissionRate",
+          "perDeliveryBonus",
+          "ratingAvg",
+          "ratingCount",
+          "totalDeliveries",
+          "documents",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "The caller’s rider profile. Identity numbers are masked last-4 only.",
+        "additionalProperties": false
+      },
       "StalePendingRefund": {
         "type": "object",
         "properties": {
@@ -10454,6 +10723,68 @@
         },
         "additionalProperties": false,
         "description": "Partial profile update. At least one field is required. The phone number and role cannot be changed here."
+      },
+      "UpdateRiderBody": {
+        "type": "object",
+        "properties": {
+          "addressText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": 26.3,
+            "maximum": 30.5,
+            "description": "Home latitude, within Nepal (26.3 to 30.5).",
+            "example": 28.687
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": 80,
+            "maximum": 88.3,
+            "description": "Home longitude, within Nepal (80 to 88.3).",
+            "example": 80.589
+          },
+          "citizenshipNumber": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 40,
+            "description": "Citizenship number as printed on the document. Spaces and hyphens are allowed and ignored. Stored encrypted; never returned — responses carry only the masked last four digits."
+          },
+          "licenseNumber": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 40,
+            "description": "Driving license number as printed on the document. Spaces and hyphens are allowed and ignored. Stored encrypted; never returned — responses carry only the masked last four digits."
+          },
+          "licenseExpiry": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Driving license expiry date, `YYYY-MM-DD`. Must be in the future (Asia/Kathmandu) at onboarding and on every change.",
+            "example": "2028-01-15"
+          },
+          "vehicleType": {
+            "type": "string",
+            "enum": [
+              "bicycle",
+              "motorcycle",
+              "scooter",
+              "electric_bike"
+            ],
+            "description": "Vehicle the rider delivers with.",
+            "example": "motorcycle"
+          },
+          "vehicleNumber": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40,
+            "description": "Vehicle registration number as printed on the plate. Spaces and hyphens are allowed and ignored; the canonical compact form is stored and returned. Required for every vehicle type (the schema column is NOT NULL UNIQUE) — bicycle riders enter a frame or other identifying number.",
+            "example": "SU1PA1111"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Partial rider-profile update. At least one field is required; `latitude` and `longitude` move together. Changing an identity number re-encrypts and re-hashes it (duplicates still 409). Changing identity/vehicle/license fields — or replacing a document — after KYC approval returns the profile to `pending` and forces the rider offline until re-approved; address/home changes do not. Commission and KYC status are not editable here."
       },
       "UpdateStoreBody": {
         "type": "object",
@@ -29662,6 +29993,471 @@
           },
           "404": {
             "description": "`NOT_FOUND`: no public store with that id (pending, suspended, closed and deleted stores included).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider": {
+      "post": {
+        "operationId": "onboardRider",
+        "summary": "Onboard as a rider (create the KYC profile)",
+        "description": "Rider role only (chosen at OTP signup; onboarding does not grant the role, so other roles are 403). Creates the profile in KYC `pending`, `offline`, commission seeded from `default_rider_commission_pct`. Citizenship and license numbers are stored AES-256-GCM encrypted with HMAC duplicate hashes and are never returned — the answer carries masked last-4 only. A number already registered to another rider is that field’s 409 (`CITIZENSHIP_TAKEN` / `DRIVING_LICENSE_TAKEN` / `VEHICLE_NUMBER_TAKEN`) without revealing the holder; a second onboarding is 409 `RIDER_ALREADY_ONBOARDED` (PATCH instead). Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new rider profile, KYC pending, numbers masked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CITIZENSHIP_TAKEN`, `DRIVING_LICENSE_TAKEN`, `VEHICLE_NUMBER_TAKEN` or `RIDER_ALREADY_ONBOARDED`. Nothing was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMyRiderProfile",
+        "summary": "Read my rider profile",
+        "description": "Rider role only. The profile with KYC status, rejection reason, masked identity numbers and attached documents (status + upload id; documents are private and have no public URL). Before onboarding this is 404.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rider profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMyRiderProfile",
+        "summary": "Update my rider profile",
+        "description": "Rider role only; 404 before onboarding. Partial update — `latitude`/`longitude` move together. Identity-number changes re-encrypt and re-hash (duplicates are the same field 409s; keeping your own number is fine). Changing identity, vehicle or license fields after KYC approval/rejection/expiry returns KYC to `pending` and forces the rider offline until re-approved; address/home changes do not. Commission and KYC status are not editable here. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRiderBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated rider profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CITIZENSHIP_TAKEN`, `DRIVING_LICENSE_TAKEN` or `VEHICLE_NUMBER_TAKEN`. Nothing changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/rider/documents/{docType}": {
+      "put": {
+        "operationId": "attachRiderDocument",
+        "summary": "Attach or replace a KYC document",
+        "description": "Rider role only; 404 before onboarding. The body names a confirmed `rider_document` upload owned by the caller (upload and confirm through `/me/uploads` first); another user’s upload, an unconfirmed one or a different purpose is the same 422. One document per docType: attaching again replaces it and resets that document’s review status to `pending` — and, on a non-pending profile, returns KYC to `pending` and forces the rider offline. Re-attaching the upload already attached is a no-op. Documents are private: no public URL exists; bytes download through `/me/uploads/:id/download` (owner/admin, audited). Answers the whole profile. Cookie-authenticated callers must send the CSRF header.",
+        "tags": [
+          "riders"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "nid_front",
+                "nid_back",
+                "license",
+                "vehicle_registration",
+                "selfie"
+              ],
+              "description": "Which KYC document this is; one per type."
+            },
+            "required": true,
+            "description": "Which KYC document this is; one per type.",
+            "name": "docType",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachRiderDocumentBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rider profile with the document attached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: this rider account has not onboarded yet.",
             "content": {
               "application/json": {
                 "schema": {

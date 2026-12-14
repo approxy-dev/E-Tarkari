@@ -112,6 +112,18 @@ export const ERROR_CODES = [
   // order is not delivered yet) so the client can show the
   // existing review instead of a state error.
   'REVIEW_ALREADY_EXISTS',
+
+  // ---- Phase 6: rider, delivery, payouts (T6.01) -------------------------
+  // Rider onboarding collisions (T6.01): the citizenship/license HMAC
+  // hash uniques and the vehicle-number unique, each its own 409 like
+  // PHONE_TAKEN so the client can point at the field — the answer names
+  // the field, never the rider who already holds the value. A second
+  // onboarding for the same account is its own conflict (PATCH is the
+  // edit path). KYC_REQUIRED already existed above (403).
+  'CITIZENSHIP_TAKEN',
+  'DRIVING_LICENSE_TAKEN',
+  'VEHICLE_NUMBER_TAKEN',
+  'RIDER_ALREADY_ONBOARDED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -270,6 +282,12 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   // T5.08: a second review of one order collides with the review
   // already there — 409 like the other *_TAKEN collisions.
   REVIEW_ALREADY_EXISTS: 409,
+  // T6.01: onboarding collisions with existing state, 409 like
+  // PHONE_TAKEN/SLUG_TAKEN.
+  CITIZENSHIP_TAKEN: 409,
+  DRIVING_LICENSE_TAKEN: 409,
+  VEHICLE_NUMBER_TAKEN: 409,
+  RIDER_ALREADY_ONBOARDED: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

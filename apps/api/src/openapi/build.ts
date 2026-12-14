@@ -27,6 +27,7 @@ import { registerRefundsPaths } from './paths/refunds.paths.js';
 import { registerPaymentsReportPaths } from './paths/payments-report.paths.js';
 import { registerReturnsPaths } from './paths/returns.paths.js';
 import { registerReviewsPaths } from './paths/reviews.paths.js';
+import { registerRiderPaths } from './paths/rider.paths.js';
 import { registry } from './registry.js';
 import { ERROR_CODE_TABLE } from './schemas/common.schema.js';
 // Importing these modules is what registers their schemas in the one registry.
@@ -59,6 +60,7 @@ import './schemas/refunds.schema.js';
 import './schemas/payments-report.schema.js';
 import './schemas/returns.schema.js';
 import './schemas/reviews.schema.js';
+import './schemas/rider.schema.js';
 
 /**
  * Builds the OpenAPI document from the Zod schemas.
@@ -123,6 +125,7 @@ function ensurePathsRegistered(): void {
   registerPaymentsReportPaths(registry);
   registerReturnsPaths(registry);
   registerReviewsPaths(registry);
+  registerRiderPaths(registry);
   pathsRegistered = true;
 }
 
@@ -167,6 +170,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       { name: 'cart', description: 'The customer’s cart, one active cart per store.' },
       { name: 'checkout', description: 'Advisory checkout quotes and order placement.' },
       { name: 'offers', description: 'Store and platform offers, approval and the public list.' },
+      { name: 'riders', description: 'Rider onboarding, KYC profile and documents.' },
       {
         name: 'auth',
         description: 'Customer/rider OTP authentication and console password/TOTP authentication.',

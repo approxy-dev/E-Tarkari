@@ -121,7 +121,8 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/quantity of .* must be a multiple of/i, 'QTY_STEP_INVALID'],
   // fill_order_item liveness: '% is not available' (the product
   // name). 'store is not available' matched above, earlier;
-  // 'rider is not available …' is Phase 6's and excluded.
+  // 'rider is not available …' is Phase 6's (mapped to
+  // KYC_REQUIRED in the T6.01 block below) and excluded here.
   [/^(?!rider\b).* is not available$/i, 'ITEM_UNAVAILABLE'],
   [/variant .* not found/i, 'NOT_FOUND'],
   // orders_derive_total placement gates.
@@ -216,6 +217,19 @@ const MESSAGE_PREFIX_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   [/order had no rider to rate/i, 'VALIDATION_ERROR'],
   [/review must be written by the order's customer/i, 'NOT_FOUND'],
   [/(?:store|rider) rating is maintained by reviews/i, 'VALIDATION_ERROR'],
+
+  // ---- Phase 6: rider prose (T6.01, G3) ---------------------------------
+  // enforce_order_transition's rider gate and guard_rider_assignment
+  // (0001), verbatim. The KYC helper pre-checks and answers
+  // KYC_REQUIRED first (T6.02/T6.03); these rows are the backstops
+  // behind a KYC status flipped mid-transaction, and must answer the
+  // same code, not a 500. 'rider is not available …' must precede
+  // the ITEM_UNAVAILABLE row above in spirit — that row already
+  // excludes a leading 'rider', so the patterns cannot overlap.
+  // Assignment/order-waiting prose ('order % is not waiting for a
+  // rider', 'the offer has expired') is T6.04's, with its code.
+  [/rider is not KYC-approved/i, 'KYC_REQUIRED'],
+  [/rider is not available \(must be KYC-approved and online\)/i, 'KYC_REQUIRED'],
 ];
 
 /**
@@ -314,6 +328,22 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
   // bound CHECKs are validation backstops behind the schema.
   [/reviews_order_id_key/i, 'REVIEW_ALREADY_EXISTS'],
   [/reviews_.*_check/i, 'VALIDATION_ERROR'],
+  // Rider onboarding (T6.01): the service pre-checks every collision
+  // and answers the field's own 409 first (never naming the holder);
+  // these uniques are the race backstops and must answer the same
+  // codes. Constraint names are the live 0001 column uniques.
+  // chk_online_requires_kyc is the DB form of the KYC gate
+  // (T6.02/T6.03 pre-check with the helper); chk_online_has_location
+  // and the commission/bonus/rating CHECKs are validation backstops.
+  // The document unique is upserted over, so reaching it is a writer
+  // outside the attach transaction — a retryable 422, not a 500.
+  [/riders_citizenship_no_hash_key/i, 'CITIZENSHIP_TAKEN'],
+  [/riders_license_no_hash_key/i, 'DRIVING_LICENSE_TAKEN'],
+  [/riders_vehicle_number_key/i, 'VEHICLE_NUMBER_TAKEN'],
+  [/riders_user_id_key/i, 'RIDER_ALREADY_ONBOARDED'],
+  [/chk_online_requires_kyc/i, 'KYC_REQUIRED'],
+  [/chk_online_has_location|riders_.*_check/i, 'VALIDATION_ERROR'],
+  [/rider_documents_rider_id_doc_type_key/i, 'VALIDATION_ERROR'],
 ];
 
 /**

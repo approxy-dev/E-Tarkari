@@ -497,6 +497,23 @@ export const RATE_LIMITS = {
    * freely; it bounds a loop scanning ranges.
    */
   adminReportReads: { bucket: 'adminReportReads', key: 'user', limit: 30, windowSeconds: 60 },
+  /**
+   * Rider profile mutations (T6.01): onboard, PATCH and document
+   * attach share one per-user bucket, tighter than order placement.
+   * Each onboarding attempt answers whether a citizenship/license
+   * number is already registered (the field's own 409), so the
+   * bucket is also the bound on probing other riders' identity
+   * numbers from one account; a real rider onboards once, attaches
+   * at most five documents and corrects a typo or two.
+   */
+  riderProfileMutations: {
+    bucket: 'riderProfileMutations',
+    key: 'user',
+    limit: 20,
+    windowSeconds: 15 * 60,
+  },
+  /** Rider profile read (T6.01): per user at the order-read bound; the client polls it while KYC is pending. */
+  riderProfileReads: { bucket: 'riderProfileReads', key: 'user', limit: 120, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** A limit the operator tunes through configuration. */

@@ -35,6 +35,10 @@ const REDACT_PATHS = [
   // A push token can send notifications to a person's device; T2.16.
   'req.body.pushToken',
   'req.body.secretBase32',
+  // Rider KYC identity numbers (T6.01): secrets, like passwords.
+  'req.body.citizenshipNumber',
+  'req.body.licenseNumber',
+  'req.body.vehicleNumber',
 
   // Nested shapes: pino serializes a value under the key it was logged with, so
   // these cover `{ user: { password } }` and similar.
@@ -55,7 +59,9 @@ const REDACT_PATHS = [
   // PII that must not sit in logs: identity documents and the raw phone.
   '*.nid',
   '*.citizenshipNo',
+  '*.citizenshipNumber',
   '*.licenseNumber',
+  '*.vehicleNumber',
   '*.phone',
 ];
 

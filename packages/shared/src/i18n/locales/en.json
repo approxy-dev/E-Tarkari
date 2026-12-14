@@ -133,7 +133,11 @@
     "REFUND_STATUS_CONFLICT": "This refund's current status does not allow that change.",
     "RETURN_NOT_ELIGIBLE": "This item cannot be returned or refunded. The claim window may have closed, or the quantity may exceed what you bought.",
     "RETURN_STATUS_CONFLICT": "This return's current status does not allow that change.",
-    "REVIEW_ALREADY_EXISTS": "You have already reviewed this order."
+    "REVIEW_ALREADY_EXISTS": "You have already reviewed this order.",
+    "CITIZENSHIP_TAKEN": "That citizenship number is already registered. Check the number and try again.",
+    "DRIVING_LICENSE_TAKEN": "That driving license number is already registered. Check the number and try again.",
+    "VEHICLE_NUMBER_TAKEN": "That vehicle number is already registered. Check the number and try again.",
+    "RIDER_ALREADY_ONBOARDED": "You already have a rider profile. You can update it instead."
   },
   "units": {
     "kg": "kg",

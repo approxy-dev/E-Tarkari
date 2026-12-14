@@ -35,6 +35,7 @@ import { OrdersModule } from './modules/orders/orders.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { ReturnsModule } from './modules/returns/returns.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
+import { RidersModule } from './modules/riders/riders.module.js';
 
 @Module({
   imports: [
@@ -115,6 +116,9 @@ import { ReviewsModule } from './modules/reviews/reviews.module.js';
     // T5.08. Reviews: one per delivered order, public store list,
     // rating aggregates maintained by the 0011 trigger.
     ReviewsModule,
+    // T6.01. Rider onboarding: encrypted KYC identity numbers,
+    // private document attach, the KYC gate for T6.02/T6.03.
+    RidersModule,
     HealthModule,
     PublicConfigModule,
   ],

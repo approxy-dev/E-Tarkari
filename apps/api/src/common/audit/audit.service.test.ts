@@ -35,7 +35,11 @@ import { AUDIT_ACTIONS } from './audit.service.js';
  * T5.06 `return.*` actions (claim, review, pickup/receive walk,
  * completion settlement; no audit trigger or status history on
  * `return_requests`) and the T5.08 `review.create` action (the
- * stores/riders DB triggers do not fire on rating columns).
+ * stores/riders DB triggers do not fire on rating columns) and the
+ * T6.01 `rider.update` action (the riders DB trigger owns insert
+ * and kyc/commission/bonus/expiry/vehicle-number updates, so only
+ * non-trigger profile changes and document attaches are
+ * API-written; there is no `rider.onboard`).
  * A rename here splits the audit trail for one event
  * across two actions, and a removal orphans the rows already written — both
  * must be deliberate, reviewed changes to this list, not side effects.
@@ -85,6 +89,7 @@ describe('AUDIT_ACTIONS catalog', () => {
         'return.complete',
         'order.reorder',
         'review.create',
+        'rider.update',
         'category.deactivate',
         'category.update',
         'product.create',

@@ -392,6 +392,14 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   // T5.09 admin payments report. No query is the default
   // 30-day range (200).
   'GET /api/v1/admin/reports/payments': 200,
+  // T6.01 rider onboarding (rider only). The matrix rider has not
+  // onboarded: empty onboard/patch bodies are validation refusals
+  // (422), the profile read is the not-onboarded 404, and the
+  // document attach's empty body lacks the upload id (422).
+  'POST /api/v1/me/rider': 422,
+  'GET /api/v1/me/rider': 404,
+  'PATCH /api/v1/me/rider': 422,
+  'PUT /api/v1/me/rider/documents/{docType}': 422,
 };
 
 /** Operations whose allowed call destroys its session/account: run them on throwaway fixtures. */
