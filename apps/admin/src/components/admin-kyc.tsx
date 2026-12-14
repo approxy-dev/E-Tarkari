@@ -19,6 +19,7 @@ import {
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -159,6 +160,7 @@ export function AdminKyc() {
   const [decision, setDecision] = useState<Decision>(null);
   const [detail, setDetail] = useState<AdminRiderDetail | null>(null);
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
+  const [detailErrorFor, setDetailErrorFor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(
@@ -197,11 +199,13 @@ export function AdminKyc() {
   const openDetail = useCallback(
     async (riderId: string) => {
       setDetailError(null);
+      setDetailErrorFor(null);
       try {
         // Fresh read mints fresh signed URLs; nothing is persisted.
         setDetail(await getApiClient().operations.getAdminRider({ path: { id: riderId } }));
       } catch (caught) {
         setDetailError(renderApiError(caught, locale));
+        setDetailErrorFor(riderId);
       }
     },
     [locale],
@@ -264,7 +268,7 @@ export function AdminKyc() {
         />
         <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {riders === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">
@@ -450,6 +454,11 @@ export function AdminKyc() {
                 </>
               ) : null}
 
+              {detailErrorFor === rider.id && !isDetail ? (
+                <div className="mt-4">
+                  <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
+                </div>
+              ) : null}
               {isDetail && detail !== null ? (
                 <div className="mt-4 space-y-3 border-t border-line pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -465,7 +474,7 @@ export function AdminKyc() {
                   <p className="max-w-prose text-sm text-ink-muted">
                     {t('console.admin.kyc.documentsHelp')}
                   </p>
-                  <ErrorBanner error={detailError} />
+                  <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
                   {detail.documents.length === 0 ? (
                     <p className="text-sm text-ink-muted">{t('console.admin.kyc.noDocuments')}</p>
                   ) : null}

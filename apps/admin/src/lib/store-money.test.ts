@@ -182,6 +182,25 @@ describe('offer draft validation (mirrors T4.06)', () => {
     expect(validateOfferDraft(draft({ usageLimitTotal: '', usageLimitPerUser: '' }))).toEqual({});
   });
 
+  it('boundaries: code/title/target/usage limits are exact', () => {
+    expect(validateOfferDraft(draft({ code: 'A'.repeat(40) }))).toEqual({});
+    expect(validateOfferDraft(draft({ code: 'A'.repeat(41) })).code).toBe('codeLength');
+    expect(validateOfferDraft(draft({ titleEn: 'x'.repeat(150) }))).toEqual({});
+    expect(validateOfferDraft(draft({ titleEn: 'x'.repeat(151) })).titleEn).toBe('tooLong');
+    const hundred = Array.from({ length: 100 }, (_, i) => `id-${i}`);
+    expect(validateOfferDraft(draft({ targetKind: 'products', targetIds: hundred }))).toEqual({});
+    expect(
+      validateOfferDraft(draft({ targetKind: 'products', targetIds: [...hundred, 'id-100'] }))
+        .targetIds,
+    ).toBe('targetsTooMany');
+    expect(validateOfferDraft(draft({ usageLimitTotal: '1000000' }))).toEqual({});
+    expect(validateOfferDraft(draft({ usageLimitTotal: '1000001' })).usageLimitTotal).toBe(
+      'usageInvalid',
+    );
+    expect(validateOfferDraft(draft({ minOrderAmount: '-5' })).minOrderAmount).toBe('moneyInvalid');
+    expect(validateOfferDraft(draft({ minOrderAmount: '0' }))).toEqual({});
+  });
+
   it('enforces target selection', () => {
     expect(validateOfferDraft(draft({ targetKind: 'products', targetIds: [] })).targetIds).toBe(
       'targetsRequired',
@@ -318,6 +337,11 @@ describe('sales report logic', () => {
     expect(validateSalesRange('2025-01-01', '2026-01-02')).toBe('rangeTooLong');
     expect(validateSalesRange('2026-02-31', '2026-03-01')).toBe('dateInvalid');
     expect(validateSalesRange('2026-01-01', '2027-01-01')).toBeNull(); // 366 inclusive
+    expect(validateSalesRange('2026-01-01', '2027-01-02')).toBe('rangeTooLong'); // 367
+    expect(validateSalesRange('2026-12-14', '2026-12-14')).toBeNull(); // single day
+    expect(validateSalesRange('', '2026-12-14')).toBe('dateInvalid');
+    expect(validateSalesRange('2024-02-29', '2024-02-29')).toBeNull(); // leap day exists
+    expect(validateSalesRange('2026-02-29', '2026-03-01')).toBe('dateInvalid');
   });
 
   it('default and preset ranges end on the Kathmandu day', () => {

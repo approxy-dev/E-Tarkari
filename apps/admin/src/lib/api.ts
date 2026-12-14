@@ -1,5 +1,11 @@
-import { createApiClient, type ApiClient, type ApiClientConfig } from '@etarkari/shared/api-types';
+import {
+  createApiClient,
+  type ApiClient,
+  type ApiClientConfig,
+  type ApiFetch,
+} from '@etarkari/shared/api-types';
 import { readCsrfToken } from './auth';
+import { sessionAwareFetch, type SessionFetchHooks } from './session-expiry';
 
 /**
  * Typed-client wiring for the admin/store console (T9.01).
@@ -30,6 +36,20 @@ export function apiBaseUrl(): string {
   return normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 }
 
+/**
+ * The session provider's refresh hooks (T9.09), registered on mount.
+ * The app-wide client is created lazily and may exist before the
+ * provider mounts, so the fetch wrapper reads the hooks through this
+ * registry at call time instead of capturing them at construction.
+ * With nothing registered (SSR, tests that do not opt in) responses
+ * pass through untouched.
+ */
+let sessionHooks: SessionFetchHooks | null = null;
+
+export function setSessionFetchHooks(hooks: SessionFetchHooks | null): void {
+  sessionHooks = hooks;
+}
+
 export interface ConsoleApiClientOptions {
   /** Overrides the env-derived base URL (tests, SSR to an internal host). */
   baseUrl?: string;
@@ -39,15 +59,64 @@ export interface ConsoleApiClientOptions {
   fetch?: ApiClientConfig['fetch'];
   /** Credentials mode override; defaults to `'include'` (cookie session). */
   credentials?: ApiClientConfig['credentials'];
+  /**
+   * Session-expiry hooks override (tests). Defaults to the registry
+   * the session provider fills; pass `null` to disable refresh-replay.
+   */
+  sessionHooks?: SessionFetchHooks | null;
 }
 
 export function createConsoleApiClient(options: ConsoleApiClientOptions = {}): ApiClient {
+  const platformFetch = (globalThis as { fetch?: unknown }).fetch;
+  const fetchImpl: ApiFetch | undefined =
+    options.fetch ??
+    (typeof platformFetch === 'function' ? (platformFetch as ApiFetch) : undefined);
   return createApiClient({
     baseUrl: normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()),
     credentials: options.credentials ?? 'include',
     getCsrfToken: options.getCsrfToken ?? readCsrfToken,
-    fetch: options.fetch,
+    // Refresh-once-then-login wraps whatever fetch the client uses,
+    // so every section inherits it without per-call wiring (T9.09).
+    fetch:
+      fetchImpl === undefined
+        ? undefined
+        : sessionAwareFetch(fetchImpl, () =>
+            options.sessionHooks === undefined ? sessionHooks : options.sessionHooks,
+          ),
   });
+}
+
+/**
+ * Direct-fetch escape hatch with the same refresh-once discipline
+ * (T9.09), for the upload-grant PUTs that bypass the typed client
+ * (their body is file bytes, not JSON). The `File`/`Blob` body is
+ * replayable, and the replay carries the fresh CSRF header.
+ */
+export async function fetchWithSessionRefresh(
+  url: string,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: BodyInit;
+    credentials?: RequestCredentials;
+  },
+): Promise<Response> {
+  const wrapped = sessionAwareFetch(
+    (target, requestInit) =>
+      fetch(target, {
+        method: requestInit.method,
+        headers: requestInit.headers,
+        body: init.body,
+        credentials: requestInit.credentials,
+      }),
+    () => sessionHooks,
+  );
+  const response = await wrapped(url, {
+    method: init.method,
+    headers: init.headers,
+    credentials: init.credentials,
+  });
+  return response as Response;
 }
 
 let sharedClient: ApiClient | null = null;

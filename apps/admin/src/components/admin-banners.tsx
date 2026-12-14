@@ -20,6 +20,7 @@ import {
   type Category,
 } from '../lib/platform';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -163,7 +164,7 @@ export function AdminBanners() {
         subtitle={t('console.platform.banners.subtitle')}
       />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void load()} />
 
       <div className="flex flex-wrap items-end gap-3">
         <button

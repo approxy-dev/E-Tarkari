@@ -11,7 +11,7 @@ import {
   type Offer,
   type OfferApproval,
 } from '../lib/store-money';
-import { ErrorBanner } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -153,7 +153,7 @@ export function AdminOffers() {
         />
         <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {offers === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">

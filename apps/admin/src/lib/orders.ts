@@ -141,6 +141,22 @@ export function pendingIdSet(orders: readonly StoreOrderSummary[]): Set<string> 
   return new Set(pendingOrders(orders).map((order) => order.id));
 }
 
+/**
+ * Document title with the pending badge (T9.09 extraction): `(3)
+ * E-Tarkari Console` while orders wait, the bare title otherwise.
+ * The count is text, never colour alone, and a stale `(n)` prefix
+ * from a previous title is stripped before re-prefixing.
+ */
+export function pendingDocumentTitle(baseTitle: string, pendingCount: number): string {
+  const base = baseTitle.replace(/^\(\d+\)\s*/, '');
+  return pendingCount > 0 ? `(${pendingCount}) ${base}` : base;
+}
+
+/** Terminal statuses: detail polling stops, no store action remains. */
+export function isTerminalOrderStatus(status: OrderStatus): boolean {
+  return status === 'delivered' || status === 'cancelled' || status === 'rejected';
+}
+
 // ---- polling ------------------------------------------------------------
 
 /** Queue/detail poll cadence (ADR 0022 suggests 10–15 s; store queue has no ETag yet). */
@@ -195,6 +211,23 @@ export function allItemsWeighed(items: readonly OrderDetailItem[]): boolean {
 
 export function unweighedCount(items: readonly OrderDetailItem[]): number {
   return items.filter((item) => item.quantityFulfilled === null).length;
+}
+
+/**
+ * Keyboard weighing flow (T9.09 extraction): after saving a line,
+ * focus advances to the next unweighed line, wrapping to the top;
+ * when every line is weighed it returns to the first line so Enter
+ * can re-check, and an unknown starting id scans from the top.
+ */
+export function nextUnweighedItemId(
+  items: readonly OrderDetailItem[],
+  afterItemId: string,
+): string | null {
+  if (items.length === 0) return null;
+  const start = items.findIndex((item) => item.id === afterItemId);
+  const ordered = [...items.slice(start + 1), ...items.slice(0, start + 1)];
+  const next = ordered.find((item) => item.quantityFulfilled === null) ?? ordered[0];
+  return next?.id ?? null;
 }
 
 // ---- weighing -------------------------------------------------------------

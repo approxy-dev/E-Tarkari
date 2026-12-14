@@ -25,6 +25,7 @@ import {
   type OfferTargetKind,
 } from '../lib/store-money';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { ApprovalBadge, useMoneyFormatters } from './money-shared';
 import { AdminOffers } from './admin-offers';
@@ -392,6 +393,7 @@ export function Offers() {
   const [busy, setBusy] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
+  const [pickerFailed, setPickerFailed] = useState(false);
   const [categories, setCategories] = useState<FlatCategory[]>([]);
 
   const canWrite = canWriteOffers(membership);
@@ -459,13 +461,15 @@ export function Offers() {
         if (!cancelled) setProducts(collected);
       } catch {
         // The picker degrades to "no products"; saving an all-products
-        // offer still works, and the list error banner covers outages.
+        // offer still works. Not silent (T9.09): the form area says
+        // the picker failed instead of implying there are none.
+        if (!cancelled) setPickerFailed(true);
       }
       try {
         const tree = await getApiClient().operations.getCategoryTree();
         if (!cancelled) setCategories(flattenCategories(tree));
       } catch {
-        // Same degradation as above.
+        if (!cancelled) setPickerFailed(true);
       }
     })();
     return () => {
@@ -592,7 +596,16 @@ export function Offers() {
         </p>
       ) : null}
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
-      <ErrorBanner error={loadError ?? actionError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
+      {pickerFailed && canWrite ? (
+        <p
+          role="alert"
+          className="rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+        >
+          {t('console.offers.pickerLoadFailed')}
+        </p>
+      ) : null}
+      <ErrorBanner error={actionError} />
 
       {editing === 'new' ? (
         <OfferForm
@@ -639,13 +652,13 @@ export function Offers() {
       </div>
 
       {offers === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.offers.loading')}
-        </p>
+        loadError === null ? (
+          <LoadingState message={t('console.offers.loading')} />
+        ) : null
       ) : offers.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+        <EmptyState>
           {t(approvalFilter === '' ? 'console.offers.empty' : 'console.offers.emptyFiltered')}
-        </p>
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {offers.map((offer) => {

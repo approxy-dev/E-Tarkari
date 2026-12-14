@@ -2,7 +2,7 @@
 
 import { pickLocalized } from '@etarkari/shared/i18n';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getApiClient } from '../lib/api';
 import { isConsoleRole } from '../lib/auth';
 import { canToggleOpen, type Store, type StoreHours } from '../lib/store';
@@ -24,6 +24,7 @@ export function Dashboard() {
   const { locale, t } = useI18n();
   const { user, stores, selectedStore, membership, reloadStores } = useSession();
   const [hours, setHours] = useState<StoreHours | null>(null);
+  const [hoursFailed, setHoursFailed] = useState(false);
   const [storeOverride, setStoreOverride] = useState<Store | null>(null);
 
   const store =
@@ -32,21 +33,24 @@ export function Dashboard() {
       : selectedStore;
 
   const selectedStoreId = selectedStore?.id ?? null;
+  const loadHours = useCallback(async () => {
+    if (selectedStoreId === null) return;
+    try {
+      setHours(await getApiClient().operations.getStoreHours({ path: { id: selectedStoreId } }));
+      setHoursFailed(false);
+    } catch {
+      // Not silent (T9.09): without hours the closed reason can be
+      // wrong, so the dashboard says so and offers a retry.
+      setHoursFailed(true);
+    }
+  }, [selectedStoreId]);
+
   useEffect(() => {
     setStoreOverride(null);
     setHours(null);
-    if (selectedStoreId === null) return;
-    let cancelled = false;
-    void getApiClient()
-      .operations.getStoreHours({ path: { id: selectedStoreId } })
-      .then((result) => {
-        if (!cancelled) setHours(result);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedStoreId]);
+    setHoursFailed(false);
+    void loadHours();
+  }, [loadHours]);
 
   if (user === null || !isConsoleRole(user.role)) return null;
 
@@ -90,6 +94,21 @@ export function Dashboard() {
         </section>
       ) : store !== null ? (
         <>
+          {hoursFailed ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+            >
+              <p>{t('console.dashboard.hoursLoadFailed')}</p>
+              <button
+                type="button"
+                onClick={() => void loadHours()}
+                className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          ) : null}
           <StoreStatusBanner
             store={store}
             hours={hours}

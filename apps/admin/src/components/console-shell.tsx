@@ -31,15 +31,30 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 function ConsoleShellInner({ children }: { children: ReactNode }) {
   const { locale, t } = useI18n();
   const { pendingCount } = usePendingOrders();
-  const { status, user, stores, selectedStore, membership, selectStore, logout } = useSession();
+  const {
+    status,
+    user,
+    stores,
+    storesLoadFailed,
+    sessionExpired,
+    selectedStore,
+    membership,
+    selectStore,
+    logout,
+    reloadStores,
+  } = useSession();
   const pathname = usePathname() ?? '/dashboard';
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const target = guardRedirect(status, pathname);
+    // Return path keeps the query string (e.g. /orders?tab=returns)
+    // so an expired session lands back exactly where it was (T9.09);
+    // sanitizeNext still vets it before login honours it.
+    const current = `${window.location.pathname}${window.location.search}`;
+    const target = guardRedirect(status, current, sessionExpired);
     if (target !== null) router.replace(target);
-  }, [pathname, router, status]);
+  }, [pathname, router, sessionExpired, status]);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -173,6 +188,21 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
           </div>
         </aside>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+          {storesLoadFailed ? (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+            >
+              <p>{t('console.shell.storesLoadFailed')}</p>
+              <button
+                type="button"
+                onClick={() => void reloadStores()}
+                className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+              >
+                {t('common.retry')}
+              </button>
+            </div>
+          ) : null}
           {children}
         </main>
       </div>

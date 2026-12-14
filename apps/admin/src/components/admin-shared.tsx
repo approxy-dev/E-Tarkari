@@ -1,11 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isPlatformAdmin, validateReason, validateReference } from '../lib/admin-ops';
 import { isConsoleRole } from '../lib/auth';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import {
+  ErrorBanner,
+  Field,
+  inputClassName,
+  secondaryButtonClassName,
+  useDialogFocus,
+} from './auth-shell';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 
@@ -166,9 +172,7 @@ export function DecisionConfirm({
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
-  useEffect(() => {
-    cancelRef.current?.focus();
-  }, []);
+  useDialogFocus(cancelRef);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !busy) {

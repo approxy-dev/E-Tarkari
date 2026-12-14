@@ -18,6 +18,7 @@ import {
   type CategoryFieldErrors,
 } from '../lib/platform';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import { ActionButton, AdminPageHeader, DecisionConfirm, useAdminSection } from './admin-shared';
 import {
   PlatformImageField,
@@ -99,7 +100,7 @@ export function AdminCategories() {
         subtitle={t('console.platform.categories.subtitle')}
       />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void load()} />
 
       <div>
         <button

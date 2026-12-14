@@ -14,7 +14,8 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -61,6 +62,7 @@ export function AdminUsers() {
   const [decision, setDecision] = useState<Decision>(null);
   const [detail, setDetail] = useState<AdminUserDetail | null>(null);
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
+  const [detailErrorFor, setDetailErrorFor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(
@@ -101,10 +103,12 @@ export function AdminUsers() {
   const openDetail = useCallback(
     async (userId: string) => {
       setDetailError(null);
+      setDetailErrorFor(null);
       try {
         setDetail(await getApiClient().operations.adminGetUser({ path: { id: userId } }));
       } catch (caught) {
         setDetailError(renderApiError(caught, locale));
+        setDetailErrorFor(userId);
       }
     },
     [locale],
@@ -215,7 +219,7 @@ export function AdminUsers() {
           onChange={(value) => setStatusFilter(value as '' | UserStatus)}
         />
       </form>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {users === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">
@@ -350,10 +354,15 @@ export function AdminUsers() {
                 />
               ) : null}
 
+              {detailErrorFor === account.id && !isDetail ? (
+                <div className="mt-4">
+                  <ErrorState error={detailError} onRetry={() => void openDetail(account.id)} />
+                </div>
+              ) : null}
               {isDetail && detail !== null ? (
                 <div className="mt-4 space-y-3 border-t border-line pt-4">
                   <h3 className="font-bold">{t('console.admin.users.detailTitle')}</h3>
-                  <ErrorBanner error={detailError} />
+                  <ErrorState error={detailError} onRetry={() => void openDetail(account.id)} />
                   <DetailRows
                     rows={[
                       {

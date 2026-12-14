@@ -11,17 +11,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getApiClient } from '../lib/api';
+import { getApiClient, setSessionFetchHooks } from '../lib/api';
 import {
   SELECTED_STORE_KEY,
   SESSION_HINT_KEY,
   bootstrapSession,
   isConsoleRole,
+  readCsrfToken,
   type ConsoleUser,
   type SessionStatus,
   type SessionUser,
 } from '../lib/auth';
 import type { StoreMembershipRole } from '../lib/nav';
+import { SessionRefreshCoordinator, type RefreshOutcome } from '../lib/session-expiry';
 import { useI18n } from './i18n-provider';
 
 /**
@@ -41,6 +43,14 @@ import { useI18n } from './i18n-provider';
  * ahead of access-cookie expiry, and Web Locks serialisation across
  * tabs so two tabs never present the same single-use refresh token
  * (which the API treats as reuse and revokes the family).
+ *
+ * T9.09 closes the mid-session hole: any signed-in request that meets
+ * a 401 (or CSRF 403) now goes through the same coordinator via the
+ * typed client's fetch wrapper — one shared refresh attempt, one
+ * replay, and only a definitively refused refresh ends the session
+ * (the shell guard then redirects to login with the return path and
+ * an expired notice). A transient refresh failure keeps the session
+ * and lets the section show its retryable error state.
  */
 
 export type ConsoleStore = ApiSchema<'StoreResponse'>;
@@ -51,6 +61,10 @@ export interface SessionContextValue {
   /** True when a session exists but its role is not a console role. */
   wrongRole: boolean;
   stores: ConsoleStore[];
+  /** True when `GET /stores/mine` failed; the picker may be incomplete. */
+  storesLoadFailed: boolean;
+  /** True when the last session ended by expiry, for the login notice. */
+  sessionExpired: boolean;
   selectedStore: ConsoleStore | null;
   /** Membership role on the selected store, or null (admin / no store). */
   membership: StoreMembershipRole | null;
@@ -113,6 +127,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [wrongRole, setWrongRole] = useState(false);
   const [stores, setStores] = useState<ConsoleStore[]>([]);
+  const [storesLoadFailed, setStoresLoadFailed] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   const statusRef = useRef<SessionStatus>('loading');
@@ -132,29 +148,46 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     writeHint(false);
+    statusRef.current = 'anonymous';
     setUser(null);
     setStores([]);
+    setStoresLoadFailed(false);
     setSelectedStoreId(null);
     setWrongRole(isWrongRole);
     setStatus('anonymous');
   }, []);
 
+  // One coordinator per provider mount: concurrent 401s share its
+  // single refresh attempt, and its onExpired is the one place a
+  // refused refresh turns into a logout + login notice (T9.09).
+  const coordinatorRef = useRef<SessionRefreshCoordinator | null>(null);
+  coordinatorRef.current ??= new SessionRefreshCoordinator(() => {
+    setSessionExpired(true);
+    becomeAnonymous();
+  });
+  const coordinator = coordinatorRef.current;
+
   const loadStores = useCallback(async (forUser: SessionUser) => {
     if (forUser.role === 'admin') {
       setStores([]);
+      setStoresLoadFailed(false);
       setSelectedStoreId(null);
       return;
     }
     try {
       const mine = await getApiClient().operations.listMyStores();
       if (statusRef.current !== 'authenticated') return;
+      setStoresLoadFailed(false);
       setStores(mine);
       setSelectedStoreId((current) => {
         const preferred = current ?? readSelectedStoreId();
         return mine.some((store) => store.id === preferred) ? preferred : (mine[0]?.id ?? null);
       });
     } catch {
-      // Non-fatal: nav falls back to account-role standing.
+      // Non-fatal for nav (account-role standing), but not silent
+      // (T9.09): an owner whose stores failed to load must not be
+      // told they have no store. The shell shows a retry banner.
+      if (statusRef.current === 'authenticated') setStoresLoadFailed(true);
     }
   }, []);
 
@@ -197,25 +230,49 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return rotate();
   }, []);
 
-  const refresh = useCallback(async (): Promise<boolean> => {
+  /**
+   * One refresh attempt, classified for the coordinator. Only a 401
+   * from the rotation/profile proves the session is gone (`expired`
+   * → logout to login); network/5xx/429 keep the session and retry
+   * on the timer (`unavailable`). Signed-out callers get
+   * `not-authenticated` so bootstrap/login 401s never refresh here.
+   */
+  const attemptRefresh = useCallback(async (): Promise<RefreshOutcome> => {
+    if (statusRef.current !== 'authenticated') return 'not-authenticated';
     try {
       const { expiresIn } = await rotateLocked();
       const profile = await getApiClient().operations.getProfile();
       if (!isConsoleRole(profile.role)) {
         becomeAnonymous(true);
-        return false;
+        return 'not-authenticated';
       }
       becomeAuthenticated(profile, expiresIn, expiresIn !== null);
-      return true;
+      return 'refreshed';
     } catch (error) {
-      if (!isUnauthorized(error) && statusRef.current === 'authenticated') {
-        scheduleRefresh(BOOTSTRAP_REFRESH_MS);
-        return false;
-      }
-      becomeAnonymous();
-      return false;
+      if (isUnauthorized(error)) return 'expired';
+      if (statusRef.current === 'authenticated') scheduleRefresh(BOOTSTRAP_REFRESH_MS);
+      return 'unavailable';
     }
   }, [becomeAnonymous, becomeAuthenticated, rotateLocked, scheduleRefresh]);
+
+  const refresh = useCallback(
+    async (): Promise<boolean> => (await coordinator.attempt(attemptRefresh)) === 'refreshed',
+    [attemptRefresh, coordinator],
+  );
+
+  // Register the fetch-wrapper hooks so every typed-client request
+  // inherits refresh-once-then-login (T9.09); unregister on unmount
+  // so a torn-down provider never refreshes for a later mount.
+  useEffect(() => {
+    setSessionFetchHooks({
+      refresh: () => coordinator.attempt(attemptRefresh),
+      expireNow: () => {
+        if (statusRef.current === 'authenticated') coordinator.expireNow();
+      },
+      getCsrfToken: readCsrfToken,
+    });
+    return () => setSessionFetchHooks(null);
+  }, [attemptRefresh, coordinator]);
 
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -232,12 +289,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       if (cancelled) return;
       if (result.status === 'authenticated') {
+        coordinator.reset();
+        setSessionExpired(false);
         becomeAuthenticated(result.user, null);
       } else if (result.status === 'wrong_role') {
         becomeAnonymous(true);
       } else {
-        if (result.clearHint) writeHint(false);
+        // clearHint means a remembered session's refresh was refused:
+        // that is an expiry, and login should say so (T9.09).
+        if (result.clearHint) {
+          writeHint(false);
+          setSessionExpired(true);
+        }
         setUser(null);
+        statusRef.current = 'anonymous';
         setStatus('anonymous');
       }
     })();
@@ -250,6 +315,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     (consoleUser: ConsoleUser, expiresIn: number) => {
+      coordinator.reset();
+      setSessionExpired(false);
       // The auth body carries the masked phone; /me carries the full
       // profile. Show what we have immediately, then reconcile.
       becomeAuthenticated({ ...consoleUser, phoneVerified: true }, expiresIn, true);
@@ -262,10 +329,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })
         .catch(() => undefined);
     },
-    [becomeAuthenticated],
+    [becomeAuthenticated, coordinator],
   );
 
   const logout = useCallback(async (): Promise<void> => {
+    coordinator.reset();
+    setSessionExpired(false);
     const api = getApiClient();
     try {
       await api.operations.consoleLogout({ body: {} });
@@ -285,7 +354,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Best-effort.
     }
     becomeAnonymous();
-  }, [becomeAnonymous, rotateLocked]);
+  }, [becomeAnonymous, coordinator, rotateLocked]);
 
   const selectStore = useCallback((storeId: string) => {
     setSelectedStoreId(storeId);
@@ -309,6 +378,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       wrongRole,
       stores,
+      storesLoadFailed,
+      sessionExpired,
       selectedStore,
       membership,
       selectStore,
@@ -322,6 +393,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       wrongRole,
       stores,
+      storesLoadFailed,
+      sessionExpired,
       selectedStore,
       membership,
       selectStore,

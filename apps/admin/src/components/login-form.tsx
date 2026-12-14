@@ -49,9 +49,12 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<RenderedApiError | string | null>(null);
   const [next, setNext] = useState('/dashboard');
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
-    setNext(sanitizeNext(new URLSearchParams(window.location.search).get('next')));
+    const params = new URLSearchParams(window.location.search);
+    setNext(sanitizeNext(params.get('next')));
+    setExpired(params.get('expired') === '1');
   }, []);
 
   const finish = (user: ConsoleUser, expiresIn: number) => {
@@ -141,6 +144,14 @@ export function LoginForm() {
               {t('console.auth.goToDashboard')}
             </Link>
           </div>
+        ) : null}
+        {expired && status !== 'authenticated' ? (
+          <p
+            role="status"
+            className="rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+          >
+            {t('console.states.sessionExpired')}
+          </p>
         ) : null}
         {wrongRole ? <ErrorBanner error={t('console.auth.wrongRole')} /> : null}
         <ErrorBanner error={error} />

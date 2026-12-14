@@ -15,6 +15,7 @@ import {
   ORDER_SOUND_STORAGE_KEY,
   PENDING_BADGE_POLL_INTERVAL_MS,
   newPendingIds,
+  pendingDocumentTitle,
   pendingIdSet,
   shouldPoll,
   soundEnabledFromStored,
@@ -94,8 +95,13 @@ function beep(audioRef: { current: AudioContext | null }): void {
 
 export function PendingOrdersProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const { user, selectedStore } = useSession();
-  const storeId = user !== null && user.role !== 'admin' ? (selectedStore?.id ?? null) : null;
+  const { status, user, selectedStore } = useSession();
+  // Polling stops the moment the session ends (logout or expiry,
+  // T9.09): no signed-in store, no interval, badge cleared below.
+  const storeId =
+    status === 'authenticated' && user !== null && user.role !== 'admin'
+      ? (selectedStore?.id ?? null)
+      : null;
   const [pendingCount, setPendingCount] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const [soundEnabled, setSoundEnabledState] = useState(true);
@@ -183,9 +189,8 @@ export function PendingOrdersProvider({ children }: { children: ReactNode }) {
 
   // Document-title badge, restored when nothing is pending / on unmount.
   useEffect(() => {
-    baseTitle.current ??= document.title.replace(/^\(\d+\)\s*/, '');
-    document.title =
-      pendingCount > 0 ? `(${pendingCount}) ${baseTitle.current}` : baseTitle.current;
+    baseTitle.current ??= pendingDocumentTitle(document.title, 0);
+    document.title = pendingDocumentTitle(baseTitle.current, pendingCount);
     return () => {
       if (baseTitle.current !== null) document.title = baseTitle.current;
     };

@@ -23,6 +23,7 @@ import {
   refundDecidable,
   refundStale,
   returnDecidable,
+  settlementCreatePreview,
   settlementDecidable,
   signedUrlUsable,
   storeActionReasonRequired,
@@ -388,7 +389,8 @@ describe('settlement creation rules', () => {
       periodEnd: '2026-12-14',
       selectedCount: 2,
       grossAmount: '300.50',
-      netAfterRefundsAmount: '265.45',
+      storeNetAmount: '270.45',
+      refundedAmount: '5.00',
       refundOverride: '',
       adjustment: '',
       note: '',
@@ -411,13 +413,51 @@ describe('settlement creation rules', () => {
     );
     expect(
       validateSettlementCreate(
-        { ...base, netAfterRefundsAmount: '10.00', adjustment: '-20.00' },
+        { ...base, storeNetAmount: '15.00', adjustment: '-20.00' },
         '2026-12-14',
       ),
     ).toBe('netNegative');
     expect(validateSettlementCreate({ ...base, note: 'x'.repeat(501) }, '2026-12-14')).toBe(
       'noteTooLong',
     );
+    // T9.09: an override that drives the final net negative is now
+    // refused client-side too (270.45 store net − 300 override < 0),
+    // and exactly-zero net is allowed.
+    expect(validateSettlementCreate({ ...base, refundOverride: '300.00' }, '2026-12-14')).toBe(
+      'netNegative',
+    );
+    expect(
+      validateSettlementCreate({ ...base, refundOverride: '270.45' }, '2026-12-14'),
+    ).toBeNull();
+    expect(
+      validateSettlementCreate(
+        { ...base, refundOverride: '270.45', adjustment: '-0.01' },
+        '2026-12-14',
+      ),
+    ).toBe('netNegative');
+  });
+
+  it('final-net preview is exact paisa arithmetic (T9.09)', () => {
+    const totals = { storeNetAmount: '270.45', refundedAmount: '5.00' };
+    expect(settlementCreatePreview(totals, '', '')).toEqual({
+      refundDeduction: '5.00',
+      adjustment: '0.00',
+      finalNet: '265.45',
+    });
+    expect(settlementCreatePreview(totals, '10', '-20.50')).toEqual({
+      refundDeduction: '10.00',
+      adjustment: '-20.50',
+      finalNet: '239.95',
+    });
+    expect(settlementCreatePreview(totals, '0', '5')).toEqual({
+      refundDeduction: '0.00',
+      adjustment: '5.00',
+      finalNet: '275.45',
+    });
+    // Invalid money text hides the preview instead of guessing.
+    expect(settlementCreatePreview(totals, 'abc', '')).toBeNull();
+    expect(settlementCreatePreview(totals, '', '1.234')).toBeNull();
+    expect(settlementCreatePreview(totals, '-1', '')).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@ import { pickLocalized } from '@etarkari/shared/i18n';
 import { formatMoney } from '@etarkari/shared/money';
 import { formatQuantity } from '@etarkari/shared/quantity';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { apiBaseUrl, getApiClient } from '../lib/api';
+import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
 import {
   CATALOG_SERVER_RULE_KEYS,
@@ -35,6 +35,7 @@ import { renderApiError, type RenderedApiError } from '../lib/errors';
 import type { StoreMembershipRole } from '../lib/nav';
 import { isAcceptableStoreImage, uploadPutTarget, type Store } from '../lib/store';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import { SavedNote, StatusBadge, useStoreSection } from './store-section';
@@ -66,7 +67,7 @@ async function uploadProductImage(file: File): Promise<string> {
     const csrf = readCsrfToken();
     if (csrf !== null) headers['X-CSRF-Token'] = csrf;
   }
-  const put = await fetch(target.url, {
+  const put = await fetchWithSessionRefresh(target.url, {
     method: 'PUT',
     headers,
     body: file,
@@ -727,12 +728,12 @@ function VariantsPanel({
 
   return (
     <div className="space-y-3 border-t border-line pt-4">
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void load()} />
       <SavedNote show={saved} message={t('console.catalog.saved')} />
       {variants === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.catalog.loadingVariants')}
-        </p>
+        error === null ? (
+          <LoadingState message={t('console.catalog.loadingVariants')} />
+        ) : null
       ) : variants.length === 0 ? (
         <p className="text-sm text-ink-muted">{t('console.catalog.noVariants')}</p>
       ) : (
@@ -1035,20 +1036,9 @@ function CatalogInner({
         </form>
 
         {loadError !== null ? (
-          <div className="space-y-3">
-            <ErrorBanner error={loadError} />
-            <button
-              type="button"
-              className={secondaryButtonClassName}
-              onClick={() => void reload()}
-            >
-              {t('console.catalog.retry')}
-            </button>
-          </div>
+          <ErrorState error={loadError} onRetry={() => void reload()} />
         ) : products === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.catalog.loading')}
-          </p>
+          <LoadingState message={t('console.catalog.loading')} />
         ) : products.length === 0 ? (
           <p className="text-sm text-ink-muted">
             {t(filtered ? 'console.catalog.emptyFiltered' : 'console.catalog.empty')}

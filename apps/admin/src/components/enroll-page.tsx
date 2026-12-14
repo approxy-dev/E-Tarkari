@@ -16,13 +16,13 @@ import { useSession } from './session-provider';
  */
 export function EnrollPage() {
   const { t } = useI18n();
-  const { status, signIn } = useSession();
+  const { status, sessionExpired, signIn } = useSession();
   const router = useRouter();
 
   useEffect(() => {
-    const target = guardRedirect(status, '/enroll');
+    const target = guardRedirect(status, '/enroll', sessionExpired);
     if (target !== null) router.replace(target);
-  }, [router, status]);
+  }, [router, sessionExpired, status]);
 
   const finish = (user: ConsoleUser, expiresIn: number) => {
     signIn(user, expiresIn);

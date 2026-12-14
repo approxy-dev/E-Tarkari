@@ -17,6 +17,7 @@ import {
   type SettingValue,
 } from '../lib/platform';
 import { ErrorBanner, Field, inputClassName } from './auth-shell';
+import { ErrorState } from './states';
 import { AdminPageHeader, DecisionConfirm, useAdminSection } from './admin-shared';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
@@ -68,7 +69,7 @@ export function AdminSettings() {
         subtitle={t('console.platform.settings.subtitle')}
       />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void load()} />
 
       {settings === null ? (
         loadError === null ? (

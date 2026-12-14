@@ -13,7 +13,8 @@ import {
   type AuditEntry,
   type AuditFilters,
 } from '../lib/platform';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -110,7 +111,7 @@ export function AdminAudit() {
         title={t('console.platform.audit.title')}
         subtitle={t('console.platform.audit.subtitle')}
       />
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void load(filters, null)} />
 
       <form
         onSubmit={apply}

@@ -85,9 +85,15 @@ export function sanitizeNext(next: string | null | undefined): string {
   return `${path}${rest.join('')}`;
 }
 
-/** The login href for a protected route, carrying the sanitised return path. */
-export function loginPath(next?: string | null): string {
-  return `/login?next=${encodeURIComponent(sanitizeNext(next))}`;
+/**
+ * The login href for a protected route, carrying the sanitised return
+ * path. `expired` marks a session that ended mid-work (T9.09) so the
+ * login page can explain the bounce instead of looking like a bug;
+ * it is a fixed flag, never user input echoed back.
+ */
+export function loginPath(next?: string | null, expired = false): string {
+  const base = `/login?next=${encodeURIComponent(sanitizeNext(next))}`;
+  return expired ? `${base}&expired=1` : base;
 }
 
 export type SessionStatus = 'loading' | 'authenticated' | 'anonymous';
@@ -98,9 +104,13 @@ export type SessionStatus = 'loading' | 'authenticated' | 'anonymous';
  * signed-in user to login while `/me` is still in flight is the classic
  * session-bootstrap flash.
  */
-export function guardRedirect(status: SessionStatus, currentPath: string): string | null {
+export function guardRedirect(
+  status: SessionStatus,
+  currentPath: string,
+  expired = false,
+): string | null {
   if (status !== 'anonymous') return null;
-  return loginPath(currentPath);
+  return loginPath(currentPath, expired);
 }
 
 /** Normalises a typed phone (Devanagari digits accepted) or returns null. */

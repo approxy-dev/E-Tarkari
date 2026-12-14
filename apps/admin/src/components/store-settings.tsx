@@ -23,7 +23,8 @@ import {
   type StoreDraft,
   type StoreHours,
 } from '../lib/store';
-import { ErrorBanner, secondaryButtonClassName } from './auth-shell';
+import { secondaryButtonClassName } from './auth-shell';
+import { ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import {
@@ -201,16 +202,11 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
       </section>
 
       {loadError !== null ? (
-        <section className="space-y-3 rounded-2xl border border-line bg-surface p-6 shadow-card">
-          <ErrorBanner error={loadError} />
-          <button type="button" className={secondaryButtonClassName} onClick={() => void load()}>
-            {t('console.store.retry')}
-          </button>
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <ErrorState error={loadError} onRetry={() => void load()} />
         </section>
       ) : config === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.store.loading')}
-        </p>
+        <LoadingState message={t('console.store.loading')} />
       ) : (
         <>
           <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">

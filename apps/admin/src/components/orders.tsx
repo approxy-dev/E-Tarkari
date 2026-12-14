@@ -12,7 +12,8 @@ import {
   shouldPoll,
   type StoreOrderSummary,
 } from '../lib/orders';
-import { ErrorBanner, secondaryButtonClassName } from './auth-shell';
+import { secondaryButtonClassName } from './auth-shell';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { OrderStatusBadge, useOrderFormatters } from './orders-shared';
 import { usePendingOrders } from './pending-orders';
@@ -108,15 +109,13 @@ function OrderQueue({ storeId }: { storeId: string }) {
         ) : null}
       </div>
       <p className="text-xs text-ink-muted">{t('console.orders.soundHelp')}</p>
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void load()} />
       {orders === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.orders.loading')}
-        </p>
+        error === null ? (
+          <LoadingState message={t('console.orders.loading')} />
+        ) : null
       ) : orders.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
-          {t('console.orders.empty')}
-        </p>
+        <EmptyState>{t('console.orders.empty')}</EmptyState>
       ) : (
         groups.map((group) => (
           <section key={group.status} aria-label={t(`console.orders.groups.${group.status}`)}>

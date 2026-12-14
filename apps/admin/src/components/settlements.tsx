@@ -14,7 +14,8 @@ import {
   type SettlementDetail as SettlementDetailData,
   type SettlementStatus,
 } from '../lib/store-money';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { SettlementStatusBadge, useMoneyFormatters } from './money-shared';
 import { AdminSettlements } from './admin-settlements';
@@ -150,7 +151,12 @@ function SettlementsList({
         </p>
       </header>
 
-      <ErrorBanner error={error} />
+      <ErrorState
+        error={error}
+        onRetry={() =>
+          void load().catch((caught: unknown) => setError(renderApiError(caught, locale)))
+        }
+      />
 
       <div className="flex flex-wrap items-end gap-3">
         <Field id="settlements-status-filter" label={t('console.settlements.statusFilter')}>
@@ -171,15 +177,15 @@ function SettlementsList({
       </div>
 
       {settlements === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.settlements.loading')}
-        </p>
+        error === null ? (
+          <LoadingState message={t('console.settlements.loading')} />
+        ) : null
       ) : settlements.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+        <EmptyState>
           {t(
             statusFilter === '' ? 'console.settlements.empty' : 'console.settlements.emptyFiltered',
           )}
-        </p>
+        </EmptyState>
       ) : (
         <ul className="space-y-3">
           {settlements.map((settlement) => (
@@ -237,22 +243,23 @@ function SettlementDetailView({
   const [detail, setDetail] = useState<SettlementDetailData | null>(null);
   const [error, setError] = useState<RenderedApiError | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setDetail(null);
+  const loadDetail = useCallback(async () => {
     setError(null);
-    void getApiClient()
-      .operations.getStoreSettlement({ path: { id: storeId, settlementId } })
-      .then((result) => {
-        if (!cancelled) setDetail(result);
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) setError(renderApiError(caught, locale));
-      });
-    return () => {
-      cancelled = true;
-    };
+    try {
+      setDetail(
+        await getApiClient().operations.getStoreSettlement({
+          path: { id: storeId, settlementId },
+        }),
+      );
+    } catch (caught) {
+      setError(renderApiError(caught, locale));
+    }
   }, [storeId, settlementId, locale]);
+
+  useEffect(() => {
+    setDetail(null);
+    void loadDetail();
+  }, [loadDetail]);
 
   return (
     <div className="space-y-5">
@@ -265,12 +272,10 @@ function SettlementDetailView({
         </Link>
         <h1 className="mt-2 text-2xl font-bold">{t('console.settlements.detailTitle')}</h1>
       </header>
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void loadDetail()} />
       {detail === null ? (
         error === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.settlements.loadingDetail')}
-          </p>
+          <LoadingState message={t('console.settlements.loadingDetail')} />
         ) : null
       ) : (
         <>

@@ -15,7 +15,8 @@ import {
   type PaymentsReport,
   type RidersReport,
 } from '../lib/platform';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import { AdminPageHeader, useAdminSection } from './admin-shared';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
@@ -194,7 +195,7 @@ export function AdminReports() {
         ) : null}
       </form>
 
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void load(tab, range.from, range.to)} />
 
       {!hasReport ? (
         error === null ? (

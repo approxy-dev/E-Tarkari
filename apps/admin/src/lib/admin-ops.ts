@@ -532,8 +532,10 @@ export interface SettlementCreateDraft {
   selectedCount: number;
   /** Selected gross, for the adjustment-magnitude rule. */
   grossAmount: string;
-  /** Selected net-after-refunds, the default-refund net preview. */
-  netAfterRefundsAmount: string;
+  /** Selected store net (gross − commission), the preview base. */
+  storeNetAmount: string;
+  /** Selected processed refunds, the default refund deduction. */
+  refundedAmount: string;
   /** Blank = deduct processed refunds (server default). */
   refundOverride: string;
   /** Blank = no adjustment. Signed. */
@@ -573,19 +575,59 @@ export function validateSettlementCreate(
       return 'adjustmentExceedsGross';
     }
   }
-  // Net preview: with the default refund deduction the selected
-  // net-after-refunds already nets refunds; an override replaces
-  // that deduction, so rebuild from gross − commission via
-  // netAfterRefunds + refunded… the caller passes netAfterRefunds
-  // for the default path only; with an override the preview uses
-  // gross − override as an upper-bound check is wrong, so only the
-  // default path is pre-judged and the server judges the rest.
-  if (refundPaisa === null) {
-    const net = moneyStringToPaisa(draft.netAfterRefundsAmount) + adjustmentPaisa;
-    if (net < 0n) return 'netNegative';
-  }
+  // Final-net preview (T9.09): storeNet − refund deduction +
+  // adjustment, exactly the API's gross − commission − refund +
+  // adjustment. An override replaces the processed-refund deduction,
+  // so both paths are pre-judged now — previously an override that
+  // drove the net negative was only refused by the server.
+  const deductionPaisa = refundPaisa ?? moneyStringToPaisa(draft.refundedAmount);
+  const net = moneyStringToPaisa(draft.storeNetAmount) - deductionPaisa + adjustmentPaisa;
+  if (net < 0n) return 'netNegative';
   if (validateReason(draft.note, false) !== null) return 'noteTooLong';
   return null;
+}
+
+export interface SettlementCreatePreview {
+  /** Refund deduction that will apply (override or processed total). */
+  refundDeduction: string;
+  /** Signed adjustment that will apply ('0.00' when blank). */
+  adjustment: string;
+  /** storeNet − deduction + adjustment; may be negative pre-validation. */
+  finalNet: string;
+}
+
+/**
+ * Exact final-net preview for the create form (T9.09), or null when
+ * the override/adjustment text is not valid money yet (the form
+ * shows field validation on submit; the preview simply hides).
+ * Server header totals stay authoritative once created.
+ */
+export function settlementCreatePreview(
+  totals: Pick<CandidateSelectionTotals, 'storeNetAmount' | 'refundedAmount'>,
+  refundOverride: string,
+  adjustment: string,
+): SettlementCreatePreview | null {
+  let deduction = totals.refundedAmount;
+  if (refundOverride.trim() !== '') {
+    const normalized = normalizeAdminMoneyInput(refundOverride);
+    if (normalized === null) return null;
+    deduction = normalized;
+  }
+  let adjustmentAmount = '0.00';
+  if (adjustment.trim() !== '') {
+    const normalized = normalizeAdminMoneyInput(adjustment, true);
+    if (normalized === null) return null;
+    adjustmentAmount = normalized;
+  }
+  const finalNet =
+    moneyStringToPaisa(totals.storeNetAmount) -
+    moneyStringToPaisa(deduction) +
+    moneyStringToPaisa(adjustmentAmount);
+  return {
+    refundDeduction: deduction,
+    adjustment: adjustmentAmount,
+    finalNet: paisaToMoneyString(finalNet),
+  };
 }
 
 /** Process/fail from pending/processing; paid/failed are final. */

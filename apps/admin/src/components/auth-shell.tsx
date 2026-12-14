@@ -1,7 +1,15 @@
 'use client';
 
 import Image from 'next/image';
-import type { ReactNode } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type { RenderedApiError } from '../lib/errors';
 import { useI18n } from './i18n-provider';
 import { LanguageSwitcher } from './language-switcher';
@@ -90,18 +98,54 @@ export function Field({
   hint?: string;
   children: ReactNode;
 }) {
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  // Wire the hint/error to the control (T9.09 a11y sweep): without
+  // aria-describedby a screen reader hears the label but not why the
+  // field was refused. Only a single element child can take the
+  // attributes; composite children (image picker) wire their own.
+  const describedBy = error ? errorId : hint ? hintId : undefined;
+  const control =
+    describedBy !== undefined && isValidElement(children)
+      ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+          'aria-describedby': describedBy,
+          ...(error ? { 'aria-invalid': true } : {}),
+        })
+      : children;
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
-      {children}
-      {hint && !error ? <p className="text-xs text-ink-muted">{hint}</p> : null}
+      {control}
+      {hint && !error ? (
+        <p id={hintId} className="text-xs text-ink-muted">
+          {hint}
+        </p>
+      ) : null}
       {error ? (
-        <p role="alert" className="text-xs font-medium text-danger-700">
+        <p id={errorId} role="alert" className="text-xs font-medium text-danger-700">
           {error}
         </p>
       ) : null}
     </div>
   );
+}
+
+/**
+ * Focus discipline for the inline `alertdialog` confirms (T9.09):
+ * focus moves to Cancel on open (the safe default), and returns to
+ * the element that opened the dialog when it closes, instead of
+ * dropping to the top of the page.
+ */
+export function useDialogFocus(cancelRef: RefObject<HTMLButtonElement | null>): void {
+  const openerRef = useRef<Element | null>(null);
+  useEffect(() => {
+    openerRef.current = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      const opener = openerRef.current;
+      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus();
+    };
+  }, [cancelRef]);
 }

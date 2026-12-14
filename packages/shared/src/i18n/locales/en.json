@@ -1205,7 +1205,8 @@
       "placeholderTitle": "{section} is coming in a later phase task",
       "placeholderHelp": "The console foundation (navigation, roles and session) is ready; this section's screens land with its own task. Nothing here is broken — there is simply nothing to show yet.",
       "backToDashboard": "Back to dashboard",
-      "reference": "Reference: {id}"
+      "reference": "Reference: {id}",
+      "storesLoadFailed": "We could not load your stores. The store picker and sections may be incomplete until this succeeds."
     },
     "dashboard": {
       "title": "Dashboard",
@@ -1223,7 +1224,8 @@
       "storeSettings": "Store settings",
       "staffStartTitle": "Getting started",
       "staffStartHelp": "Your work starts in the order queue: accept new orders, prepare and weigh items, then mark them ready for the rider. Catalog and inventory keep stock up to date.",
-      "staffStartOrders": "Open the order queue"
+      "staffStartOrders": "Open the order queue",
+      "hoursLoadFailed": "We could not load opening hours, so the open/closed reason below may be incomplete."
     },
     "auth": {
       "loginTitle": "Console sign in",
@@ -2094,7 +2096,8 @@
         "targetsTooMany": "At most 100 targets.",
         "targetsDuplicate": "The same target is selected twice.",
         "codeTaken": "That code is already in use somewhere on the platform. Choose another."
-      }
+      },
+      "pickerLoadFailed": "We could not load products or categories for the offer target picker. You can still save an offer for all products, or try again."
     },
     "settlements": {
       "title": "Settlements",
@@ -2168,7 +2171,8 @@
         "dateInvalid": "Enter valid dates.",
         "rangeInverted": "The start date must be on or before the end date.",
         "rangeTooLong": "The range can cover at most 366 days."
-      }
+      },
+      "dailyEmpty": "No sales days in this range yet."
     },
     "staff": {
       "title": "Staff",
@@ -2722,8 +2726,62 @@
         "candidateOrder": "Order #{number}",
         "payment": "Payment",
         "netAfterRefunds": "Net after refunds",
-        "pendingRefund": "Pending refunds"
+        "pendingRefund": "Pending refunds",
+        "finalNetPreview": "Final net to pay the store (preview)",
+        "finalNetPreviewHelp": "Preview only: store net minus the refund deduction, plus the adjustment. The server confirms the final figures when the batch is created."
       }
+    },
+    "states": {
+      "error": {
+        "unauthorized": {
+          "title": "Your session has ended",
+          "hint": "Log in again to continue where you left off."
+        },
+        "forbidden": {
+          "title": "Not available for your role",
+          "hint": "Your account does not have access to this. If you think this is a mistake, contact the platform admin."
+        },
+        "notFound": {
+          "title": "We could not find that",
+          "hint": "It may have been removed, or the link may be out of date."
+        },
+        "conflict": {
+          "title": "This changed while you were working",
+          "hint": "Reload the latest state, check it, then try again."
+        },
+        "validation": {
+          "title": "Some details need attention",
+          "hint": "Check the highlighted fields and try again."
+        },
+        "rateLimited": {
+          "title": "Too many attempts",
+          "hint": "Wait a little, then try again."
+        },
+        "rateLimitedWait": {
+          "title": "Too many attempts",
+          "hint": "Wait about {seconds} seconds, then try again."
+        },
+        "server": {
+          "title": "The server hit a problem",
+          "hint": "Your work on this screen is kept. Try again in a moment."
+        },
+        "network": {
+          "title": "Connection problem",
+          "hint": "Check your internet connection, then try again."
+        },
+        "unknown": {
+          "title": "Something went wrong",
+          "hint": "Try again. If it keeps happening, share the reference below with support."
+        }
+      },
+      "sessionExpired": "Your session ended, so we brought you back to log in. After logging in you will return to where you were."
+    },
+    "boundary": {
+      "title": "This screen hit a problem",
+      "help": "The rest of the console still works. Try this screen again, or go back to the dashboard. Nothing was saved by the failed screen.",
+      "notFoundTitle": "Page not found",
+      "notFoundHelp": "This console page does not exist, or the link is out of date.",
+      "goToLogin": "Go to log in"
     },
     "platform": {
       "common": {

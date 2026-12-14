@@ -17,7 +17,8 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -200,6 +201,7 @@ export function AdminPayouts() {
   const [decision, setDecision] = useState<Decision>(null);
   const [detail, setDetail] = useState<RiderPayoutDetail | null>(null);
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
+  const [detailErrorFor, setDetailErrorFor] = useState<string | null>(null);
   const [riders, setRiders] = useState<AdminRider[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -273,10 +275,12 @@ export function AdminPayouts() {
   const openDetail = useCallback(
     async (payoutId: string) => {
       setDetailError(null);
+      setDetailErrorFor(null);
       try {
         setDetail(await getApiClient().operations.getAdminRiderPayout({ path: { id: payoutId } }));
       } catch (caught) {
         setDetailError(renderApiError(caught, locale));
+        setDetailErrorFor(payoutId);
       }
     },
     [locale],
@@ -334,7 +338,7 @@ export function AdminPayouts() {
         />
         <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {payouts === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">
@@ -467,10 +471,15 @@ export function AdminPayouts() {
                   onCancel={() => setDecision(null)}
                 />
               ) : null}
+              {detailErrorFor === payout.id && !isDetail ? (
+                <div className="mt-4">
+                  <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
+                </div>
+              ) : null}
               {isDetail && detail !== null ? (
                 <div className="mt-4 space-y-2 border-t border-line pt-4">
                   <h3 className="font-bold">{t('console.admin.payouts.earningsTitle')}</h3>
-                  <ErrorBanner error={detailError} />
+                  <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
                   {detail.earnings.length === 0 ? (
                     <p className="text-sm text-ink-muted">
                       {t('console.admin.payouts.earningsEmpty')}

@@ -11,7 +11,7 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { ErrorBanner } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -146,7 +146,7 @@ export function AdminRefunds() {
         />
         <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {refunds === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">

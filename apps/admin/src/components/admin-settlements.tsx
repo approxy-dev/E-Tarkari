@@ -7,6 +7,7 @@ import {
   defaultSettlementPeriod,
   normalizeAdminMoneyInput,
   optionalReferenceBody,
+  settlementCreatePreview,
   settlementDecidable,
   validateSettlementCreate,
   validateSettlementPeriod,
@@ -21,7 +22,8 @@ import {
   type SettlementDetail,
   type SettlementStatus,
 } from '../lib/store-money';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -80,6 +82,7 @@ function CreateSettlementForm({
     () => candidateSelectionTotals(candidates ?? [], selected),
     [candidates, selected],
   );
+  const preview = settlementCreatePreview(totals, refundOverride, adjustment);
 
   const loadCandidates = async () => {
     if (storeId === '') {
@@ -130,7 +133,8 @@ function CreateSettlementForm({
       periodEnd,
       selectedCount: totals.orderCount,
       grossAmount: totals.grossAmount,
-      netAfterRefundsAmount: totals.netAfterRefundsAmount,
+      storeNetAmount: totals.storeNetAmount,
+      refundedAmount: totals.refundedAmount,
       refundOverride,
       adjustment,
       note,
@@ -214,7 +218,7 @@ function CreateSettlementForm({
         ) : null}
       </div>
       <div className="mt-3">
-        <ErrorBanner error={loadError} />
+        <ErrorState error={loadError} onRetry={() => void loadCandidates()} />
       </div>
 
       {candidates !== null ? (
@@ -319,6 +323,17 @@ function CreateSettlementForm({
                 ]}
               />
             </div>
+            {preview !== null ? (
+              <p aria-live="polite" className="mt-3 text-sm">
+                <span className="font-semibold">
+                  {t('console.admin.settlements.finalNetPreview')}:{' '}
+                </span>
+                <span className="font-bold text-brand-900">{fmt.money(preview.finalNet)}</span>{' '}
+                <span className="text-ink-muted">
+                  {t('console.admin.settlements.finalNetPreviewHelp')}
+                </span>
+              </p>
+            ) : null}
             {totals.pendingRefundAmount !== '0.00' ? (
               <p role="alert" className="mt-2 text-sm font-medium text-accent-700">
                 {t('console.admin.settlements.pendingRefundWarning', {
@@ -379,7 +394,7 @@ function CreateSettlementForm({
           title={t('console.admin.settlements.confirmCreateTitle')}
           help={t('console.admin.settlements.confirmCreateHelp', {
             count: fmt.digits(String(totals.orderCount)),
-            net: fmt.money(totals.netAfterRefundsAmount),
+            net: fmt.money(preview?.finalNet ?? totals.netAfterRefundsAmount),
           })}
           confirmLabel={t('console.admin.settlements.create')}
           reason="none"
@@ -427,6 +442,7 @@ export function AdminSettlements() {
   const [decision, setDecision] = useState<Decision>(null);
   const [detail, setDetail] = useState<SettlementDetail | null>(null);
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
+  const [detailErrorFor, setDetailErrorFor] = useState<string | null>(null);
   const [stores, setStores] = useState<AdminStore[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -492,6 +508,7 @@ export function AdminSettlements() {
   const openDetail = useCallback(
     async (settlementId: string) => {
       setDetailError(null);
+      setDetailErrorFor(null);
       try {
         setDetail(
           await getApiClient().operations.getAdminSettlement({
@@ -500,6 +517,7 @@ export function AdminSettlements() {
         );
       } catch (caught) {
         setDetailError(renderApiError(caught, locale));
+        setDetailErrorFor(settlementId);
       }
     },
     [locale],
@@ -557,7 +575,7 @@ export function AdminSettlements() {
         />
         <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {settlements === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">
@@ -695,10 +713,15 @@ export function AdminSettlements() {
                   onCancel={() => setDecision(null)}
                 />
               ) : null}
+              {detailErrorFor === settlement.id && !isDetail ? (
+                <div className="mt-4">
+                  <ErrorState error={detailError} onRetry={() => void openDetail(settlement.id)} />
+                </div>
+              ) : null}
               {isDetail && detail !== null ? (
                 <div className="mt-4 space-y-2 border-t border-line pt-4">
                   <h3 className="font-bold">{t('console.settlements.itemsTitle')}</h3>
-                  <ErrorBanner error={detailError} />
+                  <ErrorState error={detailError} onRetry={() => void openDetail(settlement.id)} />
                   {detail.items.length === 0 ? (
                     <p className="text-sm text-ink-muted">{t('console.settlements.itemsEmpty')}</p>
                   ) : (

@@ -61,6 +61,14 @@ describe('sanitizeNext', () => {
     expect(loginPath('/orders')).toBe('/login?next=%2Forders');
     expect(loginPath('//evil.com')).toBe('/login?next=%2Fdashboard');
   });
+  it('expiry bounce keeps the exact return path and flags expired', () => {
+    expect(loginPath('/orders?tab=returns', true)).toBe(
+      '/login?next=%2Forders%3Ftab%3Dreturns&expired=1',
+    );
+    // Even flagged, an open-redirect target is sanitised away.
+    expect(loginPath('//evil.com', true)).toBe('/login?next=%2Fdashboard&expired=1');
+    expect(sanitizeNext('/login?next=/orders')).toBe('/dashboard');
+  });
 });
 
 describe('guardRedirect', () => {
@@ -68,6 +76,13 @@ describe('guardRedirect', () => {
     expect(guardRedirect('loading', '/orders')).toBeNull();
     expect(guardRedirect('authenticated', '/orders')).toBeNull();
     expect(guardRedirect('anonymous', '/orders')).toBe('/login?next=%2Forders');
+    expect(guardRedirect('anonymous', '/orders?tab=returns', true)).toBe(
+      '/login?next=%2Forders%3Ftab%3Dreturns&expired=1',
+    );
+    // Loading/authenticated never bounce, expired flag or not: no loop
+    // through the login page itself.
+    expect(guardRedirect('loading', '/login', true)).toBeNull();
+    expect(guardRedirect('authenticated', '/orders', true)).toBeNull();
   });
 });
 

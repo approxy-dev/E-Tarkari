@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { apiBaseUrl, getApiClient } from '../lib/api';
+import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
@@ -54,7 +54,7 @@ async function uploadStoreImage(file: File, purpose: ImagePurpose): Promise<stri
     const csrf = readCsrfToken();
     if (csrf !== null) headers['X-CSRF-Token'] = csrf;
   }
-  const put = await fetch(target.url, {
+  const put = await fetchWithSessionRefresh(target.url, {
     method: 'PUT',
     headers,
     body: file,

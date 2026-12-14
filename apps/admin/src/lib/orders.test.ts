@@ -17,8 +17,11 @@ import {
   canPerformReturnAction,
   exceedsWeighingTolerance,
   groupQueue,
+  isTerminalOrderStatus,
   maxFulfilledQuantity,
+  nextUnweighedItemId,
   newPendingIds,
+  pendingDocumentTitle,
   pendingIdSet,
   returnActionsForStatus,
   shouldPoll,
@@ -135,6 +138,22 @@ describe('queue grouping and new-pending detection', () => {
     );
   });
 
+  it('badge title prefixes the count and strips a stale prefix', () => {
+    expect(pendingDocumentTitle('E-Tarkari Console', 3)).toBe('(3) E-Tarkari Console');
+    expect(pendingDocumentTitle('(3) E-Tarkari Console', 0)).toBe('E-Tarkari Console');
+    expect(pendingDocumentTitle('(3) E-Tarkari Console', 5)).toBe('(5) E-Tarkari Console');
+    expect(pendingDocumentTitle('E-Tarkari Console', 0)).toBe('E-Tarkari Console');
+  });
+
+  it('terminal statuses stop detail polling; live ones do not', () => {
+    for (const status of ['delivered', 'cancelled', 'rejected'] as const) {
+      expect(isTerminalOrderStatus(status)).toBe(true);
+    }
+    for (const status of ['pending', 'accepted', 'preparing', 'ready_for_pickup'] as const) {
+      expect(isTerminalOrderStatus(status)).toBe(false);
+    }
+  });
+
   it('polling pauses only while hidden; sound defaults on', () => {
     expect(shouldPoll('visible')).toBe(true);
     expect(shouldPoll('hidden')).toBe(false);
@@ -192,6 +211,34 @@ describe('weighing tolerance', () => {
       ok: true,
       quantityFulfilled: '1.500',
     });
+  });
+
+  it('weighing focus advances to the next unweighed line, wrapping', () => {
+    const line = (id: string, fulfilled: string | null) => ({ ...item(fulfilled), id });
+    const items = [line('a', '1.000'), line('b', null), line('c', null)];
+    expect(nextUnweighedItemId(items, 'a')).toBe('b');
+    expect(nextUnweighedItemId(items, 'b')).toBe('c');
+    expect(nextUnweighedItemId(items, 'c')).toBe('b');
+    // All weighed: back to the first line for re-checking.
+    const done = [line('a', '1.000'), line('b', '0.000')];
+    expect(nextUnweighedItemId(done, 'b')).toBe('a');
+    expect(nextUnweighedItemId([], 'a')).toBeNull();
+    expect(nextUnweighedItemId(items, 'missing')).toBe('b');
+  });
+
+  it('tolerance boundary is exact at small and fractional quantities', () => {
+    // 0.333 kg COD: floor(333 * 1.05) = 349 milli exactly.
+    expect(validateWeighInput('0.349', '0.333', 'cod').ok).toBe(true);
+    expect(validateWeighInput('0.350', '0.333', 'cod')).toMatchObject({
+      error: 'overTolerance',
+      maxQuantity: '0.349',
+    });
+    // Whitespace and a trailing unit-less decimal are tolerated by input folding.
+    expect(validateWeighInput(' 2 ', '2.000', 'wallet')).toEqual({
+      ok: true,
+      quantityFulfilled: '2.000',
+    });
+    expect(validateWeighInput('   ', '2.000', 'cod')).toMatchObject({ error: 'required' });
   });
 
   it('ready needs every line weighed; zero counts as weighed', () => {

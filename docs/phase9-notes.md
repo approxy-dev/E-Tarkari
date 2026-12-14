@@ -1169,3 +1169,170 @@ server-side (smoke-proved 403s).
   smoke of the exact endpoints; a human pass over the five screens
   (including toggling maintenance and watching the web store, and
   typing an admin URL as staff) is still worth doing.
+
+---
+
+## 9. T9.09 — Console quality
+
+Component/logic tests for queue/weighing/money forms, empty/error/
+loading states everywhere, session-expiry handling (refresh once,
+then login). No API change, no new dependencies. The audit found the
+sections were closer than feared — most already had loading + empty
+
+- an error banner — but the shapes had drifted and three failure
+  classes were genuinely broken (below).
+
+### 9.1 Decisions where the roadmap was silent
+
+- **No component-test infrastructure exists and none was added.**
+  `apps/admin` has vitest only — no testing-library, no jsdom — and
+  the no-new-deps rule stands, so "component tests" landed as
+  extracted pure logic + tests, the pattern every Phase 9 task used:
+  queue focus/title/terminal rules out of order-detail/pending-orders
+  (`nextUnweighedItemId`, `pendingDocumentTitle`,
+  `isTerminalOrderStatus`), the settlement final-net preview out of
+  the create form (`settlementCreatePreview`), and boundary tests
+  where coverage was thin (weighing milli-boundary, offer
+  code/title/target/usage limits, sales 366/367-day and leap-day
+  ranges). If a DOM test stack is ever approved, queue/weighing/money
+  forms are the first candidates; until then this gap is recorded,
+  not papered over.
+- **Session expiry is a fetch-wrapper concern, not per-section.**
+  Only bootstrap and the pre-expiry timer rotated the session; a
+  mid-session 401 (throttled timer, slept laptop, revoked family)
+  surfaced as a raw banner on whichever section polled first and
+  every later poll kept failing. Now the typed client's fetch seam
+  is wrapped (`lib/session-expiry.ts`): a 401 — or a 403
+  `CSRF_INVALID`, the same expiry from the CSRF cookie's side — on a
+  signed-in request triggers **one shared refresh attempt**
+  (concurrent 401s await the same promise; the single-use refresh
+  token is presented once) and **one replay** with the fresh CSRF
+  header. Replay is safe because both refusals come from guards
+  that run before any handler. Upload-grant PUTs (direct fetch,
+  file bytes) go through the same wrapper.
+- **Only a definitively refused refresh logs out.** Outcomes are
+  classified: `refreshed` (replay), `expired` (401 from rotation/
+  profile → latch, one logout, shell guard redirects to
+  `/login?next=<path+query>&expired=1`, login explains the bounce
+  and returns the user to the exact screen), `unavailable`
+  (network/5xx/429 → session kept, original 401 becomes the
+  section's retryable error state, timer retries), and
+  `not-authenticated` (bootstrap/login own their 401s). Auth
+  endpoints (login, TOTP step, register, OTP, password reset,
+  refresh, logout) never trigger a refresh — their 401 means bad
+  credentials and refreshing would loop or mask it. `GET /me` is
+  excluded as the session layer's own probe (refreshing from inside
+  the refresh attempt would await itself); `PATCH /me` stays
+  eligible. A replay that still 401s ends the session. Sign-in /
+  successful bootstrap / explicit logout reset the coordinator, and
+  an attempt orphaned by a reset cannot expire the new session.
+  Pending-order polling stops on logout/expiry (it keys off the
+  authenticated status, badge and title clear).
+- **One shared state shape** (`components/states.tsx`):
+  `LoadingState` (`role="status"`), `EmptyState`, and `ErrorState`
+  — kind-specific bilingual title + localised API message + what to
+  do next + support reference + retry button exactly when retrying
+  can plausibly succeed. `renderApiError` now classifies
+  401/403/404/409/422/429/5xx/network/unknown (`ApiErrorKind`,
+  status first, code fallback, `Retry-After` carried for the 429
+  hint); retry is offered for network/server/rate-limited/unknown
+  only. Action/form errors keep the compact `ErrorBanner`.
+- **Audit fixes beyond the shared shape.** Load errors in every
+  section now retry (previously only catalog/inventory/store-settings
+  could); seven sections showed "Loading…" forever beside their
+  error (orders, order detail, returns, offers, settlements list,
+  catalog variants, inventory batches) — fixed; detail-open failures
+  in admin KYC/payouts/users/settlements were **invisible** (the
+  error rendered only inside an already-open detail, so the button
+  appeared dead) — now an error panel with retry under the item;
+  returns detail gained loading + error states; offers/staff split
+  load vs action errors; inventory near-expiry/history load-more
+  errors no longer hide the loaded list; sales daily table gained
+  an empty state. Silent degradations that mislead are now spoken:
+  `GET /stores/mine` failure shows a shell retry banner instead of
+  "No store yet", dashboard hours failure says the closed reason
+  may be incomplete, offer target-picker failure says so instead of
+  implying no products. Deliberate degradations with a visible
+  fallback stay (banner category picker → UUID input, payout/
+  settlement store pickers → empty select beside a working queue).
+- **Error boundaries + branded 404.** `(console)/error.tsx` renders
+  inside the shell (nav/session survive a section crash), root
+  `error.tsx` covers auth pages, `global-error.tsx` replaces a
+  crashed root layout with both languages rendered directly (no
+  providers exist there), and `not-found.tsx` exists at both levels
+  so unknown sections keep the shell. Raw error text never renders;
+  Next's opaque digest is the support reference.
+- **Settlement preview now shows the final net.** The create form
+  previewed net-after-refunds but the refund override/adjustment
+  changed the payable amount invisibly, and an override driving the
+  net negative was only refused by the server. The preview is exact
+  BigInt paisa (`storeNet − deduction + adjustment`, the API's
+  formula), shown `aria-live` in the summary and used in the confirm
+  copy; validation pre-judges both refund paths.
+- **A11y sweep (cheap fixes only).** `Field` wires hint/error to its
+  control (`aria-describedby` + `aria-invalid`) for every form at
+  once; both `alertdialog` confirms return focus to their opener on
+  close (`useDialogFocus`); error/loading states carry
+  `role="alert"`/`role="status"`. Checkbox/radio inputs are
+  label-wrapped already; no icon-only buttons lacked labels.
+- **Bundle note.** First load crept over the ~230 kB watch line:
+  `/offers` and `/banners` 232 kB, `/categories` and `/reports`
+  231 kB, `/settings` 230 kB (was 227 kB at T9.08). The growth is
+  the shared bilingual dictionary plus the state/boundary
+  components in every route; splitting dictionaries per locale is
+  the real fix and belongs to Phase 11 hardening, recorded here so
+  the exit smoke does not rediscover it.
+
+### 9.2 Gaps recorded, not faked
+
+- **No DOM component tests** (above): rendering, focus order and
+  dialog behaviour are covered by extracted-logic tests + HTTP
+  smoke only, as in every Phase 9 task.
+- **Notifications and profile remain placeholder sections** (nav
+  registry + forbidden/placeholder panels, no screens) — unchanged
+  by this task; they are the §11 shared inventory's remaining debt
+  for the exit review to judge.
+- **Filter changes keep the stale list** on several admin sections
+  (banners/audit-style screens) instead of a loading state; the
+  data is labelled by the active filter only after reload. Not a
+  white screen, but a loading affordance there is future polish.
+
+### 9.3 Verification (exact counts)
+
+- Admin unit tests: **225 passed** (14 files; 193 → 225, +32:
+  session-expiry 18 — coordinator sharing/latch/transient/reset,
+  excluded endpoints, fetch-wrapper refresh/replay/CSRF-403,
+  typed-client integration incl. concurrent sharing; errors 7 —
+  kind classification, retryability, HTML-500 never renders raw,
+  bilingual kind copy; orders +4 — badge title, terminal statuses,
+  weighing focus wrap, milli-boundary; auth +1 — expiry return
+  path; store-money +1 — offer/sales boundaries; admin-ops +1 —
+  settlement preview + override net-negative). No test weakened,
+  skipped or deleted; one settlement fixture updated for the new
+  draft shape with identical arithmetic.
+- Repo `pnpm lint` (6/6; admin hardcoded-string gate ok, 82 tsx
+  files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne); shared
+  tests **87 passed**. Admin build green (sizes above); console
+  restarted on the new build and left running, API restarted after
+  the stopped-API check and healthy.
+- HTTP smoke (scripted, exact counts): console routes
+  `/dashboard /orders /offers /settlements /login` **200**,
+  `/nope` and `/totally-unknown` **404 with branded panel text**
+  (title + dashboard/login links in SSR markup); garbage session
+  cookie → API `GET /me` **401 `UNAUTHORIZED`**, refresh **401
+  `REFRESH_INVALID`**, console page still **200** shell; unknown
+  API route **404 `NOT_FOUND`** envelope (its `params.detail` is
+  never rendered — the funnel interpolates only dictionary
+  placeholders); **API stopped** → console `/dashboard /orders
+/offers /login` all **200** with shell markup (no white screen;
+  the client then renders the network error state), API restarted
+  with the same env and health ok. Mid-session refresh/replay
+  itself is verified by the coordinator/wrapper/client unit tests
+  above — there is no browser here to drive a real expired cookie
+  through the UI.
+- Not verified: real-browser interaction (no browser in this
+  environment) — the expired-session bounce, retry buttons, focus
+  return and boundary panels are covered by logic tests + SSR/HTTP
+  smoke; a human pass (let a session expire on `/orders?tab=returns`,
+  stop the API mid-work, crash a section) is the exit-smoke item.

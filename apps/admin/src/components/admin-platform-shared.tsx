@@ -1,6 +1,6 @@
 'use client';
 
-import { apiBaseUrl, getApiClient } from '../lib/api';
+import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
 import { isAcceptableStoreImage, uploadPutTarget } from '../lib/store';
 import { Field, secondaryButtonClassName } from './auth-shell';
@@ -38,7 +38,7 @@ export async function uploadPlatformImage(
     const csrf = readCsrfToken();
     if (csrf !== null) headers['X-CSRF-Token'] = csrf;
   }
-  const put = await fetch(target.url, {
+  const put = await fetchWithSessionRefresh(target.url, {
     method: 'PUT',
     headers,
     body: file,

@@ -36,6 +36,7 @@ import { renderApiError, type RenderedApiError } from '../lib/errors';
 import type { StoreMembershipRole } from '../lib/nav';
 import type { Store } from '../lib/store';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import { SavedNote, StatusBadge, useStoreSection } from './store-section';
@@ -728,11 +729,11 @@ function ProductBatches({
           </select>
         </Field>
       </div>
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void reload()} />
       {batches === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.inventory.batches.loadingBatches')}
-        </p>
+        error === null ? (
+          <LoadingState message={t('console.inventory.batches.loadingBatches')} />
+        ) : null
       ) : batches.length === 0 ? (
         <p className="text-sm text-ink-muted">
           {t('console.inventory.batches.productBatchesEmpty')}
@@ -1078,20 +1079,9 @@ function InventoryInner({
         </div>
 
         {loadError !== null ? (
-          <div className="space-y-3">
-            <ErrorBanner error={loadError} />
-            <button
-              type="button"
-              className={secondaryButtonClassName}
-              onClick={() => void reloadAll()}
-            >
-              {t('console.inventory.retry')}
-            </button>
-          </div>
+          <ErrorState error={loadError} onRetry={() => void reloadAll()} />
         ) : items === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.inventory.loading')}
-          </p>
+          <LoadingState message={t('console.inventory.loading')} />
         ) : items.length === 0 ? (
           <p className="text-sm text-ink-muted">
             {t(lowOnly ? 'console.inventory.stock.emptyLow' : 'console.inventory.stock.empty')}
@@ -1331,12 +1321,19 @@ function InventoryInner({
             </select>
           </Field>
         </div>
-        {nearExpiryError !== null ? (
-          <ErrorBanner error={nearExpiryError} />
-        ) : nearExpiry === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.inventory.batches.loadingNearExpiry')}
-          </p>
+        <ErrorState
+          error={nearExpiryError}
+          onRetry={() =>
+            void loadNearExpiry().then(
+              () => setNearExpiryError(null),
+              (caught: unknown) => setNearExpiryError(renderApiError(caught, locale)),
+            )
+          }
+        />
+        {nearExpiry === null ? (
+          nearExpiryError === null ? (
+            <LoadingState message={t('console.inventory.batches.loadingNearExpiry')} />
+          ) : null
         ) : nearExpiry.length === 0 ? (
           <p className="text-sm text-ink-muted">{t('console.inventory.batches.nearExpiryEmpty')}</p>
         ) : (
@@ -1402,12 +1399,19 @@ function InventoryInner({
             </select>
           </Field>
         </div>
-        {historyError !== null ? (
-          <ErrorBanner error={historyError} />
-        ) : movements === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.inventory.history.loading')}
-          </p>
+        <ErrorState
+          error={historyError}
+          onRetry={() =>
+            void loadHistory().then(
+              () => setHistoryError(null),
+              (caught: unknown) => setHistoryError(renderApiError(caught, locale)),
+            )
+          }
+        />
+        {movements === null ? (
+          historyError === null ? (
+            <LoadingState message={t('console.inventory.history.loading')} />
+          ) : null
         ) : movements.length === 0 ? (
           <p className="text-sm text-ink-muted">
             {t(

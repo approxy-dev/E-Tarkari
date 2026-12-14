@@ -13,7 +13,8 @@ import {
   validateSalesRange,
   type SalesReport,
 } from '../lib/store-money';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { useStoreSection } from './store-section';
@@ -163,13 +164,11 @@ export function Sales() {
         ) : null}
       </form>
 
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void load(range.from, range.to)} />
 
       {report === null || totals === undefined ? (
         error === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.sales.loading')}
-          </p>
+          <LoadingState message={t('console.sales.loading')} />
         ) : null
       ) : (
         <>
@@ -256,36 +255,42 @@ export function Sales() {
 
           <section aria-label={t('console.sales.dailyTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.sales.dailyTitle')}</h2>
-            <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line text-xs text-ink-muted">
-                    <th scope="col" className="px-4 py-2 font-medium">
-                      {t('console.sales.date')}
-                    </th>
-                    <th scope="col" className="px-4 py-2 font-medium">
-                      {t('console.sales.ordersPlaced')}
-                    </th>
-                    <th scope="col" className="px-4 py-2 font-medium">
-                      {t('console.sales.deliveredOrders')}
-                    </th>
-                    <th scope="col" className="px-4 py-2 text-right font-medium">
-                      {t('console.sales.revenue')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dailyNewestFirst.map((day) => (
-                    <tr key={day.date} className="border-b border-line last:border-0">
-                      <td className="px-4 py-2 font-medium">{fmt.day(day.date)}</td>
-                      <td className="px-4 py-2">{fmt.digits(String(day.ordersPlaced))}</td>
-                      <td className="px-4 py-2">{fmt.digits(String(day.deliveredOrders))}</td>
-                      <td className="px-4 py-2 text-right font-medium">{fmt.money(day.revenue)}</td>
+            {dailyNewestFirst.length === 0 ? (
+              <EmptyState>{t('console.sales.dailyEmpty')}</EmptyState>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-xs text-ink-muted">
+                      <th scope="col" className="px-4 py-2 font-medium">
+                        {t('console.sales.date')}
+                      </th>
+                      <th scope="col" className="px-4 py-2 font-medium">
+                        {t('console.sales.ordersPlaced')}
+                      </th>
+                      <th scope="col" className="px-4 py-2 font-medium">
+                        {t('console.sales.deliveredOrders')}
+                      </th>
+                      <th scope="col" className="px-4 py-2 text-right font-medium">
+                        {t('console.sales.revenue')}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {dailyNewestFirst.map((day) => (
+                      <tr key={day.date} className="border-b border-line last:border-0">
+                        <td className="px-4 py-2 font-medium">{fmt.day(day.date)}</td>
+                        <td className="px-4 py-2">{fmt.digits(String(day.ordersPlaced))}</td>
+                        <td className="px-4 py-2">{fmt.digits(String(day.deliveredOrders))}</td>
+                        <td className="px-4 py-2 text-right font-medium">
+                          {fmt.money(day.revenue)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </>
       )}

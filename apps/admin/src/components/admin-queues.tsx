@@ -13,7 +13,8 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { ErrorBanner, secondaryButtonClassName } from './auth-shell';
+import { secondaryButtonClassName } from './auth-shell';
+import { ErrorState } from './states';
 import {
   ActionButton,
   AdminPageHeader,
@@ -169,7 +170,7 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
           {t('console.admin.common.refresh')}
         </button>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       {snapshot === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">
           {t('console.admin.common.loading')}
@@ -253,7 +254,7 @@ function ReturnsWorklist() {
           {t('console.admin.queues.returnsHelp')}
         </p>
       </div>
-      <ErrorBanner error={loadError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {items === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">

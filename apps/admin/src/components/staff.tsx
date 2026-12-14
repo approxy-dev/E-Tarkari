@@ -28,7 +28,14 @@ import {
   type StaffMember,
   type StaffRole,
 } from '../lib/staff';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import {
+  ErrorBanner,
+  Field,
+  inputClassName,
+  secondaryButtonClassName,
+  useDialogFocus,
+} from './auth-shell';
+import { ErrorState } from './states';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { useSession } from './session-provider';
@@ -292,9 +299,7 @@ function ConfirmPanel({
   const { t } = useI18n();
   const cancelRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    cancelRef.current?.focus();
-  }, []);
+  useDialogFocus(cancelRef);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -473,7 +478,8 @@ export function Staff() {
         </p>
       ) : null}
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
-      <ErrorBanner error={loadError ?? actionError} />
+      <ErrorState error={loadError} onRetry={() => void reload()} />
+      <ErrorBanner error={actionError} />
 
       {created !== null ? (
         <CreatedGuidance member={created} onDismiss={() => setCreated(null)} />

@@ -16,7 +16,8 @@ import {
   type ReturnSummary,
   type StoreReturnAction,
 } from '../lib/orders';
-import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useOrderFormatters } from './orders-shared';
 import { useSession } from './session-provider';
@@ -49,6 +50,8 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
   const [filter, setFilter] = useState<ReturnStatus | 'all'>('requested');
   const [returns, setReturns] = useState<ReturnSummary[] | null>(null);
   const [error, setError] = useState<RenderedApiError | null>(null);
+  const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ReturnDetail | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,8 +79,8 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
     void load();
   }, [load]);
 
-  const open = async (returnId: string) => {
-    if (openId === returnId) {
+  const open = async (returnId: string, force = false) => {
+    if (!force && openId === returnId) {
       setOpenId(null);
       setDetail(null);
       return;
@@ -89,12 +92,16 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
     setShowReject(false);
     setFieldError(null);
     setSaved(false);
+    setDetailError(null);
+    setDetailLoading(true);
     try {
       setDetail(
         await getApiClient().operations.getStoreReturn({ path: { id: storeId, returnId } }),
       );
     } catch (err) {
-      setError(renderApiError(err, locale));
+      setDetailError(renderApiError(err, locale));
+    } finally {
+      setDetailLoading(false);
     }
   };
 
@@ -186,16 +193,14 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
           </button>
         ))}
       </div>
-      <ErrorBanner error={error} />
+      <ErrorState error={error} onRetry={() => void load()} />
       <SavedNote show={saved} message={t('console.returns.actions.saved')} />
       {returns === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.returns.loading')}
-        </p>
+        error === null ? (
+          <LoadingState message={t('console.returns.loading')} />
+        ) : null
       ) : returns.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
-          {t('console.returns.empty')}
-        </p>
+        <EmptyState>{t('console.returns.empty')}</EmptyState>
       ) : (
         <ul className="space-y-2">
           {returns.map((item) => (
@@ -231,6 +236,16 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
               >
                 {openId === item.id ? t('console.returns.closeReturn') : t('console.returns.title')}
               </button>
+              {openId === item.id && detailLoading ? (
+                <div className="mt-4">
+                  <LoadingState message={t('console.returns.loading')} />
+                </div>
+              ) : null}
+              {openId === item.id && detailError !== null ? (
+                <div className="mt-4">
+                  <ErrorState error={detailError} onRetry={() => void open(item.id, true)} />
+                </div>
+              ) : null}
               {openId === item.id && detail !== null && detail.id === item.id ? (
                 <div className="mt-4 space-y-4 border-t border-line pt-4">
                   <p className="text-sm">

@@ -12,6 +12,8 @@ import {
   allItemsWeighed,
   canDecideOrders,
   canPerformAction,
+  isTerminalOrderStatus,
+  nextUnweighedItemId,
   shouldPoll,
   tolerancePctFor,
   unweighedCount,
@@ -26,6 +28,7 @@ import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './
 import { useI18n } from './i18n-provider';
 import { OrderStatusBadge, useOrderFormatters } from './orders-shared';
 import { useSession } from './session-provider';
+import { ErrorState, LoadingState } from './states';
 import { SavedNote, useStoreSection } from './store-section';
 
 /**
@@ -40,8 +43,6 @@ import { SavedNote, useStoreSection } from './store-section';
  * order is live; weighing drafts are separate state, so a poll never
  * clobbers typing. Money/quantities are server decimal strings.
  */
-
-const TERMINAL = new Set(['delivered', 'cancelled', 'rejected']);
 
 export function OrderDetail({ orderId }: { orderId: string }) {
   const { store, panel } = useStoreSection('orders');
@@ -82,18 +83,15 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
     void load();
     const timer = window.setInterval(() => {
       const current = detailRef.current;
-      if (current !== null && TERMINAL.has(current.status)) return;
+      if (current !== null && isTerminalOrderStatus(current.status)) return;
       if (shouldPoll(document.visibilityState)) void load();
     }, ORDER_POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [load]);
 
   const focusNextUnweighed = (updated: StoreOrderDetail, afterItemId: string) => {
-    const items = updated.items;
-    const start = items.findIndex((item) => item.id === afterItemId);
-    const ordered = [...items.slice(start + 1), ...items.slice(0, start + 1)];
-    const next = ordered.find((item) => item.quantityFulfilled === null) ?? ordered[0];
-    if (next !== undefined) inputRefs.current.get(next.id)?.focus();
+    const nextId = nextUnweighedItemId(updated.items, afterItemId);
+    if (nextId !== null) inputRefs.current.get(nextId)?.focus();
   };
 
   const weigh = async (item: OrderDetailItem) => {
@@ -190,10 +188,14 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
   if (detail === null) {
     return (
       <div className="space-y-4">
-        <ErrorBanner error={error} />
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.orders.detail.loading')}
-        </p>
+        <Link href="/orders" className="text-sm font-medium text-brand-900 underline">
+          {t('console.orders.detail.backToQueue')}
+        </Link>
+        {error !== null ? (
+          <ErrorState error={error} onRetry={() => void load()} />
+        ) : (
+          <LoadingState message={t('console.orders.detail.loading')} />
+        )}
       </div>
     );
   }
@@ -309,7 +311,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
               {t('console.orders.actions.rejectStaffNote')}
             </p>
           ) : null}
-          {!actions.includes('reject') && !TERMINAL.has(detail.status) ? (
+          {!actions.includes('reject') && !isTerminalOrderStatus(detail.status) ? (
             <p className="mt-2 text-sm text-ink-muted">
               {t('console.orders.detail.noCancelAfterAccept')}
             </p>
