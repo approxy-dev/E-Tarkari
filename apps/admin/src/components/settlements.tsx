@@ -17,7 +17,7 @@ import {
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { useI18n } from './i18n-provider';
 import { SettlementStatusBadge, useMoneyFormatters } from './money-shared';
-import { SectionPlaceholder } from './section-placeholder';
+import { AdminSettlements } from './admin-settlements';
 import { useSession } from './session-provider';
 import { StatusBadge, useStoreSection } from './store-section';
 
@@ -26,8 +26,8 @@ import { StatusBadge, useStoreSection } from './store-section';
  * only — plain staff get the forbidden panel by URL and 403 from the
  * API. Figures are the server's DB-derived decimal strings, rendered
  * as sent; the reconcile line only cross-checks the identity in
- * exact paisa. The admin variant (creation/processing) is T9.07, so
- * an admin here gets the placeholder.
+ * exact paisa. The admin variant (creation/processing, T9.07)
+ * renders for admins instead of the store list.
  */
 
 const PAGE_SIZE = 20;
@@ -347,7 +347,7 @@ export function Settlements({ settlementId }: { settlementId?: string }) {
   const { user } = useSession();
   const { store, panel } = useStoreSection('settlements');
 
-  if (user?.role === 'admin') return <SectionPlaceholder sectionId="settlements" />;
+  if (user?.role === 'admin') return <AdminSettlements />;
   if (panel !== null || store === null) return panel;
 
   if (settlementId !== undefined) {

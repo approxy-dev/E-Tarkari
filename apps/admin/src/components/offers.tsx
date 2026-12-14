@@ -27,7 +27,7 @@ import {
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { useI18n } from './i18n-provider';
 import { ApprovalBadge, useMoneyFormatters } from './money-shared';
-import { SectionPlaceholder } from './section-placeholder';
+import { AdminOffers } from './admin-offers';
 import { useSession } from './session-provider';
 import { SavedNote, StatusBadge, useStoreSection } from './store-section';
 
@@ -36,8 +36,8 @@ import { SavedNote, StatusBadge, useStoreSection } from './store-section';
  * create/edit with target pickers, deactivate/reactivate. Writes are
  * owner/manager (the API's rule); plain staff see the same list
  * read-only. A new or materially edited offer is pending platform
- * approval — the approval queue itself is the admin variant (T9.07),
- * so an admin here gets the placeholder, not the store screen.
+ * approval — the approval queue itself is the admin variant
+ * (T9.07), rendered for admins instead of the store screen.
  */
 
 const PAGE_SIZE = 20;
@@ -473,7 +473,7 @@ export function Offers() {
     };
   }, [storeId, canWrite]);
 
-  if (user?.role === 'admin') return <SectionPlaceholder sectionId="offers" />;
+  if (user?.role === 'admin') return <AdminOffers />;
   if (panel !== null || store === null) return panel;
 
   const productOptions: TargetOption[] = products.map((product) => ({

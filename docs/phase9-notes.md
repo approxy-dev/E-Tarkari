@@ -811,3 +811,172 @@ actually arrive: a hint on the login page and a getting-started card
   staff typing the URL) is still worth doing. The
   `ACCOUNT_STATUS_CONFLICT` field mapping is unit-tested only — the
   smoke did not suspend a staff account to trigger it live.
+
+---
+
+## 7. T9.07 — Admin operations UI
+
+Dashboard queue cards, store approval, offer approval, rider KYC
+review with signed-URL document viewer, user management, refunds
+processing, rider payouts + COD remittance, settlements creation,
+on the Phase 3–7 admin APIs as they stand. No API change, no new
+dependencies. Pure logic lives in `apps/admin/src/lib/admin-ops.ts`
+(queue mapping/ages, decision validation mirroring the API
+schemas, money/commission inputs, lifecycle action tables, KYC
+blockers, user-action predicates, settlement period/selection
+arithmetic); screens are `components/admin-*.tsx` with a shared
+admin gate + decision confirm (`admin-shared.tsx`). Routes
+`/queues`, `/stores`, `/kyc`, `/users`, `/refunds`, `/payouts`
+replace their T9.01 placeholders; `/offers` and `/settlements`
+render the platform variants for admins (the T9.05 store variants
+are untouched); the admin dashboard carries the queue cards.
+
+### 7.1 Decisions where the roadmap was silent
+
+- **Every destructive action confirms with its audit consequence.**
+  One `DecisionConfirm` (the T9.06 alertdialog pattern: initial
+  focus on Cancel, Esc cancels) carries consequence copy, the
+  audit-log note, and the reason/reference fields exactly as the
+  API schema requires them: reason required for store
+  suspend/close, KYC reject, user suspend/reactivate, anonymise,
+  refund fail, payout reject, settlement fail, return reject;
+  optional for approvals; reference required for COD remittance,
+  optional for payout/settlement processing; no body for refund
+  processing. Client validation mirrors the schemas (trim,
+  500/100 caps, money/commission regexes, Devanagari digits
+  folded, refuse-not-round); server refusals render inside the
+  panel, which stays open.
+- **Queue cards cover all ten queues; seven have worklists.**
+  Stores/offers/KYC/refunds/returns/payouts/settlements link to
+  their worklists with counts, oldest-wait ages, the refunds
+  > 48h stale subset and the stale-ready threshold. Failed
+  > deliveries (confirm per store), stale-ready orders (manual
+  > assign rescue) and support issues (audit drill-down, T9.08)
+  > have no console worklist in the API, so their cards explain the
+  > rescue path instead of linking to a placeholder — recorded gap,
+  > not faked. The returns worklist lives on `/queues`: the global
+  > admin list (T7.04) with approve/reject through the store return
+  > routes' admin override (T5.06), the one decision surface.
+- **Store rejection is closing a pending store** — there is no
+  reject endpoint; the button says "Reject application" and the
+  confirm explains the owner sees a closed store and must ask
+  support for the reason (the T9.02 gap stands). Approve covers
+  reinstate/reopen with their own labels/copy. Commission is
+  editable in any status, future settlements only.
+- **KYC documents are fetched on demand and never persisted.**
+  The detail read mints signed URLs (≤5 min); the screen shows
+  expiry, opens documents in a new tab (`noopener noreferrer`),
+  offers a refresh for expired links, and stores/logs nothing.
+  Identity numbers render masked as sent. Approval blockers
+  (missing/rejected required documents, expired licence) are
+  surfaced before the server has to refuse; the server still
+  judges. Per-rider commission + bonus editing rides the detail.
+- **Payout account references stay masked — no reveal exists.**
+  Phase6-notes §8.3 left an audited reveal as the owed decision;
+  the API still returns only `accountRefMasked` for every role,
+  so there is nothing to reveal from the console. The screen
+  displays the mask and tells the admin to pay from the reference
+  operations already holds, then record the payment reference.
+  Building the reveal endpoint is a future API task if operations
+  need it; the ciphertext makes it possible without a schema
+  change. Likewise **no admin rider-balance read exists**, so COD
+  outstanding cannot be shown on the remittance form; the form
+  says to confirm it with the rider, partial remittances are
+  allowed, and over-remittance is refused server-side
+  (`COD_REMITTANCE_EXCEEDS_OUTSTANDING`, smoke-proved).
+- **Anonymisation is the strongest confirm**: type the account
+  name exactly + required reason, with irreversibility, the
+  scrub scope, retained anonymised ledgers, re-registration
+  possibility and all-at-once blocker reporting spelled out.
+  Self/other-admin targets get no actions (the API 403s both),
+  with the explanation shown. Search mirrors the API (≥3 chars,
+  phone suffix ≥4 digits, answers masked).
+- **Settlements creation previews, the database decides.** Store
+  - Kathmandu period picker (default last 30 days), candidates
+    walked whole (bounded), tick up to 200, exact BigInt-paisa
+    preview sums of the server's per-order figures, pending-refund
+    warning, optional refund-deduction override and signed
+    adjustment (magnitude/net rules pre-validated), client-minted
+    idempotency key per creation. Overlap is judged server-side
+    and the 409 `SETTLEMENT_CONFLICT` surfaces as sent
+    (smoke-proved). Failing a batch releases its orders back to
+    candidates (smoke-proved).
+- **Refunds**: pending queue oldest-first with age + >48h stale
+  badge, amount/method/destination/customer as sent, process
+  with the provider-accepted-still-pending outcome named in the
+  saved note, fail with the customer-visible reason required.
+- i18n: `console.admin.*` (common/validation/queues/stores/
+  offers/kyc/users/refunds/payouts/settlements) plus
+  `console.roles.customer/rider` and the dashboard admin help,
+  en+ne; Nepali machine-written and unreviewed, as before.
+  Orange appears only on the offer discount figure and warning
+  badges; status is never colour alone.
+
+### 7.2 Verification (exact counts)
+
+- Admin unit tests: **168 passed** (11 files; 32 new in
+  `admin-ops.test.ts` — admin predicate, queue mapping/hrefs/
+  stale+threshold carriage/worklist total/ages, reason/reference
+  validation, money/commission/bonus inputs incl. Devanagari
+  digits, store/KYC/document/return action tables, KYC blockers
+  - signed-URL expiry, user search/protection/type-to-confirm,
+    refund/payout/settlement decidability + stale rule, settlement
+    period/default/selection totals/create validation, admin i18n
+    coverage en+ne).
+- Repo-wide `pnpm lint` (6/6; admin hardcoded-string gate ok, 64
+  tsx files) and `pnpm typecheck` (6/6) green. Shared rebuilt;
+  `pnpm shared:check-i18n` green (90 error codes, en+ne). Admin
+  build green: `/queues` 211 kB, `/stores` 211 kB, `/kyc` 212 kB,
+  `/users` 211 kB, `/refunds` 210 kB, `/payouts` 211 kB,
+  `/offers` 218 kB, `/settlements` 214 kB, `/dashboard` 212 kB
+  first load; console restarted on the new build, all nine routes
+  200, unknown section still 404. Prettier clean on changed
+  files.
+- Live API smoke (scripted HTTP with the console `Origin` header,
+  exact calls the UI makes, **97 passed, 0 failed**): CLI admin →
+  enrollment-required login → TOTP enroll → queues baseline
+  (stores 9, offers 6, riderKyc 0, refunds 3, returns 2,
+  riderPayouts 0, settlements 1, failedDeliveries 0,
+  staleReadyOrders 3, supportIssues 0 — earlier smokes' fixtures)
+  → owner + pending store (stores queue baseline+1) → commission
+  12.50 → approve → open/tier/product/restock → second store
+  close-without-reason 422 → reject application → reopen →
+  suspend → reinstate → staff provisioned → **staff 403 on all
+  nine admin worklist endpoints, owner 403 on queues** → two
+  pending offers → admin queue (oldest) → approve one, reject
+  one → rider onboard + documents → KYC queue masked identity →
+  detail signed URLs + expiry present (values never printed) →
+  document approve → rider commission/bonus → KYC approve →
+  second rider reject-without-reason 422 → reject with reason →
+  customer + two delivered COD orders (250.00 each) →
+  over-remittance 422 → COD remittance 500.00 recorded → payout
+  request (masked `****5678`) → queue/detail (2 earnings) →
+  process paid 100.00 with reference → return claim → admin
+  returns queue → admin approve via store-route override → walk
+  → refund queued → refund queue/detail → process → second claim
+  admin-rejected → third claim → refund fail without reason 422
+  → fail with reason → candidates (gross 400.00, commission
+  50.00 at 12.5%) → settlement create (200.00/25.00) → queue/
+  detail → process paid → second batch → **overlap 409
+  `SETTLEMENT_CONFLICT`** → fail batch → order back in
+  candidates → re-create → process paid → user search by phone
+  suffix (masked) → detail (wallet 0.00, no credential fields) →
+  suspend without reason 422 → suspend → reactivate →
+  anonymise-with-wallet-balance 409
+  `ACCOUNT_ANONYMISATION_BLOCKED` → anonymise fresh account →
+  absent from search → **all seven worklist queues drained back
+  to baseline exactly**. Two earlier attempts hit the global
+  120/min IP limit and a smoke-side wrong method on the
+  user-status route (PATCH; the typed client was already right);
+  the recorded run is the clean one. Smoke fixtures remain in
+  the dev DB, as before.
+- Not verified: real-browser interaction (no browser here) —
+  signed-URL document rendering in a tab, confirm focus/Esc,
+  type-to-confirm and form behaviour are covered by the
+  pure-logic tests plus the HTTP smoke of the exact endpoints; a
+  human pass over the admin screens (including opening a KYC
+  document and typing an admin URL as staff) is still worth
+  doing. Provider-destination refund processing (still-pending
+  outcome) is copy-covered only; the smoke drove wallet
+  refunds. Failed-delivery/stale-ready/support queues remain
+  count-only until their worklists exist.

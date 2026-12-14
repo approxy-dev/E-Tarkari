@@ -6,13 +6,14 @@ import { useEffect, useState } from 'react';
 import { getApiClient } from '../lib/api';
 import { isConsoleRole } from '../lib/auth';
 import { canToggleOpen, type Store, type StoreHours } from '../lib/store';
+import { AdminQueueCards } from './admin-queues';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import { StoreStatusBanner } from './store-status';
 
 /**
- * Console dashboard. Admin queues arrive with T9.07 and store
- * highlights with T9.03/T9.04; since T9.02 the store side is real:
+ * Console dashboard. Admins get the T9.07 work-queue cards; since
+ * T9.02 the store side is real:
  * an owner with no store gets the onboarding call to action, and a
  * selected store shows its lifecycle state (pending approval →
  * approved open/closed with the reason) plus the open/close switch,
@@ -114,11 +115,14 @@ export function Dashboard() {
             </Link>
           </section>
         </>
+      ) : isAdmin ? (
+        <>
+          <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.adminHelp')}</p>
+          <AdminQueueCards heading="dashboard" />
+        </>
       ) : (
         <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-          <p className="max-w-prose text-sm text-ink-muted">
-            {t(isAdmin ? 'console.dashboard.adminHelp' : 'console.dashboard.staffHelp')}
-          </p>
+          <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.staffHelp')}</p>
         </section>
       )}
 
