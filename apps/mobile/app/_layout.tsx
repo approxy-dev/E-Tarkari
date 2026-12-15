@@ -28,9 +28,10 @@ import { theme } from '../src/lib/theme';
  * cold-start last response feed one pending tap, routed by the
  * same `notificationRoute` decision as the inbox. The tap is
  * held until the gate passes and a session sits in its correct
- * group — a cold start lands on login while tokens are
- * memory-only, and the destination applies after sign-in rather
- * than being dropped or forcing a route the guard would undo.
+ * group — a cold start may land on login while the stored
+ * session restores, and the destination applies after sign-in
+ * rather than being dropped or forcing a route the guard would
+ * undo.
  */
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);

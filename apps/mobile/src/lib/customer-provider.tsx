@@ -60,9 +60,9 @@ import type { PhotoPicker } from './photo-picker';
  * customer screens must agree on. Mounted by the (customer)
  * layout so rider/auth never pay for it.
  *
- * - Location: web persists in localStorage, native is
- *   process-lifetime until AsyncStorage lands (location.ts).
- *   Precise coordinates are never logged.
+ * - Location: web persists in localStorage, native through the
+ *   AsyncStorage persistent-store seam (location.ts). Precise
+ *   coordinates are never logged.
  * - Favorites: loaded once, toggled optimistically with rollback.
  * - Carts: the full per-store list, seeded from `listCarts` and
  *   merged from each mutation's whole-cart envelope
@@ -77,16 +77,15 @@ import type { PhotoPicker } from './photo-picker';
  * - Checkout attempt: the idempotency key + order fingerprint,
  *   held here so it survives screen remounts and retries, and
  *   mirrored to web sessionStorage (dies with the tab, as on
- *   web). Native persistence waits for AsyncStorage
- *   (phase10-notes §4); the in-process attempt covers double-taps
- *   and retries, which is where duplicates would come from.
+ *   web); the in-process attempt covers double-taps and retries,
+ *   which is where duplicates would come from.
  * - Last placement: the placed order (with its one-time delivery
  *   code) in memory only, for the confirmation screen. Never
  *   persisted, never logged; cleared when the customer leaves
  *   confirmation. An idempotent replay answers `deliveryCode:
  *   null` and confirmation says so honestly.
  * - Photo picker: the guarded-require expo-image-picker seam
- *   (photo-picker.ts); unavailable in this build, return without
+ *   (photo-picker.ts); on runtimes without it, return without
  *   photos still works.
  * - Offline (T10.09): the cart list is read-cached (saved copy
  *   renders first, refresh replaces it); cart mutations made
@@ -95,8 +94,8 @@ import type { PhotoPicker } from './photo-picker';
  *   reconciles against the recorded base quantity); the
  *   queue-and-confirm checkout draft persists with its
  *   idempotency key. Queue + draft persist through the
- *   persistent-store seam (web localStorage today, AsyncStorage
- *   when it lands) and are wiped on sign-out (app-provider).
+ *   persistent-store seam (AsyncStorage on native, localStorage
+ *   on web) and are wiped on sign-out (app-provider).
  * - Unread notifications (T10.05): one count shared by the
  *   account tab badge, the hub row and the inbox, so marking
  *   read moves every badge immediately. Refresh triggers mirror
@@ -237,7 +236,9 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   });
   const photoPicker = photoPickerRef.current;
 
+  const locationTouchedRef = useRef(false);
   const setLocation = useCallback((next: ChosenLocation | null) => {
+    locationTouchedRef.current = true;
     setLocationState(next);
     try {
       if (next === null) webStorage()?.removeItem(LOCATION_STORAGE_KEY);
@@ -245,6 +246,28 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     } catch {
       // A failed preference write must never break the pin.
     }
+    void (
+      next === null
+        ? getPersistentStore().removeItem(LOCATION_STORAGE_KEY)
+        : getPersistentStore().setItem(LOCATION_STORAGE_KEY, serializeLocation(next))
+    ).catch(() => undefined);
+  }, []);
+
+  // Hydrate the native pin (AsyncStorage seam) unless the customer
+  // already chose one in this process or web storage had it.
+  useEffect(() => {
+    let cancelled = false;
+    void getPersistentStore()
+      .getItem(LOCATION_STORAGE_KEY)
+      .then((stored) => {
+        if (cancelled || locationTouchedRef.current) return;
+        const pin = parseStoredLocation(stored);
+        if (pin !== null) setLocationState(pin);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const refreshCarts = useCallback(async (): Promise<void> => {
@@ -496,8 +519,8 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     ).catch(() => undefined);
   }, []);
 
-  // Hydrate queue + draft once (web localStorage / AsyncStorage
-  // when it lands; process-lifetime on native today).
+  // Hydrate queue + draft once (AsyncStorage on native,
+  // localStorage on web — persistent-store.ts).
   useEffect(() => {
     let cancelled = false;
     void (async () => {

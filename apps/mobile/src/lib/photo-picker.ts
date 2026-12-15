@@ -4,15 +4,13 @@ import type { ReturnPhotoType } from './orders';
  * Return-photo picking (T10.04): the seam behind the return
  * form's photo attachment.
  *
- * `expo-image-picker` is not installed yet and cannot be added in
- * this environment (pnpm install EPERM; exact version and config
- * in docs/phase10-notes.md §4). Like push (T10.02) and location
- * (T10.03), the real implementation
- * (`expo-photo-picker.ts`) loads the module with a guarded
- * `require` and activates unchanged when the package lands; until
- * then it reports `unavailable` and the return form says so
- * honestly — a return can still be sent without photos, which the
- * API allows (`photoUploadIds` is optional).
+ * `expo-image-picker` is installed and configured (app.json
+ * plugin). Like push (T10.02) and location (T10.03), the real
+ * implementation (`expo-photo-picker.ts`) loads the module with a
+ * guarded `require`; a runtime without it reports `unavailable`
+ * and the return form says so honestly — a return can still be
+ * sent without photos, which the API allows (`photoUploadIds` is
+ * optional).
  *
  * Camera/photo permissions are scoped to this flow: they are
  * requested only from the return form's explicit "add photo" /

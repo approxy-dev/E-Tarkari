@@ -13,18 +13,16 @@ import { toAsciiDigits } from '@etarkari/shared/i18n';
  *     can be sent, so discovery calls never 422 on our own pin;
  *   - precise coordinates are never logged.
  *
- * GPS itself sits behind {@link LocationProvider} because
- * `expo-location` is not installed yet (installs are impossible in
- * this environment; exact package/config in docs/phase10-notes.md
- * §3). The guarded-require implementation in
- * `expo-location-provider.ts` activates unchanged when the package
- * lands; until then it reports `unavailable` and the manual pin flow
- * (presets + typed coordinates) is the primary path.
+ * GPS itself sits behind {@link LocationProvider}: the
+ * guarded-require implementation in `expo-location-provider.ts`
+ * loads the installed `expo-location` and reports `unavailable`
+ * only when the runtime lacks the native module (e.g. a web build
+ * without it); the manual pin flow (presets + typed coordinates)
+ * is always available beside it.
  *
  * Persistence: the pin is not a secret, so plain storage is fine —
- * but AsyncStorage is not installed either. On web it persists in
- * localStorage; on native it is process-lifetime until the storage
- * package lands (same interim as the language preference, §1.1).
+ * web localStorage synchronously, native through the
+ * AsyncStorage-backed persistent-store seam (customer-provider).
  */
 
 export type LocationSource = 'gps' | 'preset' | 'manual';
@@ -135,7 +133,7 @@ export function gpsLocation(latitude: number, longitude: number): ChosenLocation
   return { latitude, longitude, label: '', source: 'gps' };
 }
 
-// ---- persistence (web localStorage; native process-lifetime) -----------------
+// ---- persistence (web localStorage; native AsyncStorage seam) ---------------
 
 export const LOCATION_STORAGE_KEY = 'etarkari.location';
 

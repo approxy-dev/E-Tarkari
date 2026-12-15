@@ -451,10 +451,10 @@ export function defaultPaymentMethod(config: AppConfig | null): PaymentMethod {
  *     after a network failure (outcome unknown: the retry must
  *     replay, not re-place) and across screen remounts (the
  *     attempt lives in the customer provider, mirrored to web
- *     sessionStorage; native persistence waits for AsyncStorage,
- *     docs/phase10-notes.md §4 — the in-process attempt still
- *     covers double-taps and retries, which is where duplicates
- *     would otherwise come from);
+ *     sessionStorage; on native the queue-and-confirm draft
+ *     persists through AsyncStorage (offline.ts) — the in-process
+ *     attempt covers double-taps and retries, which is where
+ *     duplicates would otherwise come from);
  *   - mint a fresh key when the fingerprint changes (different
  *     cart/address/code/method/instructions);
  *   - clear after success, so the next checkout starts fresh;
@@ -505,8 +505,7 @@ export function isValidIdempotencyKey(key: string): boolean {
 }
 
 /**
- * A UUID for idempotency keys without a crypto package
- * (`expo-crypto` is not installed; phase10-notes §4). Prefers the
+ * A UUID for idempotency keys. Prefers the
  * platform CSPRNG (`crypto.randomUUID` / `getRandomValues` —
  * present on web and in Hermes via the Expo runtime when
  * available) and falls back to a Math.random v4 shape. The key

@@ -16,14 +16,12 @@ import { Platform } from 'react-native';
  * this module is only the language state plumbing.
  *
  * Persistence: the language preference is not a secret, so plain
- * storage is fine — but AsyncStorage is not installed (same gap as
- * secure store, docs/phase10-notes.md §1). On web the preference
- * persists in localStorage; on native it is process-lifetime until
- * the storage package lands, seeded from `GET /app/config`'s
- * `defaultLanguage` and overridden by the signed-in profile's
- * `preferredLanguage`. First run shows the language pick (the
- * shared inventory's language-pick screen) until a choice is made
- * in this process or found in storage.
+ * storage is fine. The synchronous read/write here covers web
+ * localStorage; native persists through the AsyncStorage-backed
+ * persistent-store seam (app-provider hydrates/writes it). Seeded
+ * from `GET /app/config`'s `defaultLanguage` and overridden by the
+ * signed-in profile's `preferredLanguage`. First run shows the
+ * language pick until a choice is made or found in storage.
  */
 
 export const LOCALES = LANGUAGES;

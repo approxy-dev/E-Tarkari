@@ -17,9 +17,9 @@ import { theme, TOUCH_TARGET } from '../../src/lib/theme';
 /**
  * Location picker (T10.03): GPS on explicit tap (permission asked
  * only here, never on launch), city presets, and manual
- * coordinates — in that order of effort, never as a gate. Today
- * `expo-location` is not installed, so GPS reports unavailable
- * honestly and the manual pin flow is primary (phase10-notes §3).
+ * coordinates — in that order of effort, never as a gate. GPS
+ * reports unavailable honestly on runtimes without the native
+ * module, and the manual pin flow is always beside it.
  * Precise coordinates are never logged or printed back.
  */
 export default function LocationScreen() {

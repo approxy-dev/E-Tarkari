@@ -187,7 +187,9 @@ export default function CartScreen() {
                   {storeName}
                 </Text>
                 <Text style={styles.storeMeta}>
-                  {t('web.cart.itemsCount', { count: formatCount(cart.itemCount, locale) })}
+                  {cart.itemCount === 1
+                    ? t('web.cart.itemCountOne')
+                    : t('web.cart.itemsCount', { count: formatCount(cart.itemCount, locale) })}
                 </Text>
               </View>
               {storeUnavailable || !cart.store.openNow ? (

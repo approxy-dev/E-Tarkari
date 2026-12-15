@@ -207,9 +207,9 @@ export function opsPollingFor(
  *     pin, never a replay of stale points;
  *   - failures back off 5 s → 60 s, Retry-After as a floor.
  * Streaming runs only while online/busy and foregrounded;
- * background location needs the expo-location task API, which is
- * not installed (phase10-notes §7) — pausing is honest, faking
- * a background trail would not be.
+ * background location would need the expo-location task API and
+ * its permissions — pausing is honest, faking a background trail
+ * would not be.
  */
 export type StreamMode = 'online' | 'busy';
 

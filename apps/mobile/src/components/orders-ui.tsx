@@ -1123,7 +1123,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   star: { fontSize: 32, color: theme.muted },
-  starSelected: { color: theme.orange },
+  starSelected: { color: theme.orangeText },
   photoRow: {
     flexDirection: 'row',
     alignItems: 'center',

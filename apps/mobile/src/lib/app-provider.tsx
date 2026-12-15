@@ -23,13 +23,18 @@ import { performSignOut, signupRoleMismatch, type AuthRole } from './auth-flow';
 import { decideConfigGate, type AppConfig, type ConfigGateDecision } from './config-gate';
 import {
   DEFAULT_LOCALE,
+  LOCALE_STORAGE_KEY,
   loadStoredLocale,
   storeLocale,
   translatorFor,
   type Locale,
   type Translator,
 } from './i18n';
-import { ExpoPushTokenProvider, loadExpoNotificationsModule } from './expo-push-provider';
+import {
+  ExpoPushTokenProvider,
+  loadExpoNotificationsModule,
+  loadIsDevice,
+} from './expo-push-provider';
 import {
   DeviceRegistrationCoordinator,
   devicePlatformFor,
@@ -39,7 +44,7 @@ import {
 } from './push';
 import type { SessionStatus } from './routing';
 import { SessionRefreshCoordinator, type RefreshOutcome } from './session-refresh';
-import { clearOfflineData } from './persistent-store';
+import { clearOfflineData, getPersistentStore } from './persistent-store';
 import { tokenStore, type StoredSession } from './token-store';
 
 /**
@@ -49,8 +54,8 @@ import { tokenStore, type StoredSession } from './token-store';
  * profile's `preferredLanguage` overrides it at sign-in, and the
  * gate must pass before any auth screen shows.
  *
- * Session lifecycle: sign-in stores the token pair (token-store.ts;
- * memory-only until expo-secure-store lands) and resets the refresh
+ * Session lifecycle: sign-in stores the token pair (token-store.ts,
+ * expo-secure-store on native) and resets the refresh
  * coordinator for a new episode. A 401 anywhere refreshes once via
  * the coordinator and replays (session-refresh.ts); a refused
  * refresh clears the session and raises `sessionExpiredNotice` so
@@ -63,9 +68,9 @@ import { tokenStore, type StoredSession } from './token-store';
  * settings toggle. Logout unregisters the device while still
  * authenticated, then revokes the session (which also carries the
  * push token as a second chance); neither failure blocks the local
- * sign-out. Today `expo-notifications` is not installed, so the
- * provider reports unavailable and all of this degrades silently —
- * no token is ever invented (docs/phase10-notes.md §2).
+ * sign-out. On a runtime without the notifications native module
+ * the provider reports unavailable and all of this degrades
+ * silently — no token is ever invented.
  */
 
 export type MobileUser = StoredSession['user'];
@@ -143,9 +148,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       notifications: loadExpoNotificationsModule(),
       platform: devicePlatformFor(Platform.OS),
       projectId: easProjectId(),
-      // expo-device is not installed either; unknown is honest and
-      // a simulator token failure surfaces as provider-error.
-      isDevice: null,
+      isDevice: loadIsDevice(),
     }),
     {
       register: (body) => getApiClient().operations.registerDevice({ body }),
@@ -166,10 +169,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [pushCoordinator],
   );
 
+  const languageChosenRef = useRef(languageChosen);
+  languageChosenRef.current = languageChosen;
+
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
     setLanguageChosen(true);
     storeLocale(next);
+    // Native persistence (web already wrote localStorage above;
+    // writing both keeps one key across platforms).
+    void getPersistentStore()
+      .setItem(LOCALE_STORAGE_KEY, next)
+      .catch(() => undefined);
+  }, []);
+
+  // Hydrate the native language preference (AsyncStorage seam).
+  // Only until the user chooses in this process; a stored choice
+  // also suppresses the first-run language pick.
+  useEffect(() => {
+    let cancelled = false;
+    void getPersistentStore()
+      .getItem(LOCALE_STORAGE_KEY)
+      .then((stored) => {
+        if (cancelled || languageChosenRef.current) return;
+        if (stored === 'en' || stored === 'ne') {
+          setLocaleState(stored);
+          setLanguageChosen(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Config gate fetch (cold start + retry).
@@ -261,8 +292,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => registerSessionHooks(null);
   }, [doRefresh]);
 
-  // Restore a stored session on cold start (memory store: always
-  // empty until secure store lands — see token-store.ts).
+  // Restore a stored session on cold start (expo-secure-store on
+  // native — see token-store.ts).
   useEffect(() => {
     let cancelled = false;
     void tokenStore.load().then((stored) => {

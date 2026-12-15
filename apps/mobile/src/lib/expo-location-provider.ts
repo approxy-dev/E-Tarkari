@@ -8,21 +8,16 @@ import {
 /**
  * The real GPS provider, over `expo-location` (T10.03).
  *
- * The package is NOT installed yet and cannot be added in this
- * environment (pnpm install EPERM; exact version and config in
- * docs/phase10-notes.md §3). Like the push provider (T10.02), the
- * module is loaded with a guarded `require` inside try/catch: Metro
- * treats a require in a try block as an optional dependency and
- * bundles a throwing stub when the package is absent, so the bundle
- * works today and the same code path activates unchanged the day
- * the package lands. Until then every call reports `unavailable`
- * and no coordinates are ever invented — the manual pin flow is
- * primary.
+ * `expo-location` is installed and configured (app.json plugin).
+ * Like the push provider (T10.02), the module is still loaded with
+ * a guarded `require` inside try/catch: a runtime without the
+ * native module (web, Expo Go limits) reports `unavailable`
+ * instead of crashing at import, and no coordinates are ever
+ * invented — the manual pin flow stays beside GPS.
  *
  * The module surface is declared locally ({@link
- * LocationModuleLike}) rather than imported, so typecheck does not
- * depend on the missing package; when it lands, these shapes are
- * the subset of its real API this file uses.
+ * LocationModuleLike}) rather than imported; these shapes are the
+ * subset of its real API this file uses.
  */
 
 export interface LocationPermissionsLike {
@@ -46,8 +41,8 @@ export interface LocationModuleLike {
 declare const require: (id: string) => unknown;
 
 /**
- * Loads `expo-location` when present, null when the package is
- * absent (today) or its shape is not what this provider uses.
+ * Loads `expo-location` when present, null when this runtime
+ * lacks it or its shape is not what this provider uses.
  */
 export function loadExpoLocationModule(): LocationModuleLike | null {
   try {
@@ -72,7 +67,7 @@ export function loadExpoLocationModule(): LocationModuleLike | null {
 export const LOCATION_TIMEOUT_MS = 10_000;
 
 export interface ExpoLocationProviderDeps {
-  /** Null when the package is not installed. */
+  /** Null when this runtime lacks the native module. */
   location: LocationModuleLike | null;
   /** Fix timeout; injectable for tests. */
   timeoutMs?: number;

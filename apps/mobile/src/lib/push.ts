@@ -6,14 +6,11 @@
  * `expo-push-provider.ts`; the app provider wires the coordinator
  * to the typed client's `registerDevice` / `unregisterDevice`.
  *
- * Dependency reality (docs/phase10-notes.md §2): `expo-notifications`
- * is NOT installed and cannot be added in this environment (pnpm
- * install EPERM). The provider therefore reports `unavailable`
- * today and every flow degrades silently — critically, no token is
- * ever invented: the coordinator only calls `PUT /me/devices` with
- * a token a provider actually issued. The scripted smoke proves the
- * API half with a clearly-marked test token; the app half is proven
- * here against a fake provider.
+ * `expo-notifications` is installed (expo-push-provider.ts); a
+ * runtime without the native module still reports `unavailable`
+ * and every flow degrades silently — critically, no token is ever
+ * invented: the coordinator only calls `PUT /me/devices` with a
+ * token a provider actually issued.
  *
  * Permission timing (ROADMAP §12): never at install or login. The
  * prompt is asked after the first order (customer, T10.04) or first

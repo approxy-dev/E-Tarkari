@@ -49,9 +49,9 @@ import { theme, TOUCH_TARGET } from '../../src/lib/theme';
  * travel; errors render from error codes (lib/errors.ts). The code
  * and phone are never logged.
  *
- * Cold start lands here because tokens are memory-only until
- * expo-secure-store lands (token-store.ts); the note under the form
- * says so honestly instead of pretending a session was lost.
+ * A stored session (expo-secure-store, token-store.ts) restores
+ * on cold start and the root guard routes past this screen; it
+ * shows for signed-out and expired sessions.
  */
 
 export default function LoginScreen() {
@@ -260,7 +260,6 @@ export default function LoginScreen() {
                 disabled={!phoneValid}
                 busy={busy}
               />
-              <Text style={styles.hint}>{t('mobile.coldStartNote')}</Text>
             </>
           ) : (
             <>

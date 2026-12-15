@@ -10,20 +10,15 @@ import {
 /**
  * The real push provider, over `expo-notifications` (T10.02).
  *
- * The package is NOT installed yet and cannot be added in this
- * environment (pnpm install EPERM; exact versions and config in
- * docs/phase10-notes.md §2). The module is therefore loaded with a
- * guarded `require` inside try/catch: Metro treats a require in a
- * try block as an optional dependency and bundles a throwing stub
- * when the package is absent (verified with `expo export
- * --platform web`), so the bundle works today and the same code
- * path activates unchanged the day the package lands. Until then
- * every call reports `unavailable` and no token is ever invented.
+ * `expo-notifications` is installed and configured (app.json
+ * plugin). The module is still loaded with a guarded `require`
+ * inside try/catch so a runtime without the native module (web,
+ * Expo Go limits) reports `unavailable` instead of crashing at
+ * import, and no token is ever invented.
  *
  * The module surface is declared locally ({@link
- * NotificationsModuleLike}) rather than imported, so typecheck does
- * not depend on the missing package; when it lands, these shapes
- * are the subset of its real API this file uses.
+ * NotificationsModuleLike}) rather than imported; these shapes are
+ * the subset of its real API this file uses.
  */
 
 export interface NotificationPermissionsLike {
@@ -56,8 +51,8 @@ export interface NotificationsModuleLike {
 declare const require: (id: string) => unknown;
 
 /**
- * Loads `expo-notifications` when present, null when the package is
- * absent (today) or its shape is not what this provider uses.
+ * Loads `expo-notifications` when present, null when this runtime
+ * lacks it or its shape is not what this provider uses.
  */
 export function loadExpoNotificationsModule(): NotificationsModuleLike | null {
   try {
@@ -79,8 +74,22 @@ export function loadExpoNotificationsModule(): NotificationsModuleLike | null {
   }
 }
 
+/**
+ * `expo-device`'s `Device.isDevice` behind the same guarded
+ * require: true/false on a real runtime, null when the module is
+ * unavailable (web) so token fetch is still attempted.
+ */
+export function loadIsDevice(): boolean | null {
+  try {
+    const loaded = require('expo-device') as { isDevice?: unknown } | null;
+    return typeof loaded?.isDevice === 'boolean' ? loaded.isDevice : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface ExpoPushProviderDeps {
-  /** Null when the package is not installed. */
+  /** Null when this runtime lacks the native module. */
   notifications: NotificationsModuleLike | null;
   platform: DevicePlatform | null;
   /**
@@ -90,9 +99,9 @@ export interface ExpoPushProviderDeps {
    */
   projectId: string | null;
   /**
-   * Physical device or not (`expo-device`'s `Device.isDevice`, also
-   * not installed). Null means unknown: token fetch is attempted
-   * and a simulator failure surfaces as `provider-error`.
+   * Physical device or not (`expo-device`'s `Device.isDevice`, via
+   * {@link loadIsDevice}). Null means unknown: token fetch is
+   * attempted and a simulator failure surfaces as `provider-error`.
    */
   isDevice: boolean | null;
 }
@@ -190,8 +199,8 @@ export class ExpoPushTokenProvider implements PushTokenProvider {
  * with the package absent this is a no-op subscription and no tap
  * is ever invented. The caller owns routing (`notificationRoute`,
  * account.ts) and must hold the tap until a session exists — a
- * cold start lands on login while tokens are memory-only, and the
- * tap's destination applies after sign-in.
+ * cold start may land on login while the stored session restores,
+ * and the tap's destination applies after sign-in.
  */
 export function subscribeNotificationTaps(
   notifications: NotificationsModuleLike | null,

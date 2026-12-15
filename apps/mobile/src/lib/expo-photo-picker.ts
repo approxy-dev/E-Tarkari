@@ -98,7 +98,7 @@ function toOutcome(result: ImagePickerResultLike): PhotoPickOutcome {
 }
 
 export interface ExpoPhotoPickerDeps {
-  /** Null when the package is not installed. */
+  /** Null when this runtime lacks the native module. */
   imagePicker: ImagePickerModuleLike | null;
 }
 
