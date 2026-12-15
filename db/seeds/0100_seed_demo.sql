@@ -86,15 +86,15 @@ INSERT INTO addresses(id, user_id, label, recipient_name, recipient_phone, addre
 
 -- riders (KYC numbers are dummy bytes here; real values are AES-GCM encrypted by the API)
 INSERT INTO riders(id, user_id, address_text, home_location, citizenship_no_enc, citizenship_no_hash, license_no_enc, license_no_hash,
-                   license_expiry, vehicle_type, vehicle_number, kyc_status, status, current_location, rider_commission_rate, per_delivery_bonus) VALUES
+                   license_expiry, vehicle_type, vehicle_number, kyc_status, status, current_location, location_updated_at, rider_commission_rate, per_delivery_bonus) VALUES
   ('00000000-0000-4000-8000-000000000121', '00000000-0000-4000-8000-000000000021', 'Thamel, Kathmandu-26', ST_SetSRID(ST_MakePoint(85.3123, 27.7154), 4326)::geography,
    '\x1101', '\x1101', '\x1201', '\x1201', current_date + 365, 'motorcycle', 'BA 1 PA 1111', 'approved', 'online',
-   ST_SetSRID(ST_MakePoint(85.3130, 27.7160), 4326)::geography, 85, 15),
+   ST_SetSRID(ST_MakePoint(85.3130, 27.7160), 4326)::geography, now(), 85, 15),
   ('00000000-0000-4000-8000-000000000122', '00000000-0000-4000-8000-000000000022', 'Baneshwor, Kathmandu-10', ST_SetSRID(ST_MakePoint(85.3350, 27.6930), 4326)::geography,
    '\x2101', '\x2101', '\x2201', '\x2201', current_date + 365, 'scooter', 'BA 2 PA 2222', 'approved', 'online',
-   ST_SetSRID(ST_MakePoint(85.3340, 27.6940), 4326)::geography, 80, 5),
+   ST_SetSRID(ST_MakePoint(85.3340, 27.6940), 4326)::geography, now(), 80, 5),
   ('00000000-0000-4000-8000-000000000123', '00000000-0000-4000-8000-000000000023', 'Koteshwor, Kathmandu-32', ST_SetSRID(ST_MakePoint(85.3490, 27.6780), 4326)::geography,
-   '\x3101', '\x3101', '\x3201', '\x3201', current_date + 365, 'bicycle', 'NA', 'pending', 'offline', NULL, 85, 15);
+   '\x3101', '\x3101', '\x3201', '\x3201', current_date + 365, 'bicycle', 'NA', 'pending', 'offline', NULL, NULL, 85, 15);
 
 -- products (bilingual) --------------------------------------------------------------------------
 -- Showcase store (Boss, 2026-12-15): every product carries its system
@@ -183,4 +183,19 @@ SELECT ('00000000-0000-4000-8000-0000000031' || lpad((row_number() OVER ())::tex
 INSERT INTO inventory_movements(product_id, reason, qty_change, note)
 SELECT id, 'restock', CASE base_unit WHEN 'piece' THEN 300 WHEN 'bunch' THEN 60 ELSE 100 END, 'demo opening stock' FROM products;
 UPDATE inventory SET low_stock_threshold = 10;
+
+-- Home feed demo content (0029): a Kathmandu-targeted banner and a
+-- live flash deal on the showcase store's tomato.
+INSERT INTO banners(id, title_en, title_ne, image_url, link_type, link_target, sort_order,
+                    starts_at, ends_at, is_active, placement, target_audience, target_district) VALUES
+  ('00000000-0000-4000-8000-000000000601', 'Fresh from Kalimati, delivered in Thamel',
+   'कालिमाटीबाट ताजा, ठमेलमा डेलिभरी', '/api/v1/default-images/store/store-banner.webp',
+   'store', 'fresh-tarkari-thamel', 1, now() - interval '1 day', now() + interval '30 days',
+   true, 'home_top', 'all', 'Kathmandu');
+INSERT INTO flash_deals(id, store_id, product_id, variant_id, title_en, title_ne,
+                        original_price, deal_price, stock_limit, starts_at, ends_at, sort_order) VALUES
+  ('00000000-0000-4000-8000-000000000701',
+   '00000000-0000-4000-8000-000000001001', '00000000-0000-4000-8000-000000002001',
+   '00000000-0000-4000-8000-000000003001', 'Tomato flash deal', 'गोलभेडा फ्ल्यास डिल',
+   100, 79, 50, now() - interval '1 hour', now() + interval '2 days', 1);
 COMMIT;

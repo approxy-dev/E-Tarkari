@@ -33,6 +33,11 @@ GRANT INSERT (id, owner_user_id, purpose, storage_key, content_type, size_bytes,
   ON file_uploads TO app_backend;
 GRANT UPDATE (status, confirmed_at) ON file_uploads TO app_backend;
 -- 0019: keep this in lockstep with db/migrations/0019_notification_core.sql.
+-- 0025-0029 (redesign Phase F): keep in lockstep with those migrations.
+REVOKE DELETE ON rider_registration_drafts, rider_registration_documents,
+  package_reservations, cod_deposits, commission_rules, flash_deals,
+  search_synonyms FROM app_backend;
+REVOKE UPDATE, DELETE ON package_claim_audit FROM app_backend;
 REVOKE UPDATE ON notifications FROM app_backend;
 GRANT UPDATE (status, attempts, last_error, next_attempt_at, sent_at, read_at)
   ON notifications TO app_backend;
@@ -271,5 +276,13 @@ SELECT public.hc_denied('H48 notification title/body cannot be rewritten',
   $q$UPDATE notifications SET title = 'forged', body = 'forged'$q$);
 SELECT public.hc_denied('H49 notification cannot be re-addressed to another user',
   $q$UPDATE notifications SET user_id = '00000000-0000-4000-8000-000000000011'$q$);
+-- Redesign Phase F (0025-0029): money/claim/registration records are
+-- append-and-decide, never deletable by the runtime role.
+SELECT public.hc_denied('H50 COD deposits cannot be deleted',
+  $q$DELETE FROM cod_deposits$q$);
+SELECT public.hc_denied('H51 package claim audit cannot be edited',
+  $q$UPDATE package_claim_audit SET action = 'released'$q$);
+SELECT public.hc_denied('H52 commission rules cannot be deleted',
+  $q$DELETE FROM commission_rules$q$);
 RESET ROLE;
 DROP FUNCTION public.hc_denied(text, text);

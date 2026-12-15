@@ -70,7 +70,14 @@ ON CONFLICT (slug) DO NOTHING;
 -- then survive re-runs of this seed untouched.
 INSERT INTO platform_settings (key, value, description) VALUES
   ('default_store_commission_pct', '10',    'Default commission % copied to new stores'),
-  ('default_rider_commission_pct', '100',   'Default % of the delivery fee a new rider keeps'),
+  ('default_rider_commission_pct', '85',    'Default % of the delivery fee a new rider keeps (Boss model: 85% + Rs 15)'),
+  ('default_rider_per_delivery_bonus', '15', 'Per-delivery bonus (NPR) seeded onto a new rider profile'),
+  ('rider_kyc_review_sla_hours',   '48',    'Hours from rider registration submit within which KYC review should be decided'),
+  ('package_reservation_minutes',  '15',    'Minutes a rider package reservation (confirm-take hold) stays live'),
+  ('rider_max_active_packages',    '2',     'Anti-hoarding cap: live reservations plus accepted packages per rider'),
+  ('cod_deposit_deadline_hour',    '21',    'Kathmandu hour by which collected COD cash must be deposited (21 = 9 PM)'),
+  ('cod_cap_amount',               '5000',  'Maximum COD cash (NPR) a rider may hold before auto-offline'),
+  ('cod_overdue_auto_offline',     'true',  'Force riders with overdue COD cash offline'),
   ('weight_tolerance_pct',         '5',     'COD items may be packed up to this % above the ordered quantity (prepaid: 0)'),
   ('cod_enabled',                  'true',  'Cash on delivery available'),
   ('maintenance_mode',             'false', 'Apps show a maintenance screen'),
