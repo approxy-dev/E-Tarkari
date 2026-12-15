@@ -75,6 +75,10 @@ async function bootstrap(): Promise<void> {
         : undefined,
       // Tokens never belong in a URL and never in a Referer header.
       referrerPolicy: { policy: 'no-referrer' },
+      // Public product/store images are embedded by the web/app
+      // origins; helmet's same-origin CORP blocked every plain
+      // <img> (fix: visual re-capture). JSON stays CORS/auth-bound.
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
       hsts: config.isProductionLike ? { maxAge: 31_536_000, includeSubDomains: true } : false,
     }),
   );

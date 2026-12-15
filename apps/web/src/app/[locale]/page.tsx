@@ -215,7 +215,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       {flashDeals.length > 0 ? (
         <section
           aria-labelledby="home-flash"
-          className="mt-8 rounded-2xl border border-accent-200 bg-accent-50 p-3.5 sm:p-5"
+          className={`mt-8 rounded-2xl border border-accent-200 bg-accent-50 p-3.5 sm:p-5 ${flashDeals.length === 1 ? 'max-w-md' : ''}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -230,9 +230,11 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </Link>
           </div>
           <ul
-            className={`mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-6 ${
-              flashDeals.length === 1 ? 'max-w-xs' : ''
-            }`}
+            className={
+              flashDeals.length === 1
+                ? 'mt-3 grid max-w-xs grid-cols-1 gap-2.5'
+                : 'mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-6'
+            }
           >
             {flashDeals.slice(0, 6).map((deal) => (
               <li key={deal.dealId} className="flex">

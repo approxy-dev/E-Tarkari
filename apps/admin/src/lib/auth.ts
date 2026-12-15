@@ -239,11 +239,13 @@ export type BootstrapResult =
 export async function bootstrapSession(deps: BootstrapDeps): Promise<BootstrapResult> {
   const judge = (user: SessionUser): BootstrapResult =>
     isConsoleRole(user.role) ? { status: 'authenticated', user } : { status: 'wrong_role', user };
+  // No hint = never signed in here: skip the /me probe so the
+  // login page stays console-clean (fix 21, admin twin).
+  if (!deps.hasSessionHint()) return { status: 'anonymous', clearHint: false };
   try {
     return judge(await deps.fetchProfile());
   } catch (error) {
     if (!deps.isUnauthorized(error)) return { status: 'anonymous', clearHint: false };
-    if (!deps.hasSessionHint()) return { status: 'anonymous', clearHint: false };
   }
   try {
     await deps.refreshSession();
