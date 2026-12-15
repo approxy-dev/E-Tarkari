@@ -205,7 +205,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
                   <Link
                     href={`/orders/${order.id}`}
                     aria-label={t('console.orders.openOrder', { number: order.orderNumber })}
-                    className="block rounded-[18px] border border-line bg-surface p-4 shadow-card transition hover:border-brand-600/50 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                    className="block rounded-[18px] border border-line bg-surface p-4 shadow-card transition hover:border-brand-600/50 focus:outline-none focus:ring-2 focus:ring-brand-600/50"
                   >
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="font-bold">

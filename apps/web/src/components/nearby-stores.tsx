@@ -34,7 +34,7 @@ export function NearbyStores() {
         </h2>
         <Link
           href={localePath(locale, '/stores')}
-          className="inline-flex min-h-10 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-11 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           {t('web.home.seeAllStores')}
         </Link>

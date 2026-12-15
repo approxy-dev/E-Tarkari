@@ -164,7 +164,7 @@ export function ProductPurchase({
                 );
                 if (next) chooseVariant(next);
               }}
-              className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="min-h-11 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {product.variants.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
@@ -281,7 +281,7 @@ export function ProductPurchase({
                 onClick={() => void addToCart(true)}
                 disabled={adding || gate === 'wait'}
                 title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-accent-500 px-6 text-[15px] font-bold text-white shadow-sm hover:bg-accent-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-10"
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-accent-700 px-6 text-[15px] font-bold text-white shadow-sm hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-10"
               >
                 {t('web.product.buyNow')}
               </button>

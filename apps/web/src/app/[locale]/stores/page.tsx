@@ -83,7 +83,7 @@ export default async function StoresPage({
         </div>
         <a
           href={localePath(locale, '/help')}
-          className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-accent-500 px-6 font-bold text-white shadow-sm hover:bg-accent-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+          className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-accent-700 px-6 font-bold text-white shadow-sm hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
         >
           {t('web.stores.registerStore')}
         </a>

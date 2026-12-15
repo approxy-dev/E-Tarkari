@@ -246,7 +246,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Job 3: production builds. `pnpm build` is turbo over every
-  # package (shared, api, web, admin, mobile web export); the Android
+  # package (shared, api, web, admin, mobile + rider web exports); the Android
   # export then proves the native JS bundle — guarded native-module
   # requires included — bundles with the installed package set.
   # Placeholder origins only: builds must not need a live API or any
@@ -285,6 +285,16 @@ jobs:
 
       - name: Android JS bundle exports
         working-directory: apps/mobile
+        run: |
+          npx expo export --platform android --output-dir dist-android
+          test -f dist-android/metadata.json
+
+      - name: Expo config resolves (E-Rider)
+        working-directory: apps/rider
+        run: npx expo config --type public > /dev/null
+
+      - name: Android JS bundle exports (E-Rider)
+        working-directory: apps/rider
         run: |
           npx expo export --platform android --output-dir dist-android
           test -f dist-android/metadata.json

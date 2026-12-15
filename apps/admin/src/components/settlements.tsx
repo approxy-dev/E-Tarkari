@@ -205,7 +205,7 @@ function SettlementsList({
               <MoneyBreakdown settlement={settlement} />
               <Link
                 href={`/settlements/${settlement.id}`}
-                className="inline-block rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                className="inline-block rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-600/50"
               >
                 {t('console.settlements.viewDetail')}
               </Link>

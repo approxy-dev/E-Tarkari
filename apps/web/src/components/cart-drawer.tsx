@@ -36,7 +36,7 @@ export function CartNav() {
   const { status } = useSession();
   const { badgeCount, openDrawer } = useCart();
   const linkClass =
-    'relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-2 text-[11px] font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
+    'relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
 
   if (status === 'anonymous') {
     return (
@@ -68,7 +68,7 @@ export function CartNav() {
         {badgeCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -right-2.5 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent-500 px-1 text-[10px] font-bold text-white"
+            className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white"
           >
             {localizedCount(badgeCount, locale)}
           </span>
@@ -101,7 +101,7 @@ export function CartStoreSwitcher({
             type="button"
             aria-pressed={selected}
             onClick={() => onSelect(cart.storeId)}
-            className={`inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+            className={`inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               selected
                 ? 'border-brand-700 bg-brand-50 font-semibold text-brand-900'
                 : 'border-line bg-surface text-ink hover:bg-neutral-100'
@@ -132,7 +132,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
       <button
         type="button"
         onClick={() => setConfirming(true)}
-        className="inline-flex min-h-10 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.cart.clearCart')}
       </button>
@@ -161,7 +161,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
               setConfirming(false);
             });
         }}
-        className="inline-flex min-h-10 items-center rounded-md bg-danger-700 px-3 py-1 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
+        className="inline-flex min-h-11 items-center rounded-md bg-danger-700 px-3 py-1 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
       >
         {t('web.cart.clearYes')}
       </button>
@@ -169,7 +169,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
         type="button"
         disabled={busy}
         onClick={() => setConfirming(false)}
-        className="inline-flex min-h-10 items-center rounded-md px-2 py-1 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="inline-flex min-h-11 items-center rounded-md px-2 py-1 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('common.cancel')}
       </button>

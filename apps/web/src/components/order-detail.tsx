@@ -346,7 +346,7 @@ export function TrackingCard({
         <span className="absolute left-[10%] top-[58%] flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white shadow">
           {'⌂'}
         </span>
-        <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-accent-500 text-sm font-bold text-white shadow">
+        <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-accent-700 text-sm font-bold text-white shadow">
           {'●'}
         </span>
         <span className="absolute right-[12%] top-[30%] flex h-7 w-7 items-center justify-center rounded-full bg-danger-600 text-xs font-bold text-white shadow">

@@ -18,7 +18,7 @@ dark-green grouped admin console with **Rider Admin** (riders, live
 location, packages, KYC queue, COD deposits, commission rules,
 zones); and E-Rider as its own app (KYC registration wizard,
 available packages with reserve/confirm-take, earnings + COD
-ledger). API/DB gained migrations `0025`–`0031` (rider
+ledger). API/DB gained migrations `0025`–`0032` (rider
 registration, package reservation, COD ledger, commission rules,
 home feed, Rider Admin views) — contract in
 [`docs/redesign-api.md`](docs/redesign-api.md). Demo/pilot seed data
@@ -52,17 +52,17 @@ statuses in `docs/runbooks/pilot.md` §7. Verification records:
 the final verification: unit 2818/2818, e2e 1601/1601,
 COD smoke 25/25).
 
-| Package               | What it is                                                                                        | Status                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `apps/api`            | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 182 paths / 233 operations; final counts in phase11-notes §11 |
-| `apps/admin`          | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                         |
-| `apps/web`            | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                |
-| `apps/mobile`         | Expo **E-Tarkari** customer app (`np.etarkari.app`)                                               | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)        |
-| `apps/rider`          | Expo **E-Rider** partner app (`np.etarkari.rider`): KYC, packages, earnings/COD                   | complete; separate EAS project + Play listing are owner actions (same runbook)           |
-| `packages/ui`         | design system: brand tokens + shared components                                                   | complete; one token source for web/admin/both apps                                       |
-| `packages/api-client` | typed API client (auth/refresh, offline queue)                                                    | complete                                                                                 |
-| `packages/shared`     | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                       |
-| `db/`                 | PostGIS schema (migrations `0001`–`0031`), Kathmandu demo + reference seeds, SQL test suite       | SQL + hardening + concurrency suites (`pnpm db:verify`; counts in redesign-api.md)       |
+| Package               | What it is                                                                                        | Status                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `apps/api`            | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11 + redesign; 204 paths / 257 operations                   |
+| `apps/admin`          | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                   |
+| `apps/web`            | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                          |
+| `apps/mobile`         | Expo **E-Tarkari** customer app (`np.etarkari.app`)                                               | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)  |
+| `apps/rider`          | Expo **E-Rider** partner app (`np.etarkari.rider`): KYC, packages, earnings/COD                   | complete; separate EAS project + Play listing are owner actions (same runbook)     |
+| `packages/ui`         | design system: brand tokens + shared components                                                   | complete; one token source for web/admin/both apps                                 |
+| `packages/api-client` | typed API client (auth/refresh, offline queue)                                                    | complete                                                                           |
+| `packages/shared`     | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                 |
+| `db/`                 | PostGIS schema (migrations `0001`–`0032`), Kathmandu demo + reference seeds, SQL test suite       | SQL + hardening + concurrency suites (`pnpm db:verify`; counts in redesign-api.md) |
 
 What does **not** exist yet, so nobody goes looking for it: a
 deployed staging/production environment, real provider accounts
@@ -149,7 +149,7 @@ detects which is available; you use the same commands either way.
 ```powershell
 pnpm db:up            # roles + database + extensions
 pnpm db:status        # proves the app role can connect
-pnpm db:migrate       # applies db/migrations in order (0001-0024)
+pnpm db:migrate       # applies db/migrations in order (0001-0032)
 pnpm db:seed          # demo data; refuses when NODE_ENV=production
 pnpm db:seed-reference # production reference data only; refuses demo rows
 pnpm db:test          # SQL assertions; must report "0 failed"
@@ -168,7 +168,7 @@ the database** (drop schema, migrate, seed), so it is destructive by design
 and refuses to run when `NODE_ENV=production`:
 
 ```
-reset -> 24 migrations -> seed -> 387 SQL assertions (22 suites)
+reset -> 32 migrations -> seed -> 387 SQL assertions (22 suites)
       -> 49 least-privilege checks -> 13 concurrency races
 ```
 
@@ -179,8 +179,8 @@ pnpm dev           # turbo: api + web + admin + mobile + rider, in parallel
 pnpm dev:api       # API only, http://localhost:4000
 pnpm dev:admin     # admin + Rider Admin, http://localhost:3001
 pnpm dev:web       # customer store, http://localhost:3000
-pnpm dev:mobile    # Expo E-Tarkari (customer)
-pnpm dev:rider     # Expo E-Rider (delivery partner)
+pnpm dev:mobile    # Expo E-Tarkari (customer), Metro http://localhost:8081
+pnpm dev:rider     # Expo E-Rider (delivery partner), Metro http://localhost:8082
 ```
 
 API developer surfaces: `http://localhost:4000/health`, `/ready`, `/docs`
@@ -197,7 +197,7 @@ pnpm typecheck                         # tsc --noEmit, all packages
 pnpm format:check                      # Prettier (generated files excluded)
 pnpm test                              # Vitest, all packages (DB suites need etarkari_test, else they skip visibly)
 pnpm --filter @etarkari/api test:e2e    # e2e gate: sequential, real database
-pnpm build                             # shared, api, admin, web, mobile (web export)
+pnpm build                             # shared, api, admin, web, mobile + rider (web exports)
 pnpm shared:check-i18n                 # every error code has en + ne strings
 pnpm --filter @etarkari/api openapi:check        # committed openapi.json is current
 pnpm --filter @etarkari/shared check:api-types   # committed generated client is current
@@ -241,7 +241,7 @@ packages/
   ui/        design-system tokens + components (brand colours, one source)
   api-client/ typed client over the OpenAPI contract
 db/
-  migrations/  numbering: 0001 baseline … 0031 (forward-only; 0025+ = redesign)
+  migrations/  numbering: 0001 baseline … 0032 (forward-only; 0025+ = redesign)
   seeds/       demo data (never production)
   seeds-reference/  production reference data only
   tests/       SQL assertions + hardening + concurrency races

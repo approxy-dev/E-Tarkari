@@ -111,7 +111,7 @@ export function CatalogBrowser({
   ];
 
   const checkboxClass =
-    'flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[15px] text-ink hover:bg-brand-50';
+    'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[15px] text-ink hover:bg-brand-50';
   const inputClass = 'h-5 w-5 shrink-0 accent-[#0B5D2E]';
 
   const filterPanel = (
@@ -285,7 +285,7 @@ export function CatalogBrowser({
                   setSort(option.value);
                   setPage(1);
                 }}
-                className={`inline-flex min-h-10 items-center rounded-xl px-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                className={`inline-flex min-h-11 items-center rounded-xl px-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                   sort === option.value
                     ? 'bg-brand-600 text-white'
                     : 'border border-line bg-surface text-ink hover:bg-brand-50'
@@ -302,7 +302,7 @@ export function CatalogBrowser({
             type="button"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
-            className="inline-flex min-h-10 items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:hidden"
+            className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-bold text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:hidden"
           >
             {filtersOpen ? t('web.catalog.hideFilters') : t('web.catalog.showFilters')}
           </button>
@@ -312,7 +312,7 @@ export function CatalogBrowser({
               type="button"
               aria-pressed={chip.active}
               onClick={chip.onClick}
-              className={`inline-flex min-h-10 items-center rounded-full px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              className={`inline-flex min-h-11 items-center rounded-full px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                 chip.active
                   ? 'bg-brand-600 text-white'
                   : 'border border-line bg-surface text-ink hover:bg-brand-50'

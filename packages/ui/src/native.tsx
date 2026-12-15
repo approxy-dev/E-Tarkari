@@ -30,7 +30,7 @@ export interface ButtonProps {
 
 const buttonBg: Record<ButtonVariant, string> = {
   primary: colors.primary,
-  accent: colors.orange,
+  accent: colors.orangeText,
   ghost: colors.surface,
   danger: colors.surface,
 };
@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
     fontWeight: String(fontWeight.semibold) as '600',
   },
   discountBadge: {
-    backgroundColor: colors.orange,
+    backgroundColor: colors.orangeText,
     borderRadius: radius.sm - 1,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
@@ -376,7 +376,7 @@ const styles = StyleSheet.create({
   statDelta: {
     fontSize: fontSize.small,
     fontWeight: String(fontWeight.semibold) as '600',
-    color: colors.fresh,
+    color: colors.freshText,
   },
   statDeltaWarn: { color: colors.orangeText },
   timelineRow: { flexDirection: 'row', gap: spacing.lg - 1 },
@@ -389,8 +389,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  timelineDotDone: { backgroundColor: colors.fresh },
-  timelineDotNow: { backgroundColor: colors.orange },
+  timelineDotDone: { backgroundColor: colors.primary },
+  timelineDotNow: { backgroundColor: colors.orangeText },
   timelineDotLabel: {
     color: colors.onPrimary,
     fontSize: 13,

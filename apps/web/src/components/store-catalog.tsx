@@ -166,7 +166,7 @@ export function StoreCatalog({
       : categories;
 
   const chipClass = (selected: boolean) =>
-    `inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+    `inline-flex min-h-11 items-center rounded-full border px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
       selected
         ? 'border-brand-700 bg-brand-700 text-white'
         : 'border-line bg-surface text-ink hover:bg-neutral-100'

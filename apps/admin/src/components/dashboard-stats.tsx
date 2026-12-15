@@ -149,9 +149,7 @@ export function AdminDashboardStats() {
             >
               {data.week.map((day, index) => (
                 <div key={day.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-                  <span className="text-[11px] font-semibold text-ink-muted">
-                    {fmt.money(day.gmv)}
-                  </span>
+                  <span className="text-xs font-semibold text-ink-muted">{fmt.money(day.gmv)}</span>
                   <div
                     title={t('console.dashboard.chartBar', {
                       day: weekday(day.day),
@@ -159,7 +157,7 @@ export function AdminDashboardStats() {
                     })}
                     className={`w-full max-w-14 rounded-t-lg ${
                       index === data.week.length - 1
-                        ? 'bg-accent-500'
+                        ? 'bg-accent-700'
                         : 'bg-gradient-to-t from-brand-600 to-brand-400'
                     }`}
                     style={{ height: `${Math.max(percents[index] ?? 0, 2)}%`, minHeight: 4 }}
@@ -201,7 +199,7 @@ export function AdminDashboardStats() {
                   <li>
                     <Link
                       href="/rider-admin?tab=kyc"
-                      className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                     >
                       {t('console.dashboard.actionKyc', {
                         count: fmt.digits(String(data.kycWaiting)),
@@ -213,7 +211,7 @@ export function AdminDashboardStats() {
                   <li>
                     <Link
                       href="/rider-admin?tab=cod"
-                      className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                     >
                       {t('console.dashboard.actionCod', {
                         count: fmt.digits(String(data.codPending)),
@@ -224,7 +222,7 @@ export function AdminDashboardStats() {
                 <li>
                   <Link
                     href="/queues"
-                    className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+                    className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                   >
                     {t('console.dashboard.actionQueues', {
                       count: fmt.digits(String(data.queueWaiting)),

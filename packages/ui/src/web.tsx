@@ -41,7 +41,11 @@ export interface ButtonProps {
 
 const buttonColors: Record<ButtonVariant, CSSProperties> = {
   primary: { background: colors.primary, color: colors.onPrimary, border: '1px solid transparent' },
-  accent: { background: colors.orange, color: colors.onPrimary, border: '1px solid transparent' },
+  accent: {
+    background: colors.orangeText,
+    color: colors.onPrimary,
+    border: '1px solid transparent',
+  },
   ghost: {
     background: colors.surface,
     color: colors.primary,
@@ -135,7 +139,7 @@ export function Chip({ label, selected = false, onPress }: ChipProps) {
       onClick={onPress}
       style={{
         ...base,
-        minHeight: tapTarget - 8,
+        minHeight: tapTarget,
         padding: `${spacing.sm}px ${spacing.lg}px`,
         borderRadius: radius.pill,
         border: `1px solid ${selected ? colors.primary : colors.border}`,
@@ -193,7 +197,7 @@ export function Price({
       {discountLabel !== undefined && (
         <span
           style={{
-            background: colors.orange,
+            background: colors.orangeText,
             color: colors.onPrimary,
             fontSize: fontSize.caption,
             fontWeight: fontWeight.extrabold,
@@ -301,7 +305,7 @@ export function ProductCard({
           style={{
             ...base,
             marginTop: 'auto',
-            minHeight: tapTarget - 4,
+            minHeight: tapTarget,
             background: colors.primary,
             color: colors.onPrimary,
             border: 0,
@@ -325,7 +329,7 @@ export function StatCard({ label, value, deltaLabel, tone = 'default' }: StatCar
       style={{
         ...base,
         background: dark
-          ? `linear-gradient(135deg, ${colors.primary}, ${colors.fresh})`
+          ? `linear-gradient(135deg, ${colors.deep}, ${colors.primary})`
           : colors.surface,
         color: dark ? colors.onPrimary : colors.ink,
         border: dark ? 0 : `1px solid ${colors.border}`,
@@ -357,7 +361,7 @@ export function StatCard({ label, value, deltaLabel, tone = 'default' }: StatCar
           style={{
             fontSize: fontSize.small,
             fontWeight: fontWeight.semibold,
-            color: dark ? '#DCEFD2' : tone === 'warn' ? colors.orangeText : colors.fresh,
+            color: dark ? '#DCEFD2' : tone === 'warn' ? colors.orangeText : colors.freshText,
           }}
         >
           {deltaLabel}
@@ -388,9 +392,9 @@ export function PackageTimeline({ steps, ariaLabel }: PackageTimelineProps) {
                 color: colors.onPrimary,
                 background:
                   step.state === 'done'
-                    ? colors.fresh
+                    ? colors.primary
                     : step.state === 'now'
-                      ? colors.orange
+                      ? colors.orangeText
                       : '#E4EBE1',
                 boxShadow: step.state === 'now' ? `0 0 0 6px ${colors.orangeSoft}` : undefined,
               }}

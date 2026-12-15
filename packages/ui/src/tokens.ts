@@ -8,10 +8,13 @@
  *
  * Usage rules that travel with the palette (contrast verified in the
  * Phase 8 accessibility pass):
- * - White text sits on `primary`/`deep`, never on `fresh` (3.47:1) or
- *   `lime` (1.88:1); lime is a badge background under deep text.
- * - Small orange text uses `orangeText` (#9A540E, 5.76:1 on white);
- *   `orange` itself is for large/bold price and offer accents only.
+ * - White text sits on `primary`/`deep`/`freshText`/`orangeText`,
+ *   never on `fresh` (3.47:1), `orange` (3.11:1) or `lime`
+ *   (1.88:1); lime is a badge background under deep text, and
+ *   `fresh`/`orange` are non-text accents (bars, dots, borders).
+ * - Small orange/green text uses `orangeText` (#9A540E, 5.76:1 on
+ *   white) / `freshText` (#147A38, 5.43:1); ratios are pinned by
+ *   the contrast regression test in tokens.test.ts.
  * - `muted` on cream is 5.31:1; `ink` on cream is 14.85:1.
  *
  * `tokens.css` (package root) mirrors these values as CSS variables for
@@ -23,8 +26,10 @@ export const colors = {
   primary: '#0B5D2E',
   /** Deepest green — header gradients, footer, text on lime. */
   deep: '#073F1F',
-  /** Fresh green — active states, success, large accents. */
+  /** Fresh green — active states, success, large accents. Never text. */
   fresh: '#1E9E4A',
+  /** Darker fresh for small green text / white-on-green (WCAG AA). */
+  freshText: '#147A38',
   /** Lime — badges under deep text, chart highlights. Never text. */
   lime: '#9ACD32',
   /** Harvest orange — offers, prices, COD alerts only. */
@@ -55,7 +60,7 @@ export type ColorToken = keyof typeof colors;
 
 /** Type scale (px/pt). Devanagari-capable stack; see `fontFamily`. */
 export const fontSize = {
-  caption: 11,
+  caption: 12,
   small: 12.5,
   body: 13.5,
   bodyLarge: 15,

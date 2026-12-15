@@ -358,7 +358,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
       </h1>
       <Link
         href={localePath(locale, '/cart')}
-        className="mt-2 inline-flex min-h-10 items-center py-2 font-medium text-brand-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="mt-2 inline-flex min-h-11 items-center py-2 font-medium text-brand-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.checkout.backToCart')}
       </Link>
@@ -545,13 +545,16 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
               { mode: 'asap' as const, label: t('web.checkout.scheduleAsap') },
               { mode: 'later' as const, label: t('web.checkout.scheduleLater') },
             ].map((option) => (
-              <label key={option.mode} className="flex cursor-pointer items-center gap-2 text-ink">
+              <label
+                key={option.mode}
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-ink hover:bg-brand-50"
+              >
                 <input
                   type="radio"
                   name="checkout-schedule"
                   checked={scheduleMode === option.mode}
                   onChange={() => setScheduleMode(option.mode)}
-                  className="h-4 w-4 accent-brand-700"
+                  className="h-5 w-5 shrink-0 accent-brand-700"
                 />
                 {option.label}
               </label>
@@ -637,7 +640,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                   setAppliedCode(null);
                   setOfferInput('');
                 }}
-                className="inline-flex min-h-10 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                className="inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
               >
                 {t('web.checkout.removeOffer')}
               </button>

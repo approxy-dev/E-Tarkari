@@ -1029,7 +1029,7 @@ export function AdminRiderAdmin() {
           >
             {t(`console.riderAdmin.tabs.${candidate}`)}
             {candidate === 'kyc' && summary && summary.kycPending > 0 ? (
-              <span className="ml-2 rounded-full bg-accent-500 px-2 py-0.5 text-xs font-bold text-white">
+              <span className="ml-2 rounded-full bg-accent-700 px-2 py-0.5 text-xs font-bold text-white">
                 {fmt.digits(String(summary.kycPending))}
               </span>
             ) : null}

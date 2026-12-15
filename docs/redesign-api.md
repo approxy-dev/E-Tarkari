@@ -201,7 +201,11 @@ catalog + default-image picker; both Expo apps) found and fixed:
   horizontal overflow, zero images without `alt`, zero unlabelled
   inputs. Brand contrast re-verified (white on primary 8.02:1,
   primary on cream 7.49:1; fresh/orange never carry small white
-  text, per `packages/ui` token rules).
+  text, per `packages/ui` token rules). UPDATE 2026-12-16
+  overnight fix: audit found white small text on orange/fresh at
+  several sites despite the rule; all now use `orangeText`
+  (#9A540E, 5.76:1) / new `freshText` (#147A38, 5.43:1), pinned
+  by the contrast regression test in `packages/ui` tokens.test.
 - E2E wall-clock flake: the redesign suite's 23:00 COD deadline
   made riderA overdue when the suite ran in the 23:00 Kathmandu
   hour (reserve returned 403 `COD_OVERDUE`). Test deadline is now

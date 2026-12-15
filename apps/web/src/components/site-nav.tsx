@@ -60,7 +60,7 @@ export function CategoryNav() {
       <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Link
           href={localePath(locale, '/catalog')}
-          className="my-1.5 inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-white/15 px-3 text-sm font-semibold text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+          className="my-1.5 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-white/15 px-3 text-sm font-semibold text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
         >
           <MenuIcon className="h-4.5 w-4.5" />
           {t('web.nav.allCategories')}
@@ -143,7 +143,7 @@ export function BottomNav() {
                       : t('web.cart.badgeLabel', { count: localizedCount(badgeCount, locale) })
                     : undefined
                 }
-                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 ${
+                className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 ${
                   active ? 'font-bold text-brand-800' : 'font-medium text-ink-muted'
                 }`}
               >
@@ -152,7 +152,7 @@ export function BottomNav() {
                   {isCart && badgeCount > 0 ? (
                     <span
                       aria-hidden="true"
-                      className="absolute -right-2.5 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent-500 px-1 text-[10px] font-bold text-white"
+                      className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white"
                     >
                       {localizedCount(badgeCount, locale)}
                     </span>

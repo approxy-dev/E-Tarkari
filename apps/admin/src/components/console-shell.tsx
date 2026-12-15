@@ -192,7 +192,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
       >
         {groups.map(({ group, sections }) => (
           <div key={group}>
-            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-widest text-brand-200/80">
+            <p className="px-3 pb-1 text-xs font-bold uppercase tracking-widest text-brand-200/80">
               {t(`console.navGroups.${group}`)}
             </p>
             <ul className="space-y-0.5">
@@ -217,7 +217,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                       {section.id === 'orders' && pendingCount > 0 ? (
                         <span
                           aria-label={t('console.orders.pendingBadge', { count: pendingCount })}
-                          className="rounded-full bg-accent-500 px-2 py-0.5 text-xs font-bold text-white"
+                          className="rounded-full bg-accent-700 px-2 py-0.5 text-xs font-bold text-white"
                         >
                           {pendingCount}
                         </span>
@@ -225,7 +225,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                       {section.id === 'notifications' && unread !== null && unread > 0 ? (
                         <span
                           aria-label={t('console.shell.unreadNotifications', { count: unread })}
-                          className="rounded-full bg-accent-500 px-2 py-0.5 text-xs font-bold text-white"
+                          className="rounded-full bg-accent-700 px-2 py-0.5 text-xs font-bold text-white"
                         >
                           {unread}
                         </span>
@@ -244,7 +244,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
       >
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-extrabold text-white"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-extrabold text-white"
         >
           {riderInitials(user.fullName)}
         </span>
@@ -305,7 +305,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t('console.shell.searchPlaceholder')}
-                className="min-h-11 w-full rounded-xl border border-line bg-surface-muted px-4 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-100"
+                className="min-h-11 w-full rounded-xl border border-line bg-surface-muted px-4 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/50"
               />
             </form>
             <Link
@@ -330,7 +330,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                 <path d={NAV_ICON_PATHS.notifications} />
               </svg>
               {unread !== null && unread > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-500 px-1 text-[11px] font-bold text-white">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white">
                   {unread}
                 </span>
               ) : null}

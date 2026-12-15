@@ -54,7 +54,7 @@ export function StoreCard({
           />
         ) : null}
         {meta.freeAboveLabel !== null ? (
-          <span className="absolute bottom-2.5 left-3 rounded-full bg-accent-500 px-2.5 py-1 text-xs font-bold text-white">
+          <span className="absolute bottom-2.5 left-3 rounded-full bg-accent-700 px-2.5 py-1 text-xs font-bold text-white">
             {meta.freeAboveLabel}
           </span>
         ) : null}
@@ -84,7 +84,7 @@ export function StoreCard({
           <h3 className="truncate text-base font-extrabold text-ink">
             <Link
               href={localePath(locale, `/stores/${store.slug}`)}
-              className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none"
+              className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-700 focus-visible:after:ring-offset-2"
             >
               {meta.name}
             </Link>

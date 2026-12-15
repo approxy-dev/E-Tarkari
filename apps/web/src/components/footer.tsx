@@ -5,7 +5,7 @@ import { LEGAL_ROUTES } from '../lib/legal';
 import { FooterSupportPhone } from './footer-support';
 
 const linkClass =
-  'inline-flex min-h-10 items-center py-1.5 text-brand-100 hover:text-white hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
+  'inline-flex min-h-11 items-center py-1.5 text-brand-100 hover:text-white hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
 
 /**
  * Site footer (redesign Phase C, w1): deep-green columns — brand +
@@ -93,10 +93,10 @@ export function Footer({ locale }: { locale: Locale }) {
         <div>
           <h2 className="text-base font-bold text-white">{t('web.footer.paymentTitle')}</h2>
           <ul className="mt-2 space-y-1">
-            <li className="flex min-h-10 items-center">{t('order.cod')}</li>
-            <li className="flex min-h-10 items-center">{t('order.esewa')}</li>
-            <li className="flex min-h-10 items-center">{t('order.khalti')}</li>
-            <li className="flex min-h-10 items-center">{t('order.wallet')}</li>
+            <li className="flex min-h-11 items-center">{t('order.cod')}</li>
+            <li className="flex min-h-11 items-center">{t('order.esewa')}</li>
+            <li className="flex min-h-11 items-center">{t('order.khalti')}</li>
+            <li className="flex min-h-11 items-center">{t('order.wallet')}</li>
           </ul>
         </div>
       </div>

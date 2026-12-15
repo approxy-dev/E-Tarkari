@@ -31,19 +31,19 @@ export function Header({ locale }: { locale: Locale }) {
             <LanguageSwitcher />
             <Link
               href={localePath(locale, '/help')}
-              className="hidden min-h-10 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:inline-flex"
+              className="hidden min-h-11 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:inline-flex"
             >
               {t('web.nav.help')}
             </Link>
             <Link
               href={localePath(locale, '/stores')}
-              className="hidden min-h-10 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime lg:inline-flex"
+              className="hidden min-h-11 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime lg:inline-flex"
             >
               {t('web.nav.sellOn')}
             </Link>
             <Link
               href={localePath(locale, '/orders')}
-              className="hidden min-h-10 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime md:inline-flex"
+              className="hidden min-h-11 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime md:inline-flex"
             >
               {t('web.nav.trackOrder')}
             </Link>
@@ -72,7 +72,7 @@ export function Header({ locale }: { locale: Locale }) {
               <span className="block text-xl font-extrabold tracking-tight">
                 {t('common.appName')}
               </span>
-              <span className="hidden text-[11px] font-medium text-brand-100 sm:block">
+              <span className="hidden text-xs font-medium text-brand-100 sm:block">
                 {t('web.brand.tagline')}
               </span>
             </span>
@@ -90,7 +90,7 @@ export function Header({ locale }: { locale: Locale }) {
             <Link
               href={localePath(locale, '/account/favorites')}
               aria-label={t('web.nav.wishlist')}
-              className="hidden min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:flex"
+              className="hidden min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-xs font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:flex"
             >
               <HeartIcon />
               <span aria-hidden="true">{t('web.nav.wishlist')}</span>

@@ -103,7 +103,7 @@ export function HeaderSearch() {
         />
         <button
           type="submit"
-          className="min-h-11 shrink-0 bg-accent-500 px-4 text-[15px] font-bold text-white hover:bg-accent-600 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 sm:px-6"
+          className="min-h-11 shrink-0 bg-accent-700 px-4 text-[15px] font-bold text-white hover:bg-accent-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 sm:px-6"
         >
           {t('common.search')}
         </button>

@@ -170,7 +170,7 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                     disabled={busy}
                     onClick={() => remove(line)}
                     aria-label={t('web.cart.removeItem', { name })}
-                    className="inline-flex min-h-10 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40"
+                    className="inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40"
                   >
                     {t('common.delete')}
                   </button>

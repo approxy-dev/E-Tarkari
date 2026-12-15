@@ -35,7 +35,7 @@ export function FooterSupportPhone({ locale }: { locale: Locale }) {
   return (
     <a
       href={`tel:${supportPhone}`}
-      className="inline-flex min-h-10 items-center py-1.5 text-brand-100 hover:text-white hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+      className="inline-flex min-h-11 items-center py-1.5 text-brand-100 hover:text-white hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
     >
       {t('web.help.supportPhone', {
         phone: localizeDigits(supportPhone, locale === 'ne'),

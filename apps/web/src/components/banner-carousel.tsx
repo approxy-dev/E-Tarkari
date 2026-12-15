@@ -179,7 +179,7 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
             type="button"
             aria-label={t('web.home.previousBanner')}
             onClick={() => setIndex((current) => previousBannerIndex(current, count))}
-            className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="absolute left-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <span aria-hidden="true">‹</span>
           </button>
@@ -187,7 +187,7 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
             type="button"
             aria-label={t('web.home.nextBanner')}
             onClick={() => setIndex((current) => nextBannerIndex(current, count))}
-            className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="absolute right-3 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-xl text-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <span aria-hidden="true">›</span>
           </button>
@@ -199,7 +199,7 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
                 aria-label={t('web.home.goToBanner', { index: slideIndex + 1, total: count })}
                 aria-current={slideIndex === active ? 'true' : undefined}
                 onClick={() => setIndex(slideIndex)}
-                className="flex h-6 items-center justify-center rounded-full px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                className="flex h-11 min-w-11 items-center justify-center rounded-full px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 <span
                   aria-hidden="true"

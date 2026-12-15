@@ -107,7 +107,7 @@ export function OrderCard({ order }: { order: CustomerOrderSummary }) {
       <Link
         href={localePath(locale, `/orders/${order.id}`)}
         aria-label={`${t('web.orders.viewOrder')}: ${t('web.orders.orderNumber', { orderNumber })}`}
-        className="mt-3 inline-block rounded-lg border border-brand-600 px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-brand-600 px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.orders.viewOrder')}
       </Link>
@@ -203,7 +203,7 @@ export function OrdersList() {
             type="button"
             aria-pressed={activeFilter === candidate}
             onClick={() => chooseFilter(candidate)}
-            className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+            className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               activeFilter === candidate
                 ? 'border-brand-600 bg-brand-600 text-white'
                 : 'border-line bg-surface text-ink hover:bg-brand-50'

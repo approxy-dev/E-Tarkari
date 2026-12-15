@@ -102,7 +102,7 @@ export function ErrorBanner({ error }: { error: RenderedApiError | string | null
 // white) and a solid brand-600 focus ring; no outline-none, so the
 // global :focus-visible floor in globals.css also stands.
 export const inputClassName =
-  'min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-100 disabled:opacity-60';
+  'min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600/50 disabled:opacity-60';
 
 export const primaryButtonClassName =
   'inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white shadow-card transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';

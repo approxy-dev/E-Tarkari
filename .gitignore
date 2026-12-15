@@ -12,6 +12,7 @@ out/
 .expo-shared/
 web-build/
 dist-web/
+dist-android/
 
 # tests / coverage
 coverage/

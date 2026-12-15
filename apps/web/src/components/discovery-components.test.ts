@@ -1,6 +1,14 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+// next/image validates remote hosts in development against the
+// config Next injects at build time; unit renders must supply the
+// same allowlist next.config.ts derives (fix 10) or the suite only
+// passes under NODE_ENV=production/test.
+// @ts-expect-error internal Next context, test-only
+import { ImageConfigContext } from 'next/dist/shared/lib/image-config-context.shared-runtime';
+// @ts-expect-error internal Next defaults, test-only
+import { imageConfigDefault } from 'next/dist/shared/lib/image-config';
 import type { CategoryTreeNode, PublicBanner, PublicStore } from '../lib/discovery';
 import type { Locale } from '../lib/i18n';
 import { BannerCarousel } from './banner-carousel';
@@ -18,11 +26,27 @@ import { StoreList } from './store-list';
  * Interaction logic (carousel advance, geolocation outcomes) is pure and
  * covered in `lib/discovery.test.ts` / `lib/geolocation.test.ts`.
  */
+const imageConfig = {
+  ...imageConfigDefault,
+  remotePatterns: [
+    { protocol: 'http', hostname: 'localhost', port: '4000', pathname: '/api/v1/uploads/**' },
+    {
+      protocol: 'http',
+      hostname: 'localhost',
+      port: '4000',
+      pathname: '/api/v1/default-images/**',
+    },
+  ],
+};
+
 function render(locale: Locale, node: ReactNode): string {
   return renderToString(
-    createElement(I18nProvider, {
-      locale,
-      children: createElement(LocationProvider, null, node),
+    createElement(ImageConfigContext.Provider, {
+      value: imageConfig,
+      children: createElement(I18nProvider, {
+        locale,
+        children: createElement(LocationProvider, null, node),
+      }),
     }),
   );
 }
@@ -134,21 +158,21 @@ describe('BannerCarousel markup', () => {
 
 describe('CategoryTiles markup', () => {
   it('tiles link to the filtered store list with child names', () => {
-    const html = renderToString(createElement(CategoryTiles, { categories, locale: 'ne' }));
+    const html = render('ne', createElement(CategoryTiles, { categories, locale: 'ne' }));
     expect(html).toContain(`href="/ne/stores?category=${CATEGORY_ID}"`);
     expect(html).toContain('तरकारी');
     expect(html).toContain('सागपात');
   });
 
   it('empty tree explains itself', () => {
-    const html = renderToString(createElement(CategoryTiles, { categories: [], locale: 'en' }));
+    const html = render('ne', createElement(CategoryTiles, { categories: [], locale: 'en' }));
     expect(html).toContain('No categories yet');
   });
 });
 
 describe('StoreCard markup', () => {
   it('open serviceable card links by slug with fee/min/rating/distance', () => {
-    const html = renderToString(createElement(StoreCard, { store, locale: 'en', hasPin: true }));
+    const html = render('en', createElement(StoreCard, { store, locale: 'en', hasPin: true }));
     expect(html).toContain('href="/en/stores/fresh-tarkari-thamel"');
     expect(html).toContain('Open now');
     expect(html).toContain('Delivery Rs 30');

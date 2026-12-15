@@ -70,7 +70,7 @@ export function ProductCard({
           </span>
         </Link>
         {isFlashDeal ? (
-          <span className="absolute left-2 top-2 rounded-md bg-accent-500 px-2 py-0.5 text-xs font-bold text-white">
+          <span className="absolute left-2 top-2 rounded-md bg-accent-700 px-2 py-0.5 text-xs font-bold text-white">
             {t('web.nav.flashDeals')}
           </span>
         ) : product.isOrganic ? (
@@ -84,7 +84,7 @@ export function ProductCard({
         <h3 className="text-base font-semibold leading-snug text-ink">
           <Link
             href={href}
-            className="flex min-h-10 items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="flex min-h-11 items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
             {name}
           </Link>

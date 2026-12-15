@@ -37,7 +37,7 @@ export async function generateMetadata({
 
 const sectionTitleClass = 'text-[21px] font-extrabold tracking-tight text-ink sm:text-2xl';
 const seeAllClass =
-  'inline-flex min-h-10 shrink-0 items-center py-2 text-sm font-bold text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+  'inline-flex min-h-11 shrink-0 items-center py-2 text-sm font-bold text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = parseLocale((await params).locale);
@@ -72,7 +72,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
 
       {/* Hero + promo tiles */}
       <section className="grid gap-3 pt-3 sm:gap-4 sm:pt-4 lg:grid-cols-[2.2fr_1fr]">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-deep via-brand-600 to-brand-500 text-white shadow-card">
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-deep via-brand-600 to-brand-600 text-white shadow-card">
           {heroImage !== null ? (
             <>
               <Image
@@ -90,7 +90,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </>
           ) : null}
           <div className="relative flex min-h-52 flex-col justify-center p-5 sm:min-h-64 sm:p-8">
-            <span className="w-fit rounded-full bg-accent-500 px-3 py-1 text-xs font-bold text-white">
+            <span className="w-fit rounded-full bg-accent-700 px-3 py-1 text-xs font-bold text-white">
               {t('web.home.heroBadge')}
             </span>
             <p className="mt-3 max-w-md text-[26px] font-extrabold leading-tight tracking-tight sm:text-4xl">
@@ -115,7 +115,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-1">
           <Link
             href={localePath(locale, '/stores')}
-            className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-500 p-5 text-white shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-700 p-5 text-white shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
             <p className="text-xl font-extrabold tracking-tight">
               {t('web.home.freeDeliveryTile')}
@@ -123,20 +123,20 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             <p className="mt-1 text-sm leading-relaxed text-brand-50">
               {t('web.home.freeDeliveryTileBody')}
             </p>
-            <span className="mt-3 inline-flex min-h-10 items-center text-sm font-bold underline-offset-2 hover:underline">
+            <span className="mt-3 inline-flex min-h-11 items-center text-sm font-bold underline-offset-2 hover:underline">
               {t('web.home.shopNow')}
               {' →'}
             </span>
           </Link>
           <Link
             href={`${localePath(locale, '/catalog')}?offer=1`}
-            className="rounded-2xl bg-gradient-to-br from-accent-600 to-accent-500 p-5 text-white shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="rounded-2xl bg-gradient-to-br from-accent-700 to-accent-800 p-5 text-white shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
             <p className="text-xl font-extrabold tracking-tight">{t('web.home.promoTile')}</p>
             <p className="mt-1 text-sm leading-relaxed text-white/90">
               {t('web.home.promoTileBody')}
             </p>
-            <span className="mt-3 inline-flex min-h-10 items-center text-sm font-bold underline-offset-2 hover:underline">
+            <span className="mt-3 inline-flex min-h-11 items-center text-sm font-bold underline-offset-2 hover:underline">
               {t('web.home.shopNow')}
               {' →'}
             </span>

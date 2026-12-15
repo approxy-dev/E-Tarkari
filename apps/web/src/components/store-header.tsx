@@ -105,7 +105,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
           <p className="mt-1 text-sm">
             <a
               href={`tel:${store.phone}`}
-              className="inline-flex min-h-10 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="inline-flex min-h-11 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t('web.store.callStore', {
                 phone: localizeDigits(store.phone, locale === 'ne'),

@@ -7,6 +7,7 @@
   --et-color-primary: #0b5d2e;
   --et-color-deep: #073f1f;
   --et-color-fresh: #1e9e4a;
+  --et-color-fresh-text: #147a38;
   --et-color-lime: #9acd32;
   --et-color-orange: #d97a16;
   --et-color-orange-text: #9a540e;
@@ -20,7 +21,7 @@
   --et-color-danger: #b3261e;
   --et-color-on-primary: #ffffff;
 
-  --et-font-size-caption: 11px;
+  --et-font-size-caption: 12px;
   --et-font-size-small: 12.5px;
   --et-font-size-body: 13.5px;
   --et-font-size-body-large: 15px;

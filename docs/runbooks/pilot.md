@@ -75,8 +75,8 @@ seed-reference`, exact invocation in `deploy.md` §4.1. The
 - [ ] Riders recruited with own motorcycle/scooter/bicycle, licence
       valid, citizenship + licence documents uploaded through the
       rider flow and KYC-approved by admin — no paper-only approval.
-- [ ] Commission/bonus agreed in writing (default: rider keeps 100%
-      of delivery fee — `policy-signoff.md`); payout method and
+- [ ] Commission/bonus agreed in writing (default: rider keeps 85%
+      of delivery fee + Rs 15 per delivery — `policy-signoff.md`); payout method and
       cadence agreed (§4); COD float rule explained (§4) and signed
       for.
 - [ ] App installed from the internal track (or preview build until
