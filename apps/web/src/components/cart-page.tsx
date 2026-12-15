@@ -81,9 +81,11 @@ export function CartPage() {
                   <span className="ml-2 text-sm font-medium text-ink-muted">
                     {cart.store.openNow ? t('web.stores.openNow') : t('web.stores.closedNow')}
                     {' · '}
-                    {t('web.cart.itemsCount', {
-                      count: localizedCount(cart.itemCount, locale),
-                    })}
+                    {cart.itemCount === 1
+                      ? t('web.cart.itemCountOne')
+                      : t('web.cart.itemsCount', {
+                          count: localizedCount(cart.itemCount, locale),
+                        })}
                   </span>
                 </h2>
                 <ClearCartButton cart={cart} />

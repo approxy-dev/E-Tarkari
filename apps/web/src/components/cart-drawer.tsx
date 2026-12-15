@@ -35,7 +35,7 @@ export function CartNav() {
   const { status } = useSession();
   const { badgeCount, openDrawer } = useCart();
   const linkClass =
-    'relative rounded-md px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+    'relative inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
   if (status === 'anonymous') {
     return (
@@ -50,7 +50,9 @@ export function CartNav() {
       onClick={() => openDrawer()}
       aria-label={
         badgeCount > 0
-          ? t('web.cart.badgeLabel', { count: localizedCount(badgeCount, locale) })
+          ? badgeCount === 1
+            ? t('web.cart.badgeLabelOne')
+            : t('web.cart.badgeLabel', { count: localizedCount(badgeCount, locale) })
           : t('web.nav.cart')
       }
       className={linkClass}
@@ -98,7 +100,9 @@ export function CartStoreSwitcher({
           >
             {localizedName(cart.store.nameEn, cart.store.nameNe, locale)}
             {' · '}
-            {t('web.cart.itemsCount', { count: localizedCount(cart.itemCount, locale) })}
+            {cart.itemCount === 1
+              ? t('web.cart.itemCountOne')
+              : t('web.cart.itemsCount', { count: localizedCount(cart.itemCount, locale) })}
           </button>
         );
       })}

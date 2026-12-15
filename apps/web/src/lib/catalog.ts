@@ -395,6 +395,21 @@ export { localizedName };
  * active locale's column, falling back to the other language
  * rather than blank when only one was written; '' when neither.
  */
+/**
+ * True when a variant name merely restates the per-unit price label
+ * ("Per kg" beside "per kg", "प्रति केजी" beside "प्रति केजी"): the
+ * product page prints the per-unit label with the price, so repeating
+ * the variant name under it reads as a stutter. Comparison ignores
+ * case, whitespace and abbreviation dots (NE "प्रति केजी" vs
+ * "प्रति के.जी."); a name carrying anything more ("500 g
+ * pack", "Per kg, organic") is real information and stays.
+ */
+export function variantNameDuplicatesUnit(variantName: string, perUnitLabel: string): boolean {
+  const normalize = (value: string) => value.toLowerCase().replace(/[\s.]+/g, '');
+  const name = normalize(variantName);
+  return name !== '' && name === normalize(perUnitLabel);
+}
+
 export function localizedNullable(en: string | null, ne: string | null, locale: Locale): string {
   const preferred = locale === 'ne' ? ne : en;
   const fallback = locale === 'ne' ? en : ne;

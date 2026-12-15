@@ -49,10 +49,10 @@ export function FavoriteButton({
       title={action === 'login' ? t('web.catalog.loginToFavorite') : undefined}
       disabled={action === 'wait'}
       onClick={onClick}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40 ${
+      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40 ${
         isFavorite
           ? 'border-danger-700 bg-red-50 text-danger-700'
-          : 'border-line bg-surface text-ink-muted hover:bg-neutral-100'
+          : 'border-neutral-500 bg-surface text-neutral-700 hover:bg-neutral-100'
       }`}
     >
       <span aria-hidden="true">{isFavorite ? '♥' : '♡'}</span>

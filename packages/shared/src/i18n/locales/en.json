@@ -875,6 +875,8 @@
       "title": "Your cart",
       "drawerTitle": "Cart",
       "badgeLabel": "Cart, {count} items",
+      "badgeLabelOne": "Cart, 1 item",
+      "itemCountOne": "1 item",
       "itemsCount": "{count} items",
       "emptyTitle": "Your cart is empty",
       "emptyDescription": "Add vegetables from a store and they will appear here, ready for checkout.",

@@ -193,7 +193,7 @@ export function OrdersList() {
       <div
         role="group"
         aria-label={t('web.orders.filterLabel')}
-        className="mt-5 flex gap-2 overflow-x-auto pb-1"
+        className="mt-5 flex flex-wrap gap-2 pb-1"
       >
         {filters.map((candidate) => (
           <button
@@ -201,7 +201,7 @@ export function OrdersList() {
             type="button"
             aria-pressed={activeFilter === candidate}
             onClick={() => chooseFilter(candidate)}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+            className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-3.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               activeFilter === candidate
                 ? 'border-brand-600 bg-brand-600 text-white'
                 : 'border-line bg-surface text-ink hover:bg-brand-50'

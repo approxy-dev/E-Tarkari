@@ -47,7 +47,7 @@ export function LanguageSwitcher() {
             lang={target}
             aria-current={active ? 'true' : undefined}
             onClick={() => remember(target)}
-            className={`rounded-md px-2 py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+            className={`inline-flex min-h-10 items-center rounded-md px-2.5 py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               active ? 'bg-brand-100 text-brand-900' : 'text-neutral-600 hover:bg-neutral-100'
             }`}
           >

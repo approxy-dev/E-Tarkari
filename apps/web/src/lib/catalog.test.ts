@@ -23,6 +23,7 @@ import {
   stepQuantity,
   stepperState,
   todayIntervals,
+  variantNameDuplicatesUnit,
   variantStockState,
   type CatalogProduct,
   type CatalogVariant,
@@ -358,5 +359,19 @@ describe('store header helpers', () => {
     expect(localizedNullable(null, 'ताजा', 'en')).toBe('ताजा');
     expect(localizedNullable(null, null, 'en')).toBe('');
     expect(localizedNullable('Fresh', 'ताजा', 'ne')).toBe('ताजा');
+  });
+});
+
+describe('variantNameDuplicatesUnit', () => {
+  it('recognises a variant name that restates the per-unit label', () => {
+    expect(variantNameDuplicatesUnit('Per kg', 'per kg')).toBe(true);
+    expect(variantNameDuplicatesUnit('प्रति केजी', 'प्रति के.जी.')).toBe(true);
+    expect(variantNameDuplicatesUnit(' per  dozen ', 'per dozen')).toBe(true);
+  });
+
+  it('keeps names carrying real information', () => {
+    expect(variantNameDuplicatesUnit('500 g pack', 'per pack')).toBe(false);
+    expect(variantNameDuplicatesUnit('Per kg, organic', 'per kg')).toBe(false);
+    expect(variantNameDuplicatesUnit('', 'per kg')).toBe(false);
   });
 });

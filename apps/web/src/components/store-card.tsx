@@ -35,7 +35,7 @@ export function StoreCard({
 
   return (
     <article
-      className={`relative flex gap-4 rounded-xl border border-line bg-surface p-4 shadow-card transition hover:shadow-card focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+      className={`relative flex w-full min-w-0 max-w-full gap-4 rounded-xl border border-line bg-surface p-4 shadow-card transition hover:shadow-card focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
         muted ? 'opacity-90' : ''
       }`}
     >
@@ -122,7 +122,7 @@ export function StoreCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="flex animate-pulse gap-4 rounded-xl border border-line bg-surface p-4 motion-reduce:animate-none"
+      className="flex w-full min-w-0 max-w-full animate-pulse gap-4 rounded-xl border border-line bg-surface p-4 motion-reduce:animate-none"
     >
       <div className="h-16 w-16 shrink-0 rounded-lg bg-neutral-200" />
       <div className="flex-1 space-y-2 py-1">

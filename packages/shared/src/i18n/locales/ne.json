@@ -875,6 +875,8 @@
       "title": "तपाईंको कार्ट",
       "drawerTitle": "कार्ट",
       "badgeLabel": "कार्ट, {count} वस्तु",
+      "badgeLabelOne": "कार्ट, १ वस्तु",
+      "itemCountOne": "१ वस्तु",
       "itemsCount": "{count} वस्तु",
       "emptyTitle": "तपाईंको कार्ट खाली छ",
       "emptyDescription": "पसलबाट तरकारी थप्नुहोस्, ती यहाँ चेकआउटका लागि तयार देखिनेछन्।",

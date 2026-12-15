@@ -14,6 +14,7 @@ import {
   localizedName,
   mrpSavingPercent,
   stepperState,
+  variantNameDuplicatesUnit,
   variantStockState,
   type CatalogProduct,
   type CatalogVariant,
@@ -193,7 +194,10 @@ export function ProductPurchase({
             </div>
           </fieldset>
         )
-      ) : (
+      ) : variantNameDuplicatesUnit(
+          variantName,
+          t('web.catalog.perUnit', { unit: t(`units.${variant.unit}`) }),
+        ) ? null : (
         <p className="text-sm text-ink-muted">{variantName}</p>
       )}
 

@@ -78,7 +78,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const renderToast = (toast: Toast) => (
     <div
       key={toast.id}
-      className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-lg ${
+      className={`pointer-events-auto flex w-full max-w-[min(28rem,calc(100vw-2rem))] items-start gap-3 rounded-lg px-4 py-3 text-sm shadow-lg ${
         toast.kind === 'error'
           ? 'bg-danger-700 text-white'
           : toast.kind === 'success'
@@ -105,10 +105,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-label={t('web.toast.regionLabel')}
         className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4"
       >
-        <div aria-live="assertive" className="flex flex-col items-center gap-2">
+        <div aria-live="assertive" className="flex w-full flex-col items-center gap-2">
           {toasts.filter((toast) => toast.kind === 'error').map(renderToast)}
         </div>
-        <div aria-live="polite" className="flex flex-col items-center gap-2">
+        <div aria-live="polite" className="flex w-full flex-col items-center gap-2">
           {toasts.filter((toast) => toast.kind !== 'error').map(renderToast)}
         </div>
       </div>
