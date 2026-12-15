@@ -197,16 +197,17 @@ the monitor's other job (Caddy renews, but verify).
 Evaluated every 5 minutes by `alert-evaluation`; signals are the same
 reads the dashboard shows.
 
-| Key                     | Severity | Fires when                                                                                       | Tunable                      |
-| ----------------------- | -------- | ------------------------------------------------------------------------------------------------ | ---------------------------- |
-| `inventory_drift`       | critical | `v_inventory_drift` rows > 0                                                                     | — (healthy is exactly 0)     |
-| `refunds_pending_stale` | critical | refunds `pending` > 48 h, count > 0 (T5.09 definition)                                           | — (matches reports/queues)   |
-| `stale_ready_orders`    | critical | ready, unassigned, past `stale_ready_order_alert_minutes`                                        | platform setting (5–240)     |
-| `readiness_database`    | critical | DB unreachable from the jobs instance                                                            | —                            |
-| `readiness_redis`       | critical | Redis configured but unreachable                                                                 | —                            |
-| `low_stock`             | warning  | low-stock products ≥ threshold                                                                   | `ALERT_LOW_STOCK_COUNT` (10) |
-| `queue_depth:<queue>`   | warning  | one queue depth ≥ threshold (refunds/returns/payouts/settlements/notifications-stuck/failed-24h) | `ALERT_QUEUE_DEPTH` (50)     |
-| `job_failure:<job>`     | warning  | a job's latest run failed and has not since succeeded                                            | —                            |
+| Key                     | Severity | Fires when                                                                                                                                                                                              | Tunable                      |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `inventory_drift`       | critical | `v_inventory_drift` rows > 0                                                                                                                                                                            | — (healthy is exactly 0)     |
+| `refunds_pending_stale` | critical | refunds `pending` > 48 h, count > 0 (T5.09 definition)                                                                                                                                                  | — (matches reports/queues)   |
+| `stale_ready_orders`    | critical | ready, unassigned, past `stale_ready_order_alert_minutes`                                                                                                                                               | platform setting (5–240)     |
+| `readiness_database`    | critical | DB unreachable from the jobs instance                                                                                                                                                                   | —                            |
+| `readiness_redis`       | critical | Redis configured but unreachable                                                                                                                                                                        | —                            |
+| `low_stock`             | warning  | low-stock products ≥ threshold                                                                                                                                                                          | `ALERT_LOW_STOCK_COUNT` (10) |
+| `queue_depth:<queue>`   | warning  | one queue depth ≥ threshold (refunds/returns/payouts/settlements/notifications-stuck/failed-24h)                                                                                                        | `ALERT_QUEUE_DEPTH` (50)     |
+| `job_failure:<job>`     | warning  | a job's latest run failed and has not since succeeded                                                                                                                                                   | —                            |
+| `sms_provider_failures` | critical | ≥5 SMS provider failures in the last hour and ≥50% of attempts failing (OTP failures are silent to users by anti-enumeration design; counters are shared-cache buckets written by the sending instance) | —                            |
 
 Cooldown `ALERT_COOLDOWN_MINUTES` (default 60) suppresses re-fires per
 key, including flapping. Alert state (active, last fired, routing

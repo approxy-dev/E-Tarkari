@@ -1,4 +1,4 @@
-import { Controller, Get, Module, Param, Query, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Module, Param, Query, Res, StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { DefaultImagesService } from './default-images.service.js';
@@ -16,12 +16,22 @@ import type { DefaultImage } from './default-images.manifest.js';
  * are immutable-cacheable: a slug names one shipped asset; replacing
  * an image means shipping a new slug (or accepting the cache window).
  */
+/**
+ * Manifest cache policy: the list changes only when a release ships
+ * new default images, so an hour fresh + a day stale-while-revalidate
+ * is safe and keeps picker opens off the API. The files themselves
+ * are immutable (below).
+ */
+export const DEFAULT_IMAGES_MANIFEST_CACHE_CONTROL =
+  'public, max-age=3600, stale-while-revalidate=86400';
+
 @Controller('default-images')
 @Public()
-class DefaultImagesController {
+export class DefaultImagesController {
   constructor(private readonly images: DefaultImagesService) {}
 
   @Get()
+  @Header('Cache-Control', DEFAULT_IMAGES_MANIFEST_CACHE_CONTROL)
   list(@Query('kind') kind?: string): { items: DefaultImage[] } {
     return this.images.list(kind);
   }

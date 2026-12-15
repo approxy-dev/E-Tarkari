@@ -34,11 +34,14 @@ import { assertProviderEnabled, ensureProviderInitiated } from './provider-initi
  *      delivery trigger would record cash on top of the prepayment
  *      and the weight-adjustment refund (non-COD only) would never
  *      queue. For online it also arms the accept guard: an unpaid
- *      non-COD order cannot be accepted. There is no switch back
- *      to COD here (`cod` is refused with guidance) — initiation
- *      is a commitment away from cash; the customer can still
- *      switch between wallet and providers, or cancel while the
- *      order is cancellable.
+ *      non-COD order cannot be accepted. There is no manual switch
+ *      back to COD here (`cod` is refused with guidance), but a
+ *      *failed* online attempt on a COD-origin order reverts it to
+ *      COD automatically (repository
+ *      `revertCodOrderAfterFailedAttempt`) — otherwise the order
+ *      would be stranded unpaid-non-COD with no cash path. The
+ *      customer can still switch between wallet and providers, or
+ *      cancel while the order is cancellable.
  *   3. **Wallet pays now; providers pend — or refuse.** Wallet
  *      debits the ledger beside a `paid` payment in this
  *      transaction (the placement pattern; insufficient balance

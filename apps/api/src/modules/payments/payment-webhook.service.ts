@@ -252,6 +252,12 @@ export class PaymentWebhookService {
             callback.providerTxnId,
             payloadJson,
           );
+          // A COD-origin order returns to cash-on-delivery: the
+          // failed attempt must not strand it as unpaid non-COD
+          // (accept guard) with no cash path at the door.
+          if (payment.order_id !== null) {
+            await this.repo.revertCodOrderAfterFailedAttempt(client, payment.id, payment.order_id);
+          }
           await audit('failed', payment);
           return { ack: { received: true, outcome: 'failed', paymentId: payment.id } };
         }

@@ -437,6 +437,49 @@ export class PaymentsRepository {
     return rows.length === 1;
   }
 
+  /**
+   * A failed online attempt on an order that started as COD returns
+   * the order to cash-on-delivery. Initiation switched
+   * `payment_method` away from `cod` (see setOrderPaymentMethod);
+   * leaving it switched after the attempt failed would strand the
+   * order: the accept guard refuses unpaid non-COD orders and the
+   * delivery trigger records cash only for `cod`, so the customer
+   * could neither be accepted nor pay at the door. The initiation
+   * audit row is the record of the previous method (there is no
+   * column for it); only a `cod` origin reverts — an order placed
+   * as eSewa/Khalti stays online-payable after a failure. Guards:
+   * no other pending/captured payment (a live attempt or captured
+   * money owns the method), and the order is not terminal.
+   * `payment_status` returns to `pending`: the failed attempt is
+   * history, the COD obligation is what is outstanding.
+   */
+  async revertCodOrderAfterFailedAttempt(
+    client: TxClient,
+    paymentId: string,
+    orderId: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE orders o
+          SET payment_method = 'cod', payment_status = 'pending'
+        WHERE o.id = $2
+          AND o.payment_method IN ('esewa', 'khalti')
+          AND o.status NOT IN ('delivered', 'cancelled', 'rejected')
+          AND EXISTS (
+            SELECT 1 FROM audit_logs a
+             WHERE a.action = 'payment.initiate'
+               AND a.entity_type = 'payment'
+               AND a.entity_id = $1
+               AND a.new_data->>'previousPaymentMethod' = 'cod')
+          AND NOT EXISTS (
+            SELECT 1 FROM payments p
+             WHERE p.order_id = o.id
+               AND p.status IN ('pending', 'paid', 'partially_refunded', 'refunded'))
+        RETURNING o.id`,
+      [paymentId, orderId],
+    );
+    return rows.length === 1;
+  }
+
   async storeCallbackEvidence(
     client: TxClient,
     paymentId: string,

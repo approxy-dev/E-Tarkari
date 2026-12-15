@@ -45,6 +45,13 @@ export interface AlertSignals {
   readiness: { database: boolean; redis: boolean | null };
   /** Jobs whose latest run failed and has not since succeeded. */
   jobFailures: Array<{ job: string; failedAt: string; message: string }>;
+  /**
+   * SMS provider attempts / provider failures in the last hour
+   * (sms-health.ts). OTP failures are invisible to users by
+   * anti-enumeration design, so this is the only outage signal.
+   */
+  smsAttempts1h: number;
+  smsProviderFailures1h: number;
 }
 
 /** Thresholds an operator can tune by env; the rest are fixed rules. */
@@ -62,6 +69,15 @@ export const DEFAULT_ALERT_THRESHOLDS: AlertThresholds = {
   queueDepth: 50,
   staleRefundHours: 48,
 };
+
+/**
+ * SMS provider alert floor: at least this many provider failures in
+ * the hour AND at least half of attempts failing. One bad number or
+ * a brief blip stays below it; a Sparrow outage (every OTP failing)
+ * crosses it within the first few logins.
+ */
+export const SMS_PROVIDER_FAILURE_ALERT_MIN = 5;
+export const SMS_PROVIDER_FAILURE_ALERT_RATE = 0.5;
 
 export type AlertSeverity = 'critical' | 'warning';
 
@@ -183,6 +199,25 @@ export function evaluateSignals(signals: AlertSignals, thresholds: AlertThreshol
         'see docs/runbooks/redis-jobs.md.',
       value: 0,
       threshold: 1,
+    });
+  }
+
+  if (
+    signals.smsProviderFailures1h >= SMS_PROVIDER_FAILURE_ALERT_MIN &&
+    signals.smsAttempts1h > 0 &&
+    signals.smsProviderFailures1h / signals.smsAttempts1h >= SMS_PROVIDER_FAILURE_ALERT_RATE
+  ) {
+    alerts.push({
+      key: 'sms_provider_failures',
+      severity: 'critical',
+      title: 'SMS provider failing (OTP delivery at risk)',
+      detail:
+        `${signals.smsProviderFailures1h} of ${signals.smsAttempts1h} SMS sends failed ` +
+        'at the provider in the last hour. OTP failures are silent to users by ' +
+        'anti-enumeration design, so logins may be failing invisibly — check the ' +
+        'SMS provider account/status and the `provider_error` log lines.',
+      value: signals.smsProviderFailures1h,
+      threshold: SMS_PROVIDER_FAILURE_ALERT_MIN,
     });
   }
 

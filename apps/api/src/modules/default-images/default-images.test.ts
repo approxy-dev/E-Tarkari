@@ -9,6 +9,10 @@ import {
   findDefaultImage,
   findDefaultImageFile,
 } from './default-images.manifest.js';
+import {
+  DEFAULT_IMAGES_MANIFEST_CACHE_CONTROL,
+  DefaultImagesController,
+} from './default-images.module.js';
 import { DefaultImagesService } from './default-images.service.js';
 
 const assetsRoot = path.resolve(
@@ -111,5 +115,20 @@ describe('DefaultImagesService', () => {
     expect(() => service.file('products', 'nope.webp')).toThrowError(
       expect.objectContaining({ code: 'NOT_FOUND' }),
     );
+  });
+});
+
+describe('DefaultImagesController cache headers', () => {
+  it('manifest is publicly cacheable for an hour with SWR', () => {
+    expect(DEFAULT_IMAGES_MANIFEST_CACHE_CONTROL).toBe(
+      'public, max-age=3600, stale-while-revalidate=86400',
+    );
+    // The @Header decorator metadata Nest stamps on the response.
+    const headers = Reflect.getMetadata('__headers__', DefaultImagesController.prototype.list) as
+      Array<{ name: string; value: string }> | undefined;
+    expect(headers).toContainEqual({
+      name: 'Cache-Control',
+      value: DEFAULT_IMAGES_MANIFEST_CACHE_CONTROL,
+    });
   });
 });

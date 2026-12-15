@@ -30,7 +30,10 @@ function makeService(row: Record<string, unknown>) {
     ALERT_LOW_STOCK_COUNT: 10,
     ALERT_QUEUE_DEPTH: 50,
   } as unknown as AppConfig;
-  const cache = { ping: vi.fn(async () => true) } as unknown as CacheStore;
+  const cache = {
+    ping: vi.fn(async () => true),
+    mget: vi.fn(async (keys: string[]) => keys.map(() => null)),
+  } as unknown as CacheStore;
   const dispatcher = new AlertDispatcher({ environment: 'test', cooldownMs: 60_000 });
   const captured: string[] = [];
   const reporter: ErrorReporter = {

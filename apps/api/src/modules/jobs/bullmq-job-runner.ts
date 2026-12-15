@@ -35,10 +35,15 @@ import {
  * needs a Redis server.
  *
  * Failure posture mirrors the cache module: a Redis outage at boot must not
- * stop the API from serving. Scheduler upserts are raced against a timeout
- * and failures are logged at `error`, not thrown — the worker keeps
- * reconnecting, and queued upsert commands land when Redis returns. Jobs
- * simply do not run until then, which the error log says out loud.
+ * stop the API from serving. Registration is therefore **not awaited** by
+ * `start` (which `onModuleInit` awaits before `listen`): a down Redis used
+ * to add the full registration timeout (~10 s) to every boot. Upserts are
+ * issued immediately, raced against a timeout in the background, and
+ * failures are logged at `error`, not thrown — the worker keeps
+ * reconnecting, queued upsert commands land when Redis returns, and the
+ * re-registration tick below is the retry. Jobs simply do not run until
+ * then, which the error log says out loud. Liveness probes should target
+ * the HTTP listener, which now binds without waiting on Redis.
  *
  * Registration is also re-asserted periodically (T11.02, measured live):
  * the schedulers themselves live in Redis, so a flush, a failover to an
@@ -171,13 +176,13 @@ export class BullMqJobRunner implements JobRunner {
       );
     }) as (...args: never[]) => void);
 
-    const registered = await this.registerSchedulers(definitions);
-    if (registered) {
-      this.logger.log(
-        `job runner started (bullmq, queue=${MAINTENANCE_QUEUE}): ` +
-          definitions.map((d) => d.name).join(', '),
-      );
-    }
+    this.logger.log(
+      `job runner started (bullmq, queue=${MAINTENANCE_QUEUE}): ` +
+        definitions.map((d) => d.name).join(', '),
+    );
+    // Fire-and-forget: see the file header. registerSchedulers never
+    // throws; its outcome is logged there.
+    void this.registerSchedulers(definitions);
     // Re-assert registration for the life of the process (file header):
     // a Redis flush/failover deletes the schedulers, and without this
     // the jobs silently never fire again. `unref` so the timer alone

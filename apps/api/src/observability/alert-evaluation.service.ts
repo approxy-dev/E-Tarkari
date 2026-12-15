@@ -16,6 +16,7 @@ import {
 import { AlertDispatcher } from './alerts.js';
 import { ERROR_REPORTER, type ErrorReporter } from './error-reporter.js';
 import { JobHealthRegistry } from './job-health.js';
+import { smsHealthKeys, sumSmsHealth } from './sms-health.js';
 
 /**
  * Alert evaluation + ops summary (T11.07).
@@ -146,6 +147,13 @@ export class AlertEvaluationService {
     );
     if (!row) throw new Error('alert signals query returned no row');
 
+    // SMS provider counters (sms-health.ts): shared-cache buckets
+    // written by whichever instance sent the SMS. A cache read
+    // failure reads as zero — readiness_redis covers that outage.
+    const smsCounts = await this.cache
+      .mget([...smsHealthKeys('attempts', nowMs), ...smsHealthKeys('failures', nowMs)])
+      .catch(() => [] as Array<string | null>);
+
     const databaseUp = await this.db.isHealthy();
     const redisUp = this.config.REDIS_URL ? await this.cache.ping() : null;
 
@@ -165,6 +173,8 @@ export class AlertEvaluationService {
       },
       readiness: { database: databaseUp, redis: redisUp },
       jobFailures: this.jobHealth.unresolvedFailures(),
+      smsAttempts1h: sumSmsHealth(smsCounts.slice(0, 12)),
+      smsProviderFailures1h: sumSmsHealth(smsCounts.slice(12)),
     };
   }
 

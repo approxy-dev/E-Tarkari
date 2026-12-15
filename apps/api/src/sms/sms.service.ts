@@ -1,7 +1,13 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { AppError } from '../common/errors/app-error.js';
 import { AppConfig } from '../config/config.module.js';
+import { CACHE_STORE, type CacheStore } from '../cache/cache-store.js';
+import {
+  SMS_HEALTH_TTL_SECONDS,
+  smsHealthKey,
+  type SmsHealthKind,
+} from '../observability/sms-health.js';
 import { SMS_PROVIDER, type SmsPurpose, type SmsProvider } from './sms-provider.js';
 import { SmsBudgetService } from './sms-budget.service.js';
 import { renderOtpSms } from './sms.templates.js';
@@ -47,6 +53,11 @@ export class SmsService {
     @Inject(SMS_PROVIDER) private readonly provider: SmsProvider,
     private readonly budget: SmsBudgetService,
     private readonly config: AppConfig,
+    // Optional so manual constructions (tests) need no cache; the
+    // global CacheModule provides it in the app. It feeds the
+    // sms_provider_failures alert — OTP provider errors are
+    // otherwise invisible (anti-enumeration).
+    @Optional() @Inject(CACHE_STORE) private readonly cache?: CacheStore,
   ) {}
 
   /** The active provider's name, for the health detail and for logs. */
@@ -105,6 +116,17 @@ export class SmsService {
     });
   }
 
+  /**
+   * Fire-and-forget health counter (sms-health.ts). Never blocks or
+   * fails a send: a down cache is the readiness alert's story.
+   */
+  private recordHealth(kind: SmsHealthKind): void {
+    if (!this.cache) return;
+    void this.cache
+      .incrWithTtl(smsHealthKey(kind, Date.now()), SMS_HEALTH_TTL_SECONDS)
+      .catch(() => undefined);
+  }
+
   /** Budget charge, then provider send; failures as outcomes, never throws. */
   private async deliver(input: {
     phone: string;
@@ -127,12 +149,20 @@ export class SmsService {
         purpose: input.purpose,
         language: input.language,
       });
+      this.recordHealth('attempts');
       return {
         sent: true,
         ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}),
       };
     } catch (error) {
       const notImplemented = error instanceof AppError && error.code === 'NOT_IMPLEMENTED';
+      // A not-implemented stub is a configuration state already
+      // warned at boot, not a provider outage; budget suppression
+      // never reaches the provider and is not recorded either.
+      if (!notImplemented) {
+        this.recordHealth('attempts');
+        this.recordHealth('failures');
+      }
       // Redacted: the provider's message may contain the endpoint,
       // the phone number or the body, so only a stable code is
       // logged. The stub's requirements list is named at boot.

@@ -82,6 +82,7 @@ function harness() {
     setOrderPaymentMethod: vi.fn(async () => undefined),
     attachProviderRef: vi.fn(async () => true),
     markAttemptFailed: vi.fn(async () => true),
+    revertCodOrderAfterFailedAttempt: vi.fn(async () => true),
     ownsOrder: vi.fn(async () => true),
     listPayments: vi.fn(async (): Promise<PaymentRow[]> => [paymentRow()]),
   };
@@ -365,11 +366,18 @@ describe('PaymentsService.initiate', () => {
     // marks the attempt failed and audits the outcome.
     expect(repo.insertPayment).toHaveBeenCalled();
     expect(repo.markAttemptFailed).toHaveBeenCalledWith(expect.anything(), PAYMENT_ID);
+    // The COD-origin order returns to cash-on-delivery instead of
+    // stranding as unpaid non-COD with no cash path at the door.
+    expect(repo.revertCodOrderAfterFailedAttempt).toHaveBeenCalledWith(
+      expect.anything(),
+      PAYMENT_ID,
+      ORDER_ID,
+    );
     expect(audit.record).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
         action: 'payment.initiate',
-        data: expect.objectContaining({ outcome: 'provider_failed' }),
+        data: expect.objectContaining({ outcome: 'provider_failed', revertedToCod: true }),
       }),
     );
   });

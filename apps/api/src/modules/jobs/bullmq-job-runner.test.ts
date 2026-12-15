@@ -42,6 +42,7 @@ interface Fakes {
 function build(
   options: {
     upsertFails?: boolean;
+    upsertHangs?: boolean;
     workerCloseFails?: boolean;
     reregisterIntervalMs?: number;
   } = {},
@@ -58,6 +59,7 @@ function build(
   const queue: MaintenanceQueue = {
     upsertJobScheduler: async (id, repeat, template) => {
       upserts.push({ id, repeat, template });
+      if (options.upsertHangs) return new Promise(() => undefined);
       if (upsertFails) throw new Error('redis unreachable');
       return {};
     },
@@ -201,7 +203,19 @@ describe('BullMqJobRunner', () => {
   it('a Redis failure at registration is logged, not thrown (boot must serve)', async () => {
     const fakes = build({ upsertFails: true });
     await expect(fakes.runner.start(definitions())).resolves.toBeUndefined();
-    expect(fakes.logger.errors.some((l) => l.includes('could not register'))).toBe(true);
+    await vi.waitFor(() =>
+      expect(fakes.logger.errors.some((l) => l.includes('could not register'))).toBe(true),
+    );
+    await fakes.runner.stop();
+  });
+
+  it('start does not wait for registration (Redis-down boot must not stall listen)', async () => {
+    const fakes = build({ upsertHangs: true });
+    // Resolves even though the upserts never settle; they were still
+    // issued, and the re-registration tick remains the retry.
+    await expect(fakes.runner.start(definitions())).resolves.toBeUndefined();
+    expect(fakes.upserts).toHaveLength(2);
+    expect(fakes.runner.isStarted).toBe(true);
     await fakes.runner.stop();
   });
 

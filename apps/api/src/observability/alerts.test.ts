@@ -23,6 +23,8 @@ function healthySignals(overrides: Partial<AlertSignals> = {}): AlertSignals {
     queueDepths: { refundsPending: 2, returnsRequested: 0 },
     readiness: { database: true, redis: true },
     jobFailures: [],
+    smsAttempts1h: 0,
+    smsProviderFailures1h: 0,
     ...overrides,
   };
 }
@@ -62,6 +64,29 @@ describe('evaluateSignals', () => {
     );
     expect(at.map((a) => a.key)).toEqual(['low_stock', 'queue_depth:refundsPending']);
     expect(at.every((a) => a.severity === 'warning')).toBe(true);
+  });
+
+  it('SMS provider failure rate alerts critical; blips and low rates do not', () => {
+    // Sparrow outage shape: every OTP failing, silent to users.
+    const outage = evaluateSignals(
+      healthySignals({ smsAttempts1h: 6, smsProviderFailures1h: 6 }),
+      DEFAULT_ALERT_THRESHOLDS,
+    );
+    expect(outage.map((a) => [a.key, a.severity])).toEqual([['sms_provider_failures', 'critical']]);
+    // Below the count floor.
+    expect(
+      evaluateSignals(
+        healthySignals({ smsAttempts1h: 4, smsProviderFailures1h: 4 }),
+        DEFAULT_ALERT_THRESHOLDS,
+      ),
+    ).toEqual([]);
+    // Enough failures but a low rate (bad numbers in healthy traffic).
+    expect(
+      evaluateSignals(
+        healthySignals({ smsAttempts1h: 100, smsProviderFailures1h: 6 }),
+        DEFAULT_ALERT_THRESHOLDS,
+      ),
+    ).toEqual([]);
   });
 
   it('readiness and job failures alert; unconfigured Redis does not', () => {

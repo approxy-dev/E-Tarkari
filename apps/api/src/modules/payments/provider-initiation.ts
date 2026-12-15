@@ -34,7 +34,10 @@ import type { PaymentRow, PaymentsRepository } from './payments.repository.js';
 
 export interface ProviderInitiationDeps {
   db: DbService;
-  repo: Pick<PaymentsRepository, 'attachProviderRef' | 'markAttemptFailed'>;
+  repo: Pick<
+    PaymentsRepository,
+    'attachProviderRef' | 'markAttemptFailed' | 'revertCodOrderAfterFailedAttempt'
+  >;
   audit: AuditService;
   provider: PaymentProviderPort;
 }
@@ -110,6 +113,12 @@ export async function ensureProviderInitiated(
     await deps.db.withTx(input.actorId, async (client) => {
       const failed = await deps.repo.markAttemptFailed(client, payment.id);
       if (failed) {
+        // A COD-origin order returns to cash-on-delivery (the
+        // attempt never captured anything); see the repository.
+        const revertedToCod =
+          input.orderId === null
+            ? false
+            : await deps.repo.revertCodOrderAfterFailedAttempt(client, payment.id, input.orderId);
         await deps.audit.record(client, {
           actorUserId: input.actorId,
           action: 'payment.initiate',
@@ -121,6 +130,7 @@ export async function ensureProviderInitiated(
             method: input.method,
             amount: payment.amount,
             outcome: 'provider_failed',
+            revertedToCod,
             errorCode: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
           },
           ip: input.ip ?? null,
