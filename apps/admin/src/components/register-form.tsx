@@ -262,7 +262,10 @@ export function RegisterForm() {
         {step !== 'enroll' ? (
           <p className="text-center text-sm text-ink-muted">
             {t('console.auth.haveAccount')}{' '}
-            <Link href="/login" className="font-semibold text-brand-800 underline">
+            <Link
+              href="/login"
+              className="inline-flex min-h-10 items-center px-1 font-semibold text-brand-800 underline"
+            >
               {t('console.auth.loginLink')}
             </Link>
           </p>

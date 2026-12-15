@@ -153,7 +153,7 @@ export function ProductPurchase({
                 );
                 if (next) chooseVariant(next);
               }}
-              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {product.variants.map((candidate) => (
                 <option key={candidate.id} value={candidate.id}>
@@ -173,7 +173,7 @@ export function ProductPurchase({
                 return (
                   <label
                     key={candidate.id}
-                    className={`cursor-pointer rounded-lg border px-3 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+                    className={`inline-flex min-h-10 cursor-pointer items-center rounded-lg border px-3 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                       selected
                         ? 'border-brand-700 bg-brand-50 font-semibold text-brand-900'
                         : 'border-line bg-surface text-ink hover:bg-neutral-100'

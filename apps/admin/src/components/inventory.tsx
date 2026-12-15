@@ -778,7 +778,7 @@ function ProductBatches({
                     <button
                       type="button"
                       disabled={busy}
-                      className="font-semibold underline"
+                      className="inline-flex min-h-10 items-center px-1 font-semibold underline"
                       onClick={() => void discard(batch)}
                     >
                       {t('console.inventory.batches.confirmDiscardButton')}
@@ -1194,7 +1194,7 @@ function InventoryInner({
                               <button
                                 type="button"
                                 disabled={busy}
-                                className="text-sm font-semibold text-brand-800 underline"
+                                className="inline-flex min-h-10 items-center px-1 text-sm font-semibold text-brand-800 underline"
                                 onClick={() => void saveThreshold(item)}
                               >
                                 {t(

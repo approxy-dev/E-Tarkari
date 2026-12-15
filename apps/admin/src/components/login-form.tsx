@@ -140,7 +140,10 @@ export function LoginForm() {
         {status === 'authenticated' ? (
           <div className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm">
             <p>{t('console.auth.alreadySignedIn')}</p>
-            <Link href="/dashboard" className="font-semibold text-brand-800 underline">
+            <Link
+              href="/dashboard"
+              className="inline-flex min-h-10 items-center px-1 font-semibold text-brand-800 underline"
+            >
               {t('console.auth.goToDashboard')}
             </Link>
           </div>
@@ -197,7 +200,10 @@ export function LoginForm() {
             </p>
             <p className="text-center text-sm text-ink-muted">
               {t('console.auth.noAccount')}{' '}
-              <Link href="/register" className="font-semibold text-brand-800 underline">
+              <Link
+                href="/register"
+                className="inline-flex min-h-10 items-center px-1 font-semibold text-brand-800 underline"
+              >
                 {t('console.auth.registerLink')}
               </Link>
             </p>

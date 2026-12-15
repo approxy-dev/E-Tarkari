@@ -124,7 +124,10 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
           >
             <span aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
           </button>
-          <Link href="/dashboard" className="flex items-center gap-2">
+          <Link
+            href="/dashboard"
+            className="flex min-h-10 min-w-10 items-center justify-center gap-2 sm:justify-start"
+          >
             <Image
               src="/brand/logo-mark.png"
               alt={t('console.brand.logoAlt')}

@@ -506,7 +506,7 @@ export function AdminKyc() {
                               href={doc.signedUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-sm font-semibold text-brand-700 underline"
+                              className="inline-flex min-h-10 items-center px-1 text-sm font-semibold text-brand-700 underline"
                             >
                               {t('console.admin.kyc.viewDocument')}
                             </a>
