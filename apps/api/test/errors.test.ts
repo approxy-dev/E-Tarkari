@@ -16,12 +16,21 @@ import { ZodValidationPipe } from '../src/common/validation/zod-validation.pipe.
  */
 
 /** Runs the filter and returns the status and the exact JSON body it wrote. */
-function runFilter(exception: unknown): { status: number; body: Record<string, unknown> } {
+function runFilter(exception: unknown): {
+  status: number;
+  body: Record<string, unknown>;
+  headers: Record<string, string>;
+} {
   let status = 0;
   let body: Record<string, unknown> = {};
+  const headers: Record<string, string> = {};
 
   const response = {
     headersSent: false,
+    setHeader(name: string, value: string) {
+      headers[name] = value;
+      return this;
+    },
     status(code: number) {
       status = code;
       return this;
@@ -39,7 +48,7 @@ function runFilter(exception: unknown): { status: number; body: Record<string, u
   } as unknown as ArgumentsHost;
 
   new AllExceptionsFilter().catch(exception, host);
-  return { status, body };
+  return { status, body, headers };
 }
 
 describe('AllExceptionsFilter envelope', () => {
@@ -102,9 +111,10 @@ describe('AllExceptionsFilter envelope', () => {
   });
 
   it('maps a statement timeout to a retryable 503, not a 500', () => {
-    const { status, body } = runFilter({ code: '57014', message: 'canceling statement' });
+    const { status, body, headers } = runFilter({ code: '57014', message: 'canceling statement' });
     expect(status).toBe(503);
     expect(body.code).toBe('DB_TIMEOUT');
+    expect(headers['Retry-After']).toBe('5');
   });
 
   it('handles a response whose headers were already sent', () => {
