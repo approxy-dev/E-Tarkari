@@ -1,0 +1,142 @@
+/**
+ * E-Tarkari design tokens — the single source of truth for every surface
+ * (customer web, admin console, E-Tarkari mobile, E-Rider mobile).
+ *
+ * Brand values are Boss's own (logo: green location pin + leaf + "e"
+ * swirl): dark green primary, fresh green actions, lime accents, harvest
+ * orange reserved for offers/prices/COD alerts, cream background.
+ *
+ * Usage rules that travel with the palette (contrast verified in the
+ * Phase 8 accessibility pass):
+ * - White text sits on `primary`/`deep`, never on `fresh` (3.47:1) or
+ *   `lime` (1.88:1); lime is a badge background under deep text.
+ * - Small orange text uses `orangeText` (#9A540E, 5.76:1 on white);
+ *   `orange` itself is for large/bold price and offer accents only.
+ * - `muted` on cream is 5.31:1; `ink` on cream is 14.85:1.
+ *
+ * `tokens.css` (package root) mirrors these values as CSS variables for
+ * web/admin; a unit test fails if the two drift apart. React Native
+ * components read this file directly.
+ */
+export const colors = {
+  /** Brand dark green — headers, primary buttons, headings. */
+  primary: '#0B5D2E',
+  /** Deepest green — header gradients, footer, text on lime. */
+  deep: '#073F1F',
+  /** Fresh green — active states, success, large accents. */
+  fresh: '#1E9E4A',
+  /** Lime — badges under deep text, chart highlights. Never text. */
+  lime: '#9ACD32',
+  /** Harvest orange — offers, prices, COD alerts only. */
+  orange: '#D97A16',
+  /** Darker orange for small orange text (WCAG AA on white/cream). */
+  orangeText: '#9A540E',
+  /** Pale orange wash behind orange badges/text. */
+  orangeSoft: '#FBE3C8',
+  /** Page background. */
+  cream: '#FAF7F0',
+  /** Card / raised surface. */
+  surface: '#FFFFFF',
+  /** Primary text. */
+  ink: '#14261A',
+  /** Secondary text (5.31:1 on cream). */
+  muted: '#5A6B5E',
+  /** Hairline borders. */
+  border: '#E3E8DF',
+  /** Pale green wash for selected/soft surfaces. */
+  soft: '#EEF6E9',
+  /** Error / destructive text. */
+  danger: '#B3261E',
+  /** Text on primary/deep surfaces. */
+  onPrimary: '#FFFFFF',
+} as const;
+
+export type ColorToken = keyof typeof colors;
+
+/** Type scale (px/pt). Devanagari-capable stack; see `fontFamily`. */
+export const fontSize = {
+  caption: 11,
+  small: 12.5,
+  body: 13.5,
+  bodyLarge: 15,
+  title: 17,
+  heading: 21,
+  display: 24,
+} as const;
+
+export const fontWeight = {
+  regular: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700,
+  extrabold: 800,
+} as const;
+
+/**
+ * One family for EN + NE. Noto Sans Devanagari must be in the stack or
+ * Nepali renders in a fallback face with different metrics.
+ */
+export const fontFamily =
+  "'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+/** 4-pt spacing grid. Every margin/padding/gap is a multiple of 4. */
+export const spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+  xxxl: 32,
+  huge: 40,
+  giant: 48,
+} as const;
+
+/** Corner radii: controls < cards < panels < sheets. */
+export const radius = {
+  sm: 8,
+  control: 11,
+  card: 16,
+  panel: 18,
+  sheet: 22,
+  pill: 999,
+} as const;
+
+/** Soft elevation. Web uses the shadow strings; native maps to shadow*. */
+export const elevation = {
+  none: 'none',
+  card: '0 1px 3px rgb(11 93 46 / 0.08), 0 4px 14px rgb(11 93 46 / 0.06)',
+  raised: '0 6px 24px rgb(11 93 46 / 0.14)',
+} as const;
+
+/** Minimum tap/click target. Nothing interactive is smaller than this. */
+export const tapTarget = 44;
+
+/** Motion: one easing curve, short feedback / longer entrances. */
+export const motion = {
+  easing: 'cubic-bezier(0.2, 0, 0, 1)',
+  fastMs: 120,
+  baseMs: 200,
+  slowMs: 320,
+} as const;
+
+/** Breakpoints shared by web/admin layouts (px). */
+export const breakpoints = {
+  mobile: 390,
+  tablet: 768,
+  desktop: 1024,
+  wide: 1280,
+} as const;
+
+export const tokens = {
+  colors,
+  fontSize,
+  fontWeight,
+  fontFamily,
+  spacing,
+  radius,
+  elevation,
+  tapTarget,
+  motion,
+  breakpoints,
+} as const;

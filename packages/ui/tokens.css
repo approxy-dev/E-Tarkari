@@ -1,0 +1,55 @@
+/*
+ * E-Tarkari design tokens as CSS variables — mirror of src/tokens.ts.
+ * Do not edit values here alone: tokens.test.ts fails when this file and
+ * tokens.ts drift apart. Web/admin import this file once in globals.css.
+ */
+:root {
+  --et-color-primary: #0b5d2e;
+  --et-color-deep: #073f1f;
+  --et-color-fresh: #1e9e4a;
+  --et-color-lime: #9acd32;
+  --et-color-orange: #d97a16;
+  --et-color-orange-text: #9a540e;
+  --et-color-orange-soft: #fbe3c8;
+  --et-color-cream: #faf7f0;
+  --et-color-surface: #ffffff;
+  --et-color-ink: #14261a;
+  --et-color-muted: #5a6b5e;
+  --et-color-border: #e3e8df;
+  --et-color-soft: #eef6e9;
+  --et-color-danger: #b3261e;
+  --et-color-on-primary: #ffffff;
+
+  --et-font-size-caption: 11px;
+  --et-font-size-small: 12.5px;
+  --et-font-size-body: 13.5px;
+  --et-font-size-body-large: 15px;
+  --et-font-size-title: 17px;
+  --et-font-size-heading: 21px;
+  --et-font-size-display: 24px;
+  --et-font-family:
+    'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
+
+  --et-spacing-xs: 4px;
+  --et-spacing-sm: 8px;
+  --et-spacing-md: 12px;
+  --et-spacing-lg: 16px;
+  --et-spacing-xl: 20px;
+  --et-spacing-xxl: 24px;
+  --et-spacing-xxxl: 32px;
+  --et-spacing-huge: 40px;
+  --et-spacing-giant: 48px;
+
+  --et-radius-sm: 8px;
+  --et-radius-control: 11px;
+  --et-radius-card: 16px;
+  --et-radius-panel: 18px;
+  --et-radius-sheet: 22px;
+  --et-radius-pill: 999px;
+
+  --et-shadow-card: 0 1px 3px rgb(11 93 46 / 0.08), 0 4px 14px rgb(11 93 46 / 0.06);
+  --et-shadow-raised: 0 6px 24px rgb(11 93 46 / 0.14);
+  --et-tap-target: 44px;
+  --et-motion-easing: cubic-bezier(0.2, 0, 0, 1);
+}

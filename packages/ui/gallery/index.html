@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>E-Tarkari UI — component gallery</title>
+<link rel="stylesheet" href="../tokens.css" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--et-color-cream); color: var(--et-color-ink); font-family: var(--et-font-family); padding: 32px; }
+  h1 { font-size: 28px; letter-spacing: -0.4px; }
+  h1 small { display: block; color: var(--et-color-muted); font-size: 14px; font-weight: 500; margin-top: 6px; }
+  h2 { font-size: var(--et-font-size-heading); margin: 32px 0 14px; color: var(--et-color-primary); }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .card { background: var(--et-color-surface); border: 1px solid var(--et-color-border); border-radius: var(--et-radius-panel); padding: 20px; box-shadow: var(--et-shadow-card); }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 12px; }
+  .sw { border-radius: var(--et-radius-card); padding: 14px; font-size: 12px; font-weight: 700; min-height: 84px; display: flex; flex-direction: column; justify-content: flex-end; border: 1px solid var(--et-color-border); }
+  .btn { min-height: var(--et-tap-target); padding: 12px 20px; border-radius: var(--et-radius-control); border: 1.5px solid transparent; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .btn.primary { background: var(--et-color-primary); color: #fff; }
+  .btn.accent { background: var(--et-color-orange); color: #fff; }
+  .btn.ghost { background: #fff; color: var(--et-color-primary); border-color: var(--et-color-border); }
+  .chip { min-height: 36px; padding: 8px 16px; border-radius: var(--et-radius-pill); border: 1px solid var(--et-color-border); background: #fff; font-weight: 600; cursor: pointer; }
+  .chip.sel { background: var(--et-color-primary); color: #fff; border-color: var(--et-color-primary); }
+  .input { min-height: var(--et-tap-target); padding: 12px 16px; border-radius: var(--et-radius-control); border: 1.5px solid var(--et-color-border); font-size: 15px; width: 280px; }
+  label { font-size: 12.5px; font-weight: 700; display: block; margin-bottom: 6px; }
+  .price { color: var(--et-color-orange-text); font-weight: 800; font-size: 20px; }
+  .price s { color: var(--et-color-muted); font-size: 12.5px; font-weight: 500; }
+  .off { background: var(--et-color-orange); color: #fff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 7px; }
+  .pcard { width: 220px; overflow: hidden; padding: 0; }
+  .pcard .im { height: 132px; background: linear-gradient(135deg, var(--et-color-soft), #dcefd2); display: flex; align-items: center; justify-content: center; color: var(--et-color-primary); font-weight: 800; }
+  .pcard .in { padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+  .muted { color: var(--et-color-muted); font-size: 12.5px; }
+  .stat { width: 240px; }
+  .stat.dark { background: linear-gradient(135deg, var(--et-color-primary), var(--et-color-fresh)); color: #fff; border: 0; }
+  .stat small { font-weight: 700; color: var(--et-color-muted); font-size: 12.5px; }
+  .stat.dark small { color: #dcefd2; }
+  .stat b { display: block; font-size: 27px; margin: 6px 0 4px; letter-spacing: -0.5px; }
+  .skel { background: #e4ebe1; border-radius: 8px; height: 16px; }
+  .tl { display: flex; gap: 15px; }
+  .rail { display: flex; flex-direction: column; align-items: center; }
+  .dot { width: 27px; height: 27px; border-radius: 50%; background: #e4ebe1; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+  .dot.done { background: var(--et-color-fresh); } .dot.now { background: var(--et-color-orange); box-shadow: 0 0 0 6px var(--et-color-orange-soft); }
+  .line { width: 3px; flex: 1; min-height: 24px; background: #e4ebe1; } .line.done { background: var(--et-color-fresh); }
+  .tx { padding-bottom: 20px; } .tx p { color: var(--et-color-muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+  <h1>E-Tarkari UI gallery
+    <small>packages/ui tokens + primitives · Kathmandu demo data (Thamel, Baneshwor, Koteshwor, Balaju) · EN + नेपाली</small>
+  </h1>
+
+  <h2>Brand tokens</h2>
+  <div class="swatches">
+    <div class="sw" style="background:#0B5D2E;color:#fff">primary<br/>#0B5D2E</div>
+    <div class="sw" style="background:#073F1F;color:#fff">deep<br/>#073F1F</div>
+    <div class="sw" style="background:#1E9E4A;color:#fff">fresh<br/>#1E9E4A</div>
+    <div class="sw" style="background:#9ACD32;color:#073F1F">lime<br/>#9ACD32</div>
+    <div class="sw" style="background:#D97A16;color:#fff">orange<br/>#D97A16</div>
+    <div class="sw" style="background:#FAF7F0">cream<br/>#FAF7F0</div>
+    <div class="sw" style="background:#14261A;color:#fff">ink<br/>#14261A</div>
+    <div class="sw" style="background:#EEF6E9">soft<br/>#EEF6E9</div>
+  </div>
+
+  <h2>Buttons, chips, input</h2>
+  <div class="card row">
+    <button class="btn primary">Place Order · अर्डर गर्नुहोस्</button>
+    <button class="btn accent">Buy Now</button>
+    <button class="btn ghost">Visit Store</button>
+    <button class="chip sel">All</button>
+    <button class="chip">Under Rs. 100</button>
+    <button class="chip">Flash Deals</button>
+    <span><label for="g-phone">Phone · फोन</label><input id="g-phone" class="input" placeholder="98XXXXXXXX" /></span>
+  </div>
+
+  <h2>ProductCard, Price, Rating</h2>
+  <div class="row">
+    <article class="card pcard">
+      <div class="im">Local Tomato</div>
+      <div class="in">
+        <b>Local Tomato</b>
+        <span class="muted">गोलभेंडा · 1 kg · Fresh Tarkari Thamel</span>
+        <span class="muted">★ 4.8 (2.3k sold)</span>
+        <span class="price">Rs. 85 <s>Rs. 110</s> <span class="off">-23%</span></span>
+        <button class="btn primary" style="min-height:40px">Add to Cart</button>
+      </div>
+    </article>
+    <article class="card pcard">
+      <div class="im">Spinach Bunch</div>
+      <div class="in">
+        <b>Spinach Bunch</b>
+        <span class="muted">पालुङ्गो · 1 bunch · Baneshwor Fresh Mart</span>
+        <span class="muted">★ 4.9 (3.2k sold)</span>
+        <span class="price">Rs. 40 <s>Rs. 55</s> <span class="off">-27%</span></span>
+        <button class="btn primary" style="min-height:40px">Add to Cart</button>
+      </div>
+    </article>
+  </div>
+
+  <h2>StatCard</h2>
+  <div class="row">
+    <div class="card stat dark"><small>Orders today · Kathmandu</small><b>248</b><span>▲ 18% vs yesterday</span></div>
+    <div class="card stat"><small>COD outstanding</small><b>Rs. 14,260</b><span style="color:var(--et-color-orange-text);font-weight:600">3 riders over deposit cap</span></div>
+    <div class="card stat"><small>Riders online</small><b>17 of 23</b><span class="muted">Thamel · Baneshwor · Koteshwor · Balaju</span></div>
+  </div>
+
+  <h2>PackageTimeline, Skeleton, EmptyState</h2>
+  <div class="row">
+    <div class="card" style="width:420px">
+      <div class="tl"><span class="rail"><span class="dot done">✓</span><span class="line done"></span></span><span class="tx"><b>Order confirmed</b><p>Today 11:58 AM · Fresh Tarkari Thamel</p></span></div>
+      <div class="tl"><span class="rail"><span class="dot now">●</span><span class="line"></span></span><span class="tx"><b>Out for delivery</b><p>Arriving Thamel, Ward 26 by 12:40 PM · COD Rs. 405</p></span></div>
+      <div class="tl"><span class="rail"><span class="dot"></span></span><span class="tx"><b>Delivered</b><p>Share your delivery code with the rider</p></span></div>
+    </div>
+    <div class="card" style="width:320px;display:flex;flex-direction:column;gap:12px">
+      <div class="skel" style="width:60%"></div><div class="skel"></div><div class="skel" style="width:80%"></div>
+      <div style="text-align:center;padding:12px 0">
+        <b>No stores near Kalanki yet</b>
+        <p class="muted" style="margin:8px 0 14px">Try Thamel or Baneshwor, or check back soon.</p>
+        <button class="btn primary">Change location</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
