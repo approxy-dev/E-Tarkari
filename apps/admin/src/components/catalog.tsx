@@ -969,7 +969,7 @@ function CatalogInner({
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{t('console.catalog.title')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.catalog.title')}</h1>
           <p className="mt-1 max-w-prose text-sm text-ink-muted">
             {t('console.catalog.subtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -979,7 +979,7 @@ function CatalogInner({
         {canWrite && editing === null ? (
           <button
             type="button"
-            className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white shadow-card transition hover:bg-brand-700"
             onClick={() => {
               setEditing('new');
               setSaved(false);
@@ -1018,7 +1018,7 @@ function CatalogInner({
         />
       ) : null}
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card sm:p-6">
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
@@ -1072,19 +1072,22 @@ function CatalogInner({
               {products.map((product) => (
                 <li
                   key={product.id}
-                  className="space-y-3 rounded-xl border border-line bg-white px-4 py-3"
+                  className="space-y-3 rounded-2xl border border-line bg-white px-4 py-3 transition hover:border-brand-600/40 hover:bg-brand-50/40"
                 >
                   <div className="flex flex-wrap items-center gap-3">
                     {product.imageUrl ? (
                       <img
                         src={resolveImageUrl(product.imageUrl) ?? undefined}
                         alt={t('console.catalog.productForm.imageAlt')}
-                        className="h-12 w-12 rounded-lg border border-line bg-white object-cover"
+                        className="h-14 w-14 shrink-0 rounded-xl border border-line bg-white object-cover"
                       />
                     ) : null}
                     <div className="min-w-0">
-                      <p className="font-medium">
+                      <p className="font-bold">
                         {pickLocalized(locale, product.nameEn, product.nameNe)}
+                        <span className="ml-2 text-sm font-medium text-ink-muted">
+                          {locale === 'ne' ? product.nameEn : product.nameNe}
+                        </span>
                       </p>
                       <p className="text-sm text-ink-muted">
                         {categoryName(product)}

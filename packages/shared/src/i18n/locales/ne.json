@@ -2843,7 +2843,8 @@
           "nid_back": "राष्ट्रिय परिचयपत्र (पछाडि)",
           "license": "सवारी चालक लाइसेन्स",
           "vehicle_registration": "सवारी दर्ता",
-          "selfie": "सेल्फी"
+          "selfie": "सेल्फी",
+          "vehicle_photo": "सवारीको फोटो"
         },
         "docStatus": {
           "pending": "पर्खाइमा",
@@ -3729,7 +3730,15 @@
         "fees": "Rider fees today"
       },
       "zonesEmpty": "अझै क्षेत्र छैन।",
-      "zoneUnnamed": "Unnamed zone"
+      "zoneUnnamed": "Unnamed zone",
+      "registrationStatus": {
+        "draft": "मस्यौदा",
+        "submitted": "पेस भयो",
+        "under_review": "समीक्षामा",
+        "approved": "स्वीकृत",
+        "rejected": "अस्वीकृत",
+        "none": "—"
+      }
     },
     "flashDeals": {
       "title": "फ्ल्यास डिल",
@@ -3756,7 +3765,12 @@
       "sold": "{sold} sold",
       "stockOf": "of {limit}",
       "original": "was {amount}",
-      "noEndApi": "Deals end automatically at their end time; there is no early-end action in the API yet."
+      "noEndApi": "Deals end automatically at their end time; there is no early-end action in the API yet.",
+      "store": "पसल",
+      "product": "उत्पादन",
+      "variant": "प्रकार",
+      "choose": "छान्नुहोस्…",
+      "variantPrice": "{label} — {price}"
     }
   },
   "mobile": {

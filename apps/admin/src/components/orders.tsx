@@ -1,5 +1,7 @@
 'use client';
 
+import { StatCard } from '@etarkari/ui/web';
+import { Chip } from '@etarkari/ui/web';
 import { pickLocalized } from '@etarkari/shared/i18n';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -51,6 +53,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
   const fmt = useOrderFormatters();
   const { soundEnabled, setSoundEnabled } = usePendingOrders();
   const [orders, setOrders] = useState<StoreOrderSummary[] | null>(null);
+  const [filter, setFilter] = useState<'all' | 'new' | 'packing' | 'out' | 'delivered' | 'cancelled' | 'cod'>('all');
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const inFlight = useRef(false);
@@ -85,7 +88,30 @@ function OrderQueue({ storeId }: { storeId: string }) {
     };
   }, [load]);
 
-  const groups = orders === null ? [] : groupQueue(orders);
+  const filtered =
+    orders === null
+      ? []
+      : orders.filter((order) => {
+          switch (filter) {
+            case 'new':
+              return order.status === 'pending';
+            case 'packing':
+              return ['accepted', 'preparing', 'ready_for_pickup'].includes(order.status);
+            case 'out':
+              return ['rider_assigned', 'picked_up'].includes(order.status);
+            case 'delivered':
+              return order.status === 'delivered';
+            case 'cancelled':
+              return order.status === 'cancelled' || order.status === 'rejected';
+            case 'cod':
+              return order.paymentMethod === 'cod';
+            default:
+              return true;
+          }
+        });
+  const groups = groupQueue(filtered);
+  const count = (statuses: string[]) =>
+    orders === null ? 0 : orders.filter((order) => statuses.includes(order.status)).length;
 
   return (
     <div className="space-y-5">
@@ -109,6 +135,50 @@ function OrderQueue({ storeId }: { storeId: string }) {
         ) : null}
       </div>
       <p className="text-xs text-ink-muted">{t('console.orders.soundHelp')}</p>
+      {orders !== null ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              tone="dark"
+              label={t('console.orders.statsNew')}
+              value={fmt.digits(String(count(['pending'])))}
+              deltaLabel={t('console.orders.statsNewHelp')}
+            />
+            <StatCard
+              label={t('console.orders.statsPacking')}
+              value={fmt.digits(String(count(['accepted', 'preparing'])))}
+            />
+            <StatCard
+              label={t('console.orders.statsReady')}
+              value={fmt.digits(String(count(['ready_for_pickup'])))}
+            />
+            <StatCard
+              label={t('console.orders.statsOut')}
+              value={fmt.digits(String(count(['rider_assigned', 'picked_up'])))}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('console.orders.title')}>
+            {(
+              [
+                ['all', t('console.orders.filterAll')],
+                ['new', t('console.orders.statsNew')],
+                ['packing', t('console.orders.statsPacking')],
+                ['out', t('console.orders.statsOut')],
+                ['delivered', t('console.orders.status.delivered')],
+                ['cancelled', t('console.orders.status.cancelled')],
+                ['cod', t('console.orders.filterCod')],
+              ] as const
+            ).map(([value, label]) => (
+              <Chip
+                key={value}
+                label={label}
+                selected={filter === value}
+                onPress={() => setFilter(value)}
+              />
+            ))}
+          </div>
+        </>
+      ) : null}
       <ErrorState error={error} onRetry={() => void load()} />
       {orders === null ? (
         error === null ? (
@@ -116,6 +186,8 @@ function OrderQueue({ storeId }: { storeId: string }) {
         ) : null
       ) : orders.length === 0 ? (
         <EmptyState>{t('console.orders.empty')}</EmptyState>
+      ) : groups.length === 0 ? (
+        <EmptyState>{t('console.admin.common.emptyFiltered')}</EmptyState>
       ) : (
         groups.map((group) => (
           <section key={group.status} aria-label={t(`console.orders.groups.${group.status}`)}>
@@ -184,7 +256,7 @@ export function Orders() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-2xl font-bold">{t('console.orders.title')}</h1>
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.orders.title')}</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {t('console.orders.subtitle', {
             name: pickLocalized(locale, store.nameEn, store.nameNe),

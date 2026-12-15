@@ -75,7 +75,7 @@ export function DefaultImagePicker({
         {t('console.defaultImages.title')}
       </button>
       {open ? (
-        <div id={panelId} className="mt-3 rounded-xl border border-line bg-white p-3">
+        <div id={panelId} className="mt-3 rounded-[18px] border border-line bg-surface p-4 shadow-card">
           <p className="text-sm text-ink-muted">{t('console.defaultImages.hint')}</p>
           <label className="mt-3 block">
             <span className="sr-only">{t('console.defaultImages.searchLabel')}</span>
@@ -120,10 +120,10 @@ export function DefaultImagePicker({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => onSelect(image)}
-                      className={`block w-full overflow-hidden rounded-lg border text-left ${
+                      className={`relative block min-h-11 w-full overflow-hidden rounded-xl border text-left transition ${
                         selected
                           ? 'border-brand-600 ring-2 ring-brand-600'
-                          : 'border-line hover:border-brand-600'
+                          : 'border-line hover:border-brand-600/60'
                       }`}
                     >
                       {/* Plain img: API-hosted system image. Decorative:
@@ -134,7 +134,15 @@ export function DefaultImagePicker({
                         loading="lazy"
                         className="aspect-square w-full object-cover"
                       />
-                      <span className="block truncate px-2 py-1 text-xs font-medium text-ink">
+                      {selected ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white"
+                        >
+                          ✓
+                        </span>
+                      ) : null}
+                      <span className="block truncate px-2 py-1.5 text-xs font-semibold text-ink">
                         {name}
                       </span>
                     </button>
