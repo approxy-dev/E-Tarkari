@@ -13,7 +13,7 @@
       "backgroundColor": "#FAF7F0"
     },
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "np.etarkari.app",
       "buildNumber": "1",
       "infoPlist": {
@@ -29,7 +29,8 @@
         "backgroundColor": "#FAF7F0"
       },
       "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
-      "versionCode": 1
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [
       "expo-router",
