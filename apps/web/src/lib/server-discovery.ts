@@ -8,6 +8,7 @@ import {
 } from './discovery';
 import { renderApiError, type RenderedApiError } from './errors';
 import type { Locale } from './i18n';
+import { KATHMANDU_PIN, type HomeFeed } from './redesign';
 
 /**
  * Server-side discovery reads (T8.03) — the SSR half of home/stores.
@@ -141,4 +142,23 @@ export function fetchAllStoreSlugs(locale: Locale): Promise<ServerResult<string[
     }
     return slugs;
   });
+}
+
+/**
+ * Home feed (redesign Phase F API): banners, flash deals, featured
+ * categories, just-for-you and nearby stores in one public read,
+ * pinned to Kathmandu (Thamel) until the visitor sets a location —
+ * the API defaults the same way, the explicit pin documents intent.
+ * Uncached: flash-deal windows/stock are minute-live.
+ */
+export function fetchHomeFeed(locale: Locale): Promise<ServerResult<HomeFeed>> {
+  return attempt(locale, () =>
+    serverClient(false).operations.getHomeFeed({
+      query: {
+        latitude: KATHMANDU_PIN.latitude,
+        longitude: KATHMANDU_PIN.longitude,
+        district: 'Kathmandu',
+      },
+    }),
+  );
 }

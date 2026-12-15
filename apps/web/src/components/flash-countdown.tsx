@@ -1,0 +1,49 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { localizeDigits } from '@etarkari/shared/i18n';
+import { countdownLabel } from '../lib/redesign';
+import { useI18n } from './i18n-provider';
+
+/**
+ * Flash-deal countdown chips (w1: `08 42 17`). Ticks once a second;
+ * renders nothing once the deal ends so a stale SSR page never shows
+ * a negative or frozen clock. The accessible name carries the whole
+ * remaining time in words via the ends-in label.
+ */
+export function FlashCountdown({ endsAt }: { endsAt: string }) {
+  const { locale, t } = useI18n();
+  const [label, setLabel] = useState<string | null>(() => countdownLabel(endsAt, Date.now()));
+
+  useEffect(() => {
+    const tick = () => setLabel(countdownLabel(endsAt, Date.now()));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [endsAt]);
+
+  if (label === null) return null;
+  const parts = label.split(':');
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted">
+      <span>{t('web.home.endsIn')}</span>
+      <span
+        role="timer"
+        aria-label={t('web.header.flashEndsIn', {
+          time: localizeDigits(label, locale === 'ne'),
+        })}
+        className="inline-flex items-center gap-1"
+      >
+        {parts.map((part, index) => (
+          <span
+            key={index}
+            aria-hidden="true"
+            className="rounded-md bg-accent-700 px-1.5 py-0.5 font-mono text-[13px] font-bold tabular-nums text-white"
+          >
+            {localizeDigits(part, locale === 'ne')}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
