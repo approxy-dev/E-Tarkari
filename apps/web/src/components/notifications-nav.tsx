@@ -27,7 +27,7 @@ export function NotificationBell({ unreadCount }: { unreadCount: number | null }
             })
           : t('web.account.notifications.badgeLabelNone')
       }
-      className="relative flex h-11 w-11 items-center justify-center rounded-md text-lg text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      className="relative flex h-10 w-10 items-center justify-center sm:h-11 sm:w-11 rounded-md text-lg text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
     >
       <svg
         aria-hidden="true"

@@ -39,12 +39,18 @@ export function LanguageSwitcher() {
             type="button"
             lang={target}
             aria-pressed={active}
+            aria-label={t(`web.languageNames.${target}`)}
             onClick={() => choose(target)}
-            className={`inline-flex min-h-10 items-center rounded-md px-2.5 py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+            className={`inline-flex min-h-10 items-center rounded-md px-1.5 py-1 font-medium sm:px-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               active ? 'bg-brand-100 text-brand-900' : 'text-ink-muted hover:bg-brand-50'
             }`}
           >
-            {t(`web.languageNames.${target}`)}
+            <span aria-hidden="true" className="sm:hidden">
+              {target === 'en' ? 'EN' : 'ने'}
+            </span>
+            <span aria-hidden="true" className="hidden sm:inline">
+              {t(`web.languageNames.${target}`)}
+            </span>
           </button>
         );
       })}

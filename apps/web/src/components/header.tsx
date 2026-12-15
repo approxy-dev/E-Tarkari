@@ -27,7 +27,7 @@ export function Header({ locale }: { locale: Locale }) {
   return (
     <header className="border-b border-line bg-surface">
       <div aria-hidden="true" className="h-1 bg-brand-gradient" />
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 sm:gap-x-4 sm:gap-y-2 sm:px-4 sm:py-3">
         <Link
           href={localePath(locale, '/')}
           className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -38,7 +38,7 @@ export function Header({ locale }: { locale: Locale }) {
             width={256}
             height={256}
             priority
-            className="h-10 w-10 sm:hidden"
+            className="h-8 w-8 sm:hidden"
           />
           <Image
             src="/brand/logo-primary.png"
@@ -49,17 +49,16 @@ export function Header({ locale }: { locale: Locale }) {
             className="hidden h-10 w-auto sm:block"
           />
         </Link>
-        <LocationIndicator />
-        <nav
-          aria-label={t('web.a11y.primaryNavigation')}
-          className="order-3 w-full sm:order-none sm:w-auto"
-        >
+        <div className="order-2 min-w-0 flex-1 sm:flex-none">
+          <LocationIndicator />
+        </div>
+        <nav aria-label={t('web.a11y.primaryNavigation')} className="order-4 sm:order-3">
           <ul className="flex items-center gap-1">
             {nav.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-ink hover:bg-brand-50 hover:text-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                  className="inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-2 py-2 text-sm font-medium text-ink hover:bg-brand-50 sm:px-3 hover:text-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                 >
                   {item.label}
                 </Link>
@@ -67,10 +66,14 @@ export function Header({ locale }: { locale: Locale }) {
             ))}
           </ul>
         </nav>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        <div className="order-3 flex items-center gap-1 sm:order-4 sm:ml-auto">
           <NotificationsNav />
           <CartNav />
+        </div>
+        <div className="order-5 ml-auto flex items-center sm:order-5 sm:ml-0">
           <AccountNav />
+        </div>
+        <div className="order-3 flex items-center sm:order-6">
           <LanguageSwitcher />
         </div>
       </div>

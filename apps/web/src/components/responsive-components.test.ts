@@ -34,3 +34,15 @@ describe('tap targets (2026-12-15 audit)', () => {
     expect(read('product-card.tsx')).toContain('flex min-h-10 items-center hover:underline');
   });
 });
+
+describe('compact small-screen header (2026-12-15 audit)', () => {
+  it('header uses two ordered rows below sm and compact language labels', () => {
+    const header = read('header.tsx');
+    expect(header).toContain('gap-x-2 gap-y-1 px-3 py-2');
+    expect(header).toContain('order-4 sm:order-3');
+    expect(header).toContain('h-8 w-8 sm:hidden');
+    const switcher = read('language-switcher.tsx');
+    expect(switcher).toContain("target === 'en' ? 'EN' : 'ने'");
+    expect(switcher).toContain('aria-label={t(`web.languageNames.${target}`)}');
+  });
+});

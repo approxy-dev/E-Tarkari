@@ -20,7 +20,7 @@ export function AccountNav() {
   const router = useRouter();
 
   const linkClass =
-    'inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+    'inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-2 py-2 text-sm sm:px-3 font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
   if (status === 'anonymous') {
     return (

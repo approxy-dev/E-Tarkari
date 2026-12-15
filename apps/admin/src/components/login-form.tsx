@@ -185,7 +185,10 @@ export function LoginForm() {
               {t(busy ? 'console.auth.signingIn' : 'console.auth.signIn')}
             </button>
             <div className="flex items-center justify-between text-sm">
-              <Link href="/reset-password" className="inline-flex min-h-10 items-center px-1 font-medium text-brand-800 underline">
+              <Link
+                href="/reset-password"
+                className="inline-flex min-h-10 items-center px-1 font-medium text-brand-800 underline"
+              >
                 {t('console.auth.forgotPassword')}
               </Link>
             </div>

@@ -18,10 +18,10 @@ export function LocationIndicator() {
   return (
     <Link
       href={localePath(locale, '/stores')}
-      className="flex min-h-10 min-w-0 flex-col justify-center rounded-md px-2 py-1 leading-tight hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      className="flex min-h-10 min-w-0 flex-col justify-center rounded-md px-1.5 py-1 leading-tight sm:px-2 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
     >
-      <span className="text-xs text-ink-muted">{t('web.location.deliverTo')}</span>
-      <span className="max-w-40 truncate text-sm font-medium text-neutral-900">
+      <span className="hidden text-xs text-ink-muted sm:block">{t('web.location.deliverTo')}</span>
+      <span className="max-w-full truncate text-sm font-medium text-neutral-900 sm:max-w-40">
         {location?.label ?? t('web.location.chooseLocation')}
       </span>
     </Link>
