@@ -41,7 +41,7 @@ COD smoke 25/25).
 | `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                |
 | `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)        |
 | `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                       |
-| `db/`             | PostGIS schema (migrations `0001`–`0023`), demo + reference seeds, SQL test suite                 | 387 SQL checks (22 suites), 49 hardening, 13 concurrency (`pnpm db:verify`)              |
+| `db/`             | PostGIS schema (migrations `0001`–`0024`), demo + reference seeds, SQL test suite                 | 387 SQL checks (22 suites), 49 hardening, 13 concurrency (`pnpm db:verify`)              |
 
 What does **not** exist yet, so nobody goes looking for it: a
 deployed staging/production environment, real provider accounts
@@ -128,7 +128,7 @@ detects which is available; you use the same commands either way.
 ```powershell
 pnpm db:up            # roles + database + extensions
 pnpm db:status        # proves the app role can connect
-pnpm db:migrate       # applies db/migrations in order (0001-0023)
+pnpm db:migrate       # applies db/migrations in order (0001-0024)
 pnpm db:seed          # demo data; refuses when NODE_ENV=production
 pnpm db:seed-reference # production reference data only; refuses demo rows
 pnpm db:test          # SQL assertions; must report "0 failed"
@@ -147,7 +147,7 @@ the database** (drop schema, migrate, seed), so it is destructive by design
 and refuses to run when `NODE_ENV=production`:
 
 ```
-reset -> 23 migrations -> seed -> 387 SQL assertions (22 suites)
+reset -> 24 migrations -> seed -> 387 SQL assertions (22 suites)
       -> 49 least-privilege checks -> 13 concurrency races
 ```
 
@@ -216,7 +216,7 @@ apps/
 packages/
   shared/    the only place strings, money and enums may be defined; generated API client
 db/
-  migrations/  numbering: 0001 baseline … 0023 (forward-only)
+  migrations/  numbering: 0001 baseline … 0024 (forward-only)
   seeds/       demo data (never production)
   seeds-reference/  production reference data only
   tests/       SQL assertions + hardening + concurrency races
