@@ -53,15 +53,17 @@ export class HomeFeedService {
           LIMIT 10`,
         [audience, query.district ?? null],
       ),
-      this.db.query<FeedProductRow & {
-        deal_id: string;
-        title_en: string;
-        title_ne: string;
-        original_price: string;
-        deal_price: string;
-        ends_at: Date;
-        stock_remaining: number | null;
-      }>(
+      this.db.query<
+        FeedProductRow & {
+          deal_id: string;
+          title_en: string;
+          title_ne: string;
+          original_price: string;
+          deal_price: string;
+          ends_at: Date;
+          stock_remaining: number | null;
+        }
+      >(
         `SELECT fd.id AS deal_id, fd.title_en, fd.title_ne,
                 fd.original_price::numeric(12,2)::text AS original_price,
                 fd.deal_price::numeric(12,2)::text AS deal_price,

@@ -573,7 +573,12 @@ describeDb('payment webhook with simulated provider (e2e)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.outcome).toBe('failed');
     expect((await paymentRow(payment.id)).status).toBe('failed');
-    expect((await orderRow(order.id)).payment_status).toBe('failed');
+    // ae2ab45 COD revert: the order started as COD, so a failed
+    // online attempt returns it to cash-on-delivery (pending),
+    // never stranding it unpaid-online.
+    const reverted = await orderRow(order.id);
+    expect(reverted.payment_status).toBe('pending');
+    expect(reverted.payment_method).toBe('cod');
 
     const duplicate = await webhook('esewa', {
       paymentId: payment.id,

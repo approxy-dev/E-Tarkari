@@ -5015,6 +5015,37 @@
         ],
         "additionalProperties": false
       },
+      "CodDepositList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/CodDeposit"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "riderName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "riderName"
+                  ]
+                }
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "CodLedger": {
         "type": "object",
         "properties": {
@@ -8142,6 +8173,21 @@
           "sortOrder",
           "isActive",
           "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "FlashDealList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlashDeal"
+            }
+          }
+        },
+        "required": [
+          "items"
         ],
         "additionalProperties": false
       },
@@ -42524,6 +42570,7 @@
                 "nid_back",
                 "license",
                 "vehicle_registration",
+                "vehicle_photo",
                 "selfie"
               ],
               "description": "Which KYC document this is; one per type."
@@ -60106,6 +60153,7 @@
                 "nid_back",
                 "license",
                 "vehicle_registration",
+                "vehicle_photo",
                 "selfie"
               ],
               "description": "Which KYC document this is; one per type."
@@ -72196,10 +72244,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration, insurance."
+              "description": "Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration."
             },
             "required": true,
-            "description": "Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration, insurance.",
+            "description": "Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration.",
             "name": "docType",
             "in": "path"
           }
@@ -74512,7 +74560,37 @@
           "200": {
             "description": "Flash deals.",
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashDealList"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000000",
+                          "storeId": "00000000-0000-4000-8000-000000000000",
+                          "productId": "00000000-0000-4000-8000-000000000000",
+                          "variantId": "00000000-0000-4000-8000-000000000000",
+                          "titleEn": "Example title",
+                          "titleNe": "उदाहरण",
+                          "originalPrice": "85.00",
+                          "dealPrice": "85.00",
+                          "stockLimit": 20,
+                          "soldCount": 1,
+                          "startsAt": "2026-12-14T00:00:00.000Z",
+                          "endsAt": "2026-12-14T00:00:00.000Z",
+                          "sortOrder": 1,
+                          "isActive": true,
+                          "createdAt": "2026-12-14T00:00:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
             }
           },
           "401": {
@@ -75684,7 +75762,34 @@
           "200": {
             "description": "COD deposits.",
             "content": {
-              "application/json": {}
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodDepositList"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000000",
+                          "riderId": "00000000-0000-4000-8000-000000000000",
+                          "amount": "85.00",
+                          "method": "cash",
+                          "reference": "EXAMPLE-0001",
+                          "hasProof": true,
+                          "depositDate": "2026-12-14",
+                          "status": "pending",
+                          "confirmedAt": "2026-12-14T00:00:00.000Z",
+                          "rejectionReason": "Example text.",
+                          "createdAt": "2026-12-14T00:00:00.000Z",
+                          "riderName": "Example"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
             }
           },
           "401": {

@@ -195,6 +195,10 @@ const PUBLIC_ALLOWLIST = [
   // before login, reviewer masked; non-approved stores are the
   // same 404, with no management widening for anyone.
   'GET /api/v1/stores/{id}/reviews',
+  // Redesign Phase F (0029): the anonymous home feed and synonym
+  // search suggestions, public like the banner carousel.
+  'GET /api/v1/home/feed',
+  'GET /api/v1/home/search-suggestions',
 ] as const;
 
 /**
@@ -543,6 +547,32 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'POST /api/v1/me/rider/payouts': 422,
   'GET /api/v1/me/rider/payouts': 404,
   'GET /api/v1/me/rider/payouts/{id}': 404,
+  // Redesign Phase F: registration draft flow (empty draft save is
+  // a valid partial save), packages, COD ledger/deposits. The
+  // matrix rider has no profile/draft, hence the 404s.
+  'GET /api/v1/me/rider/registration': 404,
+  'PUT /api/v1/me/rider/registration/draft': 200,
+  'PUT /api/v1/me/rider/registration/documents/{docType}': 422,
+  'POST /api/v1/me/rider/registration/submit': 404,
+  'POST /api/v1/me/rider/registration/resubmit': 404,
+  'GET /api/v1/me/rider/packages/available': 404,
+  'POST /api/v1/me/rider/packages/{orderId}/reserve': 404,
+  'POST /api/v1/me/rider/packages/{orderId}/confirm': 404,
+  'DELETE /api/v1/me/rider/packages/{orderId}/reservation': 404,
+  'GET /api/v1/me/rider/cod-ledger': 404,
+  'POST /api/v1/me/rider/cod-deposits': 422,
+  // Redesign Phase F: Rider Admin + flash deals (admin).
+  'GET /api/v1/admin/rider-admin/riders': 200,
+  'GET /api/v1/admin/rider-admin/riders/{id}': 404,
+  'POST /api/v1/admin/rider-admin/riders/{id}/reveal-identity': 422,
+  'GET /api/v1/admin/rider-admin/cod-deposits': 200,
+  'POST /api/v1/admin/rider-admin/cod-deposits/{id}/confirm': 404,
+  'POST /api/v1/admin/rider-admin/cod-deposits/{id}/reject': 422,
+  'GET /api/v1/admin/rider-admin/commission-rules': 200,
+  'POST /api/v1/admin/rider-admin/commission-rules': 422,
+  'PATCH /api/v1/admin/rider-admin/commission-rules/{id}': 422,
+  'GET /api/v1/admin/flash-deals': 200,
+  'POST /api/v1/admin/flash-deals': 422,
   'GET /api/v1/admin/rider-payouts': 200,
   'GET /api/v1/admin/rider-payouts/{id}': 404,
   'POST /api/v1/admin/rider-payouts/{id}/process': 404,

@@ -118,9 +118,7 @@ export class RiderAdminController {
 
   @Get('commission-rules')
   @RateLimit(RATE_LIMITS.adminRiderReads)
-  listCommissionRules(
-    @CurrentUser() caller: AuthenticatedUser,
-  ): Promise<CommissionRules> {
+  listCommissionRules(@CurrentUser() caller: AuthenticatedUser): Promise<CommissionRules> {
     return this.riderAdmin.listCommissionRules(caller);
   }
 

@@ -2678,6 +2678,11 @@ export interface components {
       riderId: string;
       status: "pending" | "confirmed" | "rejected";
     };
+    CodDepositList: {
+      items: Array<components["schemas"]["CodDeposit"] & ({
+        riderName: string;
+      })>;
+    };
     CodLedger: {
       autoOfflineEnabled: boolean;
       /**
@@ -3981,6 +3986,9 @@ export interface components {
       titleEn: string;
       titleNe: string;
       variantId: string;
+    };
+    FlashDealList: {
+      items: Array<components["schemas"]["FlashDeal"]>;
     };
     /**
      * A GeoJSON Polygon.
@@ -10859,7 +10867,7 @@ export interface operations {
         /**
          * Which KYC document this is; one per type.
          */
-        docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+        docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie";
         /**
          * The rider profile id.
          */
@@ -11474,7 +11482,7 @@ export interface operations {
         /**
          * Which KYC document this is; one per type.
          */
-        docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+        docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie";
       };
       query: Record<string, never>;
       header: Record<string, never>;
@@ -11553,7 +11561,7 @@ export interface operations {
     parameters: {
       path: {
         /**
-         * Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration, insurance.
+         * Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration.
          */
         docType: string;
       };
@@ -20686,7 +20694,7 @@ export interface operations {
        */
       200: {
         content: {
-          "application/json": unknown;
+          "application/json": components["schemas"]["CodDepositList"];
         };
       };
       /**
@@ -21098,7 +21106,7 @@ export interface operations {
        */
       200: {
         content: {
-          "application/json": unknown;
+          "application/json": components["schemas"]["FlashDealList"];
         };
       };
       /**

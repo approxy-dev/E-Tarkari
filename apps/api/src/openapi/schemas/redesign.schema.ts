@@ -160,9 +160,7 @@ export const AttachRegistrationDocumentBodySchema = registry.register(
       additionalProperties: false,
     }),
 );
-export type AttachRegistrationDocumentBody = z.infer<
-  typeof AttachRegistrationDocumentBodySchema
->;
+export type AttachRegistrationDocumentBody = z.infer<typeof AttachRegistrationDocumentBodySchema>;
 
 // ---- Packages -----------------------------------------------------------
 
@@ -274,6 +272,16 @@ export const CodDepositSchema = registry.register(
     .openapi({ additionalProperties: false }),
 );
 export type CodDeposit = z.infer<typeof CodDepositSchema>;
+
+export const CodDepositListSchema = registry.register(
+  'CodDepositList',
+  z
+    .object({
+      items: z.array(CodDepositSchema.extend({ riderName: z.string() })),
+    })
+    .openapi({ additionalProperties: false }),
+);
+export type CodDepositList = z.infer<typeof CodDepositListSchema>;
 
 export const CodLedgerSchema = registry.register(
   'CodLedger',
@@ -398,10 +406,29 @@ export const HomeFeedQuerySchema = registry.register(
   'HomeFeedQuery',
   z
     .object({
-      latitude: z.coerce.number().min(NEPAL_BOUNDS.minLat).max(NEPAL_BOUNDS.maxLat).optional().describe('Pin latitude; defaults to Kathmandu centre.'),
-      longitude: z.coerce.number().min(NEPAL_BOUNDS.minLng).max(NEPAL_BOUNDS.maxLng).optional().describe('Pin longitude; defaults to Kathmandu centre.'),
-      district: z.string().trim().min(1).max(100).optional().describe('Banner targeting district, e.g. Kathmandu.'),
-      audience: z.enum(BANNER_AUDIENCES).optional().describe('Banner audience: all, new or returning.'),
+      latitude: z.coerce
+        .number()
+        .min(NEPAL_BOUNDS.minLat)
+        .max(NEPAL_BOUNDS.maxLat)
+        .optional()
+        .describe('Pin latitude; defaults to Kathmandu centre.'),
+      longitude: z.coerce
+        .number()
+        .min(NEPAL_BOUNDS.minLng)
+        .max(NEPAL_BOUNDS.maxLng)
+        .optional()
+        .describe('Pin longitude; defaults to Kathmandu centre.'),
+      district: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional()
+        .describe('Banner targeting district, e.g. Kathmandu.'),
+      audience: z
+        .enum(BANNER_AUDIENCES)
+        .optional()
+        .describe('Banner audience: all, new or returning.'),
     })
     .strict()
     .openapi({ additionalProperties: false }),
@@ -530,11 +557,27 @@ export const FlashDealSchema = registry.register(
 );
 export type FlashDeal = z.infer<typeof FlashDealSchema>;
 
+export const FlashDealListSchema = registry.register(
+  'FlashDealList',
+  z.object({ items: z.array(FlashDealSchema) }).openapi({ additionalProperties: false }),
+);
+export type FlashDealList = z.infer<typeof FlashDealListSchema>;
+
 export const SearchSuggestionsQuerySchema = registry.register(
   'SearchSuggestionsQuery',
-  z.object({ q: z.string().trim().min(1).max(80).describe('Search text; romanised/Nepali synonyms expand it.') }).strict().openapi({
-    additionalProperties: false,
-  }),
+  z
+    .object({
+      q: z
+        .string()
+        .trim()
+        .min(1)
+        .max(80)
+        .describe('Search text; romanised/Nepali synonyms expand it.'),
+    })
+    .strict()
+    .openapi({
+      additionalProperties: false,
+    }),
 );
 export type SearchSuggestionsQuery = z.infer<typeof SearchSuggestionsQuerySchema>;
 
@@ -607,14 +650,23 @@ export const RiderAdminListQuerySchema = registry.register(
   'RiderAdminListQuery',
   z
     .object({
-      kycStatus: z.enum(KYC_STATUSES).optional().describe('Filter by KYC status; pending is the review queue.'),
+      kycStatus: z
+        .enum(KYC_STATUSES)
+        .optional()
+        .describe('Filter by KYC status; pending is the review queue.'),
       riderStatus: z.enum(RIDER_STATUSES).optional().describe('Filter by availability status.'),
       codOverdue: z
         .enum(['true', 'false'])
         .transform((v) => v === 'true')
         .optional()
         .describe('Filter to COD-overdue riders when true.'),
-      q: z.string().trim().min(1).max(80).optional().describe('Search name, phone or vehicle number.'),
+      q: z
+        .string()
+        .trim()
+        .min(1)
+        .max(80)
+        .optional()
+        .describe('Search name, phone or vehicle number.'),
       limit: z.coerce.number().int().min(1).max(100).optional().describe('Page size (default 50).'),
       offset: z.coerce.number().int().min(0).optional().describe('Page offset.'),
     })

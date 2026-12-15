@@ -10,9 +10,7 @@ import type { RiderDocType, VehicleType } from '@etarkari/shared/enums';
  */
 
 /** Documents a submitted registration must carry (0025). */
-export function requiredRegistrationDocuments(
-  vehicleType: VehicleType | null,
-): RiderDocType[] {
+export function requiredRegistrationDocuments(vehicleType: VehicleType | null): RiderDocType[] {
   const docs: RiderDocType[] = ['nid_front', 'nid_back', 'license', 'selfie'];
   // A bicycle has no registration plate to photograph; every
   // motorised vehicle must show the vehicle itself.
@@ -100,11 +98,7 @@ export function reservationSecondsRemaining(expiresAt: Date, now: Date): number 
   return Math.floor((expiresAt.getTime() - now.getTime()) / 1000);
 }
 
-export function isReservationLive(
-  status: string,
-  expiresAt: Date,
-  now: Date,
-): boolean {
+export function isReservationLive(status: string, expiresAt: Date, now: Date): boolean {
   return status === 'reserved' && expiresAt.getTime() > now.getTime();
 }
 

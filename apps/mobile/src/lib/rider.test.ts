@@ -306,13 +306,14 @@ describe('edit form judgement', () => {
 });
 
 describe('document checklist', () => {
-  it('lists all five types with required flags and missing states', () => {
+  it('lists all six types with required flags and missing states', () => {
     const checklist = documentChecklist([]);
     expect(checklist.rows.map((row) => row.docType)).toEqual([
       'nid_front',
       'nid_back',
       'license',
       'vehicle_registration',
+      'vehicle_photo',
       'selfie',
     ]);
     expect(checklist.rows.filter((row) => row.required).map((row) => row.docType)).toEqual([

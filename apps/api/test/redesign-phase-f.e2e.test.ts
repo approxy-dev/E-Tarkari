@@ -104,8 +104,13 @@ describeDb('redesign phase F (e2e)', () => {
                $4, $5, $6, $7, '2030-01-15', 'motorcycle', $8, 'approved', 'offline', 85, 15)
        RETURNING id`,
       [
-        user.id, THAMEL.longitude, THAMEL.latitude,
-        randomBytes(16), randomBytes(32), randomBytes(16), randomBytes(32),
+        user.id,
+        THAMEL.longitude,
+        THAMEL.latitude,
+        randomBytes(16),
+        randomBytes(32),
+        randomBytes(16),
+        randomBytes(32),
         `BA${digits(8)}`,
       ],
     );
@@ -133,7 +138,11 @@ describeDb('redesign phase F (e2e)', () => {
       .set('Content-Type', 'image/png')
       .send(PNG);
     expect(put.status).toBe(200);
-    const confirm = await call('post', `${BASE}/me/uploads/${grant.body.uploadId}/confirm`, auth).send({});
+    const confirm = await call(
+      'post',
+      `${BASE}/me/uploads/${grant.body.uploadId}/confirm`,
+      auth,
+    ).send({});
     expect(confirm.status, JSON.stringify(confirm.body)).toBe(200);
     return grant.body.uploadId as string;
   }
@@ -151,17 +160,28 @@ describeDb('redesign phase F (e2e)', () => {
     expect(placed.status, JSON.stringify(placed.body)).toBe(201);
     const orderId = placed.body.id as string;
     for (const action of ['accept', 'preparing']) {
-      const res = await call('post', `${BASE}/stores/${storeId}/orders/${orderId}/${action}`, owner.token).send({});
+      const res = await call(
+        'post',
+        `${BASE}/stores/${storeId}/orders/${orderId}/${action}`,
+        owner.token,
+      ).send({});
       expect(res.status, `${action}: ${JSON.stringify(res.body)}`).toBe(200);
     }
     const items = await helper.query<{ id: string }>(
       'SELECT id FROM order_items WHERE order_id = $1',
       [orderId],
     );
-    const weighed = await call('patch', `${BASE}/stores/${storeId}/orders/${orderId}/items/${items[0].id}`, owner.token)
-      .send({ quantityFulfilled: '1' });
+    const weighed = await call(
+      'patch',
+      `${BASE}/stores/${storeId}/orders/${orderId}/items/${items[0].id}`,
+      owner.token,
+    ).send({ quantityFulfilled: '1' });
     expect(weighed.status, JSON.stringify(weighed.body)).toBe(200);
-    const ready = await call('post', `${BASE}/stores/${storeId}/orders/${orderId}/ready`, owner.token).send({});
+    const ready = await call(
+      'post',
+      `${BASE}/stores/${storeId}/orders/${orderId}/ready`,
+      owner.token,
+    ).send({});
     expect(ready.status, JSON.stringify(ready.body)).toBe(200);
     return orderId;
   }
@@ -250,6 +270,15 @@ describeDb('redesign phase F (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Fixture riders sit in Thamel, inside the dispatch suite's
+    // radius: never leave them online for other suites.
+    await helper
+      ?.query(
+        `UPDATE riders SET status = 'offline'
+          WHERE user_id = ANY($1::uuid[]) AND status <> 'busy'`,
+        [createdUsers],
+      )
+      .catch(() => undefined);
     await ownerPool
       ?.query(`UPDATE platform_settings SET value = '21' WHERE key = 'cod_deposit_deadline_hour'`)
       .catch(() => undefined);
@@ -290,7 +319,11 @@ describeDb('redesign phase F (e2e)', () => {
     expect(draft.body.citizenshipNumberMasked).toMatch(/^\*\*\*\*\d{4}$/);
     expect(JSON.stringify(draft.body)).not.toContain(citizenship.replaceAll('-', ''));
 
-    const incomplete = await call('post', `${BASE}/me/rider/registration/submit`, registrant.token).send({});
+    const incomplete = await call(
+      'post',
+      `${BASE}/me/rider/registration/submit`,
+      registrant.token,
+    ).send({});
     expect(incomplete.status).toBe(422);
     expect(incomplete.body.code).toBe('REGISTRATION_INCOMPLETE');
     expect(incomplete.body.params.missing).toContain('documents.nid_front');
@@ -305,7 +338,11 @@ describeDb('redesign phase F (e2e)', () => {
       expect(attached.status, `${docType}: ${JSON.stringify(attached.body)}`).toBe(200);
     }
 
-    const submitted = await call('post', `${BASE}/me/rider/registration/submit`, registrant.token).send({});
+    const submitted = await call(
+      'post',
+      `${BASE}/me/rider/registration/submit`,
+      registrant.token,
+    ).send({});
     expect(submitted.status, JSON.stringify(submitted.body)).toBe(200);
     expect(submitted.body.status).toBe('submitted');
     expect(submitted.body.reviewSlaDueAt).toBeTruthy();
@@ -320,7 +357,11 @@ describeDb('redesign phase F (e2e)', () => {
 
     // Duplicate citizenship / vehicle from a second registrant.
     const other = await makeUser('rider');
-    const dupCitizenship = await call('put', `${BASE}/me/rider/registration/draft`, other.token).send({
+    const dupCitizenship = await call(
+      'put',
+      `${BASE}/me/rider/registration/draft`,
+      other.token,
+    ).send({
       citizenshipNumber: citizenship,
     });
     expect(dupCitizenship.status).toBe(409);
@@ -336,20 +377,31 @@ describeDb('redesign phase F (e2e)', () => {
   });
 
   it('KYC reject with reason code syncs draft; resubmit; approve', async () => {
-    const rejected = await call('post', `${BASE}/admin/riders/${registrantRiderId}/kyc/reject`, admin.token)
-      .send({ reason: 'License photo is unreadable', reasonCode: 'document_unreadable' });
+    const rejected = await call(
+      'post',
+      `${BASE}/admin/riders/${registrantRiderId}/kyc/reject`,
+      admin.token,
+    ).send({ reason: 'License photo is unreadable', reasonCode: 'document_unreadable' });
     expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
 
     const state = await call('get', `${BASE}/me/rider/registration`, registrant.token);
     expect(state.body.status).toBe('rejected');
     expect(state.body.rejectionReasonCode).toBe('document_unreadable');
 
-    const resubmitted = await call('post', `${BASE}/me/rider/registration/resubmit`, registrant.token).send({});
+    const resubmitted = await call(
+      'post',
+      `${BASE}/me/rider/registration/resubmit`,
+      registrant.token,
+    ).send({});
     expect(resubmitted.status, JSON.stringify(resubmitted.body)).toBe(200);
     expect(resubmitted.body.status).toBe('submitted');
     expect(resubmitted.body.resubmitCount).toBe(1);
 
-    const approved = await call('post', `${BASE}/admin/riders/${registrantRiderId}/kyc/approve`, admin.token).send({});
+    const approved = await call(
+      'post',
+      `${BASE}/admin/riders/${registrantRiderId}/kyc/approve`,
+      admin.token,
+    ).send({});
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     const after = await call('get', `${BASE}/me/rider/registration`, registrant.token);
     expect(after.body.status).toBe('approved');
@@ -376,19 +428,35 @@ describeDb('redesign phase F (e2e)', () => {
     expect(pkg.mapDeepLink).toContain('google.com/maps');
     expect(pkg.dropAreaText).toBe('Thamel Marg');
 
-    const reserved = await call('post', `${BASE}/me/rider/packages/${orderId}/reserve`, riderA.token).send({});
+    const reserved = await call(
+      'post',
+      `${BASE}/me/rider/packages/${orderId}/reserve`,
+      riderA.token,
+    ).send({});
     expect(reserved.status, JSON.stringify(reserved.body)).toBe(201);
     expect(reserved.body.status).toBe('reserved');
     expect(reserved.body.secondsRemaining).toBeGreaterThan(800);
 
     const listB = await call('get', `${BASE}/me/rider/packages/available`, riderB.token);
     expect(listB.body.items.some((i: { orderId: string }) => i.orderId === orderId)).toBe(false);
-    const reserveB = await call('post', `${BASE}/me/rider/packages/${orderId}/reserve`, riderB.token).send({});
+    const reserveB = await call(
+      'post',
+      `${BASE}/me/rider/packages/${orderId}/reserve`,
+      riderB.token,
+    ).send({});
     expect(reserveB.status).toBe(409);
-    const claimB = await call('post', `${BASE}/me/rider/available-orders/${orderId}/claim`, riderB.token).send({});
+    const claimB = await call(
+      'post',
+      `${BASE}/me/rider/available-orders/${orderId}/claim`,
+      riderB.token,
+    ).send({});
     expect(claimB.status).toBe(409);
 
-    const confirmed = await call('post', `${BASE}/me/rider/packages/${orderId}/confirm`, riderA.token).send({});
+    const confirmed = await call(
+      'post',
+      `${BASE}/me/rider/packages/${orderId}/confirm`,
+      riderA.token,
+    ).send({});
     expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
     expect(confirmed.body.status).toBe('confirmed');
     expect(confirmed.body.assignmentId).toBeTruthy();
@@ -400,7 +468,10 @@ describeDb('redesign phase F (e2e)', () => {
 
     // Walk to delivered in SQL: triggers create earning + COD payment.
     await ownerPool.query(`UPDATE orders SET status = 'picked_up' WHERE id = $1`, [orderId]);
-    await ownerPool.query(`UPDATE orders SET status = 'delivered', delivered_at = now(), delivery_verified_at = now() WHERE id = $1`, [orderId]);
+    await ownerPool.query(
+      `UPDATE orders SET status = 'delivered', delivered_at = now(), delivery_verified_at = now() WHERE id = $1`,
+      [orderId],
+    );
     await setRider(riderA, 'online');
     (globalThis as Record<string, unknown>).__rfDeliveredOrder = orderId;
   });
@@ -427,13 +498,25 @@ describeDb('redesign phase F (e2e)', () => {
         WHERE order_id = $1 AND status = 'reserved'`,
       [orderId],
     );
-    const expiredConfirm = await call('post', `${BASE}/me/rider/packages/${orderId}/confirm`, winner.token).send({});
+    const expiredConfirm = await call(
+      'post',
+      `${BASE}/me/rider/packages/${orderId}/confirm`,
+      winner.token,
+    ).send({});
     expect(expiredConfirm.status).toBe(409);
     expect(expiredConfirm.body.code).toBe('PACKAGE_RESERVATION_EXPIRED');
 
-    const reserveLoser = await call('post', `${BASE}/me/rider/packages/${orderId}/reserve`, loser.token).send({});
+    const reserveLoser = await call(
+      'post',
+      `${BASE}/me/rider/packages/${orderId}/reserve`,
+      loser.token,
+    ).send({});
     expect(reserveLoser.status, JSON.stringify(reserveLoser.body)).toBe(201);
-    const release = await call('delete', `${BASE}/me/rider/packages/${orderId}/reservation`, loser.token);
+    const release = await call(
+      'delete',
+      `${BASE}/me/rider/packages/${orderId}/reservation`,
+      loser.token,
+    );
     expect(release.status).toBe(200);
     expect(release.body.status).toBe('released');
   });
@@ -443,11 +526,23 @@ describeDb('redesign phase F (e2e)', () => {
     await setRider(riderB, 'offline');
     const ids = [await readyOrder(), await readyOrder(), await readyOrder()];
     await setRider(riderA, 'online');
-    const first = await call('post', `${BASE}/me/rider/packages/${ids[0]}/reserve`, riderA.token).send({});
-    const second = await call('post', `${BASE}/me/rider/packages/${ids[1]}/reserve`, riderA.token).send({});
+    const first = await call(
+      'post',
+      `${BASE}/me/rider/packages/${ids[0]}/reserve`,
+      riderA.token,
+    ).send({});
+    const second = await call(
+      'post',
+      `${BASE}/me/rider/packages/${ids[1]}/reserve`,
+      riderA.token,
+    ).send({});
     expect(first.status).toBe(201);
     expect(second.status).toBe(201);
-    const third = await call('post', `${BASE}/me/rider/packages/${ids[2]}/reserve`, riderA.token).send({});
+    const third = await call(
+      'post',
+      `${BASE}/me/rider/packages/${ids[2]}/reserve`,
+      riderA.token,
+    ).send({});
     expect(third.status).toBe(409);
     expect(third.body.code).toBe('PACKAGE_LIMIT_REACHED');
     await call('delete', `${BASE}/me/rider/packages/${ids[0]}/reservation`, riderA.token);
@@ -560,8 +655,11 @@ describeDb('redesign phase F (e2e)', () => {
       totalAmount: '57.50',
     });
 
-    const patch = await call('patch', `${BASE}/admin/riders/${riderA.riderId}/commission`, admin.token)
-      .send({ riderCommissionRate: '50', perDeliveryBonus: '0' });
+    const patch = await call(
+      'patch',
+      `${BASE}/admin/riders/${riderA.riderId}/commission`,
+      admin.token,
+    ).send({ riderCommissionRate: '50', perDeliveryBonus: '0' });
     expect(patch.status, JSON.stringify(patch.body)).toBe(200);
 
     const after = await call('get', `${BASE}/me/rider/earnings`, riderA.token);
@@ -569,7 +667,9 @@ describeDb('redesign phase F (e2e)', () => {
     expect(after.body.items[0].breakdown.totalAmount).toBe('57.50');
 
     await expect(
-      ownerPool.query(`UPDATE rider_earnings SET commission_amount = 1 WHERE id = $1`, [earning.id]),
+      ownerPool.query(`UPDATE rider_earnings SET commission_amount = 1 WHERE id = $1`, [
+        earning.id,
+      ]),
     ).rejects.toThrow();
   });
 
@@ -583,7 +683,11 @@ describeDb('redesign phase F (e2e)', () => {
     expect(list.body.summary).toBeTruthy();
     expect(Array.isArray(list.body.zones)).toBe(true);
 
-    const detail = await call('get', `${BASE}/admin/rider-admin/riders/${registrantRiderId}`, admin.token);
+    const detail = await call(
+      'get',
+      `${BASE}/admin/rider-admin/riders/${registrantRiderId}`,
+      admin.token,
+    );
     expect(detail.status).toBe(200);
     expect(detail.body).toHaveProperty('locationAgeSeconds');
     expect(detail.body).toHaveProperty('codHeld');
@@ -644,7 +748,11 @@ describeDb('redesign phase F (e2e)', () => {
     expect(def.commissionPct).toBe('85.00');
     expect(def.perDeliveryBonus).toBe('15.00');
 
-    const created = await call('post', `${BASE}/admin/rider-admin/commission-rules`, admin.token).send({
+    const created = await call(
+      'post',
+      `${BASE}/admin/rider-admin/commission-rules`,
+      admin.token,
+    ).send({
       nameEn: 'Thamel test tier',
       nameNe: 'ठमेल परीक्षण',
       zoneName: 'Thamel',

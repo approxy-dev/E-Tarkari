@@ -342,10 +342,10 @@ export class AdminRidersService {
       // Redesign Phase F: keep the registration draft and the
       // coded rejection reason in step with the KYC decision, so
       // the rider app reads one state whichever surface it polls.
-      await client.query(
-        `UPDATE riders SET kyc_rejection_reason_code = $2 WHERE id = $1`,
-        [riderId, action === 'reject' ? (reasonCode ?? 'other') : null],
-      );
+      await client.query(`UPDATE riders SET kyc_rejection_reason_code = $2 WHERE id = $1`, [
+        riderId,
+        action === 'reject' ? (reasonCode ?? 'other') : null,
+      ]);
       await client.query(
         `UPDATE rider_registration_drafts
             SET status = $1, reviewed_by = $2, reviewed_at = now(),

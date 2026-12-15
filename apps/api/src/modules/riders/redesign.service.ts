@@ -486,10 +486,9 @@ export class RiderRedesignService {
       if (mine.status === 'confirmed') return { kind: 'confirmed' as const, reservation: mine };
       if (!isReservationLive(mine.status, mine.expires_at, new Date())) {
         if (mine.status === 'reserved') {
-          await client.query(
-            `UPDATE package_reservations SET status = 'expired' WHERE id = $1`,
-            [mine.id],
-          );
+          await client.query(`UPDATE package_reservations SET status = 'expired' WHERE id = $1`, [
+            mine.id,
+          ]);
           await this.claimAudit(client, orderId, rider.id, mine.id, 'expired', {});
         }
         return { kind: 'expired' as const };
@@ -514,14 +513,9 @@ export class RiderRedesignService {
         [judgement.reservation.id],
       );
       const reservation = rows[0] ?? judgement.reservation;
-      await this.claimAudit(
-        client,
-        orderId,
-        reservation.rider_id,
-        reservation.id,
-        'confirmed',
-        { assignmentId: assignment.id },
-      );
+      await this.claimAudit(client, orderId, reservation.rider_id, reservation.id, 'confirmed', {
+        assignmentId: assignment.id,
+      });
       await this.audit.record(client, {
         actorUserId: caller.id,
         action: AUDIT_ACTIONS.packageConfirm,
@@ -742,7 +736,10 @@ export class RiderRedesignService {
   }
 
   private hash(domain: string, canonical: string): Buffer {
-    return Buffer.from(hmacSha256Hex(this.config.requireSecret('HMAC_KEY'), `${domain}|${canonical}`), 'hex');
+    return Buffer.from(
+      hmacSha256Hex(this.config.requireSecret('HMAC_KEY'), `${domain}|${canonical}`),
+      'hex',
+    );
   }
 
   private async requireNoIdentityDuplicates(
@@ -806,7 +803,15 @@ export class RiderRedesignService {
   private async draftDocuments(
     client: TxClient,
     draftId: string,
-  ): Promise<{ doc_type: RiderDocType; status: string; upload_id: string | null; created_at: Date; updated_at: Date }[]> {
+  ): Promise<
+    {
+      doc_type: RiderDocType;
+      status: string;
+      upload_id: string | null;
+      created_at: Date;
+      updated_at: Date;
+    }[]
+  > {
     const { rows } = await client.query<{
       doc_type: RiderDocType;
       status: string;
@@ -980,19 +985,15 @@ export class RiderRedesignService {
       order_number: string;
       status: string;
       rider_id: string | null;
-    }>(
-      `SELECT order_number::text AS order_number, status, rider_id FROM orders WHERE id = $1`,
-      [orderId],
-    );
+    }>(`SELECT order_number::text AS order_number, status, rider_id FROM orders WHERE id = $1`, [
+      orderId,
+    ]);
     const order = rows[0];
     if (order === undefined) throw Errors.notFound('order');
     return order;
   }
 
-  private async liveReservation(
-    client: TxClient,
-    orderId: string,
-  ): Promise<ReservationRow | null> {
+  private async liveReservation(client: TxClient, orderId: string): Promise<ReservationRow | null> {
     const { rows } = await client.query<ReservationRow>(
       `SELECT id, order_id, rider_id, status, reserved_at, expires_at, confirmed_at
          FROM package_reservations

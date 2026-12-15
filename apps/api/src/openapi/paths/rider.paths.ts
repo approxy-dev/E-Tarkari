@@ -39,7 +39,7 @@ function ok(description: string, schema: z.ZodType) {
 
 const docTypeParam = z.object({
   docType: z
-    .enum(['nid_front', 'nid_back', 'license', 'vehicle_registration', 'selfie'])
+    .enum(['nid_front', 'nid_back', 'license', 'vehicle_registration', 'vehicle_photo', 'selfie'])
     .openapi({ description: 'Which KYC document this is; one per type.' }),
 });
 

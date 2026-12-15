@@ -60,6 +60,7 @@ function earning(overrides: Partial<RiderEarning> = {}): RiderEarning {
     adjustment: '0.00',
     totalAmount: '45.00',
     payoutId: null,
+    breakdown: null,
     deliveredAt: '2026-12-14T04:15:00.000Z',
     createdAt: '2026-12-14T04:15:00.000Z',
     ...overrides,

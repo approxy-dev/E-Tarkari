@@ -12,12 +12,12 @@ envelope with stable codes; new codes have EN/NE messages in
 
 Demo/pilot data is Kathmandu now (Dhangadhi retired):
 
-| Store | Slug | Area | Pin (lng, lat) |
-|---|---|---|---|
-| Fresh Tarkari Thamel | `fresh-tarkari-thamel` | Thamel Marg, ward 26 | 85.3123, 27.7154 |
-| Green Basket Baneshwor | `green-basket-baneshwor` | New Baneshwor, ward 10 | 85.3350, 27.6930 |
-| Fresh Tarkari Balaju | `fresh-tarkari-balaju` | Balaju Chowk, ward 16 | 85.3000, 27.7350 |
-| Fresh Tarkari Kalanki | `fresh-tarkari-kalanki` | Kalanki Chowk, ward 14 | 85.2810, 27.6930 |
+| Store                   | Slug                      | Area                               | Pin (lng, lat)   |
+| ----------------------- | ------------------------- | ---------------------------------- | ---------------- |
+| Fresh Tarkari Thamel    | `fresh-tarkari-thamel`    | Thamel Marg, ward 26               | 85.3123, 27.7154 |
+| Green Basket Baneshwor  | `green-basket-baneshwor`  | New Baneshwor, ward 10             | 85.3350, 27.6930 |
+| Fresh Tarkari Balaju    | `fresh-tarkari-balaju`    | Balaju Chowk, ward 16              | 85.3000, 27.7350 |
+| Fresh Tarkari Kalanki   | `fresh-tarkari-kalanki`   | Kalanki Chowk, ward 14             | 85.2810, 27.6930 |
 | Pending Pasal Koteshwor | `pending-pasal-koteshwor` | Koteshwor Chowk, ward 32 (pending) | 85.3490, 27.6780 |
 
 Each approved store carries a starter catalogue (tomato, potato,
@@ -34,7 +34,7 @@ history, not current state.
 Role: `rider`. One draft per user; the rider only ever sees their own.
 
 - `GET /me/rider/registration` — state: `draft | submitted |
-  under_review | approved | rejected`, current step, masked identity
+under_review | approved | rejected`, current step, masked identity
   numbers (last 4), documents with review status, `requiredDocuments`,
   `missingDocuments`, `reviewSlaDueAt`, rejection code/note. 404 when
   no draft exists yet.
@@ -46,7 +46,7 @@ Role: `rider`. One draft per user; the rider only ever sees their own.
   `DRIVING_LICENSE_TAKEN` / `VEHICLE_NUMBER_TAKEN`, never naming the owner.
 - `PUT /me/rider/registration/documents/:docType` — attach a confirmed
   `rider_document` upload. Types: `nid_front`, `nid_back`, `license`,
-  `selfie`, `vehicle_photo`, `vehicle_registration`, `insurance`.
+  `selfie`, `vehicle_photo`, `vehicle_registration`.
   Required to submit: nid front/back, license, selfie, plus
   `vehicle_photo` unless bicycle.
 - `POST /me/rider/registration/submit` — completeness check
@@ -96,7 +96,7 @@ Expiry is lazy (every package read/reserve/confirm sweeps) plus a
   `capAmount` (Rs 5,000), `autoOffline`, per-day rows
   (`v_rider_cod_ledger_daily`) and recent deposits.
 - `POST /me/rider/cod-deposits` — `{ amount, method:
-  cash|bank|esewa|khalti, reference?, proofUploadId?, idempotencyKey }`.
+cash|bank|esewa|khalti, reference?, proofUploadId?, idempotencyKey }`.
   Proof reuses the private `rider_document` upload purpose. Pending
   deposits count against held cash, so the same cash cannot be
   deposited twice. Money moves only on admin confirmation.

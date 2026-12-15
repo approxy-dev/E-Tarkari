@@ -17,11 +17,7 @@ import type {
   RiderAdminList,
   RiderAdminListQuery,
 } from '../../openapi/schemas/redesign.schema.js';
-import {
-  DEPOSIT_COLUMNS,
-  toDeposit,
-  type DepositRow,
-} from '../riders/redesign.service.js';
+import { DEPOSIT_COLUMNS, toDeposit, type DepositRow } from '../riders/redesign.service.js';
 import { maskIdentityNumberLast3 } from '../riders/redesign.rules.js';
 
 /**
@@ -218,10 +214,8 @@ export class RiderAdminService {
   ): Promise<RevealIdentity> {
     this.assertAdmin(caller);
     if (!UUID_SHAPE.test(riderId)) throw Errors.notFound('rider');
-    const purpose =
-      body.field === 'citizenshipNumber' ? CITIZENSHIP_PURPOSE : LICENSE_PURPOSE;
-    const column =
-      body.field === 'citizenshipNumber' ? 'citizenship_no_enc' : 'license_no_enc';
+    const purpose = body.field === 'citizenshipNumber' ? CITIZENSHIP_PURPOSE : LICENSE_PURPOSE;
+    const column = body.field === 'citizenshipNumber' ? 'citizenship_no_enc' : 'license_no_enc';
     return this.db.withTx(caller.id, async (client) => {
       const { rows } = await client.query<{ enc: Buffer }>(
         `SELECT ${column} AS enc FROM riders WHERE id = $1 FOR SHARE`,

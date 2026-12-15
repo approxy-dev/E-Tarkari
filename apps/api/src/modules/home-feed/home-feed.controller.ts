@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Post,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { RATE_LIMITS } from '../../cache/rate-limit.rules.js';
 import {
@@ -66,9 +57,7 @@ export class AdminFlashDealsController {
 
   @Get()
   @RateLimit(RATE_LIMITS.adminRiderReads)
-  list(
-    @CurrentUser() caller: AuthenticatedUser,
-  ): Promise<{ items: FlashDeal[] }> {
+  list(@CurrentUser() caller: AuthenticatedUser): Promise<{ items: FlashDeal[] }> {
     return this.feed.listFlashDeals(caller);
   }
 

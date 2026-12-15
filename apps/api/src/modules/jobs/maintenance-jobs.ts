@@ -1677,7 +1677,10 @@ export class MaintenanceJobs {
           'COD. They return by depositing the cash and going online again.',
       );
     }
-    return { rowsAffected: forcedOffline, detail: `forcedOffline=${forcedOffline} failed=${failed}` };
+    return {
+      rowsAffected: forcedOffline,
+      detail: `forcedOffline=${forcedOffline} failed=${failed}`,
+    };
   }
 
   /**
