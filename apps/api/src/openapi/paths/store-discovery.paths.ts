@@ -78,7 +78,7 @@ export function registerStoreDiscoveryPaths(registry: OpenAPIRegistry): void {
       params: z.object({
         slug: z.string().openapi({
           description: 'The store slug, as listed by discovery.',
-          example: 'fresh-tarkari-dhangadhi',
+          example: 'fresh-tarkari-thamel',
         }),
       }),
     },

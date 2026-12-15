@@ -11,7 +11,7 @@
  *
  *   pnpm smoke:web
  *   SMOKE_WEB_BASE_URL=https://staging.example.com pnpm smoke:web
- *   SMOKE_STORE_SLUG=fresh-tarkari-dhangadhi pnpm smoke:web
+ *   SMOKE_STORE_SLUG=fresh-tarkari-thamel pnpm smoke:web
  *
  * Checks: locale redirect, home/stores/help/legal in both locales with
  * canonical + hreflang + OG/Twitter metadata and the skip link,

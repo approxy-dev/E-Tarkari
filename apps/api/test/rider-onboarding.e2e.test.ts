@@ -116,7 +116,7 @@ describeDb('rider onboarding (e2e)', () => {
 
   function onboardBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
-      addressText: 'Dhangadhi-2',
+      addressText: 'Kathmandu-2',
       latitude: 28.687,
       longitude: 80.589,
       citizenshipNumber: citizenship,
@@ -368,12 +368,12 @@ describeDb('rider onboarding (e2e)', () => {
 
   it('patches allowed fields; identity change re-hashes; duplicates still 409', async () => {
     const address = await call('patch', `${BASE}/me/rider`, riderA.token).send({
-      addressText: 'Dhangadhi-5',
+      addressText: 'Kathmandu-5',
       latitude: 28.7,
       longitude: 80.6,
     });
     expect(address.status, JSON.stringify(address.body)).toBe(200);
-    expect(address.body.addressText).toBe('Dhangadhi-5');
+    expect(address.body.addressText).toBe('Kathmandu-5');
     expect(address.body.latitude).toBeCloseTo(28.7, 5);
 
     const before = await helper.query<{ citizenship_no_hash: Buffer }>(
@@ -416,7 +416,7 @@ describeDb('rider onboarding (e2e)', () => {
     );
     // Address-only patch keeps approval and online status.
     const address = await call('patch', `${BASE}/me/rider`, riderA.token).send({
-      addressText: 'Dhangadhi-6',
+      addressText: 'Kathmandu-6',
     });
     expect(address.body.kycStatus).toBe('approved');
     expect(address.body.status).toBe('online');

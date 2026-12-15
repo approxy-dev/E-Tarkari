@@ -32,7 +32,7 @@ const UPLOAD_ID = '33333333-3333-4333-8333-333333333333';
 const HMAC_KEY = 'test-hmac-key-at-least-32-bytes-long-value';
 
 const BODY: CreateRiderBody = {
-  addressText: 'Dhangadhi-2',
+  addressText: 'Kathmandu-2',
   latitude: 28.687,
   longitude: 80.589,
   citizenshipNumber: '27-01-72-01234',
@@ -50,7 +50,7 @@ function riderRow(overrides: Partial<RiderRow> = {}): RiderRow {
   return {
     id: RIDER_ID,
     user_id: RIDER_USER.id,
-    address_text: 'Dhangadhi-2',
+    address_text: 'Kathmandu-2',
     latitude: 28.687,
     longitude: 80.589,
     citizenship_no_enc: Buffer.from('riders.citizenship_no_enc:27017201234'),
@@ -253,9 +253,9 @@ describe('RidersService (T6.01)', () => {
     const { service, update, auditRecord } = build({
       existing: riderRow({ kyc_status: 'approved', status: 'online' }),
     });
-    await service.updateMine(RIDER_USER, { addressText: 'Dhangadhi-5' });
+    await service.updateMine(RIDER_USER, { addressText: 'Kathmandu-5' });
     expect(update.mock.calls[0]?.[3]).toMatchObject({
-      addressText: 'Dhangadhi-5',
+      addressText: 'Kathmandu-5',
       resetKyc: false,
     });
     expect(auditRecord).toHaveBeenCalledWith(

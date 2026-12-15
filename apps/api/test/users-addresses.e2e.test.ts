@@ -121,7 +121,7 @@ describeDb('users and addresses (e2e)', () => {
       .post(`${BASE}/me/addresses`)
       .set(bearer(token))
       .send({
-        addressText: 'Main Road, Dhangadhi',
+        addressText: 'Main Road, Kathmandu',
         latitude: 28.687,
         longitude: 80.589,
         ...overrides,
@@ -182,7 +182,7 @@ describeDb('users and addresses (e2e)', () => {
                              citizenship_no_enc, citizenship_no_hash,
                              license_no_enc, license_no_hash, license_expiry,
                              vehicle_type, vehicle_number, kyc_status)
-         VALUES ($1, 'Dhangadhi', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
+         VALUES ($1, 'Kathmandu', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
                  $2, $3, $4, $5, current_date + 365, 'motorcycle', $6, 'approved')
          RETURNING id`,
         [
@@ -397,7 +397,7 @@ describeDb('users and addresses (e2e)', () => {
 
     const second = await createAddress(customer.accessToken, {
       label: 'Work',
-      addressText: 'Attariya Road',
+      addressText: 'Baneshwor Road',
       latitude: 28.7,
       longitude: 80.6,
     });

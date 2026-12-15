@@ -13,7 +13,7 @@ api image as the single `RUN_JOBS` worker), PostgreSQL 16 with
 PostGIS/citext/pg_trgm, Redis 7 with `noeviction` + AOF
 (`docs/runbooks/redis-jobs.md` §2), TLS on three hostnames, and
 forward-only migrations as the owner role. Pilot scale is one store
-in Dhangadhi, cash-on-delivery first; the whole Redis keyspace
+in Kathmandu, cash-on-delivery first; the whole Redis keyspace
 measured ~2 MB in T11.02 and the database is small. The scarce
 resources are money and operator attention, not CPU.
 
@@ -32,7 +32,7 @@ cost.** Two structural facts drive the choice:
    matters more than who operates it.
 
 Latency figures below are planning estimates for Nepal (Kathmandu /
-Dhangadhi) to each region, to be measured from a Nepali connection
+Kathmandu) to each region, to be measured from a Nepali connection
 before signup — routing in Nepal varies by ISP. Prices are
 list-price estimates gathered 2026-12-14 and **must be verified at
 signup**; several providers repriced during 2026.

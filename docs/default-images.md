@@ -62,7 +62,7 @@ the starting point, not the destination.
 
 ## Seeded showcase
 
-The demo seed's **Fresh Tarkari Dhangadhi** is the complete showcase
+The demo seed's **Fresh Tarkari Thamel** is the complete showcase
 store: logo + banner defaults and 24 products, every one with its
 system image. The eight platform categories carry their category
 defaults in fresh databases (reference seed), existing databases

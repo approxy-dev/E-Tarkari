@@ -58,7 +58,7 @@
  *
  * Database connection mirrors scripts/db.mjs: PGHOST/PGPORT,
  * PGDATABASE (or LOAD_DATABASE), DB_APP_USER/DB_APP_PASSWORD.
- * The fixture pin is Pokhara, away from the Dhangadhi demo riders,
+ * The fixture pin is Pokhara, away from the Kathmandu demo riders,
  * so dispatch candidates are only this run's riders.
  */
 import { spawnSync } from 'node:child_process';

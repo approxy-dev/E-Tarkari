@@ -23,13 +23,13 @@ SELECT pg_temp.chk('D1 all eight platform categories carry their system default 
 
 SELECT pg_temp.chk('D2 showcase store has logo + banner defaults',
   EXISTS (SELECT 1 FROM stores
-           WHERE slug = 'fresh-tarkari-dhangadhi'
+           WHERE slug = 'fresh-tarkari-thamel'
              AND logo_url = '/api/v1/default-images/store/store-logo.webp'
              AND banner_url = '/api/v1/default-images/store/store-banner.webp'));
 
 SELECT pg_temp.chk('D3 showcase store has 24 imaged products',
   (SELECT count(*) FROM products p JOIN stores s ON s.id = p.store_id
-    WHERE s.slug = 'fresh-tarkari-dhangadhi'
+    WHERE s.slug = 'fresh-tarkari-thamel'
       AND p.image_url LIKE '/api/v1/default-images/products/%.webp') = 24);
 
 SELECT CASE WHEN ok THEN 'PASS ' ELSE 'FAIL ' END || name

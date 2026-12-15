@@ -97,7 +97,7 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
       addressId: null,
       recipientName: 'Asha',
       recipientPhone: '+9779812345678',
-      addressText: 'Dhangadhi',
+      addressText: 'Kathmandu',
       instructions: null,
       latitude: 28.7,
       longitude: 80.58,

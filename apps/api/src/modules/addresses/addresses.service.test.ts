@@ -29,7 +29,7 @@ function addressRow(overrides: Partial<AddressRow> = {}): AddressRow {
     recipient_phone: null,
     address_text: 'Main Road',
     landmark: null,
-    district: 'Kailali',
+    district: 'Kathmandu',
     municipality: null,
     ward_no: 1,
     tole: null,

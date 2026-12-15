@@ -61,7 +61,7 @@ D2→0008 (+0005), D3→0009, D4→0010, D5→0011, D6→0006 (Argon2id), D7→0
 | [observability](runbooks/observability.md)     | Sentry, alert bridge, log shipping, uptime monitors                                  |
 | [data-protection](runbooks/data-protection.md) | Backup/PITR, retention, deletion, admin handover                                     |
 | [incident](runbooks/incident.md)               | Severity, levers, per-failure playbooks, comms templates                             |
-| [pilot](runbooks/pilot.md)                     | Dhangadhi one-store pilot, money cadence, go/no-go checklist + sign-off              |
+| [pilot](runbooks/pilot.md)                     | Kathmandu one-store pilot, money cadence, go/no-go checklist + sign-off              |
 
 ## Adding a decision
 

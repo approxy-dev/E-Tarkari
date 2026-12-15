@@ -140,19 +140,19 @@ describe('buildSitemapEntries', () => {
 
   it('adds store and category landings in both locales, deduped and encoded', () => {
     const entries = buildSitemapEntries({
-      storeSlugs: ['dhangadhi-fresh', 'dhangadhi-fresh', ''],
+      storeSlugs: ['kathmandu-fresh', 'kathmandu-fresh', ''],
       categoryIds: ['cat-1'],
       origin: 'https://etarkari.example',
     });
     const urls = entries.map((entry) => entry.url);
-    expect(urls).toContain('https://etarkari.example/en/stores/dhangadhi-fresh');
-    expect(urls).toContain('https://etarkari.example/ne/stores/dhangadhi-fresh');
+    expect(urls).toContain('https://etarkari.example/en/stores/kathmandu-fresh');
+    expect(urls).toContain('https://etarkari.example/ne/stores/kathmandu-fresh');
     expect(urls).toContain('https://etarkari.example/en/stores?category=cat-1');
     expect(urls).toContain('https://etarkari.example/ne/stores?category=cat-1');
-    expect(urls.filter((url) => url.includes('dhangadhi-fresh'))).toHaveLength(2);
-    const store = entries.find((entry) => entry.url.endsWith('/en/stores/dhangadhi-fresh'));
+    expect(urls.filter((url) => url.includes('kathmandu-fresh'))).toHaveLength(2);
+    const store = entries.find((entry) => entry.url.endsWith('/en/stores/kathmandu-fresh'));
     expect(store?.alternates?.languages?.ne).toBe(
-      'https://etarkari.example/ne/stores/dhangadhi-fresh',
+      'https://etarkari.example/ne/stores/kathmandu-fresh',
     );
   });
 

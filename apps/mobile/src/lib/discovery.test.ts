@@ -149,10 +149,10 @@ describe('location presets and manual pin', () => {
     for (const preset of CITY_PRESETS) {
       expect(parseManualPin(String(preset.latitude), String(preset.longitude), '')).not.toBeNull();
     }
-    expect(presetLocation(CITY_PRESETS[0]!, 'Dhangadhi')).toEqual({
-      latitude: 28.6833,
-      longitude: 80.6,
-      label: 'Dhangadhi',
+    expect(presetLocation(CITY_PRESETS[0]!, 'Kathmandu')).toEqual({
+      latitude: 27.7172,
+      longitude: 85.324,
+      label: 'Kathmandu',
       source: 'preset',
     });
   });

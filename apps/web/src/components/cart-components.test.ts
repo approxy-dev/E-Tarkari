@@ -144,7 +144,7 @@ describe('cart components (SSR)', () => {
     expect(en).toContain('Delivery address'.length > 0 ? 'Address' : '');
     expect(en).toContain('Map pin');
     expect(en).toContain('Use my location');
-    expect(en).toContain('Dhangadhi');
+    expect(en).toContain('Kathmandu');
     expect(en).toContain('Latitude');
     expect(en).toContain('Save address');
     const ne = render('ne', createElement(AddressForm, { onSaved: () => undefined }));

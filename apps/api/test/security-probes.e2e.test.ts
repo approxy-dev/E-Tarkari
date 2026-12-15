@@ -104,7 +104,7 @@ describeDb('security probes (T11.10 e2e)', () => {
     const suffix = randomUUID().slice(0, 8);
     await helper.query(
       `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text, location)
-       VALUES ($1, $2, 'पसल', $3, $4, 'Dhangadhi',
+       VALUES ($1, $2, 'पसल', $3, $4, 'Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)`,
       [ownerId, `Probe Upload ${suffix}`, `probe-upload-${suffix}`, uniquePhone()],
     );
@@ -329,7 +329,7 @@ describeDb('security probes (T11.10 e2e)', () => {
       const rows = await helper.query<{ id: string }>(
         `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text, location,
                              status, is_open, max_delivery_distance_m)
-         VALUES ($1, $2, 'पसल', $3, $4, 'Dhangadhi',
+         VALUES ($1, $2, 'पसल', $3, $4, 'Kathmandu',
                  ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography, 'approved', true, 5000)
          RETURNING id`,
         [ownerId, `Probe ${token} ${suffix}`, `${token}-${suffix}`, uniquePhone()],
@@ -366,7 +366,7 @@ describeDb('security probes (T11.10 e2e)', () => {
         `INSERT INTO riders (user_id, address_text, home_location, citizenship_no_enc,
                              citizenship_no_hash, license_no_enc, license_no_hash, license_expiry,
                              vehicle_type, vehicle_number, kyc_status, status, current_location, location_updated_at)
-         VALUES ($1, 'Dhangadhi', ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
+         VALUES ($1, 'Kathmandu', ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                  $2, $3, $4, $5, '2030-01-15', 'motorcycle', $6, 'approved', 'online',
                  ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography, now())
          RETURNING id`,
@@ -404,7 +404,7 @@ describeDb('security probes (T11.10 e2e)', () => {
       const order = await client.query<{ id: string }>(
         `INSERT INTO orders (store_id, customer_id, status, recipient_name, recipient_phone,
                              delivery_address_text, delivery_location)
-         VALUES ($1, $2, 'pending', 'Probe Customer', $3, 'Dhangadhi',
+         VALUES ($1, $2, 'pending', 'Probe Customer', $3, 'Kathmandu',
                  ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)
          RETURNING id`,
         [storeA, customer.id, uniquePhone()],

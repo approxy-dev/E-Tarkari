@@ -38,7 +38,7 @@ CREATE FUNCTION pg_temp.onhand(pid bigint) RETURNS numeric AS $$ SELECT quantity
 
 -- place an order the way the API will: order row, ONE multi-row items insert, optional coupon redemption
 CREATE FUNCTION pg_temp.mkorder(p_id uuid, p_items jsonb, p_cust uuid DEFAULT pg_temp.u(11), p_store uuid DEFAULT pg_temp.u(1001),
-  p_loc geography DEFAULT pg_temp.pt(80.5990, 28.6870), p_method payment_method DEFAULT 'cod', p_offer uuid DEFAULT NULL,
+  p_loc geography DEFAULT pg_temp.pt(85.3220, 27.7170), p_method payment_method DEFAULT 'cod', p_offer uuid DEFAULT NULL,
   p_disc numeric DEFAULT 0, p_ddisc numeric DEFAULT 0, p_sched timestamptz DEFAULT NULL, p_fee numeric DEFAULT 0) RETURNS void AS $$
 BEGIN
   INSERT INTO orders(id, store_id, customer_id, recipient_name, recipient_phone, delivery_address_text, delivery_location,
@@ -96,13 +96,15 @@ SELECT pg_temp.err('B4 insufficient stock', $q$SELECT pg_temp.mkorder(pg_temp.u(
 UPDATE product_variants SET is_active = false WHERE id = pg_temp.u(3010);
 SELECT pg_temp.err('B5 inactive variant', $q$SELECT pg_temp.mkorder(pg_temp.u(5105), pg_temp.it(3010,1))$q$, 'not available');
 UPDATE product_variants SET is_active = true WHERE id = pg_temp.u(3010);
+DELETE FROM delivery_zones WHERE store_id = pg_temp.u(1002);
+DELETE FROM delivery_fee_tiers WHERE store_id = pg_temp.u(1002);
 SELECT pg_temp.err('B6 store without fee tiers = not serviceable', $q$SELECT pg_temp.mkorder(pg_temp.u(5106), pg_temp.it(3001,1), p_store => pg_temp.u(1002))$q$, 'no_fee_tier');
 INSERT INTO delivery_fee_tiers(store_id, up_to_distance_m, fee) VALUES (pg_temp.u(1002), 5000, 40);
-SELECT pg_temp.err('B7 item from another store', $q$SELECT pg_temp.mkorder(pg_temp.u(5107), pg_temp.it(3001,1), p_store => pg_temp.u(1002), p_loc => pg_temp.pt(80.6010,28.7010))$q$, 'different store');
+SELECT pg_temp.err('B7 item from another store', $q$SELECT pg_temp.mkorder(pg_temp.u(5107), pg_temp.it(3001,1), p_store => pg_temp.u(1002), p_loc => pg_temp.pt(85.3360,27.6940))$q$, 'different store');
 UPDATE stores SET is_open = false WHERE id = pg_temp.u(1001);
 SELECT pg_temp.err('B8 closed store', $q$SELECT pg_temp.mkorder(pg_temp.u(5108), pg_temp.it(3001,1))$q$, 'closed');
 UPDATE stores SET is_open = true WHERE id = pg_temp.u(1001);
-SELECT pg_temp.err('B9 400 km away (Dhangadhi -> Kathmandu)', $q$SELECT pg_temp.mkorder(pg_temp.u(5109), pg_temp.it(3001,1), p_loc => pg_temp.pt(85.32,27.71))$q$, 'out_of_range');
+SELECT pg_temp.err('B9 far away (Kathmandu -> Pokhara)', $q$SELECT pg_temp.mkorder(pg_temp.u(5109), pg_temp.it(3001,1), p_loc => pg_temp.pt(83.9856,28.2096))$q$, 'out_of_range');
 SELECT pg_temp.err('B10 suspended customer', $q$SELECT pg_temp.mkorder(pg_temp.u(5110), pg_temp.it(3001,1), p_cust => pg_temp.u(14))$q$, 'not active');
 SELECT pg_temp.err('B11 scheduled in the past', $q$SELECT pg_temp.mkorder(pg_temp.u(5111), pg_temp.it(3001,1), p_sched => now() - interval '1 hour')$q$, 'future');
 UPDATE stores SET min_order_amount = 500 WHERE id = pg_temp.u(1001);
@@ -206,7 +208,7 @@ SELECT pg_temp.chk('E18 v_rider_cod_daily has today', (SELECT cod_collected FROM
 SELECT pg_temp.mkorder(pg_temp.u(5302), pg_temp.it(3001,10), p_ddisc => 30);
 SELECT pg_temp.chk('E19 free delivery justified by threshold (>= 1000): total = 1000', (SELECT total = 1000 AND delivery_fee = 30 FROM orders WHERE id=pg_temp.u(5302)));
 SELECT pg_temp.go(pg_temp.u(5302), 'delivered', pg_temp.u(121));
-SELECT pg_temp.chk('E20 rider 1 (100%) still earns the gross fee 30 on a free-delivery order (old bug: 0)', (SELECT rider_fee = 30 FROM orders WHERE id=pg_temp.u(5302)));
+SELECT pg_temp.chk('E20 rider 1 (85% + Rs 15) still earns on the gross fee 30 on a free-delivery order (old bug: 0)', (SELECT rider_fee = 40.50 FROM orders WHERE id=pg_temp.u(5302)));
 
 -- fixed coupon vs re-weighed subtotal (used to block packing)
 INSERT INTO offers(id, scope, created_by, code, title_en, title_ne, discount_type, discount_value, starts_at, ends_at)
@@ -352,8 +354,8 @@ SELECT pg_temp.err('K14 delivered order: total cannot be edited afterwards', $q$
 SELECT pg_temp.err('L1 product needs a Nepali name', $q$INSERT INTO products(store_id, name_en, base_unit) VALUES (pg_temp.u(1001), 'Carrot', 'kg')$q$, 'name_ne');
 SELECT pg_temp.err('L2 store needs a Nepali name', $q$INSERT INTO stores(owner_id, name_en, slug, phone, address_text, location) VALUES (pg_temp.u(2), 'Z', 'z', '+9779800000008', 'x', pg_temp.pt(80.6,28.7))$q$, 'name_ne');
 SELECT pg_temp.err('L3 offer needs a Nepali title', $q$INSERT INTO offers(scope, created_by, title_en, discount_type, discount_value, starts_at, ends_at) VALUES ('platform', pg_temp.u(1), 'x', 'fixed_amount', 5, now(), now() + interval '1 day')$q$, 'title_ne');
-SELECT pg_temp.chk('L4 romanized search finds Nepali products ("golbheda" -> Tomato)', (SELECT count(*) FROM products WHERE search_keywords ILIKE '%golbheda%') = 1);
-SELECT pg_temp.chk('L5 Nepali name search (trigram) works', (SELECT count(*) FROM products WHERE name_ne ILIKE '%गोलभे%') = 1);
+SELECT pg_temp.chk('L4 romanized search finds Nepali products ("golbheda" -> Tomato)', (SELECT count(*) FROM products WHERE search_keywords ILIKE '%golbheda%') = 4);
+SELECT pg_temp.chk('L5 Nepali name search (trigram) works', (SELECT count(*) FROM products WHERE name_ne ILIKE '%गोलभे%') = 4);
 SELECT pg_temp.chk('L6 platform settings seeded', (SELECT count(*) FROM platform_settings) >= 8 AND setting_num('weight_tolerance_pct', 0) = 5);
 SELECT pg_temp.err('L7 orders cannot be deleted', $q$DELETE FROM orders WHERE id = pg_temp.u(5001)$q$, 'cannot be deleted');
 SELECT pg_temp.err('L8 order total cannot be forced', $q$UPDATE orders SET status = 'delivered' WHERE id = pg_temp.u(5001)$q$, 'Invalid order transition');

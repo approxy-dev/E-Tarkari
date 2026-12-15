@@ -98,5 +98,5 @@ export const slugSchema = z
       'URL slug: lowercase letters, digits and single hyphens, 3–80 characters. ' +
       'Omit to derive one from `nameEn` (a numeric suffix is added when taken); ' +
       'an explicit slug that is taken is 409 `SLUG_TAKEN`.',
-    example: 'fresh-tarkari-dhangadhi',
+    example: 'fresh-tarkari-thamel',
   });

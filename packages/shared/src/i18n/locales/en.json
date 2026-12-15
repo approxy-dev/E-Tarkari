@@ -500,8 +500,8 @@
       "enterManually": "Enter coordinates manually",
       "latitude": "Latitude",
       "longitude": "Longitude",
-      "latitudePlaceholder": "e.g. 28.6870",
-      "longitudePlaceholder": "e.g. 80.5890",
+      "latitudePlaceholder": "e.g. 27.7154",
+      "longitudePlaceholder": "e.g. 85.3123",
       "labelOptional": "Label (optional)",
       "labelPlaceholder": "e.g. Home",
       "setLocation": "Set location",
@@ -514,8 +514,11 @@
       "outsideNepal": "That location is outside Nepal, where E-Tarkari delivers. Pick an area below or enter coordinates inside Nepal.",
       "invalidCoordinates": "Enter a latitude and longitude inside Nepal (latitude 26.3–30.5, longitude 80–88.3).",
       "areas": {
-        "dhangadhi": "Dhangadhi",
-        "attariya": "Attariya",
+        "thamel": "Thamel",
+        "baneshwor": "Baneshwor",
+        "koteshwor": "Koteshwor",
+        "balaju": "Balaju",
+        "kalanki": "Kalanki",
         "kathmandu": "Kathmandu",
         "pokhara": "Pokhara"
       }
@@ -1643,7 +1646,7 @@
         "dharan": "Dharan",
         "hetauda": "Hetauda",
         "nepalgunj": "Nepalgunj",
-        "dhangadhi": "Dhangadhi"
+        "janakpur": "Janakpur"
       }
     },
     "catalog": {
@@ -3454,7 +3457,7 @@
     "riderOnboardingIntro": "Tell us about yourself and your vehicle, then add your documents. Your application is reviewed before you can go online.",
     "riderPersonalTitle": "Your details",
     "riderAddressLabel": "Home address",
-    "riderAddressPlaceholder": "e.g. Dhangadhi-2, near the bus park",
+    "riderAddressPlaceholder": "e.g. Thamel, near Thamel Chowk",
     "riderHomePinTitle": "Home location",
     "riderHomePinHint": "Pick the area you live in, use GPS, or enter coordinates. This is your home pin, not your live location.",
     "riderCitizenshipLabel": "Citizenship number",

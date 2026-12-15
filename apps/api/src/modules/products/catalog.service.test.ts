@@ -29,7 +29,7 @@ function catalogRow(overrides: Partial<CatalogRow> = {}): CatalogRow {
     extra_images: ['product_image/tomato-2.png', 'https://example.com/legacy.png', 42],
     base_unit: 'kg',
     is_organic: false,
-    origin: 'Kailali',
+    origin: 'Kathmandu',
     sort_order: 1,
     in_stock: true,
     min_variant_price: '55.00',

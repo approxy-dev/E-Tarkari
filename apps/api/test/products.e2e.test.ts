@@ -129,7 +129,7 @@ describeDb('products (e2e)', () => {
       nameEn: `Product Pasal ${RUN} ${randomUUID().slice(0, 8)}`,
       nameNe: 'तरकारी पसल',
       phone: freshPhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: 28.687,
       longitude: 80.589,
     });
@@ -310,7 +310,7 @@ describeDb('products (e2e)', () => {
       searchKeywords: 'golbheda tamatar',
       descriptionEn: 'Desi tomato',
       isOrganic: true,
-      origin: 'Kailali',
+      origin: 'Kathmandu',
       shelfLifeDays: 5,
       attributes: { grade: 'A' },
     });

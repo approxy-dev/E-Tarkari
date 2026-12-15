@@ -120,7 +120,7 @@ describeDb('admin stores (e2e)', () => {
       nameEn: `Admin Pasal ${randomUUID().slice(0, 8)}`,
       nameNe: 'तरकारी पसल',
       phone: freshPhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: STORE_LAT,
       longitude: STORE_LNG,
     });

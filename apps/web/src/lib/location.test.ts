@@ -7,8 +7,8 @@ import {
   type LocationStorage,
 } from './location';
 
-// Dhangadhi-ish pin, inside Nepal bounds.
-const PIN = { lat: 28.7, lng: 80.59, label: 'Dhangadhi' };
+// Kathmandu-ish pin, inside Nepal bounds.
+const PIN = { lat: 28.7, lng: 80.59, label: 'Kathmandu' };
 
 function memoryStorage(): LocationStorage & { map: Map<string, string> } {
   const map = new Map<string, string>();

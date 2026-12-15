@@ -182,7 +182,7 @@ describeDb('reports (e2e)', () => {
       `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text,
                            location, status, is_open, min_order_amount,
                            max_delivery_distance_m, commission_rate)
-       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
+       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                'approved', true, 0, 5000, $5)
        RETURNING id`,
@@ -233,7 +233,7 @@ describeDb('reports (e2e)', () => {
         `INSERT INTO orders (store_id, customer_id, recipient_name, recipient_phone,
                              delivery_address_text, delivery_location, payment_method,
                              payment_status)
-         VALUES ($1, $2, 'Test User', $3, 'Main Road, Dhangadhi',
+         VALUES ($1, $2, 'Test User', $3, 'Main Road, Kathmandu',
                  ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                  'cod', 'pending')
          RETURNING id`,
@@ -332,7 +332,7 @@ describeDb('reports (e2e)', () => {
                            license_no_enc, license_no_hash, license_expiry,
                            vehicle_type, vehicle_number, kyc_status, status,
                            rider_commission_rate, per_delivery_bonus)
-       VALUES ($1, 'Dhangadhi', ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
+       VALUES ($1, 'Kathmandu', ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                $2, $3, $4, $5, '2030-01-15', 'motorcycle', $6, 'approved',
                'offline', 80, 0)
        RETURNING id`,

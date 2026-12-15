@@ -19,7 +19,7 @@ observability, bilingual legal drafts + Nepali QA audit, data
 protection/retention/incident runbooks, load smoke
 (`pnpm smoke:load`), a security pass with regression probes, a
 production reference seed (`pnpm db:seed-reference` — categories/
-settings only, refuses demo data), and the Dhangadhi pilot
+settings only, refuses demo data), and the Kathmandu pilot
 runbook with the consolidated go/no-go checklist
 (`docs/runbooks/pilot.md`).
 

@@ -44,11 +44,10 @@ export interface CityPreset {
 
 /**
  * The admin console's twelve city presets (T9.02), reused verbatim so
- * both apps pin the same city centres. Dhangadhi first: it is the
+ * both apps pin the same city centres. Kathmandu first: it is the
  * pilot area (the seeded stores sit there), as on web.
  */
 export const CITY_PRESETS: readonly CityPreset[] = [
-  { id: 'dhangadhi', latitude: 28.6833, longitude: 80.6 },
   { id: 'kathmandu', latitude: 27.7172, longitude: 85.324 },
   { id: 'lalitpur', latitude: 27.6644, longitude: 85.3188 },
   { id: 'bhaktapur', latitude: 27.671, longitude: 85.4298 },
@@ -60,6 +59,7 @@ export const CITY_PRESETS: readonly CityPreset[] = [
   { id: 'dharan', latitude: 26.8124, longitude: 87.2834 },
   { id: 'hetauda', latitude: 27.4284, longitude: 85.0322 },
   { id: 'nepalgunj', latitude: 28.05, longitude: 81.6167 },
+  { id: 'janakpur', latitude: 26.7288, longitude: 85.9264 },
 ] as const;
 
 export function presetLocation(preset: CityPreset, label: string): ChosenLocation {

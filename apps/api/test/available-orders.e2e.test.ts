@@ -40,7 +40,7 @@ import {
  *     claiming an order you hold an open offer on accepts it.
  *
  * Fixtures sit in Pokhara, away from the Kathmandu dispatch
- * suite and the Dhangadhi pin other suites leave riders on, so
+ * suite and the Kathmandu pin other suites leave riders on, so
  * candidates are only this file's riders. Riders are kept
  * offline while an order becomes ready when the scenario needs
  * no push offers, then brought online to pull. Skips cleanly

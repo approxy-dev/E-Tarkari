@@ -53,7 +53,7 @@ SELECT set_config('app.user_id', '00000000-0000-4000-8000-000000000011', false);
 -- fail on the fixed order id below.
 INSERT INTO orders(id, store_id, customer_id, recipient_name, recipient_phone, delivery_address_text, delivery_location)
 VALUES ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000001001', '00000000-0000-4000-8000-000000000011',
-        'R', '+9779810000011', 'x', ST_SetSRID(ST_MakePoint(80.5990, 28.6870), 4326)::geography);
+        'R', '+9779810000011', 'x', ST_SetSRID(ST_MakePoint(85.3200, 27.7170), 4326)::geography);
 INSERT INTO order_items(order_id, variant_id, quantity) VALUES
  ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000003001', 2),
  ('00000000-0000-4000-8000-00000000e001', '00000000-0000-4000-8000-000000003008', 1);

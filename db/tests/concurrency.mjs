@@ -24,7 +24,7 @@ import path from 'node:path';
 const STORE = '00000000-0000-4000-8000-000000001001';
 const C1 = '00000000-0000-4000-8000-000000000011';
 const C2 = '00000000-0000-4000-8000-000000000012';
-const PT = 'ST_SetSRID(ST_MakePoint(80.5990,28.6870),4326)::geography';
+const PT = 'ST_SetSRID(ST_MakePoint(85.3220,27.7170),4326)::geography';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

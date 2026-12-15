@@ -127,7 +127,7 @@ INSERT INTO stores(id, owner_id, name_en, name_ne, slug, phone, email,
 VALUES (pg_temp.u(17101), pg_temp.u(17002), 'Anon Store', 'Anon Store',
         'anon-store-17001', '+9779800017101', 'anon-store@example.com',
         'Secret Lane 1', 'REG-17001',
-        ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography, 'approved');
+        ST_SetSRID(ST_MakePoint(85.3123, 27.7154), 4326)::geography, 'approved');
 UPDATE stores SET status = 'closed' WHERE id = pg_temp.u(17101);
 SELECT pg_temp.chk('A3 stores audit payloads redact phone, email, address, registration, pin',
   (SELECT count(*) FROM audit_logs

@@ -38,9 +38,9 @@ function banner(overrides: Partial<PublicBanner>): PublicBanner {
 function store(overrides: Partial<PublicStore>): PublicStore {
   return {
     id: STORE_ID,
-    slug: 'fresh-tarkari-dhangadhi',
-    nameEn: 'Fresh Tarkari Dhangadhi',
-    nameNe: 'फ्रेस तरकारी धनगढी',
+    slug: 'fresh-tarkari-thamel',
+    nameEn: 'Fresh Tarkari Thamel',
+    nameNe: 'फ्रेस तरकारी ठमेल',
     logoUrl: null,
     ratingAvg: '4.50',
     ratingCount: 12,
@@ -48,9 +48,9 @@ function store(overrides: Partial<PublicStore>): PublicStore {
     openNow: true,
     minOrderAmount: '200.00',
     freeDeliveryAbove: null,
-    addressText: 'Main Road, Dhangadhi',
-    district: 'Kailali',
-    municipality: 'Dhangadhi',
+    addressText: 'Main Road, Kathmandu',
+    district: 'Kathmandu',
+    municipality: 'Kathmandu',
     wardNo: 1,
     distanceM: 850,
     fee: '30.00',
@@ -151,7 +151,7 @@ describe('buildStoresQuery / parseStoresSearchParams', () => {
     });
     expect(
       buildStoresQuery({
-        location: { lat: 28.687, lng: 80.589, label: 'Dhangadhi' },
+        location: { lat: 28.687, lng: 80.589, label: 'Kathmandu' },
         query: ' fresh ',
         categoryId: CATEGORY_ID,
         cursor: 'abc',
@@ -202,7 +202,7 @@ describe('storeCardMeta', () => {
 
   it('serviceable open store: fee, min order, rating, distance, verdict', () => {
     const meta = storeCardMeta(store({ freeDeliveryAbove: '500.00' }), 'en', en, true);
-    expect(meta.name).toBe('Fresh Tarkari Dhangadhi');
+    expect(meta.name).toBe('Fresh Tarkari Thamel');
     expect(meta.statusLabel).toBe('Open now');
     expect(meta.verdict).toBe('Delivers to your location');
     expect(meta.feeLabel).toBe('Delivery Rs 30');
@@ -238,7 +238,7 @@ describe('storeCardMeta', () => {
       ne,
       false,
     );
-    expect(meta.name).toBe('फ्रेस तरकारी धनगढी');
+    expect(meta.name).toBe('फ्रेस तरकारी ठमेल');
     expect(meta.verdict).toBeNull();
     expect(meta.feeLabel).toContain('स्थान सेट');
     expect(meta.distanceLabel).toBeNull();

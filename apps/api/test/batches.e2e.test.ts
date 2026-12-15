@@ -141,7 +141,7 @@ describeDb('stock batches (e2e)', () => {
       nameEn: `Batch Pasal ${RUN} ${randomUUID().slice(0, 8)}`,
       nameNe: 'तरकारी पसल',
       phone: freshPhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: 28.687,
       longitude: 80.589,
     });

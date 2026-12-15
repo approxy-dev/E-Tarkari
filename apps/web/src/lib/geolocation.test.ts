@@ -19,7 +19,7 @@ function fakeGeolocation(
 }
 
 describe('requestCurrentPosition', () => {
-  it('accepts a fix inside Nepal (the Dhangadhi pin)', async () => {
+  it('accepts a fix inside Nepal (the Kathmandu pin)', async () => {
     await expect(
       requestCurrentPosition(fakeGeolocation({ coords: { latitude: 28.687, longitude: 80.589 } })),
     ).resolves.toEqual({ ok: true, lat: 28.687, lng: 80.589 });
@@ -83,8 +83,8 @@ describe('parseManualPin', () => {
 });
 
 describe('AREA_PRESETS', () => {
-  it('every preset is a valid Nepal pin, Dhangadhi first (pilot)', () => {
-    expect(AREA_PRESETS[0]?.key).toBe('dhangadhi');
+  it('every preset is a valid Nepal pin, Thamel first (pilot)', () => {
+    expect(AREA_PRESETS[0]?.key).toBe('thamel');
     for (const preset of AREA_PRESETS) {
       expect(isInsideNepal(preset.lat, preset.lng), preset.key).toBe(true);
     }

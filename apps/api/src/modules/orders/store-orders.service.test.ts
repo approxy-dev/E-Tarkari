@@ -72,7 +72,7 @@ function detailRow(overrides: Partial<StoreOrderDetailRow> = {}): StoreOrderDeta
     delivery_address_id: '88888888-8888-4888-8888-888888888888',
     recipient_name: 'Test Customer',
     recipient_phone: '+9779812345678',
-    delivery_address_text: 'Main Road, Dhangadhi',
+    delivery_address_text: 'Main Road, Kathmandu',
     latitude: 28.687,
     longitude: 80.589,
     delivery_instructions: null,

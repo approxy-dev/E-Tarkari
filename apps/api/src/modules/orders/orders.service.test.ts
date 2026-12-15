@@ -219,7 +219,7 @@ function detailRow(overrides: Partial<OrderDetailRow> = {}): OrderDetailRow {
     offer_code: null,
     recipient_name: 'Test User',
     recipient_phone: '+9779812345678',
-    delivery_address_text: 'Main Road, Dhangadhi',
+    delivery_address_text: 'Main Road, Kathmandu',
     latitude: 28.687,
     longitude: 80.589,
     delivery_instructions: null,
@@ -324,7 +324,7 @@ function build(options: BuildOptions = {}) {
         ? {
             recipient_name: null,
             recipient_phone: null,
-            address_text: 'Main Road, Dhangadhi',
+            address_text: 'Main Road, Kathmandu',
             latitude: 28.687,
             longitude: 80.589,
           }
@@ -933,7 +933,7 @@ describe('customer order reads + cancel (T4.08)', () => {
       status: 'cancelled',
       cancellationReason: 'Changed my mind',
       subtotal: '200.00',
-      delivery: { addressText: 'Main Road, Dhangadhi', distanceM: 812 },
+      delivery: { addressText: 'Main Road, Kathmandu', distanceM: 812 },
     });
     expect(detail.items[0]).toMatchObject({ quantityFulfilled: null, lineTotal: '200.00' });
     expect(detail.statusHistory.map((entry) => entry.toStatus)).toEqual(['pending', 'cancelled']);

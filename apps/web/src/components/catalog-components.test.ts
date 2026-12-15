@@ -28,7 +28,7 @@ import type { Favorites } from './use-favorites';
 // markup tests mount no app router, so stub the navigation hook.
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
-  usePathname: () => '/en/stores/fresh-tarkari-dhangadhi',
+  usePathname: () => '/en/stores/fresh-tarkari-thamel',
 }));
 
 function render(locale: Locale, node: ReactNode): string {
@@ -76,7 +76,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     extraImageUrls: [],
     baseUnit: 'kg',
     isOrganic: true,
-    origin: 'Kailali',
+    origin: 'Kathmandu',
     inStock: true,
     minVariantPrice: '55.00',
     variants: [
@@ -127,7 +127,7 @@ function card(locale: Locale, overrides: Partial<CatalogProduct> = {}): string {
     createElement(ProductCard, {
       product: product(overrides),
       storeId: STORE_ID,
-      storeSlug: 'fresh-tarkari-dhangadhi',
+      storeSlug: 'fresh-tarkari-thamel',
       locale,
       favorites,
     }),
@@ -137,7 +137,7 @@ function card(locale: Locale, overrides: Partial<CatalogProduct> = {}): string {
 describe('ProductCard markup', () => {
   it('links to the nested product page with price, MRP strike, offer and controls (en)', () => {
     const html = card('en');
-    expect(html).toContain(`href="/en/stores/fresh-tarkari-dhangadhi/products/${PRODUCT_ID}"`);
+    expect(html).toContain(`href="/en/stores/fresh-tarkari-thamel/products/${PRODUCT_ID}"`);
     expect(html).toContain('Tomato');
     expect(html).toContain('Organic');
     expect(html).toContain('Rs 100');
@@ -164,7 +164,7 @@ describe('ProductCard markup', () => {
     expect(html).toContain('१०% छुट');
     expect(html).toContain('स्टकमा छ');
     expect(html).toContain('कार्टमा राख्नुहोस्');
-    expect(html).toContain(`href="/ne/stores/fresh-tarkari-dhangadhi/products/${PRODUCT_ID}"`);
+    expect(html).toContain(`href="/ne/stores/fresh-tarkari-thamel/products/${PRODUCT_ID}"`);
   });
 
   it('out-of-stock and low-stock states replace the stepper wording', () => {
@@ -218,7 +218,7 @@ describe('StoreCatalog markup', () => {
       'en',
       createElement(StoreCatalog, {
         storeId: STORE_ID,
-        storeSlug: 'fresh-tarkari-dhangadhi',
+        storeSlug: 'fresh-tarkari-thamel',
         initial: { items: [product()], nextCursor: null },
         initialError: null,
         initialQuery: 'golbheda',
@@ -251,7 +251,7 @@ describe('StoreCatalog markup', () => {
       'en',
       createElement(StoreCatalog, {
         storeId: STORE_ID,
-        storeSlug: 'fresh-tarkari-dhangadhi',
+        storeSlug: 'fresh-tarkari-thamel',
         initial: { items: [], nextCursor: null },
         initialError: null,
         initialQuery: 'zzzz',
@@ -267,19 +267,19 @@ describe('StoreCatalog markup', () => {
 
 const storeDetail: PublicStoreDetail = {
   id: STORE_ID,
-  slug: 'fresh-tarkari-dhangadhi',
-  nameEn: 'Fresh Tarkari Dhangadhi',
-  nameNe: 'फ्रेस तरकारी धनगढी',
+  slug: 'fresh-tarkari-thamel',
+  nameEn: 'Fresh Tarkari Thamel',
+  nameNe: 'फ्रेस तरकारी ठमेल',
   descriptionEn: 'Farm-fresh vegetables',
   descriptionNe: 'ताजा तरकारी',
   logoUrl: null,
   bannerUrl: null,
   phone: '+9779800000002',
   email: null,
-  addressText: 'Main Road, Dhangadhi',
-  addressTextNe: 'मुख्य सडक, धनगढी',
-  district: 'Kailali',
-  municipality: 'Dhangadhi Sub-Metropolitan City',
+  addressText: 'Main Road, Kathmandu',
+  addressTextNe: 'मुख्य सडक, काठमाडौं',
+  district: 'Kathmandu',
+  municipality: 'Kathmandu Metropolitan City',
   wardNo: 1,
   latitude: 28.687,
   longitude: 80.589,
@@ -309,8 +309,8 @@ const storeDetail: PublicStoreDetail = {
 describe('StoreHeader markup', () => {
   it('bilingual name, verdict, fee tiers, hours and rating (en)', () => {
     const html = render('en', createElement(StoreHeader, { store: storeDetail, locale: 'en' }));
-    expect(html).toContain('Fresh Tarkari Dhangadhi');
-    expect(html).toContain('फ्रेस तरकारी धनगढी');
+    expect(html).toContain('Fresh Tarkari Thamel');
+    expect(html).toContain('फ्रेस तरकारी ठमेल');
     expect(html).toContain('Open now');
     expect(html).toContain('Rated 4.5 from 12 reviews');
     expect(html).toContain('Min. order Rs 200');
@@ -330,7 +330,7 @@ describe('StoreHeader markup', () => {
         locale: 'ne',
       }),
     );
-    expect(html).toContain('फ्रेस तरकारी धनगढी');
+    expect(html).toContain('फ्रेस तरकारी ठमेल');
     expect(html).toContain('अहिले बन्द छ');
     expect(html).toContain('कार्टमा राख्न सक्नुहुन्छ');
   });

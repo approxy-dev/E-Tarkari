@@ -71,7 +71,7 @@ describe('AdminUserStatusBodySchema', () => {
 });
 
 describe('CreateAddressBodySchema', () => {
-  const valid = { addressText: 'Main Road, Dhangadhi', latitude: 28.687, longitude: 80.589 };
+  const valid = { addressText: 'Main Road, Kathmandu', latitude: 28.687, longitude: 80.589 };
 
   it('accepts a Nepal pin and normalizes the recipient phone', () => {
     expect(parse(CreateAddressBodySchema, { ...valid, recipientPhone: '09812345678' })).toEqual({

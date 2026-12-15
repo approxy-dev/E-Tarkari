@@ -91,7 +91,7 @@ describeDb('reorder + payment summary (e2e)', () => {
     const rows = await helper.query<{ id: string }>(
       `INSERT INTO addresses (user_id, label, recipient_name, recipient_phone,
                               address_text, location)
-       VALUES ($1, 'Home', 'Test User', $2, 'Main Road, Dhangadhi',
+       VALUES ($1, 'Home', 'Test User', $2, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)
        RETURNING id`,
       [id, uniquePhone()],
@@ -207,7 +207,7 @@ describeDb('reorder + payment summary (e2e)', () => {
                            citizenship_no_enc, citizenship_no_hash,
                            license_no_enc, license_no_hash, license_expiry,
                            vehicle_type, vehicle_number, kyc_status)
-       VALUES ($1, 'Dhangadhi', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
+       VALUES ($1, 'Kathmandu', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
                $2, $3, $4, $5, current_date + 365, 'motorcycle', $6, 'approved')
        RETURNING id`,
       [
@@ -225,7 +225,7 @@ describeDb('reorder + payment summary (e2e)', () => {
       `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text,
                            location, status, is_open, min_order_amount,
                            max_delivery_distance_m)
-       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
+       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                'approved', true, 200, 5000)
        RETURNING id`,

@@ -126,7 +126,7 @@ describeDb('product variants (e2e)', () => {
       nameEn: `Variant Pasal ${RUN} ${randomUUID().slice(0, 8)}`,
       nameNe: 'तरकारी पसल',
       phone: freshPhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: 28.687,
       longitude: 80.589,
     });

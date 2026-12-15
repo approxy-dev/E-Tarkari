@@ -127,7 +127,7 @@ describeDb('phase 4 exit smoke (e2e)', () => {
       `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text,
                            location, status, is_open, min_order_amount,
                            max_delivery_distance_m, rating_avg, rating_count)
-       VALUES ($1, $2, 'ताजा तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
+       VALUES ($1, $2, 'ताजा तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint($6, $5), 4326)::geography,
                'approved', true, 200, 5000, 4.50, 12)
        RETURNING id`,
@@ -217,7 +217,7 @@ describeDb('phase 4 exit smoke (e2e)', () => {
       label: 'Home',
       recipientName: 'Smoke Customer',
       recipientPhone: uniquePhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: LAT,
       longitude: LNG,
     });

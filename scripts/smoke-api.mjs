@@ -8,7 +8,7 @@
  *
  * Public checks always run: health, readiness, app config, categories,
  * banners, support info, and — when SMOKE_STORE_SLUG names a store (the
- * demo seed's is `fresh-tarkari-dhangadhi`) — the public store page and
+ * demo seed's is `fresh-tarkari-thamel`) — the public store page and
  * its catalog. That covers the Phase 3/4/7 public surface a client hits
  * before sign-in.
  *

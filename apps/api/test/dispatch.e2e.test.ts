@@ -43,7 +43,7 @@ import {
  *     refuses pending (`KYC_REQUIRED`), offline
  *     (`RIDER_OFFLINE`) and busy (`RIDER_BUSY`) riders.
  *
- * Fixtures sit in Kathmandu, away from the Dhangadhi pin the
+ * Fixtures sit in Kathmandu, away from the Kathmandu pin the
  * other suites leave online riders on, so dispatch candidates
  * are only this file's riders. Skips cleanly without
  * `etarkari_test`.

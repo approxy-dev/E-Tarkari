@@ -38,7 +38,7 @@ import {
  *     one 404, wrong role 403).
  *
  * Fixtures sit in Biratnagar, away from the Kathmandu dispatch,
- * Pokhara pull, Butwal delivery and Dhangadhi suites, so the
+ * Pokhara pull, Butwal delivery and Kathmandu suites, so the
  * only riders inside the 5 km dispatch radius are this file's.
  * The delivery pin is ~2 km north of the store and
  * `avg_prep_minutes` is 20, which pins the ETA ranges asserted

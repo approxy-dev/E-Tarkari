@@ -41,8 +41,9 @@ BEGIN
         OR phone IN ('+9779800000001', '+9779800000002', '+9779800000003')
   ) OR EXISTS (
     SELECT 1 FROM stores
-     WHERE slug IN ('fresh-tarkari-dhangadhi', 'green-basket',
-                    'pending-pasal-dhangadhi')
+     WHERE slug IN ('fresh-tarkari-thamel', 'green-basket-baneshwor',
+                    'fresh-tarkari-balaju', 'fresh-tarkari-kalanki',
+                    'pending-pasal-koteshwor')
   ) THEN
     RAISE EXCEPTION
       'reference seed refused: demo-seed users/stores are present; '

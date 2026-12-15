@@ -139,7 +139,7 @@ describeDb('order placement (e2e)', () => {
     const rows = await helper.query<{ id: string }>(
       `INSERT INTO addresses (user_id, label, recipient_name, recipient_phone,
                               address_text, location)
-       VALUES ($1, 'Home', $2, $3, 'Main Road, Dhangadhi',
+       VALUES ($1, 'Home', $2, $3, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography)
        RETURNING id`,
       [customerId, recipient.name, recipient.phone, point.lng, point.lat],
@@ -193,7 +193,7 @@ describeDb('order placement (e2e)', () => {
       `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text,
                            location, status, is_open, min_order_amount,
                            max_delivery_distance_m)
-       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
+       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                'approved', $5, $6, 5000)
        RETURNING id`,
@@ -371,7 +371,7 @@ describeDb('order placement (e2e)', () => {
       [order.id],
     );
     expect(rows[0].recipient_name).toBe('Test User');
-    expect(rows[0].delivery_address_text).toBe('Main Road, Dhangadhi');
+    expect(rows[0].delivery_address_text).toBe('Main Road, Kathmandu');
     expect(rows[0].status).toBe('pending');
     // Only the HMAC is stored, bound to this order.
     const expectedHash = createHmac('sha256', HMAC_KEY)

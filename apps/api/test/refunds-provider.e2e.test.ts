@@ -141,7 +141,7 @@ describeDb('provider refund processing with simulated adapter (e2e)', () => {
         `INSERT INTO orders (store_id, customer_id, recipient_name, recipient_phone,
                              delivery_address_text, delivery_location, payment_method,
                              payment_status)
-         VALUES ($1, $2, 'Test User', $3, 'Main Road, Dhangadhi',
+         VALUES ($1, $2, 'Test User', $3, 'Main Road, Kathmandu',
                  ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                  $4::payment_method, 'paid')
          RETURNING id`,
@@ -225,7 +225,7 @@ describeDb('provider refund processing with simulated adapter (e2e)', () => {
       `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text,
                            location, status, is_open, min_order_amount,
                            max_delivery_distance_m)
-       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
+       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                'approved', true, 200, 5000)
        RETURNING id`,

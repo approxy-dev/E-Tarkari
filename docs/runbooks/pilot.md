@@ -1,7 +1,7 @@
-# Runbook: Dhangadhi pilot — one store, real riders, go/no-go
+# Runbook: Kathmandu pilot — one store, real riders, go/no-go
 
 T11.10. The pilot is deliberately small: **one real store in
-Dhangadhi, a handful of riders, COD-first**, on the production
+Kathmandu, a handful of riders, COD-first**, on the production
 deployment (`deploy.md`). This runbook is the onboarding procedure,
 the operating cadence, the success/stop criteria, and the
 consolidated go/no-go checklist for every owner action Phase 11

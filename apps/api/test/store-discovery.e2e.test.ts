@@ -49,7 +49,7 @@ const describeDb = available ? describe : describe.skip;
 
 const BASE = '/api/v1';
 const CODE = '123456';
-/** Customer point: Dhangadhi. Fixture stores sit due north of it. */
+/** Customer point: Kathmandu. Fixture stores sit due north of it. */
 const POINT_LAT = 28.687;
 const POINT_LNG = 80.589;
 /** ~1 km of latitude. */
@@ -135,8 +135,8 @@ describeDb('store discovery (e2e)', () => {
                            district, municipality, ward_no, location, status, is_open,
                            min_order_amount, free_delivery_above, max_delivery_distance_m,
                            rating_avg, rating_count)
-       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
-               'Kailali', 'Dhangadhi', 1,
+       VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
+               'Kathmandu', 'Kathmandu', 1,
                ST_SetSRID(ST_MakePoint($6, $5), 4326)::geography, $7, $8,
                200, 1000, 5000, $9, $10)
        RETURNING id`,

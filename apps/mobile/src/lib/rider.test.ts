@@ -42,7 +42,7 @@ const TODAY = '2026-12-14';
 function profile(overrides: Partial<RiderProfile> = {}): RiderProfile {
   return {
     id: '11111111-1111-4111-8111-111111111111',
-    addressText: 'Dhangadhi-2',
+    addressText: 'Kathmandu-2',
     latitude: 28.6833,
     longitude: 80.6,
     citizenshipNumberMasked: '****1234',
@@ -79,7 +79,7 @@ function doc(
 
 function validForm(overrides: Partial<RiderFormValues> = {}): RiderFormValues {
   return {
-    addressText: '  Dhangadhi-2, near the bus park ',
+    addressText: '  Kathmandu-2, near the bus park ',
     latitude: '28.6833',
     longitude: '80.6',
     citizenshipNumber: '27-01-72-01234',
@@ -166,7 +166,7 @@ describe('create form judgement', () => {
     const judgement = judgeCreateRiderForm(validForm(), TODAY);
     expect(judgement.ok).toBe(true);
     expect(judgement.body).toEqual({
-      addressText: 'Dhangadhi-2, near the bus park',
+      addressText: 'Kathmandu-2, near the bus park',
       latitude: 28.6833,
       longitude: 80.6,
       citizenshipNumber: '27017201234',
@@ -251,10 +251,10 @@ describe('edit form judgement', () => {
 
   it('sends changed fields only; blank identity keeps the current number', () => {
     const current = profile();
-    const values = { ...riderFormFromProfile(current), addressText: 'Dhangadhi-5' };
+    const values = { ...riderFormFromProfile(current), addressText: 'Kathmandu-5' };
     const judgement = judgeEditRiderForm(values, current, TODAY);
     expect(judgement.ok).toBe(true);
-    expect(judgement.body).toEqual({ addressText: 'Dhangadhi-5' });
+    expect(judgement.body).toEqual({ addressText: 'Kathmandu-5' });
     expect(judgement.resetsKyc).toBe(false);
   });
 

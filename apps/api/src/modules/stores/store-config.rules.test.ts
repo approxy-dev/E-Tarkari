@@ -109,7 +109,7 @@ describe('validateWeek', () => {
   });
 });
 
-/** A ~2 km square around Dhangadhi (28.687, 80.589), counter-clockwise. */
+/** A ~2 km square around Kathmandu (28.687, 80.589), counter-clockwise. */
 const SQUARE_CCW: GeoJsonPolygon = {
   type: 'Polygon',
   coordinates: [

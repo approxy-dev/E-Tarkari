@@ -85,7 +85,7 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
       addressId: null,
       recipientName: 'Asha',
       recipientPhone: '+9779812345678',
-      addressText: 'Dhangadhi',
+      addressText: 'Kathmandu',
       instructions: null,
       latitude: 28.7,
       longitude: 80.58,
@@ -139,7 +139,7 @@ function tracking(): OrderTracking {
       longitude: 80.59,
       avgPrepMinutes: 20,
     },
-    delivery: { addressText: 'Dhangadhi', latitude: 28.7, longitude: 80.58 },
+    delivery: { addressText: 'Kathmandu', latitude: 28.7, longitude: 80.58 },
     rider: {
       firstName: 'Bikash',
       vehicleType: 'motorcycle',

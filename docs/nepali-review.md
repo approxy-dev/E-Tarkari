@@ -5,7 +5,7 @@ machine-written. The automated audit below proves objective
 properties (parity, placeholders, no untranslated leftovers,
 glossary consistency); it cannot judge whether a sentence reads
 naturally, uses the right register, or would confuse a customer in
-Dhangadhi. That judgement needs a native speaker. This packet is
+Kathmandu. That judgement needs a native speaker. This packet is
 everything that reviewer needs, in priority order, so the review
 can happen in sittings and merge incrementally. Roadmap §13
 T11.08 acceptance ("signed-off copy merged") stays open until the

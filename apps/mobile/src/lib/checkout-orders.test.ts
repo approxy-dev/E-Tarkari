@@ -580,8 +580,8 @@ describe('address form', () => {
       recipientPhone: '+9779812345678',
       addressText: 'Main road',
       landmark: 'Near school',
-      municipality: 'Dhangadhi',
-      district: 'Kailali',
+      municipality: 'Kathmandu',
+      district: 'Kathmandu',
       tole: 'Hasanpur',
       wardNo: 5,
       latitude: 28.6833,
@@ -593,7 +593,7 @@ describe('address form', () => {
     const values = addressFormValues(address);
     expect(values.wardNo).toBe('5');
     expect(judgeAddressForm(values).body).toMatchObject({ addressText: 'Main road' });
-    expect(addressSummary(address)).toBe('Main road, Hasanpur, Dhangadhi, Kailali');
+    expect(addressSummary(address)).toBe('Main road, Hasanpur, Kathmandu, Kathmandu');
     expect(defaultAddressId([address])).toBe('address-1');
     expect(defaultAddressId([])).toBeNull();
   });

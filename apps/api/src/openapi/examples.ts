@@ -69,8 +69,8 @@ function stringForName(name: string): string | undefined {
   if (lower.includes('description') || lower.includes('reason') || lower.includes('note')) {
     return 'Example text.';
   }
-  if (lower.includes('address') || lower.includes('landmark')) return 'Example address, Dhangadhi';
-  if (lower.includes('city')) return 'Dhangadhi';
+  if (lower.includes('address') || lower.includes('landmark')) return 'Example address, Kathmandu';
+  if (lower.includes('city')) return 'Kathmandu';
   if (lower.includes('code')) return 'EXAMPLE';
   if (lower === 'id' || lower.endsWith('id')) return PLACEHOLDER_UUID;
   // Timestamps and dates cross the wire as ISO strings without a

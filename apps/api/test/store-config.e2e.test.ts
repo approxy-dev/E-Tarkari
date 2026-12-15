@@ -49,7 +49,7 @@ const describeDb = available ? describe : describe.skip;
 const BASE = '/api/v1';
 const CODE = '123456';
 const PASSWORD = 'correct-horse-battery';
-/** Store pin: Dhangadhi. Quote points are due north of it. */
+/** Store pin: Kathmandu. Quote points are due north of it. */
 const STORE_LAT = 28.687;
 const STORE_LNG = 80.589;
 
@@ -183,7 +183,7 @@ describeDb('store config (e2e)', () => {
       nameEn: `Config Pasal ${randomUUID().slice(0, 8)}`,
       nameNe: 'तरकारी पसल',
       phone: freshPhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: STORE_LAT,
       longitude: STORE_LNG,
       minOrderAmount: '100',

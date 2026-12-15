@@ -74,7 +74,7 @@ function product(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
     extraImageUrls: [],
     baseUnit: 'kg',
     isOrganic: false,
-    origin: 'Kailali',
+    origin: 'Kathmandu',
     inStock: true,
     minVariantPrice: '55.00',
     variants: [variant()],
@@ -302,11 +302,11 @@ describe('catalog URL contract', () => {
   });
 
   it('canonical product path and UUID segment detection', () => {
-    expect(productPath('ne', 'fresh-tarkari-dhangadhi', PRODUCT_ID)).toBe(
-      `/ne/stores/fresh-tarkari-dhangadhi/products/${PRODUCT_ID}`,
+    expect(productPath('ne', 'fresh-tarkari-thamel', PRODUCT_ID)).toBe(
+      `/ne/stores/fresh-tarkari-thamel/products/${PRODUCT_ID}`,
     );
     expect(isUuidSegment(PRODUCT_ID)).toBe(true);
-    expect(isUuidSegment('fresh-tarkari-dhangadhi')).toBe(false);
+    expect(isUuidSegment('fresh-tarkari-thamel')).toBe(false);
   });
 });
 

@@ -246,7 +246,7 @@ describeDb('admin platform settings (e2e)', () => {
     const address = await helper.query<{ id: string }>(
       `INSERT INTO addresses (user_id, label, recipient_name, recipient_phone,
                               address_text, location)
-       VALUES ($1, 'Home', 'Settings Customer', $2, 'Main Road, Dhangadhi',
+       VALUES ($1, 'Home', 'Settings Customer', $2, 'Main Road, Kathmandu',
                ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography)
        RETURNING id`,
       [customerUser.id, uniquePhone()],

@@ -150,7 +150,7 @@ export const CITY_PRESETS: readonly CityPreset[] = [
   { id: 'dharan', latitude: 26.8124, longitude: 87.2834 },
   { id: 'hetauda', latitude: 27.4284, longitude: 85.0322 },
   { id: 'nepalgunj', latitude: 28.05, longitude: 81.6167 },
-  { id: 'dhangadhi', latitude: 28.6833, longitude: 80.6 },
+  { id: 'janakpur', latitude: 26.7288, longitude: 85.9264 },
 ] as const;
 
 /** Parses a typed coordinate (Devanagari digits accepted), or null. */

@@ -9,7 +9,7 @@ set -u
 PSQL=${PSQL:-"psql -d etarkari_scratch -q -tA"}
 D=$(mktemp -d); chmod a+rx "$D"
 STORE=00000000-0000-4000-8000-000000001001; C1=00000000-0000-4000-8000-000000000011; C2=00000000-0000-4000-8000-000000000012
-PT="ST_SetSRID(ST_MakePoint(80.5990,28.6870),4326)::geography"
+PT="ST_SetSRID(ST_MakePoint(85.3220,27.7170),4326)::geography"
 pass=0; fail=0
 say() { if [ "$1" = "$2" ]; then echo "PASS $3"; pass=$((pass+1)); else echo "FAIL $3 (got '$1', expected '$2')"; fail=$((fail+1)); fi; }
 q() { $PSQL -c "$1"; }

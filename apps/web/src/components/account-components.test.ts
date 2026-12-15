@@ -44,10 +44,10 @@ const address: Address = {
   label: 'Home',
   recipientName: 'Asha',
   recipientPhone: '+9779812345678',
-  addressText: 'Main road, Dhangadhi',
+  addressText: 'Main road, Kathmandu',
   landmark: 'Near the chowk',
-  district: 'Kailali',
-  municipality: 'Dhangadhi',
+  district: 'Kathmandu',
+  municipality: 'Kathmandu',
   wardNo: 1,
   tole: null,
   latitude: 28.687,
@@ -148,7 +148,7 @@ describe('address card', () => {
       }),
     );
     expect(html).toContain('Home');
-    expect(html).toContain('Main road, Dhangadhi');
+    expect(html).toContain('Main road, Kathmandu');
     expect(html).toContain('Make default');
     expect(html).toContain('28.68700');
   });

@@ -124,7 +124,7 @@ describeDb('rider availability + location (e2e)', () => {
 
     rider = await makeUser('rider');
     const onboard = await call('post', `${BASE}/me/rider`, rider.token).send({
-      addressText: 'Dhangadhi-2',
+      addressText: 'Kathmandu-2',
       latitude: PIN.latitude,
       longitude: PIN.longitude,
       citizenshipNumber: `27${digits(9)}`,

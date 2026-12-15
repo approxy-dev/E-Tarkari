@@ -65,14 +65,17 @@ export function requestCurrentPosition(
 
 /**
  * Popular-area presets: one tap instead of coordinates, for the common
- * "permission denied / desktop without GPS" case. Dhangadhi and Attariya
- * are the pilot area (the seeded stores sit there); Kathmandu and Pokhara
- * cover the next cities. Labels are dictionary keys (`web.location.areas.*`);
+ * "permission denied / desktop without GPS" case. The Kathmandu pilot
+ * areas (Thamel/Baneshwor/Koteshwor/Balaju/Kalanki, where the seeded
+ * stores sit) come first; Kathmandu centre and Pokhara follow. Labels are dictionary keys (`web.location.areas.*`);
  * the stored pin label is the name in the locale active when tapped.
  */
 export const AREA_PRESETS = [
-  { key: 'dhangadhi', lat: 28.687, lng: 80.589 },
-  { key: 'attariya', lat: 28.565, lng: 80.58 },
+  { key: 'thamel', lat: 27.7154, lng: 85.3123 },
+  { key: 'baneshwor', lat: 27.693, lng: 85.335 },
+  { key: 'koteshwor', lat: 27.678, lng: 85.349 },
+  { key: 'balaju', lat: 27.735, lng: 85.3 },
+  { key: 'kalanki', lat: 27.693, lng: 85.281 },
   { key: 'kathmandu', lat: 27.7172, lng: 85.324 },
   { key: 'pokhara', lat: 28.2096, lng: 83.9856 },
 ] as const;

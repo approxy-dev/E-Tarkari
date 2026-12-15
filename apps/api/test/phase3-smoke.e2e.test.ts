@@ -152,7 +152,7 @@ describeDb('phase 3 exit smoke (e2e)', () => {
       nameEn: `Smoke Pasal ${suffix}`,
       nameNe: 'धुवाँ पसल',
       phone: freshPhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: STORE_LAT,
       longitude: STORE_LNG,
       minOrderAmount: '100',

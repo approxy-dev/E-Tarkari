@@ -43,7 +43,7 @@ import {
  *     correct code.
  *
  * Fixtures sit in Butwal, away from the Kathmandu dispatch,
- * Pokhara pull and Dhangadhi suites, so candidates are only
+ * Pokhara pull and Kathmandu suites, so candidates are only
  * this file's riders. Skips cleanly without `etarkari_test`.
  */
 

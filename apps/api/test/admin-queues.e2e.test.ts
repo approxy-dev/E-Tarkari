@@ -191,7 +191,7 @@ describeDb('admin approval queues (e2e)', () => {
                            citizenship_no_enc, citizenship_no_hash,
                            license_no_enc, license_no_hash, license_expiry,
                            vehicle_type, vehicle_number, kyc_status)
-       VALUES ($1, 'Dhangadhi', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
+       VALUES ($1, 'Kathmandu', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
                $2, $3, $4, $5, current_date + 365, 'motorcycle', $6, $7)
        RETURNING id`,
       [

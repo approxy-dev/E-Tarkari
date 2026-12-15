@@ -239,7 +239,7 @@ describeDb('offers CRUD (e2e)', () => {
         `INSERT INTO stores (owner_id, name_en, name_ne, slug, phone, address_text,
                              location, status, is_open, min_order_amount,
                              max_delivery_distance_m)
-         VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Dhangadhi',
+         VALUES ($1, $2, 'तरकारी पसल', $3, $4, 'Main Road, Kathmandu',
                  ST_SetSRID(ST_MakePoint(80.589, 28.687), 4326)::geography,
                  $5, $6, 100, 5000)
          RETURNING id`,

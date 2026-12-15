@@ -48,7 +48,7 @@ function storeRow(overrides: Partial<StoreRow> = {}): StoreRow {
     email: null,
     address_text: 'Main Road',
     address_text_ne: null,
-    district: 'Kailali',
+    district: 'Kathmandu',
     municipality: null,
     ward_no: 1,
     latitude: 28.687,

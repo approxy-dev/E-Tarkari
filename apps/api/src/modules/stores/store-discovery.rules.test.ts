@@ -56,7 +56,7 @@ describe('isConsoleStoreSegment', () => {
     expect(isConsoleStoreSegment('mine')).toBe(true);
     expect(isConsoleStoreSegment(ID)).toBe(true);
     expect(isConsoleStoreSegment(ID.toUpperCase())).toBe(true);
-    expect(isConsoleStoreSegment('fresh-tarkari-dhangadhi')).toBe(false);
+    expect(isConsoleStoreSegment('fresh-tarkari-thamel')).toBe(false);
     // Reserved words with no literal GET route are slug lookups (404),
     // not console space.
     expect(isConsoleStoreSegment('admin')).toBe(false);

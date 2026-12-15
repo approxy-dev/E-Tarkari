@@ -8,7 +8,7 @@ import { MAX_SLUG_LENGTH, slugCandidate, slugifyCategoryName, slugifyStoreName }
 
 describe('slugifyStoreName', () => {
   it('lowercases and hyphenates', () => {
-    expect(slugifyStoreName('Fresh Tarkari Dhangadhi')).toBe('fresh-tarkari-dhangadhi');
+    expect(slugifyStoreName('Fresh Tarkari Thamel')).toBe('fresh-tarkari-thamel');
   });
 
   it('collapses punctuation runs and trims hyphens', () => {

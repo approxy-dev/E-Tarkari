@@ -176,7 +176,7 @@ describeDb('admin rider KYC review (e2e)', () => {
     admin = await makeUser('admin');
     rider = await makeUser('rider');
     const onboard = await call('post', `${BASE}/me/rider`, rider.token).send({
-      addressText: 'Dhangadhi-2',
+      addressText: 'Kathmandu-2',
       latitude: 28.687,
       longitude: 80.589,
       citizenshipNumber: citizenship,
@@ -583,7 +583,7 @@ describeDb('admin rider KYC review (e2e)', () => {
                            citizenship_no_enc, citizenship_no_hash,
                            license_no_enc, license_no_hash, license_expiry,
                            vehicle_type, vehicle_number, kyc_status, status)
-       VALUES ($1, 'Dhangadhi-5', ST_SetSRID(ST_MakePoint(80.61, 28.69), 4326)::geography,
+       VALUES ($1, 'Kathmandu-5', ST_SetSRID(ST_MakePoint(80.61, 28.69), 4326)::geography,
                '\\x3101', $2, '\\x3201', $3, current_date + 365,
                'bicycle', $4, 'pending', 'offline')
        RETURNING id`,

@@ -76,9 +76,9 @@ const categories: CategoryTreeNode[] = [
 
 const store: PublicStore = {
   id: '00000000-0000-4000-8000-000000000003',
-  slug: 'fresh-tarkari-dhangadhi',
-  nameEn: 'Fresh Tarkari Dhangadhi',
-  nameNe: 'फ्रेस तरकारी धनगढी',
+  slug: 'fresh-tarkari-thamel',
+  nameEn: 'Fresh Tarkari Thamel',
+  nameNe: 'फ्रेस तरकारी ठमेल',
   logoUrl: null,
   ratingAvg: '4.50',
   ratingCount: 12,
@@ -86,9 +86,9 @@ const store: PublicStore = {
   openNow: true,
   minOrderAmount: '200.00',
   freeDeliveryAbove: null,
-  addressText: 'Main Road, Dhangadhi',
-  district: 'Kailali',
-  municipality: 'Dhangadhi',
+  addressText: 'Main Road, Kathmandu',
+  district: 'Kathmandu',
+  municipality: 'Kathmandu',
   wardNo: 1,
   distanceM: 850,
   fee: '30.00',
@@ -148,7 +148,7 @@ describe('CategoryTiles markup', () => {
 describe('StoreCard markup', () => {
   it('open serviceable card links by slug with fee/min/rating/distance', () => {
     const html = renderToString(createElement(StoreCard, { store, locale: 'en', hasPin: true }));
-    expect(html).toContain('href="/en/stores/fresh-tarkari-dhangadhi"');
+    expect(html).toContain('href="/en/stores/fresh-tarkari-thamel"');
     expect(html).toContain('Open now');
     expect(html).toContain('Delivery Rs 30');
     expect(html).toContain('Min. order Rs 200');
@@ -165,7 +165,7 @@ describe('StoreCard markup', () => {
       }),
     );
     expect(html).toContain('धेरै टाढा');
-    expect(html).toContain('फ्रेस तरकारी धनगढी');
+    expect(html).toContain('फ्रेस तरकारी ठमेल');
   });
 });
 
@@ -174,7 +174,7 @@ describe('LocationPicker markup', () => {
     const html = render('en', createElement(LocationPicker, { variant: 'full' }));
     expect(html).toContain('Use my location');
     expect(html).toContain('Enter coordinates manually');
-    expect(html).toContain('Dhangadhi');
+    expect(html).toContain('Kathmandu');
     expect(html).toContain('Kathmandu');
   });
 
@@ -182,7 +182,7 @@ describe('LocationPicker markup', () => {
     const html = render('ne', createElement(LocationPicker, { variant: 'compact' }));
     expect(html).toContain('मेरो स्थान प्रयोग गर्नुहोस्');
     expect(html).toContain('href="/ne/stores"');
-    expect(html).toContain('धनगढी');
+    expect(html).toContain('काठमाडौं');
   });
 });
 
@@ -201,7 +201,7 @@ describe('StoreList markup (SSR first page)', () => {
     expect(html).toContain('value="fresh"');
     expect(html).toContain('All categories');
     expect(html).toContain('Vegetables');
-    expect(html).toContain('Fresh Tarkari Dhangadhi');
+    expect(html).toContain('Fresh Tarkari Thamel');
     expect(html).toContain('1 stores');
   });
 });

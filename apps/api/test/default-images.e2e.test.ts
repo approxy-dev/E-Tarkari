@@ -168,7 +168,7 @@ describeDb('default images (e2e)', () => {
       nameEn: `Default Images Pasal ${RUN}`,
       nameNe: 'तरकारी पसल',
       phone: uniquePhone(),
-      addressText: 'Main Road, Dhangadhi',
+      addressText: 'Main Road, Kathmandu',
       latitude: 28.687,
       longitude: 80.589,
       logoDefaultImage: 'store-logo',

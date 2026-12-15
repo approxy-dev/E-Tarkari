@@ -429,7 +429,7 @@ async function main() {
       let variantId;
       try {
         const seeded = await owner.query(
-          `SELECT owner_id FROM stores WHERE slug = 'fresh-tarkari-dhangadhi'`,
+          `SELECT owner_id FROM stores WHERE slug = 'fresh-tarkari-thamel'`,
         );
         expect(seeded.rows[0], 'demo store not seeded');
         const category = await owner.query(`SELECT id FROM categories WHERE slug = 'tomato-chili'`);
@@ -441,8 +441,8 @@ async function main() {
              district, municipality, ward_no, location, status, is_open, commission_rate,
              free_delivery_above, max_delivery_distance_m)
            VALUES ($1, $2, 'Smoke Fixture Store', 'स्मोक पसल', $3, '+9779800000002',
-             'Main Road, Dhangadhi', 'Kailali', 'Dhangadhi Sub-Metropolitan City', 1,
-             ST_SetSRID(ST_MakePoint(80.5890, 28.6870), 4326)::geography,
+             'Main Road, Kathmandu', 'Kathmandu', 'Kathmandu Metropolitan City', 1,
+             ST_SetSRID(ST_MakePoint(85.3123, 27.7154), 4326)::geography,
              'approved', true, 10.00, 1000, 5000)`,
           [storeId, seeded.rows[0].owner_id, `smoke-payments-${randomUUID().slice(0, 8)}`],
         );
@@ -456,7 +456,7 @@ async function main() {
              search_keywords, base_unit, is_organic, origin, shelf_life_days,
              is_refundable, is_returnable, return_window_hours)
            VALUES ($1, $2, $3, 'Tomato', 'गोलभेडा', 'golbheda tomato', 'kg',
-             false, 'Kailali', 5, true, false, 24)`,
+             false, 'Kathmandu', 5, true, false, 24)`,
           [productId, storeId, category.rows[0]?.id ?? null],
         );
         await owner.query(
@@ -478,9 +478,9 @@ async function main() {
         method: 'POST',
         token,
         body: {
-          addressText: 'Main Road, Dhangadhi',
-          latitude: 28.687,
-          longitude: 80.589,
+          addressText: 'Main Road, Kathmandu',
+          latitude: 27.7154,
+          longitude: 85.3123,
           isDefault: true,
         },
       });

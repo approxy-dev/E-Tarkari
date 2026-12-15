@@ -35,7 +35,7 @@ function riderRow(overrides: Partial<AdminRiderRow> = {}): AdminRiderRow {
     user_full_name: 'Rider One',
     user_phone: '+9779812345678',
     user_status: 'active',
-    address_text: 'Dhangadhi-2',
+    address_text: 'Kathmandu-2',
     latitude: 28.687,
     longitude: 80.589,
     citizenship_no_enc: Buffer.from('riders.citizenship_no_enc:27017201234'),
