@@ -6,7 +6,12 @@ import type { AdminStore } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import type { Product, Variant } from '../lib/catalog';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { flashDealBody, flashDealState, type FlashDeal, type FlashDealInput } from '../lib/rider-admin';
+import {
+  flashDealBody,
+  flashDealState,
+  type FlashDeal,
+  type FlashDealInput,
+} from '../lib/rider-admin';
 import { AdminPageHeader, FilterSelect, useAdminSection } from './admin-shared';
 import { ErrorBanner, Field, inputClassName, primaryButtonClassName } from './auth-shell';
 import { useI18n } from './i18n-provider';
@@ -23,8 +28,14 @@ import { SavedNote, StatusBadge } from './store-section';
  */
 
 const EMPTY: FlashDealInput = {
-  storeId: '', variantId: '', titleEn: '', titleNe: '', dealPrice: '',
-  startsAt: '', endsAt: '', stockLimit: '',
+  storeId: '',
+  variantId: '',
+  titleEn: '',
+  titleNe: '',
+  dealPrice: '',
+  startsAt: '',
+  endsAt: '',
+  stockLimit: '',
 };
 
 const STATE_TONES = { live: 'ok', upcoming: 'warn', ended: 'muted', inactive: 'danger' } as const;
@@ -137,11 +148,16 @@ export function AdminFlashDeals() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader title={t('console.flashDeals.title')} subtitle={t('console.flashDeals.subtitle')} />
+      <AdminPageHeader
+        title={t('console.flashDeals.title')}
+        subtitle={t('console.flashDeals.subtitle')}
+      />
       <SavedNote show={saved} message={t('console.flashDeals.saved')} />
       <ErrorState error={error} onRetry={() => void load()} />
       {deals === null ? (
-        error === null ? <LoadingState message={t('console.admin.common.loading')} /> : null
+        error === null ? (
+          <LoadingState message={t('console.admin.common.loading')} />
+        ) : null
       ) : deals.length === 0 ? (
         <EmptyState>{t('console.flashDeals.empty')}</EmptyState>
       ) : (
@@ -149,13 +165,22 @@ export function AdminFlashDeals() {
           {deals.map((deal) => {
             const state = flashDealState(deal);
             return (
-              <li key={deal.id} className="rounded-[18px] border border-line bg-surface p-4 shadow-card">
+              <li
+                key={deal.id}
+                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
+              >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-extrabold">{pickLocalized(locale, deal.titleEn, deal.titleNe)}</span>
-                  <StatusBadge tone={STATE_TONES[state]}>{t(`console.flashDeals.state.${state}`)}</StatusBadge>
+                  <span className="font-extrabold">
+                    {pickLocalized(locale, deal.titleEn, deal.titleNe)}
+                  </span>
+                  <StatusBadge tone={STATE_TONES[state]}>
+                    {t(`console.flashDeals.state.${state}`)}
+                  </StatusBadge>
                 </div>
                 <p className="mt-2">
-                  <span className="text-xl font-extrabold text-accent-700">{fmt.money(deal.dealPrice)}</span>{' '}
+                  <span className="text-xl font-extrabold text-accent-700">
+                    {fmt.money(deal.dealPrice)}
+                  </span>{' '}
                   <span className="text-sm text-ink-muted line-through">
                     {t('console.flashDeals.original', { amount: fmt.money(deal.originalPrice) })}
                   </span>
@@ -178,7 +203,10 @@ export function AdminFlashDeals() {
         </ul>
       )}
       <p className="text-xs text-ink-muted">{t('console.flashDeals.noEndApi')}</p>
-      <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card">
+      <form
+        onSubmit={(event) => void submit(event)}
+        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+      >
         <h2 className="text-lg font-extrabold">{t('console.flashDeals.create')}</h2>
         <ErrorBanner error={formError} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -193,7 +221,9 @@ export function AdminFlashDeals() {
                 label: pickLocalized(locale, store.nameEn, store.nameNe),
               })),
             ]}
-            onChange={(value) => setInput((current) => ({ ...current, storeId: value, variantId: '' }))}
+            onChange={(value) =>
+              setInput((current) => ({ ...current, storeId: value, variantId: '' }))
+            }
           />
           <FilterSelect
             id="deal-product"
@@ -236,7 +266,9 @@ export function AdminFlashDeals() {
               type="datetime-local"
               className={inputClassName}
               value={input.startsAt}
-              onChange={(event) => setInput((current) => ({ ...current, startsAt: event.target.value }))}
+              onChange={(event) =>
+                setInput((current) => ({ ...current, startsAt: event.target.value }))
+              }
             />
           </Field>
           <Field id="deal-endsAt" label={t('console.flashDeals.endsAt')}>
@@ -245,7 +277,9 @@ export function AdminFlashDeals() {
               type="datetime-local"
               className={inputClassName}
               value={input.endsAt}
-              onChange={(event) => setInput((current) => ({ ...current, endsAt: event.target.value }))}
+              onChange={(event) =>
+                setInput((current) => ({ ...current, endsAt: event.target.value }))
+              }
             />
           </Field>
           {textField('stockLimit', 'console.flashDeals.stockLimit', 'numeric')}

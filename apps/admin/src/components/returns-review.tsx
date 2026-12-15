@@ -204,7 +204,10 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
       ) : (
         <ul className="space-y-2">
           {returns.map((item) => (
-            <li key={item.id} className="rounded-[18px] border border-line bg-surface p-4 shadow-card">
+            <li
+              key={item.id}
+              className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
+            >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-bold">
                   {t('console.returns.orderNumber', { number: fmt.digits(item.orderNumber) })}

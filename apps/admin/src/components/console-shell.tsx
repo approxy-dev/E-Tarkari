@@ -40,14 +40,17 @@ const NAV_ICON_PATHS: Record<string, string> = {
   offers: 'M4 4h7l9 9-7 7-9-9zM8 8h.01',
   'flash-deals': 'M13 2L4 14h6l-1 8 9-12h-6z',
   kyc: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
-  'rider-admin': 'M5 17a2 2 0 104 0 2 2 0 00-4 0zM15 17a2 2 0 104 0 2 2 0 00-4 0zM7 17h6l2-6h4M9 7h4l2 4',
-  users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-1.5-5-4-5.5',
+  'rider-admin':
+    'M5 17a2 2 0 104 0 2 2 0 00-4 0zM15 17a2 2 0 104 0 2 2 0 00-4 0zM7 17h6l2-6h4M9 7h4l2 4',
+  users:
+    'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-1.5-5-4-5.5',
   refunds: 'M4 10h13M13 5l5 5-5 5M20 20H7',
   payouts: 'M3 7h18v10H3zM3 10h18M7 15h4',
   settlements: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   categories: 'M4 5h16M4 12h16M4 19h16M8 5v14',
   banners: 'M4 5h16v10H4zM4 19h10M8 11l3-3 3 3 2-2 2 2',
-  settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1',
+  settings:
+    'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1',
   audit: 'M6 3h9l5 5v13H6zM14 3v6h6M9 13l2 2 4-4',
   reports: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
   orders: 'M5 8h14l-1.5 12h-11zM8 8a4 4 0 018 0',
@@ -288,7 +291,11 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                   ? storeName(selectedStore)
                   : t('console.shell.noStore')}
             </span>
-            <form onSubmit={submitSearch} role="search" className="order-last w-full sm:order-none sm:ml-auto sm:w-auto sm:min-w-56 sm:flex-1 sm:max-w-md">
+            <form
+              onSubmit={submitSearch}
+              role="search"
+              className="order-last w-full sm:order-none sm:ml-auto sm:w-auto sm:min-w-56 sm:flex-1 sm:max-w-md"
+            >
               <label htmlFor="console-search" className="sr-only">
                 {t('console.shell.searchLabel')}
               </label>
@@ -369,7 +376,11 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
             </div>
           ) : null}
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-5 focus:outline-none sm:px-5 sm:py-6">
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-5 focus:outline-none sm:px-5 sm:py-6"
+        >
           {storesLoadFailed ? (
             <div
               role="alert"

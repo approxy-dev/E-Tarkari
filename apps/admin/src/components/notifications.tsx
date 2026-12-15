@@ -111,7 +111,9 @@ export function Notifications() {
   if (!allowed) {
     return (
       <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.shell.forbiddenTitle')}</h1>
+        <h1 className="text-[26px] font-extrabold tracking-tight">
+          {t('console.shell.forbiddenTitle')}
+        </h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>

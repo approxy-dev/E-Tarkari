@@ -55,9 +55,7 @@ describe('responsive overflow regressions (2026-12-15 audit)', () => {
     // Phase D shell: the picker label shrinks and the select is
     // capped on small screens instead of forcing page overflow.
     expect(source).toContain('flex min-w-0 items-center gap-2 text-sm');
-    expect(source).toMatch(
-      /<select[\s\S]*?className="[^"]*w-full min-w-0 max-w-44[^"]*sm:w-auto/,
-    );
+    expect(source).toMatch(/<select[\s\S]*?className="[^"]*w-full min-w-0 max-w-44[^"]*sm:w-auto/);
   });
 
   it('store-form image row wraps instead of clipping the remove button', () => {

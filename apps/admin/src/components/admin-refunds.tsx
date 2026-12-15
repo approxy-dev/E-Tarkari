@@ -160,7 +160,10 @@ export function AdminRefunds() {
       ) : null}
       <ul className="space-y-3">
         {(refunds ?? []).map((refund) => (
-          <li key={refund.id} className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
+          <li
+            key={refund.id}
+            className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-bold">

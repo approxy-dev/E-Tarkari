@@ -53,7 +53,9 @@ function OrderQueue({ storeId }: { storeId: string }) {
   const fmt = useOrderFormatters();
   const { soundEnabled, setSoundEnabled } = usePendingOrders();
   const [orders, setOrders] = useState<StoreOrderSummary[] | null>(null);
-  const [filter, setFilter] = useState<'all' | 'new' | 'packing' | 'out' | 'delivered' | 'cancelled' | 'cod'>('all');
+  const [filter, setFilter] = useState<
+    'all' | 'new' | 'packing' | 'out' | 'delivered' | 'cancelled' | 'cod'
+  >('all');
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const inFlight = useRef(false);

@@ -36,9 +36,7 @@ export function riderInitials(fullName: string): string {
 }
 
 export type LocationAge =
-  | { unit: 'unknown' }
-  | { unit: 'now' }
-  | { unit: 'minutes' | 'hours' | 'days'; value: number };
+  { unit: 'unknown' } | { unit: 'now' } | { unit: 'minutes' | 'hours' | 'days'; value: number };
 
 /** Bucket a location age for display; stale pins must read as stale. */
 export function locationAge(ageSeconds: number | null): LocationAge {
@@ -57,7 +55,9 @@ export function locationIsStale(ageSeconds: number | null): boolean {
 export type RiderTone = 'ok' | 'warn' | 'danger' | 'muted';
 
 /** Status tone: KYC pending/rejected outranks availability. */
-export function riderStatusTone(rider: Pick<RiderAdmin360, 'kycStatus' | 'riderStatus'>): RiderTone {
+export function riderStatusTone(
+  rider: Pick<RiderAdmin360, 'kycStatus' | 'riderStatus'>,
+): RiderTone {
   if (rider.kycStatus === 'pending') return 'warn';
   if (rider.kycStatus === 'rejected' || rider.kycStatus === 'expired') return 'danger';
   if (rider.riderStatus === 'online') return 'ok';

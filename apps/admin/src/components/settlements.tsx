@@ -137,7 +137,9 @@ function SettlementsList({
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.settlements.title')}</h1>
+        <h1 className="text-[26px] font-extrabold tracking-tight">
+          {t('console.settlements.title')}
+        </h1>
         <p className="mt-1 max-w-prose text-sm text-ink-muted">
           {t('console.settlements.subtitle', { name: storeName })}
         </p>
@@ -270,7 +272,9 @@ function SettlementDetailView({
         >
           {t('console.settlements.backToList')}
         </Link>
-        <h1 className="mt-2 text-[26px] font-extrabold tracking-tight">{t('console.settlements.detailTitle')}</h1>
+        <h1 className="mt-2 text-[26px] font-extrabold tracking-tight">
+          {t('console.settlements.detailTitle')}
+        </h1>
       </header>
       <ErrorState error={error} onRetry={() => void loadDetail()} />
       {detail === null ? (

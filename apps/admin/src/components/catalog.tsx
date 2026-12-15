@@ -969,7 +969,9 @@ function CatalogInner({
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.catalog.title')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight">
+            {t('console.catalog.title')}
+          </h1>
           <p className="mt-1 max-w-prose text-sm text-ink-muted">
             {t('console.catalog.subtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),

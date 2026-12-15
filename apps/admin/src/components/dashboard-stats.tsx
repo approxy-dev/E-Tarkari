@@ -51,7 +51,9 @@ export function AdminDashboardStats() {
         api.operations.listRiderAdminRiders({ query: { limit: 1 } }),
         api.operations.getAdminQueues(),
         api.operations.listCodDeposits({ query: { status: 'pending' } }),
-        ...days.map((day) => api.operations.getAdminOverviewReport({ query: { from: day, to: day } })),
+        ...days.map((day) =>
+          api.operations.getAdminOverviewReport({ query: { from: day, to: day } }),
+        ),
         api.operations.getAdminOverviewReport({
           query: { from: days[0] ?? '', to: days[6] ?? '' },
         }),
@@ -140,7 +142,11 @@ export function AdminDashboardStats() {
           {weekTotal === 0 ? (
             <p className="mt-6 text-sm text-ink-muted">{t('console.dashboard.noChartData')}</p>
           ) : (
-            <div className="mt-5 flex h-44 items-end gap-2 sm:gap-4" role="img" aria-label={t('console.dashboard.revenue7d')}>
+            <div
+              className="mt-5 flex h-44 items-end gap-2 sm:gap-4"
+              role="img"
+              aria-label={t('console.dashboard.revenue7d')}
+            >
               {data.week.map((day, index) => (
                 <div key={day.day} className="flex min-w-0 flex-1 flex-col items-center gap-2">
                   <span className="text-[11px] font-semibold text-ink-muted">
@@ -193,21 +199,36 @@ export function AdminDashboardStats() {
               <ul className="mt-1 space-y-1 text-sm text-ink-muted">
                 {data.kycWaiting > 0 ? (
                   <li>
-                    <Link href="/rider-admin?tab=kyc" className="font-semibold text-brand-800 underline-offset-2 hover:underline">
-                      {t('console.dashboard.actionKyc', { count: fmt.digits(String(data.kycWaiting)) })}
+                    <Link
+                      href="/rider-admin?tab=kyc"
+                      className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+                    >
+                      {t('console.dashboard.actionKyc', {
+                        count: fmt.digits(String(data.kycWaiting)),
+                      })}
                     </Link>
                   </li>
                 ) : null}
                 {data.codPending > 0 ? (
                   <li>
-                    <Link href="/rider-admin?tab=cod" className="font-semibold text-brand-800 underline-offset-2 hover:underline">
-                      {t('console.dashboard.actionCod', { count: fmt.digits(String(data.codPending)) })}
+                    <Link
+                      href="/rider-admin?tab=cod"
+                      className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+                    >
+                      {t('console.dashboard.actionCod', {
+                        count: fmt.digits(String(data.codPending)),
+                      })}
                     </Link>
                   </li>
                 ) : null}
                 <li>
-                  <Link href="/queues" className="font-semibold text-brand-800 underline-offset-2 hover:underline">
-                    {t('console.dashboard.actionQueues', { count: fmt.digits(String(data.queueWaiting)) })}
+                  <Link
+                    href="/queues"
+                    className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+                  >
+                    {t('console.dashboard.actionQueues', {
+                      count: fmt.digits(String(data.queueWaiting)),
+                    })}
                   </Link>
                 </li>
               </ul>
@@ -256,9 +277,17 @@ export function StoreQueueStats({ storeId }: { storeId: string }) {
 
   const cards = [
     { key: 'newOrders', value: counts.pending ?? 0, tone: 'dark' as const },
-    { key: 'packing', value: (counts.accepted ?? 0) + (counts.preparing ?? 0), tone: 'default' as const },
+    {
+      key: 'packing',
+      value: (counts.accepted ?? 0) + (counts.preparing ?? 0),
+      tone: 'default' as const,
+    },
     { key: 'readyPickup', value: counts.ready_for_pickup ?? 0, tone: 'default' as const },
-    { key: 'outDelivery', value: (counts.rider_assigned ?? 0) + (counts.picked_up ?? 0), tone: 'default' as const },
+    {
+      key: 'outDelivery',
+      value: (counts.rider_assigned ?? 0) + (counts.picked_up ?? 0),
+      tone: 'default' as const,
+    },
   ];
   return (
     <section aria-label={t('console.dashboard.storeQueueTitle')} className="space-y-3">

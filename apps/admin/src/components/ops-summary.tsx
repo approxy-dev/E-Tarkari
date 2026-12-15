@@ -42,7 +42,6 @@ export function AdminOpsSummarySection() {
     void reload();
   }, [reload]);
 
-
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">

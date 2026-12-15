@@ -63,18 +63,35 @@ describe('commissionRuleBody', () => {
   it('shapes the seeded default shape (85% + Rs 15)', () => {
     expect(
       commissionRuleBody(
-        { ...rule, nameEn: 'Default', commissionPct: '85', perDeliveryBonus: '15', priority: '0', peakStartHour: '', peakEndHour: '' },
+        {
+          ...rule,
+          nameEn: 'Default',
+          commissionPct: '85',
+          perDeliveryBonus: '15',
+          priority: '0',
+          peakStartHour: '',
+          peakEndHour: '',
+        },
         true,
       ),
-    ).toMatchObject({ commissionPct: '85', perDeliveryBonus: '15', zoneName: null, isActive: true });
+    ).toMatchObject({
+      commissionPct: '85',
+      perDeliveryBonus: '15',
+      zoneName: null,
+      isActive: true,
+    });
   });
 
   it('rejects out-of-range pct, inverted ranges and half peak windows', () => {
     expect(commissionRuleBody({ ...rule, commissionPct: '101' }, true)).toBeNull();
     expect(commissionRuleBody({ ...rule, perDeliveryBonus: '-5' }, true)).toBeNull();
-    expect(commissionRuleBody({ ...rule, minDistanceM: '5000', maxDistanceM: '2000' }, true)).toBeNull();
+    expect(
+      commissionRuleBody({ ...rule, minDistanceM: '5000', maxDistanceM: '2000' }, true),
+    ).toBeNull();
     expect(commissionRuleBody({ ...rule, peakEndHour: '' }, true)).toBeNull();
-    expect(commissionRuleBody({ ...rule, peakStartHour: '21', peakEndHour: '17' }, true)).toBeNull();
+    expect(
+      commissionRuleBody({ ...rule, peakStartHour: '21', peakEndHour: '17' }, true),
+    ).toBeNull();
     expect(commissionRuleBody({ ...rule, nameNe: ' ' }, true)).toBeNull();
   });
 });
@@ -85,13 +102,21 @@ describe('flash deals', () => {
     expect(flashDealState(deal, new Date('2026-12-15T12:00:00Z'))).toBe('live');
     expect(flashDealState(deal, new Date('2026-12-14T12:00:00Z'))).toBe('upcoming');
     expect(flashDealState(deal, new Date('2026-12-16T12:00:00Z'))).toBe('ended');
-    expect(flashDealState({ ...deal, isActive: false }, new Date('2026-12-15T12:00:00Z'))).toBe('inactive');
+    expect(flashDealState({ ...deal, isActive: false }, new Date('2026-12-15T12:00:00Z'))).toBe(
+      'inactive',
+    );
   });
 
   it('body requires positive price and end after start', () => {
     const input = {
-      storeId: 's1', variantId: 'v1', titleEn: 'Tomato deal', titleNe: 'गोलभेंडा',
-      dealPrice: '79', startsAt: '2026-12-15T10:00', endsAt: '2026-12-15T20:00', stockLimit: '',
+      storeId: 's1',
+      variantId: 'v1',
+      titleEn: 'Tomato deal',
+      titleNe: 'गोलभेंडा',
+      dealPrice: '79',
+      startsAt: '2026-12-15T10:00',
+      endsAt: '2026-12-15T20:00',
+      stockLimit: '',
     };
     expect(flashDealBody(input)).toMatchObject({ dealPrice: '79', stockLimit: null });
     expect(flashDealBody({ ...input, dealPrice: '0' })).toBeNull();

@@ -25,8 +25,21 @@ import {
   type RiderAdmin360,
   type RiderAdminList,
 } from '../lib/rider-admin';
-import { ActionButton, AdminPageHeader, DecisionConfirm, DetailRows, FilterSelect, useAdminSection } from './admin-shared';
-import { ErrorBanner, Field, inputClassName, primaryButtonClassName, secondaryButtonClassName } from './auth-shell';
+import {
+  ActionButton,
+  AdminPageHeader,
+  DecisionConfirm,
+  DetailRows,
+  FilterSelect,
+  useAdminSection,
+} from './admin-shared';
+import {
+  ErrorBanner,
+  Field,
+  inputClassName,
+  primaryButtonClassName,
+  secondaryButtonClassName,
+} from './auth-shell';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { EmptyState, ErrorState, LoadingState } from './states';
@@ -76,7 +89,11 @@ function RiderRow({
   const storeName =
     rider.currentStoreNameEn === null
       ? ''
-      : pickLocalized(locale, rider.currentStoreNameEn, rider.currentStoreNameNe ?? rider.currentStoreNameEn);
+      : pickLocalized(
+          locale,
+          rider.currentStoreNameEn,
+          rider.currentStoreNameNe ?? rider.currentStoreNameEn,
+        );
   return (
     <tr>
       <td>
@@ -102,7 +119,11 @@ function RiderRow({
         </button>
       </td>
       <td>
-        <span className={locationIsStale(rider.locationAgeSeconds) ? 'font-semibold text-accent-700' : ''}>
+        <span
+          className={
+            locationIsStale(rider.locationAgeSeconds) ? 'font-semibold text-accent-700' : ''
+          }
+        >
           {rider.addressText ? `${rider.addressText} · ` : ''}
           {ageLabel(rider.locationAgeSeconds)}
         </span>
@@ -128,7 +149,13 @@ function RiderRow({
       </td>
       <td className="whitespace-nowrap font-semibold">{fmt.money(rider.earningsTotal)}</td>
       <td className="whitespace-nowrap">
-        <span className={codTone(rider.codHeld, rider.codOverdue) === 'warn' ? 'font-bold text-accent-700' : 'text-ink-muted'}>
+        <span
+          className={
+            codTone(rider.codHeld, rider.codOverdue) === 'warn'
+              ? 'font-bold text-accent-700'
+              : 'text-ink-muted'
+          }
+        >
           {fmt.money(rider.codHeld)}
         </span>
       </td>
@@ -288,14 +315,28 @@ function RiderDetail({
           { label: t('console.riderAdmin.licenseExpiry'), value: fmt.day(rider.licenseExpiry) },
           {
             label: t('console.riderAdmin.citizenship'),
-            value: <RevealField rider={rider} field="citizenshipNumber" masked={rider.citizenshipNumberMasked} />,
+            value: (
+              <RevealField
+                rider={rider}
+                field="citizenshipNumber"
+                masked={rider.citizenshipNumberMasked}
+              />
+            ),
           },
           {
             label: t('console.riderAdmin.license'),
-            value: <RevealField rider={rider} field="licenseNumber" masked={rider.licenseNumberMasked} />,
+            value: (
+              <RevealField rider={rider} field="licenseNumber" masked={rider.licenseNumberMasked} />
+            ),
           },
-          { label: t('console.riderAdmin.deliveries'), value: fmt.digits(String(rider.totalDeliveries)) },
-          { label: t('console.riderAdmin.earningsTodayLabel'), value: fmt.money(rider.earningsToday) },
+          {
+            label: t('console.riderAdmin.deliveries'),
+            value: fmt.digits(String(rider.totalDeliveries)),
+          },
+          {
+            label: t('console.riderAdmin.earningsTodayLabel'),
+            value: fmt.money(rider.earningsToday),
+          },
           { label: t('console.riderAdmin.col.earnings'), value: fmt.money(rider.earningsTotal) },
           { label: t('console.riderAdmin.col.codHeld'), value: fmt.money(rider.codHeld) },
           { label: t('console.riderAdmin.codPending'), value: fmt.money(rider.codPendingDeposit) },
@@ -310,7 +351,11 @@ function RiderDetail({
                   label: t('console.riderAdmin.slaDue', { time: fmt.timestamp(rider.kycSlaDueAt) }),
                   value: (
                     <StatusBadge tone={rider.kycSlaBreached ? 'danger' : 'ok'}>
-                      {t(rider.kycSlaBreached ? 'console.riderAdmin.slaBreached' : 'console.riderAdmin.slaOk')}
+                      {t(
+                        rider.kycSlaBreached
+                          ? 'console.riderAdmin.slaBreached'
+                          : 'console.riderAdmin.slaOk',
+                      )}
                     </StatusBadge>
                   ),
                 },
@@ -321,7 +366,11 @@ function RiderDetail({
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-extrabold">{t('console.riderAdmin.documents')}</h3>
-          <button type="button" onClick={() => void loadDetail()} className={secondaryButtonClassName}>
+          <button
+            type="button"
+            onClick={() => void loadDetail()}
+            className={secondaryButtonClassName}
+          >
             {t('console.riderAdmin.refreshDocuments')}
           </button>
         </div>
@@ -338,8 +387,14 @@ function RiderDetail({
                 key={`${doc.docType}-${doc.createdAt}`}
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm"
               >
-                <span className="font-semibold">{t(`console.admin.kyc.docType.${doc.docType}`)}</span>
-                <StatusBadge tone={doc.status === 'approved' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'warn'}>
+                <span className="font-semibold">
+                  {t(`console.admin.kyc.docType.${doc.docType}`)}
+                </span>
+                <StatusBadge
+                  tone={
+                    doc.status === 'approved' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'warn'
+                  }
+                >
                   {t(`console.admin.kyc.docStatus.${doc.status}`)}
                 </StatusBadge>
                 {signedUrlUsable(doc) && doc.signedUrl !== null ? (
@@ -363,8 +418,15 @@ function RiderDetail({
       </div>
       {rider.kycStatus === 'pending' ? (
         <div className="flex flex-wrap gap-2">
-          <ActionButton label={t('console.riderAdmin.approve')} onClick={() => setDecision('approve')} />
-          <ActionButton danger label={t('console.riderAdmin.reject')} onClick={() => setDecision('reject')} />
+          <ActionButton
+            label={t('console.riderAdmin.approve')}
+            onClick={() => setDecision('approve')}
+          />
+          <ActionButton
+            danger
+            label={t('console.riderAdmin.reject')}
+            onClick={() => setDecision('reject')}
+          />
         </div>
       ) : null}
       {decision === 'approve' ? (
@@ -425,7 +487,10 @@ function CodDepositsTab() {
   const [items, setItems] = useState<CodDeposit[] | null>(null);
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const [decision, setDecision] = useState<{ kind: 'confirm' | 'reject'; deposit: CodDeposit } | null>(null);
+  const [decision, setDecision] = useState<{
+    kind: 'confirm' | 'reject';
+    deposit: CodDeposit;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -446,7 +511,9 @@ function CodDepositsTab() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.codTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">{t('console.riderAdmin.codSubtitle')}</p>
+        <p className="mt-1 max-w-prose text-sm text-ink-muted">
+          {t('console.riderAdmin.codSubtitle')}
+        </p>
       </div>
       <FilterSelect
         id="cod-status"
@@ -461,26 +528,45 @@ function CodDepositsTab() {
       <SavedNote show={saved !== null} message={saved ?? ''} />
       <ErrorState error={error} onRetry={() => void load()} />
       {items === null ? (
-        error === null ? <LoadingState message={t('console.admin.common.loading')} /> : null
+        error === null ? (
+          <LoadingState message={t('console.admin.common.loading')} />
+        ) : null
       ) : items.length === 0 ? (
         <EmptyState>{t('console.riderAdmin.codEmpty')}</EmptyState>
       ) : (
         <ul className="space-y-3">
           {items.map((deposit) => (
-            <li key={deposit.id} className="rounded-[18px] border border-line bg-surface p-4 shadow-card">
+            <li
+              key={deposit.id}
+              className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
+            >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-extrabold">{deposit.riderName}</span>
                 <span className="font-bold text-accent-700">{fmt.money(deposit.amount)}</span>
-                <StatusBadge tone={deposit.status === 'confirmed' ? 'ok' : deposit.status === 'rejected' ? 'danger' : 'warn'}>
+                <StatusBadge
+                  tone={
+                    deposit.status === 'confirmed'
+                      ? 'ok'
+                      : deposit.status === 'rejected'
+                        ? 'danger'
+                        : 'warn'
+                  }
+                >
                   {t(`console.riderAdmin.codStatus.${deposit.status}`)}
                 </StatusBadge>
                 <span className="text-sm text-ink-muted">
                   {t(`console.riderAdmin.codMethod.${deposit.method}`)}
                   {' · '}
                   {t('console.riderAdmin.depositDate', { date: fmt.day(deposit.depositDate) })}
-                  {deposit.reference ? ` · ${t('console.riderAdmin.reference', { reference: deposit.reference })}` : ''}
+                  {deposit.reference
+                    ? ` · ${t('console.riderAdmin.reference', { reference: deposit.reference })}`
+                    : ''}
                   {' · '}
-                  {t(deposit.hasProof ? 'console.riderAdmin.codProof' : 'console.riderAdmin.codNoProof')}
+                  {t(
+                    deposit.hasProof
+                      ? 'console.riderAdmin.codProof'
+                      : 'console.riderAdmin.codNoProof',
+                  )}
                 </span>
               </div>
               {deposit.rejectionReason ? (
@@ -488,8 +574,15 @@ function CodDepositsTab() {
               ) : null}
               {deposit.status === 'pending' ? (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <ActionButton label={t('console.riderAdmin.codConfirm')} onClick={() => setDecision({ kind: 'confirm', deposit })} />
-                  <ActionButton danger label={t('console.riderAdmin.codReject')} onClick={() => setDecision({ kind: 'reject', deposit })} />
+                  <ActionButton
+                    label={t('console.riderAdmin.codConfirm')}
+                    onClick={() => setDecision({ kind: 'confirm', deposit })}
+                  />
+                  <ActionButton
+                    danger
+                    label={t('console.riderAdmin.codReject')}
+                    onClick={() => setDecision({ kind: 'reject', deposit })}
+                  />
                 </div>
               ) : null}
               {decision?.deposit.id === deposit.id ? (
@@ -497,11 +590,22 @@ function CodDepositsTab() {
                   danger={decision.kind === 'reject'}
                   title={
                     decision.kind === 'confirm'
-                      ? t('console.riderAdmin.codConfirmTitle', { amount: fmt.money(deposit.amount), name: deposit.riderName })
+                      ? t('console.riderAdmin.codConfirmTitle', {
+                          amount: fmt.money(deposit.amount),
+                          name: deposit.riderName,
+                        })
                       : t('console.riderAdmin.codRejectTitle', { name: deposit.riderName })
                   }
-                  help={t(decision.kind === 'confirm' ? 'console.riderAdmin.codConfirmHelp' : 'console.riderAdmin.codRejectHelp')}
-                  confirmLabel={t(decision.kind === 'confirm' ? 'console.riderAdmin.codConfirm' : 'console.riderAdmin.codReject')}
+                  help={t(
+                    decision.kind === 'confirm'
+                      ? 'console.riderAdmin.codConfirmHelp'
+                      : 'console.riderAdmin.codRejectHelp',
+                  )}
+                  confirmLabel={t(
+                    decision.kind === 'confirm'
+                      ? 'console.riderAdmin.codConfirm'
+                      : 'console.riderAdmin.codReject',
+                  )}
                   reason={decision.kind === 'reject' ? 'required' : 'none'}
                   onCancel={() => setDecision(null)}
                   onConfirm={async ({ reason }) => {
@@ -510,7 +614,10 @@ function CodDepositsTab() {
                       await api.operations.confirmCodDeposit({ path: { id: deposit.id } });
                       setSaved(t('console.riderAdmin.codSavedConfirmed'));
                     } else {
-                      await api.operations.rejectCodDeposit({ path: { id: deposit.id }, body: { reason } });
+                      await api.operations.rejectCodDeposit({
+                        path: { id: deposit.id },
+                        body: { reason },
+                      });
                       setSaved(t('console.riderAdmin.codSavedRejected'));
                     }
                     setDecision(null);
@@ -527,14 +634,25 @@ function CodDepositsTab() {
 }
 
 const EMPTY_RULE: CommissionRuleInput = {
-  nameEn: '', nameNe: '', commissionPct: '85', perDeliveryBonus: '15', priority: '0',
-  zoneName: '', minDistanceM: '', maxDistanceM: '', peakStartHour: '', peakEndHour: '',
+  nameEn: '',
+  nameNe: '',
+  commissionPct: '85',
+  perDeliveryBonus: '15',
+  priority: '0',
+  zoneName: '',
+  minDistanceM: '',
+  maxDistanceM: '',
+  peakStartHour: '',
+  peakEndHour: '',
 };
 
 function ruleToInput(rule: CommissionRule): CommissionRuleInput {
   return {
-    nameEn: rule.nameEn, nameNe: rule.nameNe, commissionPct: rule.commissionPct,
-    perDeliveryBonus: rule.perDeliveryBonus, priority: String(rule.priority),
+    nameEn: rule.nameEn,
+    nameNe: rule.nameNe,
+    commissionPct: rule.commissionPct,
+    perDeliveryBonus: rule.perDeliveryBonus,
+    priority: String(rule.priority),
     zoneName: rule.zoneName ?? '',
     minDistanceM: rule.minDistanceM === null ? '' : String(rule.minDistanceM),
     maxDistanceM: rule.maxDistanceM === null ? '' : String(rule.maxDistanceM),
@@ -601,7 +719,11 @@ function CommissionTab() {
     await load();
   };
 
-  const field = (key: keyof CommissionRuleInput, labelKey: string, inputMode?: 'decimal' | 'numeric') => (
+  const field = (
+    key: keyof CommissionRuleInput,
+    labelKey: string,
+    inputMode?: 'decimal' | 'numeric',
+  ) => (
     <Field id={`rule-${key}`} label={t(labelKey)}>
       <input
         id={`rule-${key}`}
@@ -617,21 +739,36 @@ function CommissionTab() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.commissionTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">{t('console.riderAdmin.commissionSubtitle')}</p>
+        <p className="mt-1 max-w-prose text-sm text-ink-muted">
+          {t('console.riderAdmin.commissionSubtitle')}
+        </p>
       </div>
       <SavedNote show={saved} message={t('console.riderAdmin.ruleSaved')} />
       <ErrorState error={error} onRetry={() => void load()} />
       {rules === null ? (
-        error === null ? <LoadingState message={t('console.admin.common.loading')} /> : null
+        error === null ? (
+          <LoadingState message={t('console.admin.common.loading')} />
+        ) : null
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {rules.map((rule) => (
-            <li key={rule.id} className="rounded-[18px] border border-line bg-surface p-4 shadow-card">
+            <li
+              key={rule.id}
+              className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-extrabold">{pickLocalized(locale, rule.nameEn, rule.nameNe)}</span>
-                {rule.isDefault ? <StatusBadge tone="ok">{t('console.riderAdmin.ruleDefault')}</StatusBadge> : null}
+                <span className="font-extrabold">
+                  {pickLocalized(locale, rule.nameEn, rule.nameNe)}
+                </span>
+                {rule.isDefault ? (
+                  <StatusBadge tone="ok">{t('console.riderAdmin.ruleDefault')}</StatusBadge>
+                ) : null}
                 <StatusBadge tone={rule.isActive ? 'ok' : 'muted'}>
-                  {t(rule.isActive ? 'console.riderAdmin.ruleActive' : 'console.riderAdmin.ruleInactive')}
+                  {t(
+                    rule.isActive
+                      ? 'console.riderAdmin.ruleActive'
+                      : 'console.riderAdmin.ruleInactive',
+                  )}
                 </StatusBadge>
               </div>
               <p className="mt-2 text-lg font-extrabold text-brand-900">
@@ -642,11 +779,14 @@ function CommissionTab() {
               </p>
               <p className="mt-1 text-sm text-ink-muted">
                 {[
-                  rule.zoneName ? t('console.riderAdmin.ruleZoneLabel', { zone: rule.zoneName }) : null,
+                  rule.zoneName
+                    ? t('console.riderAdmin.ruleZoneLabel', { zone: rule.zoneName })
+                    : null,
                   rule.minDistanceM !== null || rule.maxDistanceM !== null
                     ? t('console.riderAdmin.ruleDistanceLabel', {
                         min: fmt.digits(String(rule.minDistanceM ?? 0)),
-                        max: rule.maxDistanceM === null ? '∞' : fmt.digits(String(rule.maxDistanceM)),
+                        max:
+                          rule.maxDistanceM === null ? '∞' : fmt.digits(String(rule.maxDistanceM)),
                       })
                     : null,
                   rule.peakStartHour !== null && rule.peakEndHour !== null
@@ -669,7 +809,11 @@ function CommissionTab() {
                   }}
                 />
                 <ActionButton
-                  label={t(rule.isActive ? 'console.riderAdmin.ruleDeactivate' : 'console.riderAdmin.ruleActivate')}
+                  label={t(
+                    rule.isActive
+                      ? 'console.riderAdmin.ruleDeactivate'
+                      : 'console.riderAdmin.ruleActivate',
+                  )}
                   onClick={() => void toggleActive(rule)}
                 />
               </div>
@@ -677,7 +821,10 @@ function CommissionTab() {
           ))}
         </ul>
       )}
-      <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card">
+      <form
+        onSubmit={(event) => void submit(event)}
+        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+      >
         <h3 className="font-extrabold">
           {t(editingId === null ? 'console.riderAdmin.ruleCreate' : 'console.riderAdmin.ruleEdit')}
         </h3>
@@ -705,7 +852,9 @@ function CommissionTab() {
         </label>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={busy} className={`${primaryButtonClassName} w-auto`}>
-            {t(editingId === null ? 'console.riderAdmin.ruleCreate' : 'console.riderAdmin.ruleSave')}
+            {t(
+              editingId === null ? 'console.riderAdmin.ruleCreate' : 'console.riderAdmin.ruleSave',
+            )}
           </button>
           {editingId !== null ? (
             <button
@@ -732,7 +881,9 @@ function ZonesTab({ zones }: { zones: RiderAdminList['zones'] }) {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.zonesTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">{t('console.riderAdmin.zonesSubtitle')}</p>
+        <p className="mt-1 max-w-prose text-sm text-ink-muted">
+          {t('console.riderAdmin.zonesSubtitle')}
+        </p>
       </div>
       {zones.length === 0 ? (
         <EmptyState>{t('console.riderAdmin.zonesEmpty')}</EmptyState>
@@ -801,7 +952,9 @@ export function AdminRiderAdmin() {
           ...(tab === 'riders' && kycStatus !== ''
             ? { kycStatus: kycStatus as RiderAdmin360['kycStatus'] }
             : {}),
-          ...(riderStatus !== '' ? { riderStatus: riderStatus as RiderAdmin360['riderStatus'] } : {}),
+          ...(riderStatus !== ''
+            ? { riderStatus: riderStatus as RiderAdmin360['riderStatus'] }
+            : {}),
           ...(codOverdueOnly ? { codOverdue: 'true' as const } : {}),
           ...(query.trim() === '' ? {} : { q: query.trim() }),
         },
@@ -827,7 +980,10 @@ export function AdminRiderAdmin() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader title={t('console.riderAdmin.title')} subtitle={t('console.riderAdmin.subtitle')} />
+      <AdminPageHeader
+        title={t('console.riderAdmin.title')}
+        subtitle={t('console.riderAdmin.subtitle')}
+      />
       {summary ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
@@ -855,7 +1011,9 @@ export function AdminRiderAdmin() {
             value={fmt.money(summary.codHeldTotal)}
             deltaLabel={
               summary.codOverdue > 0
-                ? t('console.riderAdmin.stats.codOverdue', { count: fmt.digits(String(summary.codOverdue)) })
+                ? t('console.riderAdmin.stats.codOverdue', {
+                    count: fmt.digits(String(summary.codOverdue)),
+                  })
                 : t('console.riderAdmin.stats.codHelp')
             }
           />
@@ -887,7 +1045,9 @@ export function AdminRiderAdmin() {
         <>
           <ErrorState error={error} onRetry={() => void load()} />
           {list === null ? (
-            error === null ? <LoadingState message={t('console.riderAdmin.loading')} /> : null
+            error === null ? (
+              <LoadingState message={t('console.riderAdmin.loading')} />
+            ) : null
           ) : (
             <ZonesTab zones={list.zones} />
           )}
@@ -897,7 +1057,9 @@ export function AdminRiderAdmin() {
           {tab === 'kyc' ? (
             <div>
               <h2 className="text-lg font-extrabold">{t('console.riderAdmin.kycTitle')}</h2>
-              <p className="mt-1 max-w-prose text-sm text-ink-muted">{t('console.riderAdmin.kycSubtitle')}</p>
+              <p className="mt-1 max-w-prose text-sm text-ink-muted">
+                {t('console.riderAdmin.kycSubtitle')}
+              </p>
             </div>
           ) : (
             <form
@@ -961,9 +1123,13 @@ export function AdminRiderAdmin() {
           )}
           <ErrorState error={error} onRetry={() => void load()} />
           {list === null ? (
-            error === null ? <LoadingState message={t('console.riderAdmin.loading')} /> : null
+            error === null ? (
+              <LoadingState message={t('console.riderAdmin.loading')} />
+            ) : null
           ) : list.items.length === 0 ? (
-            <EmptyState>{t(tab === 'kyc' ? 'console.riderAdmin.kycEmpty' : 'console.riderAdmin.empty')}</EmptyState>
+            <EmptyState>
+              {t(tab === 'kyc' ? 'console.riderAdmin.kycEmpty' : 'console.riderAdmin.empty')}
+            </EmptyState>
           ) : (
             <>
               <p className="text-sm font-semibold text-ink-muted">

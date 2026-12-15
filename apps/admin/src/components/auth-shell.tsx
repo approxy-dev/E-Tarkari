@@ -40,40 +40,40 @@ export function AuthShell({
   return (
     <div className="min-h-screen bg-gradient-to-b from-brand-900 via-brand-600 to-brand-50 px-4 py-8">
       <div className="mx-auto flex w-full max-w-md flex-col">
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Image
-            src="/brand/logo-primary.png"
-            alt={t('console.brand.logoAlt')}
-            width={168}
-            height={48}
-            priority
-            className="h-12 w-auto rounded-xl bg-white object-contain p-1"
-          />
-          <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-brand-900">
-            {t('console.brand.console')}
-          </span>
-        </div>
-        <LanguageSwitcher />
-      </header>
-      <main className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
-        <div className="mt-6">{children}</div>
-      </main>
-      {legalLinks.length > 0 ? (
-        <footer className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
-          {legalLinks.map((link) => (
-            <a
-              key={link.document}
-              href={link.url}
-              className="inline-flex min-h-11 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-            >
-              {t(`web.legal.${link.document}.title`)}
-            </a>
-          ))}
-        </footer>
-      ) : null}
+        <header className="mb-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Image
+              src="/brand/logo-primary.png"
+              alt={t('console.brand.logoAlt')}
+              width={168}
+              height={48}
+              priority
+              className="h-12 w-auto rounded-xl bg-white object-contain p-1"
+            />
+            <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-brand-900">
+              {t('console.brand.console')}
+            </span>
+          </div>
+          <LanguageSwitcher />
+        </header>
+        <main className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+          <h1 className="text-[26px] font-extrabold tracking-tight">{title}</h1>
+          {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
+          <div className="mt-6">{children}</div>
+        </main>
+        {legalLinks.length > 0 ? (
+          <footer className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
+            {legalLinks.map((link) => (
+              <a
+                key={link.document}
+                href={link.url}
+                className="inline-flex min-h-11 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              >
+                {t(`web.legal.${link.document}.title`)}
+              </a>
+            ))}
+          </footer>
+        ) : null}
       </div>
     </div>
   );
