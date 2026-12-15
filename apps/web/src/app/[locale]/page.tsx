@@ -262,7 +262,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               {' →'}
             </Link>
           </div>
-          <ul className="mt-3 grid gap-3 md:grid-cols-2">
+          <ul className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
             {nearbyStores.slice(0, 4).map((store) => {
               const name = locale === 'ne' ? store.nameNe : store.nameEn;
               const address =
@@ -273,7 +273,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               return (
                 <li
                   key={store.id}
-                  className="flex items-center gap-3.5 rounded-2xl border border-line bg-surface p-4 shadow-card"
+                  className="flex min-w-0 items-center gap-3.5 rounded-2xl border border-line bg-surface p-4 shadow-card"
                 >
                   <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-brand-50">
                     {logoUrl !== null ? (

@@ -48,3 +48,13 @@ describe('compact small-screen header (2026-12-15 audit)', () => {
     expect(switcher).toContain('aria-label={t(`web.languageNames.${target}`)}');
   });
 });
+
+describe('home nearby-stores overflow (Phase G visual QA)', () => {
+  it('grid declares a base column and cards can shrink below content', () => {
+    const home = read('../app/[locale]/page.tsx');
+    // Implicit grid column sized to max-content overflowed 320px by
+    // 105px; explicit grid-cols-1 + min-w-0 keeps cards in-viewport.
+    expect(home).toContain('mt-3 grid grid-cols-1 gap-3 md:grid-cols-2');
+    expect(home).toContain('flex min-w-0 items-center gap-3.5 rounded-2xl');
+  });
+});
