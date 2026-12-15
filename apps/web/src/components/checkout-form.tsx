@@ -35,6 +35,7 @@ import { formatCardMoney, formatDistanceValue } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { localePath } from '../lib/i18n';
 import { AddressForm } from './address-form';
+import { CheckoutSteps } from './checkout-steps';
 import { useCart } from './cart-provider';
 import { CartLines, PriceChangeBanner } from './cart-lines';
 import { CartStoreSwitcher } from './cart-drawer';
@@ -343,16 +344,16 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
     );
   }
 
-  const sectionClass = 'rounded-xl border border-line bg-surface p-5 shadow-card';
-  const headingClass = 'text-lg font-bold text-ink';
+  const sectionClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5';
+  const headingClass = 'text-lg font-extrabold tracking-tight text-ink';
   const walletShort =
     quote?.total != null && walletBalance !== null
       ? moneyShortfall(quote.total, walletBalance)
       : null;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">
+    <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
         {t('web.checkout.title')}
       </h1>
       <Link
@@ -361,6 +362,9 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
       >
         {t('web.checkout.backToCart')}
       </Link>
+      <div className="mt-3">
+        <CheckoutSteps current={2} />
+      </div>
 
       {config?.maintenance ? (
         <div role="alert" className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4">
@@ -445,9 +449,9 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     {addresses.map((address) => (
                       <label
                         key={address.id}
-                        className={`flex cursor-pointer gap-3 rounded-lg border p-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+                        className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                           addressId === address.id
-                            ? 'border-brand-700 bg-brand-50'
+                            ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
                             : 'border-line bg-surface hover:bg-neutral-100'
                         }`}
                       >
@@ -457,10 +461,10 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                           value={address.id}
                           checked={addressId === address.id}
                           onChange={() => setAddressId(address.id)}
-                          className="mt-1 h-4 w-4 accent-brand-700"
+                          className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
                         />
                         <span>
-                          <span className="font-semibold text-ink">
+                          <span className="font-bold text-ink">
                             {address.label ?? t('web.checkout.addressTitle')}
                             {address.isDefault ? (
                               <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-900">
@@ -665,12 +669,12 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
           </h2>
           <div className="mt-3 space-y-2">
             <label
-              className={`flex gap-3 rounded-lg border p-3 ${
+              className={`flex min-h-11 gap-3 rounded-2xl border p-4 ${
                 config !== null && !config.codEnabled
                   ? 'cursor-not-allowed border-line opacity-60'
                   : 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
                     (paymentMethod === 'cod'
-                      ? 'border-brand-700 bg-brand-50'
+                      ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
                       : 'border-line hover:bg-neutral-100')
               }`}
             >
@@ -683,10 +687,10 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                   setPaymentMethod('cod');
                   setPaymentTouched(true);
                 }}
-                className="mt-1 h-4 w-4 accent-brand-700"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
               />
               <span>
-                <span className="font-semibold text-ink">{t('order.cod')}</span>
+                <span className="font-bold text-ink">{t('order.cod')}</span>
                 <span className="block text-sm text-ink-muted">
                   {config !== null && !config.codEnabled
                     ? t('web.checkout.codUnavailable')
@@ -695,9 +699,9 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
               </span>
             </label>
             <label
-              className={`flex cursor-pointer gap-3 rounded-lg border p-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+              className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                 paymentMethod === 'wallet'
-                  ? 'border-brand-700 bg-brand-50'
+                  ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
                   : 'border-line hover:bg-neutral-100'
               }`}
             >
@@ -709,10 +713,10 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                   setPaymentMethod('wallet');
                   setPaymentTouched(true);
                 }}
-                className="mt-1 h-4 w-4 accent-brand-700"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
               />
               <span>
-                <span className="font-semibold text-ink">{t('order.wallet')}</span>
+                <span className="font-bold text-ink">{t('order.wallet')}</span>
                 <span className="block text-sm text-ink-muted">
                   {walletBalance !== null
                     ? `${t('web.checkout.walletBalance', { amount: formatCardMoney(walletBalance, locale) })} · ${t('web.checkout.walletHint')}`
@@ -737,11 +741,11 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
               return (
                 <label
                   key={method}
-                  className={`flex gap-3 rounded-lg border p-3 ${
+                  className={`flex min-h-11 gap-3 rounded-2xl border p-4 ${
                     enabled
                       ? 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
                         (paymentMethod === method
-                          ? 'border-brand-700 bg-brand-50'
+                          ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
                           : 'border-line hover:bg-neutral-100')
                       : 'cursor-not-allowed border-line opacity-60'
                   }`}
@@ -755,10 +759,10 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                       setPaymentMethod(method);
                       setPaymentTouched(true);
                     }}
-                    className="mt-1 h-4 w-4 accent-brand-700"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
                   />
                   <span>
-                    <span className="font-semibold text-ink">{t(`order.${method}`)}</span>
+                    <span className="font-bold text-ink">{t(`order.${method}`)}</span>
                     <span className="block text-sm text-ink-muted">
                       {enabled
                         ? t('web.checkout.onlineHint', { method: t(`order.${method}`) })

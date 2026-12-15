@@ -21,14 +21,14 @@ export function AccountShell({
 }) {
   const { locale, t } = useI18n();
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
+    <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
       <Link
         href={localePath(locale, '/account')}
         className="text-sm font-medium text-brand-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.account.backToAccount')}
       </Link>
-      <h1 className="mt-4 text-3xl font-bold tracking-tight text-brand-900">{title}</h1>
+      <h1 className="mt-4 text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">{title}</h1>
       <p className="mt-2 text-ink-muted">{description}</p>
       <div className="mt-8">{children}</div>
     </div>
@@ -39,4 +39,4 @@ export const accountInputClass =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-ink-muted';
 export const accountLabelClass = 'block text-sm font-medium text-ink';
 export const accountErrorClass = 'mt-1 text-sm text-danger-700';
-export const accountCardClass = 'rounded-xl border border-line bg-surface p-5 shadow-card';
+export const accountCardClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5';

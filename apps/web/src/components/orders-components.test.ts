@@ -195,9 +195,11 @@ describe('order components (SSR)', () => {
       ],
     });
     const html = render('en', createElement(OrderTimeline, { order: active }));
-    expect(html).toContain('Order progress');
-    expect(html).toContain('aria-current="step"');
-    expect(html).toContain('Preparing');
+    // Redesign Phase C: Daraz-style 5-step package timeline.
+    expect(html).toContain('Delivery Progress');
+    expect(html).toContain('Order confirmed');
+    expect(html).toContain('Packed at store');
+    expect(html).toContain('Out for delivery');
     expect(html).toContain('Delivered');
     expect(html).toContain('Current status: Preparing');
   });

@@ -26,6 +26,8 @@ import {
   type Review,
 } from '../lib/orders';
 import { isOnlineMethod } from '../lib/online-payment';
+import { mapDeepLink, packageSteps } from '../lib/redesign';
+import { PackageTimeline } from '@etarkari/ui/web';
 import { EmptyState, SectionError } from './discovery-states';
 import { useI18n } from './i18n-provider';
 import { PayOnlinePanel } from './online-payment-panel';
@@ -54,19 +56,42 @@ import { StatusBadge } from './orders-list';
  * placement response (confirmation page, in memory).
  */
 
-const cardClass = 'rounded-xl border border-line bg-surface p-5 shadow-card';
+const cardClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5';
 
 export function OrderTimeline({ order }: { order: OrderDetailData }) {
   const { locale, t } = useI18n();
   const steps = timelineSteps(order);
+  const pkg = packageSteps(order.status);
+  const stepLabels = {
+    confirmed: t('web.orders.stepConfirmed'),
+    packed: t('web.orders.stepPacked'),
+    pickedUp: t('web.orders.stepPickedUp'),
+    outForDelivery: t('web.orders.stepOutForDelivery'),
+    delivered: t('web.orders.stepDelivered'),
+  } as const;
   return (
     <section aria-labelledby="order-timeline-title" className={cardClass}>
-      <h2 id="order-timeline-title" className="text-lg font-semibold text-brand-900">
-        {t('web.orders.timelineTitle')}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="order-timeline-title" className="text-lg font-extrabold tracking-tight text-ink">
+          {t('web.orders.deliveryProgress')}
+        </h2>
+        <StatusBadge status={order.status} />
+      </div>
+      {pkg !== null ? (
+        <div className="mt-4">
+          <PackageTimeline
+            ariaLabel={t('web.orders.deliveryProgress')}
+            steps={pkg.map((step) => ({
+              label: stepLabels[step.key],
+              state: step.state,
+            }))}
+          />
+        </div>
+      ) : null}
       <p className="sr-only" aria-live="polite">
         {t('web.orders.currentStatus', { status: t(`order.status.${order.status}`) })}
       </p>
+      {pkg === null ? (
       <ol className="mt-4 space-y-0">
         {steps.map((step, index) => (
           <li
@@ -113,6 +138,7 @@ export function OrderTimeline({ order }: { order: OrderDetailData }) {
           </li>
         ))}
       </ol>
+      ) : null}
       {order.cancellationReason !== null ? (
         <p className="mt-3 rounded-lg bg-danger-50 p-3 text-sm text-danger-700">
           {t('web.orders.cancelledReason', { reason: order.cancellationReason })}
@@ -126,7 +152,7 @@ export function OrderItems({ order }: { order: OrderDetailData }) {
   const { locale, t } = useI18n();
   return (
     <section aria-labelledby="order-items-title" className={cardClass}>
-      <h2 id="order-items-title" className="text-lg font-semibold text-brand-900">
+      <h2 id="order-items-title" className="text-lg font-extrabold tracking-tight text-ink">
         {t('web.orders.itemsTitle')}
       </h2>
       <ul className="mt-3 divide-y divide-line">
@@ -198,7 +224,7 @@ export function MoneyBreakdown({ order }: { order: OrderDetailData }) {
   const summary = order.paymentSummary;
   return (
     <section aria-labelledby="order-money-title" className={cardClass}>
-      <h2 id="order-money-title" className="text-lg font-semibold text-brand-900">
+      <h2 id="order-money-title" className="text-lg font-extrabold tracking-tight text-ink">
         {t('web.orders.moneyTitle')}
       </h2>
       <dl className="mt-3">
@@ -307,9 +333,24 @@ export function TrackingCard({
   if (!isActiveStatus(tracking.status) && rider === null) return null;
   return (
     <section aria-labelledby="order-tracking-title" className={cardClass}>
-      <h2 id="order-tracking-title" className="text-lg font-semibold text-brand-900">
+      <h2 id="order-tracking-title" className="text-lg font-extrabold tracking-tight text-ink">
         {t('web.orders.trackingTitle')}
       </h2>
+      <div
+        aria-hidden="true"
+        className="relative mt-3 h-36 overflow-hidden rounded-2xl border border-line bg-brand-50 [background-image:linear-gradient(to_right,rgb(11_93_46/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(11_93_46/0.07)_1px,transparent_1px)] [background-size:28px_28px]"
+      >
+        <span className="absolute left-[12%] top-[62%] h-0.5 w-[68%] border-t-[3px] border-dashed border-brand-500" />
+        <span className="absolute left-[10%] top-[58%] flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white shadow">
+          {'⌂'}
+        </span>
+        <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-accent-500 text-sm font-bold text-white shadow">
+          {'●'}
+        </span>
+        <span className="absolute right-[12%] top-[30%] flex h-7 w-7 items-center justify-center rounded-full bg-danger-600 text-xs font-bold text-white shadow">
+          {'⌖'}
+        </span>
+      </div>
       <p className="mt-2 text-ink" aria-live="polite">
         {tracking.eta !== null
           ? t('web.orders.eta', {
@@ -319,9 +360,17 @@ export function TrackingCard({
           : t('web.orders.etaUnknown')}
       </p>
       {rider !== null ? (
-        <div className="mt-4 rounded-lg bg-brand-50 p-4">
-          <h3 className="font-medium text-brand-900">{t('web.orders.riderTitle')}</h3>
-          <p className="mt-1 text-ink">
+        <div className="mt-4 rounded-2xl border border-line bg-surface p-4">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-lg font-extrabold text-white"
+            >
+              {rider.firstName.charAt(0)}
+            </span>
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-ink">{t('web.orders.riderTitle')}</h3>
+              <p className="text-ink">
             {t('web.orders.riderName', { name: rider.firstName })}
             {' · '}
             {t(`web.orders.vehicle.${rider.vehicleType}`)}
@@ -333,7 +382,9 @@ export function TrackingCard({
                   count: formatCount(rider.ratingCount, locale),
                 })
               : t('web.orders.riderRatingNone')}
-          </p>
+              </p>
+            </div>
+          </div>
           {rider.location !== null ? (
             <>
               <p className="mt-2 text-sm text-ink">
@@ -356,6 +407,29 @@ export function TrackingCard({
           ) : null}
         </div>
       ) : null}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <a
+          href={mapDeepLink(tracking.delivery.latitude, tracking.delivery.longitude)}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-11 items-center rounded-xl border border-brand-200 bg-brand-50 px-4 font-bold text-brand-800 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          {t('web.orders.openInMaps')}
+        </a>
+        {rider?.location != null ? (
+          <a
+            href={mapDeepLink(rider.location.latitude, rider.location.longitude)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-11 items-center rounded-xl border border-line bg-surface px-4 font-bold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          >
+            {t('web.orders.riderAway')}
+          </a>
+        ) : null}
+      </div>
+      <p className="mt-4 rounded-2xl border border-dashed border-accent-200 bg-accent-50 p-4 text-center text-sm font-semibold text-accent-700">
+        {t('web.orders.keepCodeReady')}
+      </p>
       <p className="mt-3 text-sm text-ink-muted">
         {t('web.orders.storePin', {
           lat: formatCoordinate(tracking.store.latitude, locale),
@@ -376,7 +450,7 @@ export function DeliveryCard({ order }: { order: OrderDetailData }) {
   const delivery = order.delivery;
   return (
     <section aria-labelledby="order-delivery-title" className={cardClass}>
-      <h2 id="order-delivery-title" className="text-lg font-semibold text-brand-900">
+      <h2 id="order-delivery-title" className="text-lg font-extrabold tracking-tight text-ink">
         {t('web.orders.deliveryTitle')}
       </h2>
       <dl className="mt-3 space-y-2">
@@ -656,7 +730,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const active = isActiveStatus(order.status);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
+    <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
       <Link
         href={localePath(locale, '/orders')}
         className="text-sm font-medium text-brand-900 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -664,12 +738,16 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         {t('web.orders.backToOrders')}
       </Link>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-brand-900">
-          {t('web.orders.detailTitle', { orderNumber })}
+        <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+          {t('web.orders.packageOf', { index: 1, total: 1 })}
+          {' · '}
+          {t(`order.status.${order.status}`)}
         </h1>
         <StatusBadge status={order.status} />
       </div>
       <p className="mt-2 text-ink-muted">
+        {t('web.orders.detailTitle', { orderNumber })}
+        {' · '}
         {t('web.orders.fromStore', { store: storeName })}
         {' · '}
         {t('web.orders.placedOn', { date: formatOrderDate(order.placedAt, locale) })}

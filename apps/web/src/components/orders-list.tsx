@@ -59,7 +59,7 @@ export function OrderCard({ order }: { order: CustomerOrderSummary }) {
   const logo = resolveImageUrl(order.store.logoUrl, apiBaseUrl());
   const orderNumber = formatCount(Number(order.orderNumber), locale);
   return (
-    <li className="rounded-xl border border-line bg-surface p-4 shadow-card">
+    <li className="rounded-2xl border border-line bg-surface p-4 shadow-card">
       <div className="flex items-start gap-3">
         {logo !== null ? (
           <Image
@@ -187,8 +187,8 @@ export function OrdersList() {
   const activeFilter: OrderFilter = filter ?? 'all';
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('web.orders.title')}</h1>
+    <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">{t('web.orders.title')}</h1>
 
       <div
         role="group"

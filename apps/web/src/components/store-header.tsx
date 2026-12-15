@@ -37,7 +37,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
   return (
     <header>
       {bannerUrl !== null ? (
-        <div className="relative mb-6 aspect-[21/9] overflow-hidden rounded-xl bg-brand-50">
+        <div className="relative mb-6 aspect-[21/9] overflow-hidden rounded-2xl bg-gradient-to-r from-brand-deep via-brand-600 to-brand-500 shadow-card">
           <Image src={bannerUrl} alt="" fill sizes="100vw" className="object-cover" priority />
         </div>
       ) : null}
@@ -56,7 +56,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold tracking-tight text-brand-900">{name}</h1>
+            <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">{name}</h1>
             <span
               className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
                 store.openNow ? 'bg-brand-100 text-brand-900' : 'bg-neutral-200 text-neutral-800'
@@ -116,7 +116,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
       {!store.openNow ? (
         <p
           role="status"
-          className="mt-4 rounded-xl border border-line bg-surface p-4 text-sm text-ink"
+          className="mt-4 rounded-2xl border border-line bg-surface p-4 shadow-card text-sm text-ink"
         >
           {t('web.store.closedNotice')}
         </p>
@@ -125,7 +125,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <section
           aria-labelledby="store-hours"
-          className="rounded-xl border border-line bg-surface p-4"
+          className="rounded-2xl border border-line bg-surface p-4 shadow-card"
         >
           <h2 id="store-hours" className="font-semibold text-ink">
             {t('web.store.hoursTitle')}
@@ -158,7 +158,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
 
         <section
           aria-labelledby="store-delivery"
-          className="rounded-xl border border-line bg-surface p-4"
+          className="rounded-2xl border border-line bg-surface p-4 shadow-card"
         >
           <h2 id="store-delivery" className="font-semibold text-ink">
             {t('web.store.deliveryTitle')}

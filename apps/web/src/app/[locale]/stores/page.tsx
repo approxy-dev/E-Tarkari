@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { LocationPicker } from '../../../components/location-picker';
 import { StoreList } from '../../../components/store-list';
 import { parseStoresSearchParams } from '../../../lib/discovery';
-import { parseLocale, translatorFor } from '../../../lib/i18n';
+import { localePath, parseLocale, translatorFor } from '../../../lib/i18n';
 import { pageMetadata } from '../../../lib/seo';
 import { fetchCategories, fetchInitialStores } from '../../../lib/server-discovery';
 
@@ -52,13 +52,18 @@ export default async function StoresPage({
   ]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('web.stores.title')}</h1>
-      <p className="mt-2 text-ink-muted">{t('web.stores.subtitle')}</p>
+    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+        {t('web.stores.nearYouTitle')}
+        <span className="ml-2 align-middle text-base font-medium text-ink-muted">
+          {t('web.stores.valleySubtitle')}
+        </span>
+      </h1>
+      <p className="mt-1.5 text-ink-muted">{t('web.stores.subtitle')}</p>
       <div className="mt-6">
         <LocationPicker variant="full" />
       </div>
-      <div className="mt-6">
+      <div className="mt-5">
         <StoreList
           initial={initial.ok ? initial.data : null}
           initialError={initial.ok ? null : initial.error}
@@ -67,6 +72,22 @@ export default async function StoresPage({
           categories={categories.ok ? categories.data : []}
         />
       </div>
+      <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-brand-deep to-brand-600 p-6 text-white shadow-card sm:p-8">
+        <div className="min-w-0">
+          <h2 className="text-[22px] font-extrabold tracking-tight text-white">
+            {t('web.stores.ownStoreTitle')}
+          </h2>
+          <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-brand-50">
+            {t('web.stores.ownStoreBody')}
+          </p>
+        </div>
+        <a
+          href={localePath(locale, '/help')}
+          className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-accent-500 px-6 font-bold text-white shadow-sm hover:bg-accent-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+        >
+          {t('web.stores.registerStore')}
+        </a>
+      </section>
     </div>
   );
 }

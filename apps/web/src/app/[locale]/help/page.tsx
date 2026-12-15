@@ -45,8 +45,8 @@ export default async function HelpPage({ params }: { params: Promise<{ locale: s
   ];
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('web.help.title')}</h1>
+    <div className="mx-auto max-w-3xl px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">{t('web.help.title')}</h1>
       <p className="mt-2 text-ink-muted">{t('web.help.description')}</p>
       {sections.map((section) => (
         <section key={section.title} className="mt-8">

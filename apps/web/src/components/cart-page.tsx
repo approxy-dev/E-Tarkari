@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect } from 'react';
-import { nonEmptyCarts } from '../lib/cart';
+import { useEffect, useState } from 'react';
+import { getApiClient } from '../lib/api';
+import { nonEmptyCarts, type CartListItem } from '../lib/cart';
+import { freeDeliveryProgress } from '../lib/redesign';
 import { localizedName } from '../lib/catalog';
 import { formatCardMoney } from '../lib/discovery';
 import { localePath } from '../lib/i18n';
@@ -10,7 +12,57 @@ import { useCart } from './cart-provider';
 import { CartLines, PriceChangeBanner, localizedCount } from './cart-lines';
 import { ClearCartButton } from './cart-drawer';
 import { EmptyState, SectionError, primaryButtonClass } from './discovery-states';
+import { CheckoutSteps } from './checkout-steps';
 import { useI18n } from './i18n-provider';
+
+/**
+ * Free-delivery progress (w5): the threshold lives on the store
+ * profile, not the cart envelope, so it is fetched per cart and the
+ * bar simply stays hidden when the store sets no threshold or the
+ * read fails — never a guessed number.
+ */
+function FreeDeliveryBar({ cart }: { cart: CartListItem }) {
+  const { locale, t } = useI18n();
+  const [threshold, setThreshold] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getApiClient()
+      .operations.getStoreBySlug({ path: { slug: cart.store.slug } })
+      .then((store) => {
+        if (!cancelled) setThreshold(store.freeDeliveryAbove);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [cart.store.slug]);
+  const progress = freeDeliveryProgress(cart.subtotal, threshold);
+  if (progress === null) return null;
+  return (
+    <div className="mt-3 rounded-xl bg-brand-50 p-3.5">
+      <p className="text-sm text-ink">
+        {progress.unlocked || progress.remaining === null
+          ? t('web.cart.freeDeliveryUnlocked')
+          : t('web.cart.freeDeliveryProgress', {
+              amount: formatCardMoney(progress.remaining, locale),
+            })}
+      </p>
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress.percent}
+        aria-label={t('web.stores.freeDelivery')}
+        className="mt-2 h-2 overflow-hidden rounded-full bg-brand-100"
+      >
+        <div
+          className="h-full rounded-full bg-brand-500 transition-[width] motion-reduce:transition-none"
+          style={{ width: `${progress.percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 /**
  * Cart page (T8.05): every store cart the customer holds, each
@@ -32,8 +84,13 @@ export function CartPage() {
   const usable = nonEmptyCarts(carts);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('web.cart.title')}</h1>
+    <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+        {t('web.cart.title')}
+      </h1>
+      <div className="mt-4">
+        <CheckoutSteps current={1} />
+      </div>
 
       {status === 'loading' || status === 'idle' ? (
         <p role="status" className="mt-6 text-ink-muted">
@@ -60,14 +117,20 @@ export function CartPage() {
         </div>
       ) : (
         <div className="mt-6 space-y-6">
-          {usable.map((cart) => (
+          {usable.map((cart, cartIndex) => (
             <section
               key={cart.storeId}
               aria-label={localizedName(cart.store.nameEn, cart.store.nameNe, locale)}
-              className="rounded-xl border border-line bg-surface p-5 shadow-card"
+              className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5"
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-lg font-bold text-ink">
+              <p className="text-sm font-bold text-ink-muted">
+                {t('web.cart.packageOf', {
+                  index: cartIndex + 1,
+                  total: usable.length,
+                })}
+              </p>
+              <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-lg font-extrabold text-ink">
                   {cart.store.status === 'approved' ? (
                     <Link
                       href={localePath(locale, `/stores/${cart.store.slug}`)}
@@ -95,6 +158,7 @@ export function CartPage() {
                   {t('web.cart.storeUnavailable')}
                 </p>
               ) : null}
+              <FreeDeliveryBar cart={cart} />
               <div className="mt-3">
                 <PriceChangeBanner cart={cart} />
               </div>
@@ -102,10 +166,11 @@ export function CartPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                 <div>
                   <p className="text-sm text-ink-muted">{t('order.subtotal')}</p>
-                  <p className="text-xl font-bold text-ink">
+                  <p className="text-xl font-extrabold text-accent-700">
                     {formatCardMoney(cart.subtotal, locale)}
                   </p>
                   <p className="text-xs text-ink-muted">{t('web.cart.subtotalNote')}</p>
+                  <p className="mt-1 text-xs text-ink-muted">{t('web.cart.promoHint')}</p>
                 </div>
                 <Link
                   href={`${localePath(locale, '/checkout')}?store=${cart.storeId}`}

@@ -66,8 +66,8 @@ export function AccountHome() {
   ];
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">
+    <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
         {t('web.account.welcome', { name: user.fullName })}
       </h1>
       <p className="mt-2 text-ink-muted">

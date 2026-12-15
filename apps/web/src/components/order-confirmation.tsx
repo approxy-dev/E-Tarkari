@@ -133,7 +133,7 @@ export function OrderConfirmation({ orderId }: { orderId: string }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <div className="rounded-xl border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-3xl font-bold tracking-tight text-brand-900">
+        <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
           {t('web.checkout.confirmationTitle')}
         </h1>
         <p className="mt-2 text-ink">

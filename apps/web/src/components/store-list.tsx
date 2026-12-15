@@ -47,6 +47,7 @@ export function StoreList({
   const [queryInput, setQueryInput] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   const [categoryId, setCategoryId] = useState<string | null>(initialCategoryId);
+  const [quick, setQuick] = useState<'all' | 'open' | 'free' | 'rating'>('all');
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(queryInput.trim()), SEARCH_DEBOUNCE_MS);
@@ -68,6 +69,15 @@ export function StoreList({
   const discovery = useStoreDiscovery({ query, categoryId, limit: PAGE_LIMIT, initial });
   const { items, status, error, hasPin } = discovery;
   const filtered = query !== '' || categoryId !== null;
+  const visibleItems = items.filter((store) =>
+    quick === 'open'
+      ? store.openNow
+      : quick === 'free'
+        ? store.freeDeliveryAbove !== null
+        : quick === 'rating'
+          ? Number(store.ratingAvg) >= 4.5
+          : true,
+  );
 
   // Chips are the roots; a leaf selected via banner/tile deep link still
   // gets its chip so the active filter is visible and removable.
@@ -89,10 +99,10 @@ export function StoreList({
   };
 
   const chipClass = (selected: boolean) =>
-    `inline-flex min-h-10 items-center rounded-full border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+    `inline-flex min-h-10 items-center rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
       selected
-        ? 'border-brand-700 bg-brand-700 text-white'
-        : 'border-line bg-surface text-ink hover:bg-neutral-100'
+        ? 'border-brand-600 bg-brand-600 text-white'
+        : 'border-line bg-surface text-ink hover:bg-brand-50'
     }`;
 
   return (
@@ -107,7 +117,7 @@ export function StoreList({
           value={queryInput}
           onChange={(event) => setQueryInput(event.target.value)}
           placeholder={t('web.stores.searchPlaceholder')}
-          className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         />
         <button type="submit" className={primaryButtonClass}>
           {t('common.search')}
@@ -142,7 +152,28 @@ export function StoreList({
         </div>
       ) : null}
 
-      <div className="mt-6" aria-busy={discovery.refreshing || status === 'loading'}>
+      <div role="group" aria-label={t('web.stores.nearYouTitle')} className="mt-3 flex flex-wrap gap-2">
+        {(
+          [
+            ['all', t('web.stores.filterAll')],
+            ['open', t('web.stores.filterOpen')],
+            ['free', t('web.stores.filterFreeDelivery')],
+            ['rating', t('web.stores.filterRating')],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={quick === value}
+            onClick={() => setQuick(value)}
+            className={chipClass(quick === value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5" aria-busy={discovery.refreshing || status === 'loading'}>
         {status === 'loading' ? (
           <>
             <p role="status" className="sr-only">
@@ -185,15 +216,15 @@ export function StoreList({
           <>
             <p role="status" className="text-sm text-ink-muted">
               {t('web.stores.resultsCount', {
-                count: localizeDigits(String(items.length), locale === 'ne'),
+                count: localizeDigits(String(visibleItems.length), locale === 'ne'),
               })}
             </p>
             <div
-              className={`mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${
+              className={`mt-3 grid gap-4 md:grid-cols-2 ${
                 discovery.refreshing ? 'opacity-60' : ''
               }`}
             >
-              {items.map((store) => (
+              {visibleItems.map((store) => (
                 <StoreCard key={store.id} store={store} locale={locale} hasPin={hasPin} />
               ))}
             </div>

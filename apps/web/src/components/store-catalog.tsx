@@ -255,7 +255,7 @@ export function StoreCatalog({
               })}
             </p>
             <div
-              className={`mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${
+              className={`mt-3 grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 xl:grid-cols-4 ${
                 refreshing ? 'opacity-60' : ''
               }`}
             >

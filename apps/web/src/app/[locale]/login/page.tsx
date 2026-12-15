@@ -42,10 +42,14 @@ export default async function LoginPage({
   const next = sanitizeNext(typeof rawNext === 'string' ? rawNext : null, locale);
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:py-16">
-      <h1 className="text-3xl font-bold tracking-tight text-brand-900">{t('web.auth.title')}</h1>
-      <p className="mt-3 text-neutral-600">{t('web.auth.subtitle')}</p>
-      <LoginForm next={next} />
+    <div className="mx-auto max-w-md px-3 py-8 sm:px-4 sm:py-14">
+      <div className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-7">
+        <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+          {t('web.auth.title')}
+        </h1>
+        <p className="mt-2 text-ink-muted">{t('web.auth.subtitle')}</p>
+        <LoginForm next={next} />
+      </div>
     </div>
   );
 }
