@@ -235,7 +235,7 @@ export function StoreForm({
         label={t(`console.store.fields.${labelKey}`)}
         hint={t('console.store.fields.imageHint')}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {preview !== null ? (
             // Plain img: uploaded image on an unknown host (local preview or API URL).
             <img

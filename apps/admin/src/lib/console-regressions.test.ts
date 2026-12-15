@@ -48,3 +48,22 @@ describe('catalog form headings', () => {
     expect(source).not.toMatch(/<h[34][^>]*>\s*\{t\(\s*mode === 'create'/);
   });
 });
+
+describe('responsive overflow regressions (2026-12-15 audit)', () => {
+  it('store picker select can shrink below its longest option at 320px', () => {
+    const source = readFileSync(path.join(COMPONENTS_DIR, 'console-shell.tsx'), 'utf8');
+    expect(source).toContain('flex min-w-0 items-center gap-2 text-sm');
+    expect(source).toMatch(/<select[\s\S]*?className="[^"]*w-full max-w-full min-w-0[^"]*sm:w-auto/);
+  });
+
+  it('store-form image row wraps instead of clipping the remove button', () => {
+    const source = readFileSync(path.join(COMPONENTS_DIR, 'store-form.tsx'), 'utf8');
+    expect(source).toContain('flex flex-wrap items-center gap-3');
+  });
+
+  it('default-image picker tiles do not balloon on desktop', () => {
+    const source = readFileSync(path.join(COMPONENTS_DIR, 'default-image-picker.tsx'), 'utf8');
+    expect(source).toContain('lg:grid-cols-6');
+    expect(source).toContain('xl:grid-cols-8');
+  });
+});

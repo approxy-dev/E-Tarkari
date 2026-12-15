@@ -140,12 +140,12 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
           <div className="ml-auto flex flex-wrap items-center gap-3">
             {user.role !== 'admin' ? (
               stores.length > 0 ? (
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex min-w-0 items-center gap-2 text-sm">
                   <span className="text-ink-muted">{t('console.shell.storePicker')}</span>
                   <select
                     value={selectedStore?.id ?? ''}
                     onChange={(event) => selectStore(event.target.value)}
-                    className="rounded-lg border border-line bg-white px-2 py-1.5 font-medium"
+                    className="w-full max-w-full min-w-0 rounded-lg border border-line bg-white px-2 py-1.5 font-medium sm:w-auto"
                   >
                     {stores.map((store) => (
                       <option key={store.id} value={store.id}>

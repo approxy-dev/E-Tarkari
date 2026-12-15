@@ -110,7 +110,7 @@ export function DefaultImagePicker({
           ) : visible.length === 0 ? (
             <p className="mt-3 text-sm text-ink-muted">{t('console.defaultImages.noResults')}</p>
           ) : (
-            <ul className="mt-3 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
+            <ul className="mt-3 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4 lg:max-h-[28rem] lg:grid-cols-6 xl:grid-cols-8">
               {visible.map((image) => {
                 const selected = image.slug === selectedSlug;
                 const name = locale === 'ne' ? image.nameNe : image.nameEn;
