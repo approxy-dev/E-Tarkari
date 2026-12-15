@@ -54,14 +54,21 @@ export async function LegalPage({
       <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
         {t(`web.legal.${document}.title`)}
       </h1>
-      <p className="mt-2 leading-relaxed text-ink-muted">{t(`web.legal.${document}.description`)}</p>
+      <p className="mt-2 leading-relaxed text-ink-muted">
+        {t(`web.legal.${document}.description`)}
+      </p>
       <p className="mt-1 text-sm text-ink-muted">{t('web.legal.lastUpdated')}</p>
       {LEGAL_SECTIONS[document].map((section) => (
-        <section key={section} className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <section
+          key={section}
+          className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+        >
           <h2 className="text-lg font-extrabold tracking-tight text-ink">
             {t(`web.legal.${document}.s${section}Title`)}
           </h2>
-          <p className="mt-2 leading-relaxed text-ink-muted">{t(`web.legal.${document}.s${section}Body`)}</p>
+          <p className="mt-2 leading-relaxed text-ink-muted">
+            {t(`web.legal.${document}.s${section}Body`)}
+          </p>
         </section>
       ))}
       <p className="mt-10 text-ink-muted">

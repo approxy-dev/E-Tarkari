@@ -117,7 +117,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             href={localePath(locale, '/stores')}
             className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-500 p-5 text-white shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
-            <p className="text-xl font-extrabold tracking-tight">{t('web.home.freeDeliveryTile')}</p>
+            <p className="text-xl font-extrabold tracking-tight">
+              {t('web.home.freeDeliveryTile')}
+            </p>
             <p className="mt-1 text-sm leading-relaxed text-brand-50">
               {t('web.home.freeDeliveryTileBody')}
             </p>
@@ -185,13 +187,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   >
                     <span className="relative block aspect-square w-full max-w-20 overflow-hidden rounded-xl bg-brand-50">
                       {imageUrl !== null ? (
-                        <Image
-                          src={imageUrl}
-                          alt=""
-                          fill
-                          sizes="80px"
-                          className="object-cover"
-                        />
+                        <Image src={imageUrl} alt="" fill sizes="80px" className="object-cover" />
                       ) : (
                         <span
                           aria-hidden="true"

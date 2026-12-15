@@ -188,7 +188,9 @@ export function OrdersList() {
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">{t('web.orders.title')}</h1>
+      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+        {t('web.orders.title')}
+      </h1>
 
       <div
         role="group"

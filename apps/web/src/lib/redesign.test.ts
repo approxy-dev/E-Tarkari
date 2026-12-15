@@ -14,7 +14,9 @@ import {
   type FlashDeal,
 } from './redesign';
 
-function entry(overrides: Partial<CatalogProduct> & { storeRatingAvg?: string } = {}): CatalogEntry {
+function entry(
+  overrides: Partial<CatalogProduct> & { storeRatingAvg?: string } = {},
+): CatalogEntry {
   const { storeRatingAvg = '4.5', ...productOverrides } = overrides;
   const product = {
     id: 'p1',
@@ -67,9 +69,7 @@ describe('earliestDealEnd', () => {
       { endsAt: '2026-12-15T12:00:00Z' },
       { endsAt: '2026-12-15T08:00:00Z' },
     ] as FlashDeal[];
-    expect(earliestDealEnd(deals, Date.parse('2026-12-15T10:00:00Z'))).toBe(
-      '2026-12-15T12:00:00Z',
-    );
+    expect(earliestDealEnd(deals, Date.parse('2026-12-15T10:00:00Z'))).toBe('2026-12-15T12:00:00Z');
     expect(earliestDealEnd([], 0)).toBeNull();
   });
 });
@@ -103,9 +103,7 @@ describe('catalog filter/sort/paginate', () => {
   });
 
   it('applies price, organic and stock filters', () => {
-    expect(
-      filterCatalog(all, { ...EMPTY_CATALOG_FILTERS, maxPricePaisa: 10000n }).length,
-    ).toBe(2);
+    expect(filterCatalog(all, { ...EMPTY_CATALOG_FILTERS, maxPricePaisa: 10000n }).length).toBe(2);
     expect(filterCatalog(all, { ...EMPTY_CATALOG_FILTERS, organicOnly: true }).length).toBe(1);
     expect(filterCatalog(all, { ...EMPTY_CATALOG_FILTERS, inStockOnly: true }).length).toBe(2);
   });

@@ -92,52 +92,54 @@ export function OrderTimeline({ order }: { order: OrderDetailData }) {
         {t('web.orders.currentStatus', { status: t(`order.status.${order.status}`) })}
       </p>
       {pkg === null ? (
-      <ol className="mt-4 space-y-0">
-        {steps.map((step, index) => (
-          <li
-            key={`${step.status}-${step.at ?? 'upcoming'}-${index}`}
-            aria-current={step.state === 'current' ? 'step' : undefined}
-            className="relative flex gap-3 pb-5 last:pb-0"
-          >
-            {index < steps.length - 1 ? (
+        <ol className="mt-4 space-y-0">
+          {steps.map((step, index) => (
+            <li
+              key={`${step.status}-${step.at ?? 'upcoming'}-${index}`}
+              aria-current={step.state === 'current' ? 'step' : undefined}
+              className="relative flex gap-3 pb-5 last:pb-0"
+            >
+              {index < steps.length - 1 ? (
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-[7px] top-5 h-[calc(100%-16px)] w-0.5 ${
+                    step.state === 'done' || step.state === 'current' ? 'bg-brand-500' : 'bg-line'
+                  }`}
+                />
+              ) : null}
               <span
                 aria-hidden="true"
-                className={`absolute left-[7px] top-5 h-[calc(100%-16px)] w-0.5 ${
-                  step.state === 'done' || step.state === 'current' ? 'bg-brand-500' : 'bg-line'
+                className={`relative z-10 mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
+                  step.state === 'current'
+                    ? 'border-brand-600 bg-brand-600 ring-4 ring-brand-100'
+                    : step.state === 'done'
+                      ? 'border-brand-600 bg-brand-600'
+                      : step.state === 'terminal'
+                        ? order.status === 'delivered'
+                          ? 'border-brand-600 bg-brand-600'
+                          : 'border-danger-600 bg-danger-600'
+                        : 'border-line bg-surface'
                 }`}
               />
-            ) : null}
-            <span
-              aria-hidden="true"
-              className={`relative z-10 mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
-                step.state === 'current'
-                  ? 'border-brand-600 bg-brand-600 ring-4 ring-brand-100'
-                  : step.state === 'done'
-                    ? 'border-brand-600 bg-brand-600'
-                    : step.state === 'terminal'
-                      ? order.status === 'delivered'
-                        ? 'border-brand-600 bg-brand-600'
-                        : 'border-danger-600 bg-danger-600'
-                      : 'border-line bg-surface'
-              }`}
-            />
-            <div>
-              <p className={step.state === 'upcoming' ? 'text-ink-muted' : 'font-medium text-ink'}>
-                {t(`order.status.${step.status}`)}
-                {step.state === 'current' ? (
-                  <span className="sr-only"> — {t('web.orders.timelineCurrent')}</span>
+              <div>
+                <p
+                  className={step.state === 'upcoming' ? 'text-ink-muted' : 'font-medium text-ink'}
+                >
+                  {t(`order.status.${step.status}`)}
+                  {step.state === 'current' ? (
+                    <span className="sr-only"> — {t('web.orders.timelineCurrent')}</span>
+                  ) : null}
+                  {step.state === 'upcoming' ? (
+                    <span className="sr-only"> — {t('web.orders.timelineUpcoming')}</span>
+                  ) : null}
+                </p>
+                {step.at !== null ? (
+                  <p className="text-sm text-ink-muted">{formatOrderDate(step.at, locale)}</p>
                 ) : null}
-                {step.state === 'upcoming' ? (
-                  <span className="sr-only"> — {t('web.orders.timelineUpcoming')}</span>
-                ) : null}
-              </p>
-              {step.at !== null ? (
-                <p className="text-sm text-ink-muted">{formatOrderDate(step.at, locale)}</p>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ol>
+              </div>
+            </li>
+          ))}
+        </ol>
       ) : null}
       {order.cancellationReason !== null ? (
         <p className="mt-3 rounded-lg bg-danger-50 p-3 text-sm text-danger-700">
@@ -371,17 +373,17 @@ export function TrackingCard({
             <div className="min-w-0">
               <h3 className="font-extrabold text-ink">{t('web.orders.riderTitle')}</h3>
               <p className="text-ink">
-            {t('web.orders.riderName', { name: rider.firstName })}
-            {' · '}
-            {t(`web.orders.vehicle.${rider.vehicleType}`)}
-          </p>
-          <p className="text-sm text-ink-muted">
-            {rider.ratingCount > 0
-              ? t('web.orders.riderRating', {
-                  rating: localizeDigits(rider.ratingAvg, locale === 'ne'),
-                  count: formatCount(rider.ratingCount, locale),
-                })
-              : t('web.orders.riderRatingNone')}
+                {t('web.orders.riderName', { name: rider.firstName })}
+                {' · '}
+                {t(`web.orders.vehicle.${rider.vehicleType}`)}
+              </p>
+              <p className="text-sm text-ink-muted">
+                {rider.ratingCount > 0
+                  ? t('web.orders.riderRating', {
+                      rating: localizeDigits(rider.ratingAvg, locale === 'ne'),
+                      count: formatCount(rider.ratingCount, locale),
+                    })
+                  : t('web.orders.riderRatingNone')}
               </p>
             </div>
           </div>

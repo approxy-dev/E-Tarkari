@@ -20,7 +20,9 @@ export function LocationIndicator() {
       href={localePath(locale, '/stores')}
       className="flex min-h-11 min-w-0 flex-col justify-center rounded-lg px-2 py-1 leading-tight hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
     >
-      <span className="hidden text-[11px] font-medium text-brand-100 sm:block">{t('web.location.deliverTo')}</span>
+      <span className="hidden text-[11px] font-medium text-brand-100 sm:block">
+        {t('web.location.deliverTo')}
+      </span>
       <span className="max-w-full truncate text-sm font-bold text-white sm:max-w-44">
         {location?.label ?? t('web.header.deliverToArea', { area: t('web.location.areas.thamel') })}
       </span>

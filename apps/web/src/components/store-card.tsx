@@ -44,7 +44,13 @@ export function StoreCard({
         }`}
       >
         {logoUrl !== null ? (
-          <Image src={logoUrl} alt="" fill sizes="(max-width: 640px) 100vw, 600px" className="object-cover" />
+          <Image
+            src={logoUrl}
+            alt=""
+            fill
+            sizes="(max-width: 640px) 100vw, 600px"
+            className="object-cover"
+          />
         ) : null}
         {meta.freeAboveLabel !== null ? (
           <span className="absolute bottom-2.5 left-3 rounded-full bg-accent-500 px-2.5 py-1 text-xs font-bold text-white">

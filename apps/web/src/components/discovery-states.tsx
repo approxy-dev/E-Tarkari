@@ -22,7 +22,10 @@ export function SectionError({
   const { t } = useI18n();
   const router = useRouter();
   return (
-    <div role="alert" className="rounded-2xl border border-line bg-surface p-6 text-center shadow-card">
+    <div
+      role="alert"
+      className="rounded-2xl border border-line bg-surface p-6 text-center shadow-card"
+    >
       <p className="text-lg font-extrabold text-ink">{title}</p>
       <p className="mt-1 text-sm text-ink-muted">{error.message}</p>
       {error.requestId !== null ? (

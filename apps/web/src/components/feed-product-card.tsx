@@ -22,13 +22,7 @@ import { useToast } from './toast-provider';
  * Tapping the photo opens the canonical product page under its store
  * (slug resolved via the /products/<id> redirect when unknown here).
  */
-export function FeedProductCard({
-  product,
-  deal,
-}: {
-  product: FeedProduct;
-  deal?: FlashDeal;
-}) {
+export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?: FlashDeal }) {
   const { locale, t } = useI18n();
   const router = useRouter();
   const toast = useToast();
@@ -72,8 +66,7 @@ export function FeedProductCard({
       secondaryLabel={`${otherName} · ${variantName} · ${storeName}`}
       price={{
         amount: formatCardMoney(price, locale),
-        compareAt:
-          deal !== undefined ? formatCardMoney(deal.originalPrice, locale) : undefined,
+        compareAt: deal !== undefined ? formatCardMoney(deal.originalPrice, locale) : undefined,
         discountLabel:
           deal !== undefined
             ? t('web.home.discountBadge', {
@@ -87,4 +80,3 @@ export function FeedProductCard({
     />
   );
 }
-

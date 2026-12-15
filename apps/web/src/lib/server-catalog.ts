@@ -147,9 +147,7 @@ export function fetchCrossStoreCatalog(
         .catch(() => null),
       query.trim() === ''
         ? Promise.resolve(null)
-        : client.operations
-            .getSearchSuggestions({ query: { q: query.trim() } })
-            .catch(() => null),
+        : client.operations.getSearchSuggestions({ query: { q: query.trim() } }).catch(() => null),
     ]);
 
     const flashVariantIds = new Set((feed?.flashDeals ?? []).map((deal) => deal.variantId));

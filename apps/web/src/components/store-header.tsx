@@ -56,7 +56,9 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">{name}</h1>
+            <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+              {name}
+            </h1>
             <span
               className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
                 store.openNow ? 'bg-brand-100 text-brand-900' : 'bg-neutral-200 text-neutral-800'

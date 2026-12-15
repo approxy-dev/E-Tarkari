@@ -27,9 +27,7 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
         const state = step < current ? 'done' : step === current ? 'now' : 'todo';
         return (
           <li key={label} className="flex shrink-0 items-center gap-2">
-            {index > 0 ? (
-              <span aria-hidden="true" className="h-px w-6 bg-line sm:w-14" />
-            ) : null}
+            {index > 0 ? <span aria-hidden="true" className="h-px w-6 bg-line sm:w-14" /> : null}
             <span
               aria-current={state === 'now' ? 'step' : undefined}
               className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold ${

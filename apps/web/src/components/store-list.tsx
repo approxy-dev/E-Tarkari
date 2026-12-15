@@ -152,7 +152,11 @@ export function StoreList({
         </div>
       ) : null}
 
-      <div role="group" aria-label={t('web.stores.nearYouTitle')} className="mt-3 flex flex-wrap gap-2">
+      <div
+        role="group"
+        aria-label={t('web.stores.nearYouTitle')}
+        className="mt-3 flex flex-wrap gap-2"
+      >
         {(
           [
             ['all', t('web.stores.filterAll')],

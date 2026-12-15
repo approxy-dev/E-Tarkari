@@ -49,7 +49,9 @@ export function LanguageSwitcher() {
             aria-label={t(`web.languageNames.${target}`)}
             onClick={() => remember(target)}
             className={`inline-flex min-h-10 items-center rounded-md px-1.5 py-1 font-medium sm:px-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime ${
-              active ? 'bg-white/20 text-white' : 'text-brand-100 hover:bg-white/10 hover:text-white'
+              active
+                ? 'bg-white/20 text-white'
+                : 'text-brand-100 hover:bg-white/10 hover:text-white'
             }`}
           >
             <span aria-hidden="true" className="sm:hidden">
