@@ -29,6 +29,7 @@ import {
   type PublicStore,
 } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
+import { BADGE_MAX_FONT_SCALE, CHIP_MAX_FONT_SCALE } from '../lib/responsive';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
@@ -165,6 +166,7 @@ export function Badge({ label, tone }: { label: string; tone: 'green' | 'orange'
       ]}
     >
       <Text
+        maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE}
         style={[
           styles.badgeText,
           tone === 'orange' && styles.badgeTextOrange,
@@ -194,7 +196,12 @@ export function Chip({
       onPress={onPress}
       style={[styles.chip, selected && styles.chipSelected]}
     >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+      <Text
+        maxFontSizeMultiplier={CHIP_MAX_FONT_SCALE}
+        style={[styles.chipText, selected && styles.chipTextSelected]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -255,7 +262,10 @@ export function FavoriteButton({
       }}
       style={[styles.heart, favorited && styles.heartActive]}
     >
-      <Text style={[styles.heartText, favorited && styles.heartTextActive]}>
+      <Text
+        maxFontSizeMultiplier={1.2}
+        style={[styles.heartText, favorited && styles.heartTextActive]}
+      >
         {favorited ? '♥' : '♡'}
       </Text>
     </Pressable>
@@ -438,7 +448,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  sectionTitle: { fontSize: 20, fontWeight: '700', color: theme.ink },
+  sectionTitle: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.ink },
   image: { backgroundColor: theme.border },
   imageFallback: {
     backgroundColor: theme.primary,
@@ -455,6 +465,7 @@ const styles = StyleSheet.create({
   badgeTextMuted: { color: theme.muted },
   chip: {
     minHeight: TOUCH_TARGET,
+    flexShrink: 1,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: theme.border,
@@ -465,7 +476,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   chipSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
-  chipText: { color: theme.ink, fontSize: 15, fontWeight: '600' },
+  chipText: { color: theme.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   chipTextSelected: { color: theme.onPrimary },
   searchInput: {
     minHeight: TOUCH_TARGET,

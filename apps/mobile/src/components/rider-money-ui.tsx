@@ -72,6 +72,8 @@ export function RiderBalanceCard({ balance }: { balance: RiderBalance }) {
           : t('mobile.riderMoneyNetPayable')}
       </Text>
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
         style={[styles.netAmount, view.netSign === 'negative' && styles.netAmountNegative]}
         accessibilityLabel={`${
           view.netSign === 'negative'
@@ -122,7 +124,9 @@ export function RiderCodCard({ balance }: { balance: RiderBalance }) {
       <CardTitle title={t('mobile.riderMoneyCodTitle')} />
       {view.codHeld ? (
         <>
-          <Text style={styles.codAmount}>{money(balance.codOutstanding)}</Text>
+          <Text style={styles.codAmount} numberOfLines={1} adjustsFontSizeToFit>
+            {money(balance.codOutstanding)}
+          </Text>
           <Text style={styles.body}>
             {t('mobile.riderMoneyCodGuidance', { amount: money(balance.codOutstanding) })}
           </Text>

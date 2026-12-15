@@ -29,7 +29,7 @@ import { useApp } from '../../src/lib/app-provider';
 import { formatCardMoney } from '../../src/lib/discovery';
 import { enabledOnlineMethods, onlineMethodEnabled } from '../../src/lib/online-payment';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
-import { theme } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 const PAGE_SIZE = 20;
 
@@ -109,7 +109,9 @@ export default function WalletScreen() {
       {balance !== null ? (
         <View style={styles.balanceCard}>
           <Text style={styles.balanceLabel}>{t('web.account.wallet.balanceLabel')}</Text>
-          <Text style={styles.balanceValue}>{formatCardMoney(balance, locale)}</Text>
+          <Text style={styles.balanceValue} numberOfLines={1} adjustsFontSizeToFit>
+            {formatCardMoney(balance, locale)}
+          </Text>
         </View>
       ) : null}
       <SectionTitle title={t('web.account.wallet.ledgerTitle')} />
@@ -143,6 +145,8 @@ export default function WalletScreen() {
     <FlatList
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       data={entries}
       keyExtractor={(entry) => entry.id}
       ListHeaderComponent={header}
@@ -359,7 +363,14 @@ function TopupCard({ onCredited }: { onCredited: () => void }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 4, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 4,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   header: { gap: 12, marginBottom: 4 },
   footer: { gap: 14, marginTop: 16 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },

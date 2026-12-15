@@ -15,7 +15,7 @@ import {
 import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
-import { theme } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 /**
  * Profile (T10.05, API T2.15): name, email, preferred language;
@@ -79,6 +79,8 @@ export default function ProfileScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -210,7 +212,14 @@ function ProfileForm({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
   fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },

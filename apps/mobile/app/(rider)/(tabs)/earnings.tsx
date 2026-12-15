@@ -16,7 +16,7 @@ import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { formatExactMoney, type RiderPayout } from '../../../src/lib/rider-money';
 import { useRider } from '../../../src/lib/rider-provider';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 import { usePagedList } from '../../../src/lib/use-paged-list';
 import { useResource } from '../../../src/lib/use-resource';
 
@@ -102,6 +102,8 @@ export default function RiderEarningsScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -227,7 +229,14 @@ export default function RiderEarningsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 15, lineHeight: 21, color: theme.muted },
   cardLine: { fontSize: 16, lineHeight: 23, color: theme.muted },

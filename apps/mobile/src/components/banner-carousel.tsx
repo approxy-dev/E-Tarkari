@@ -7,6 +7,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
@@ -19,6 +20,7 @@ import {
   type BannerRoute,
   type PublicBanner,
 } from '../lib/discovery';
+import { bannerSlideHeight, contentInnerWidth } from '../lib/responsive';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { RemoteImage } from './discovery-ui';
 
@@ -38,7 +40,15 @@ export function BannerCarousel({
 }) {
   const { t, locale } = useApp();
   const { width } = useWindowDimensions();
-  const slideWidth = Math.max(280, width - 40);
+  // Measure the actual container: the content column is capped and
+  // centred on tablets, so window width alone would overflow it.
+  // The window-derived value is only the first-frame estimate.
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
+  const slideWidth = Math.max(200, measuredWidth ?? contentInnerWidth(width));
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = event.nativeEvent.layout.width;
+    if (next > 0 && next !== measuredWidth) setMeasuredWidth(next);
+  };
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList<PublicBanner>>(null);
 
@@ -66,7 +76,7 @@ export function BannerCarousel({
   };
 
   return (
-    <View accessibilityLabel={t('web.home.bannersLabel')}>
+    <View accessibilityLabel={t('web.home.bannersLabel')} onLayout={onLayout}>
       <FlatList
         ref={listRef}
         data={banners}
@@ -94,7 +104,7 @@ export function BannerCarousel({
               <RemoteImage
                 url={banner.imageUrl}
                 fallbackText={title}
-                style={[styles.slideImage, { width: slideWidth }]}
+                style={{ width: slideWidth, height: bannerSlideHeight(slideWidth) }}
               />
               <Text style={styles.slideTitle} numberOfLines={2}>
                 {title}
@@ -132,7 +142,9 @@ export function BannerCarousel({
             onPress={() => goTo(previousBannerIndex(active, banners.length))}
             style={styles.controlButton}
           >
-            <Text style={styles.controlText}>‹</Text>
+            <Text style={styles.controlText} maxFontSizeMultiplier={1.2}>
+              ‹
+            </Text>
           </Pressable>
           <View style={styles.dots}>
             {banners.map((banner, dotIndex) => (
@@ -160,7 +172,9 @@ export function BannerCarousel({
             onPress={() => goTo(nextBannerIndex(active, banners.length))}
             style={styles.controlButton}
           >
-            <Text style={styles.controlText}>›</Text>
+            <Text style={styles.controlText} maxFontSizeMultiplier={1.2}>
+              ›
+            </Text>
           </Pressable>
         </View>
       ) : null}
@@ -174,7 +188,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
   },
-  slideImage: { height: 160 },
   slideTitle: {
     color: theme.onPrimary,
     fontSize: 18,
@@ -195,9 +208,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   controlText: { fontSize: 28, color: theme.primary, fontWeight: '700' },
-  dots: { flexDirection: 'row', alignItems: 'center' },
+  // Dots shrink (prev/next stay full-size) so many banners
+  // cannot push the controls off a 320pt screen.
+  dots: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   dotButton: {
-    minWidth: 32,
+    flexShrink: 1,
+    minWidth: 20,
     minHeight: TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',

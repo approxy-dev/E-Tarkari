@@ -46,7 +46,7 @@ import {
   type Review,
 } from '../../../src/lib/orders';
 import { isOnlineMethod } from '../../../src/lib/online-payment';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 
 /**
  * Order detail + tracking (T10.04): snapshot lines with fulfilled
@@ -304,6 +304,8 @@ export default function OrderDetailScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -573,7 +575,14 @@ export default function OrderDetailScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -14,7 +14,7 @@ import { formatCardMoney, formatQuantityLabel, localizedName } from '../../../sr
 import { renderApiError, type RenderedApiError } from '../../../src/lib/errors';
 import { isOnlineMethod } from '../../../src/lib/online-payment';
 import { formatOrderDate, formatOrderNumber, type OrderDetail } from '../../../src/lib/orders';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 
 /**
  * Order confirmation (T10.04): the delivery code from the
@@ -112,6 +112,9 @@ export default function ConfirmationScreen() {
           <Text style={styles.codeTitle}>{t('order.deliveryCode')}</Text>
           <Text
             style={styles.code}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            maxFontSizeMultiplier={1.2}
             accessibilityLabel={deliveryCode.split('').join(' ')}
             accessibilityLiveRegion="polite"
           >
@@ -199,7 +202,14 @@ export default function ConfirmationScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   note: { fontSize: 15, lineHeight: 22, color: theme.muted },
   codeCard: {

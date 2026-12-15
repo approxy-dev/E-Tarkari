@@ -12,7 +12,7 @@ import {
   presetLocation,
   type CityPreset,
 } from '../../src/lib/location';
-import { theme, TOUCH_TARGET } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../src/lib/theme';
 
 /**
  * Location picker (T10.03): GPS on explicit tap (permission asked
@@ -105,7 +105,12 @@ export default function LocationScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.body}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={styles.hint}>{t('web.location.pickerHint')}</Text>
       {location !== null ? (
         <Text style={styles.current}>
@@ -201,7 +206,14 @@ export default function LocationScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   hint: { fontSize: 15, lineHeight: 22, color: theme.muted },
   current: { fontSize: 16, fontWeight: '600', color: theme.ink },
   sectionTitle: { fontSize: 19, fontWeight: '700', color: theme.ink, marginTop: 8 },

@@ -26,3 +26,11 @@ export const theme = {
 
 /** Minimum touch target (accessibility rule for the whole app). */
 export const TOUCH_TARGET = 48;
+
+/**
+ * Widest the single content column may grow (tablet/foldable):
+ * screen bodies cap at this width and centre instead of
+ * stretching cards and text lines across the full window.
+ * See lib/responsive.ts for the derived layout decisions.
+ */
+export const CONTENT_MAX_WIDTH = 640;

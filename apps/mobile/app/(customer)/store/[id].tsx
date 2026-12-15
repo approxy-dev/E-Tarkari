@@ -26,7 +26,7 @@ import {
   localizedName,
   type CatalogFilter,
 } from '../../../src/lib/discovery';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 import { usePagedList } from '../../../src/lib/use-paged-list';
 import { useResource } from '../../../src/lib/use-resource';
 
@@ -230,6 +230,8 @@ export default function StoreScreen() {
     <FlatList
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       data={items}
       keyExtractor={(product) => product.id}
       ListHeaderComponent={header}
@@ -272,10 +274,17 @@ export default function StoreScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   header: { gap: 14 },
   storeHeader: { gap: 8 },
-  banner: { width: '100%', height: 160, borderRadius: 16 },
+  banner: { width: '100%', aspectRatio: 2.2, maxHeight: 240, borderRadius: 16 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, fontSize: 26, fontWeight: '700', color: theme.ink },
   line: { fontSize: 15, lineHeight: 22, color: theme.muted },

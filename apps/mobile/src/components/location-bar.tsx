@@ -56,5 +56,11 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 2 },
   caption: { fontSize: 13, fontWeight: '700', color: theme.muted, textTransform: 'uppercase' },
   label: { fontSize: 16, fontWeight: '600', color: theme.ink },
-  change: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  change: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: theme.primary,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
 });

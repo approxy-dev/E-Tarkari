@@ -270,6 +270,7 @@ export default function LoginScreen() {
                 inputMode="numeric"
                 keyboardType="number-pad"
                 maxLength={6}
+                maxFontSizeMultiplier={1.3}
                 onChangeText={(value) => setCode(sanitizeCodeInput(value))}
                 placeholder="••••••"
                 placeholderTextColor={theme.muted}

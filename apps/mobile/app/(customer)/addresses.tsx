@@ -17,7 +17,7 @@ import {
 import { useCustomer } from '../../src/lib/customer-provider';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
 import { formatCount } from '../../src/lib/orders';
-import { theme } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 /**
  * Address book (T10.05, API T2.15): list (default first, as the
@@ -176,6 +176,8 @@ export default function AddressesScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -285,7 +287,14 @@ export default function AddressesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },

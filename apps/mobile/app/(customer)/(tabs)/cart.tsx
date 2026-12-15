@@ -17,7 +17,7 @@ import { useCustomer } from '../../../src/lib/customer-provider';
 import { formatCardMoney, localizedName } from '../../../src/lib/discovery';
 import { renderApiError } from '../../../src/lib/errors';
 import { formatCount } from '../../../src/lib/orders';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 
 /**
  * Cart tab (T10.04): per-store carts in API order, line steppers
@@ -277,7 +277,14 @@ export default function CartScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   header: { gap: 10 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   cartBlock: { gap: 12 },

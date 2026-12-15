@@ -20,7 +20,7 @@ import {
   type CustomerOrderSummary,
   type OrderFilter,
 } from '../../../src/lib/orders';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 import { usePagedList } from '../../../src/lib/use-paged-list';
 
 const PAGE_SIZE = 20;
@@ -161,7 +161,14 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   header: { gap: 10 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   chipRow: { gap: 8, paddingRight: 8 },

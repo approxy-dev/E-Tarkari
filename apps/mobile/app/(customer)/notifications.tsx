@@ -22,7 +22,7 @@ import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import { useCustomer } from '../../src/lib/customer-provider';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
-import { theme } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 const PAGE_SIZE = 20;
 type InboxFilter = 'all' | 'unread';
@@ -309,7 +309,14 @@ export default function NotificationsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 12, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 12,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   header: { gap: 12 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },

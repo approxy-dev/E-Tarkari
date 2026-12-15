@@ -12,7 +12,7 @@ import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import { renderApiError } from '../../../src/lib/errors';
 import type { Locale } from '../../../src/lib/i18n';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 
 /**
  * Account tab (T10.05): the hub — who is signed in (phone
@@ -221,7 +221,14 @@ export default function CustomerAccountScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
   card: {

@@ -32,7 +32,7 @@ import {
   type PublicProductDetail,
 } from '../../../src/lib/discovery';
 import { renderApiError } from '../../../src/lib/errors';
-import { theme, TOUCH_TARGET } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
 
 /**
@@ -377,8 +377,15 @@ function ProductDetail({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
-  heroImage: { width: '100%', height: 260, borderRadius: 16 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
+  heroImage: { width: '100%', aspectRatio: 4 / 3, maxHeight: 360, borderRadius: 16 },
   thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   thumb: {
     minWidth: TOUCH_TARGET,
@@ -404,7 +411,7 @@ const styles = StyleSheet.create({
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   price: { fontSize: 22, fontWeight: '700', color: theme.primary },
   line: { fontSize: 15, lineHeight: 22, color: theme.muted },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' },
   stepButton: {
     minWidth: TOUCH_TARGET,
     minHeight: TOUCH_TARGET,
@@ -418,6 +425,7 @@ const styles = StyleSheet.create({
   stepDisabled: { opacity: 0.4 },
   stepText: { fontSize: 24, fontWeight: '700', color: theme.primary },
   quantity: {
+    flexShrink: 1,
     fontSize: 18,
     fontWeight: '700',
     color: theme.ink,

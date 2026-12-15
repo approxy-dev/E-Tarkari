@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/app-provider';
 import { useConnectivity } from '../lib/connectivity-provider';
 import { useCustomer } from '../lib/customer-provider';
@@ -18,6 +19,7 @@ import { theme, TOUCH_TARGET } from '../lib/theme';
  */
 export function OfflineBanner() {
   const { t } = useApp();
+  const insets = useSafeAreaInsets();
   const { offline, probe } = useConnectivity();
   const [probing, setProbing] = useState(false);
 
@@ -34,7 +36,7 @@ export function OfflineBanner() {
   };
 
   return (
-    <View style={styles.banner} accessibilityLiveRegion="polite">
+    <View style={[styles.banner, { paddingTop: insets.top + 10 }]} accessibilityLiveRegion="polite">
       <View style={styles.textBlock}>
         <Text style={styles.title} accessibilityRole="alert">
           {t('common.offline')}
@@ -78,6 +80,7 @@ export function SavedDataNote() {
  */
 export function CheckoutDraftBanner() {
   const { t } = useApp();
+  const insets = useSafeAreaInsets();
   const { offline } = useConnectivity();
   const { checkoutDraft } = useCustomer();
   const router = useRouter();
@@ -87,7 +90,11 @@ export function CheckoutDraftBanner() {
       accessibilityRole="button"
       accessibilityLabel={t('mobile.checkoutDraftReady')}
       onPress={() => router.push(`/(customer)/checkout?storeId=${checkoutDraft.storeId}` as Href)}
-      style={({ pressed }) => [styles.draftBanner, pressed && styles.retryPressed]}
+      style={({ pressed }) => [
+        styles.draftBanner,
+        { paddingTop: insets.top + 10 },
+        pressed && styles.retryPressed,
+      ]}
     >
       <Text style={styles.draftText}>{t('mobile.checkoutDraftReady')}</Text>
     </Pressable>

@@ -1,7 +1,16 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import type { ReactNode } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/app-provider';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
  * Shared building blocks (T10.01): brand surfaces, ≥48dp touch
@@ -10,7 +19,27 @@ import { theme, TOUCH_TARGET } from '../lib/theme';
  */
 
 export function Screen({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  return <View style={[styles.screen, style]}>{children}</View>;
+  // Headerless screens (login, gate, language pick, unsupported):
+  // respect notch/home-indicator insets, and centre the content
+  // column on tablets by growing the side padding past the cap.
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const sidePadding = Math.max(24, (width - CONTENT_MAX_WIDTH) / 2, insets.left, insets.right);
+  return (
+    <View
+      style={[
+        styles.screen,
+        {
+          paddingTop: Math.max(24, insets.top + 12),
+          paddingBottom: Math.max(24, insets.bottom + 12),
+          paddingHorizontal: sidePadding,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function BrandHeader() {
@@ -128,8 +157,8 @@ export function LanguageToggle({ onSelect }: { onSelect?: (locale: 'en' | 'ne') 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream, padding: 24, gap: 16 },
-  brand: { gap: 2, marginTop: 24 },
+  screen: { flex: 1, backgroundColor: theme.cream, gap: 16 },
+  brand: { gap: 2, marginTop: 8 },
   brandName: { fontSize: 34, fontWeight: '700', color: theme.primary },
   brandTagline: { fontSize: 16, color: theme.muted },
   primary: {
@@ -142,7 +171,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   primaryPressed: { backgroundColor: theme.deep },
-  primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '600' },
+  primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   secondary: {
     minHeight: TOUCH_TARGET,
     borderRadius: 12,
@@ -155,7 +184,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   secondaryPressed: { backgroundColor: theme.cream },
-  secondaryText: { color: theme.primary, fontSize: 17, fontWeight: '600' },
+  secondaryText: { color: theme.primary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   disabled: { opacity: 0.5 },
   errorBanner: {
     backgroundColor: '#FDECEA',
@@ -177,6 +206,7 @@ const styles = StyleSheet.create({
   toggle: {
     minHeight: TOUCH_TARGET,
     minWidth: 88,
+    flexShrink: 1,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: theme.border,
@@ -186,6 +216,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   toggleSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
-  toggleText: { color: theme.ink, fontSize: 16, fontWeight: '600' },
+  toggleText: { color: theme.ink, fontSize: 16, fontWeight: '600', textAlign: 'center' },
   toggleTextSelected: { color: theme.onPrimary },
 });

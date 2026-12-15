@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { dictionaries } from '@etarkari/shared/i18n';
-import { theme } from '../lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../lib/theme';
 import { reportClientError } from '../lib/error-reporting';
 import { PrimaryButton } from './ui';
 
@@ -34,23 +34,26 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     const ne = dictionaries.ne.mobile;
     return (
       <View style={styles.screen}>
-        <Text style={styles.title} accessibilityRole="header">
-          {ne.errorTitle}
-        </Text>
-        <Text style={styles.message}>{ne.errorBody}</Text>
-        <Text style={styles.titleSecondary}>{en.errorTitle}</Text>
-        <Text style={styles.message}>{en.errorBody}</Text>
-        <PrimaryButton
-          label={`${dictionaries.ne.common.retry} / ${dictionaries.en.common.retry}`}
-          onPress={() => this.setState({ crashed: false })}
-        />
+        <View style={styles.column}>
+          <Text style={styles.title} accessibilityRole="header">
+            {ne.errorTitle}
+          </Text>
+          <Text style={styles.message}>{ne.errorBody}</Text>
+          <Text style={styles.titleSecondary}>{en.errorTitle}</Text>
+          <Text style={styles.message}>{en.errorBody}</Text>
+          <PrimaryButton
+            label={`${dictionaries.ne.common.retry} / ${dictionaries.en.common.retry}`}
+            onPress={() => this.setState({ crashed: false })}
+          />
+        </View>
       </View>
     );
   }
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream, padding: 24, justifyContent: 'center', gap: 14 },
+  screen: { flex: 1, backgroundColor: theme.cream, padding: 24, justifyContent: 'center' },
+  column: { width: '100%', maxWidth: CONTENT_MAX_WIDTH, alignSelf: 'center', gap: 14 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   titleSecondary: { fontSize: 20, fontWeight: '600', color: theme.ink, marginTop: 8 },
   message: { fontSize: 17, lineHeight: 25, color: theme.muted },

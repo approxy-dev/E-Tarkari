@@ -714,6 +714,7 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
                 autoCorrect={false}
                 autoComplete="off"
                 maxLength={4}
+                maxFontSizeMultiplier={1.2}
                 style={styles.codeInput}
               />
               <BigButton
@@ -1035,5 +1036,11 @@ const styles = StyleSheet.create({
   },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
   summaryLabel: { fontSize: 16, color: theme.muted, flexShrink: 1 },
-  summaryValue: { fontSize: 17, fontWeight: '700', color: theme.ink, textAlign: 'right' },
+  summaryValue: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: theme.ink,
+    textAlign: 'right',
+    flexShrink: 1,
+  },
 });

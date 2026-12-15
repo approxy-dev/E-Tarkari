@@ -486,7 +486,10 @@ function StarRow({
               onPress={() => onChange(stars)}
               style={styles.starButton}
             >
-              <Text style={[styles.star, selected && styles.starSelected]}>
+              <Text
+                maxFontSizeMultiplier={1.2}
+                style={[styles.star, selected && styles.starSelected]}
+              >
                 {selected ? '★' : '☆'}
               </Text>
             </Pressable>
@@ -1109,13 +1112,13 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timelineRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  timelineMarker: { fontSize: 16, width: 20, textAlign: 'center' },
+  timelineMarker: { fontSize: 16, width: 20, textAlign: 'center', flexShrink: 0 },
   timelineReached: { color: theme.primary },
   timelineUpcoming: { color: theme.muted },
   timelineBody: { flex: 1, gap: 2 },
   timelineLabel: { fontSize: 15, color: theme.ink },
   timelineCurrent: { fontWeight: '700', color: theme.primary },
-  starRow: { flexDirection: 'row', gap: 4 },
+  starRow: { flexDirection: 'row', gap: 4, flexWrap: 'wrap' },
   starButton: {
     minWidth: TOUCH_TARGET,
     minHeight: TOUCH_TARGET,

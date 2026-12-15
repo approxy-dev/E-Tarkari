@@ -16,7 +16,7 @@ import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import { buildStoresQuery, findCategory, isUuid, localizedName } from '../../../src/lib/discovery';
-import { theme } from '../../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 import { usePagedList } from '../../../src/lib/use-paged-list';
 import { useResource } from '../../../src/lib/use-resource';
 
@@ -163,6 +163,8 @@ export default function StoresScreen() {
     <FlatList
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       data={items}
       keyExtractor={(store) => store.id}
       ListHeaderComponent={header}
@@ -211,7 +213,14 @@ export default function StoresScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   header: { gap: 14 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },

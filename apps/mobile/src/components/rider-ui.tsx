@@ -959,5 +959,5 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  switchLabel: { fontSize: 17, fontWeight: '700', color: theme.ink },
+  switchLabel: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.ink },
 });

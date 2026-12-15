@@ -622,9 +622,15 @@ const styles = StyleSheet.create({
   checkboxMark: { color: theme.onPrimary, fontSize: 15, fontWeight: '700' },
   moneyBlock: { gap: 6 },
   moneyRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
-  moneyLabel: { fontSize: 15, color: theme.muted },
-  moneyValue: { fontSize: 15, color: theme.ink },
-  moneyEmphasis: { fontSize: 17, fontWeight: '700', color: theme.ink },
+  moneyLabel: { fontSize: 15, color: theme.muted, flexShrink: 1 },
+  moneyValue: { fontSize: 15, color: theme.ink, flexShrink: 1, textAlign: 'right' },
+  moneyEmphasis: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: theme.ink,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   lineCard: {
     backgroundColor: theme.card,
     borderColor: theme.border,
@@ -645,6 +651,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+    flexWrap: 'wrap',
   },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepButton: {
@@ -660,6 +667,7 @@ const styles = StyleSheet.create({
   stepDisabled: { opacity: 0.4, borderColor: theme.border },
   stepText: { fontSize: 22, fontWeight: '700', color: theme.primary },
   stepQuantity: {
+    flexShrink: 1,
     fontSize: 16,
     fontWeight: '600',
     color: theme.ink,

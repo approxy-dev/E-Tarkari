@@ -1,5 +1,7 @@
 import { Tabs } from 'expo-router';
+import { useWindowDimensions } from 'react-native';
 import { useApp } from '../../../src/lib/app-provider';
+import { tabLabelFontSize } from '../../../src/lib/responsive';
 import { theme } from '../../../src/lib/theme';
 
 /**
@@ -10,6 +12,7 @@ import { theme } from '../../../src/lib/theme';
  */
 export default function RiderTabsLayout() {
   const { t } = useApp();
+  const { width } = useWindowDimensions();
   return (
     <Tabs
       screenOptions={{
@@ -19,7 +22,7 @@ export default function RiderTabsLayout() {
         tabBarStyle: { backgroundColor: theme.card, borderTopColor: theme.border },
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontSize: 14, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 3), fontWeight: '600' },
       }}
     >
       <Tabs.Screen name="index" options={{ title: t('web.nav.home') }} />

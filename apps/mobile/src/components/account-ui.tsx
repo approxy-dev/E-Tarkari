@@ -54,13 +54,15 @@ export function AccountNavRow({
           <Text style={styles.navTitle}>{title}</Text>
           {badge ? (
             <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{badge}</Text>
+              <Text style={styles.countBadgeText} maxFontSizeMultiplier={1.3}>
+                {badge}
+              </Text>
             </View>
           ) : null}
         </View>
         <Text style={styles.navDescription}>{description}</Text>
       </View>
-      <Text style={styles.chevron} accessibilityElementsHidden>
+      <Text style={styles.chevron} accessibilityElementsHidden maxFontSizeMultiplier={1.2}>
         ›
       </Text>
     </Pressable>
@@ -375,7 +377,7 @@ const styles = StyleSheet.create({
   navTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   navTitle: { fontSize: 17, fontWeight: '700', color: theme.ink },
   navDescription: { fontSize: 15, lineHeight: 21, color: theme.muted },
-  chevron: { fontSize: 24, color: theme.muted },
+  chevron: { fontSize: 24, color: theme.muted, flexShrink: 0 },
   countBadge: {
     minWidth: 24,
     minHeight: 24,
@@ -426,7 +428,13 @@ const styles = StyleSheet.create({
     borderBottomColor: theme.border,
   },
   ledgerBody: { flex: 1, gap: 2 },
-  ledgerAmount: { fontSize: 17, fontWeight: '700', color: theme.ink },
+  ledgerAmount: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: theme.ink,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   ledgerCredit: { color: theme.primary },
   ledgerZero: { color: theme.muted },
   inlineLink: { minHeight: TOUCH_TARGET, justifyContent: 'center' },

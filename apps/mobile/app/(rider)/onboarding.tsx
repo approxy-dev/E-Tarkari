@@ -9,7 +9,7 @@ import {
 import { useApp } from '../../src/lib/app-provider';
 import { renderApiError } from '../../src/lib/errors';
 import { useRider } from '../../src/lib/rider-provider';
-import { theme } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 /**
  * Onboarding / edit / resubmit (T10.06), pushed above the rider
@@ -29,6 +29,8 @@ export default function RiderOnboardingScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -66,5 +68,12 @@ export default function RiderOnboardingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 14, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 14,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
 });

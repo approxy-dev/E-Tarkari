@@ -1,6 +1,8 @@
 import { Tabs } from 'expo-router';
+import { useWindowDimensions } from 'react-native';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
+import { tabLabelFontSize } from '../../../src/lib/responsive';
 import { theme } from '../../../src/lib/theme';
 
 /**
@@ -12,6 +14,7 @@ import { theme } from '../../../src/lib/theme';
 export default function CustomerTabsLayout() {
   const { t } = useApp();
   const { cartTotal, unreadCount } = useCustomer();
+  const { width } = useWindowDimensions();
   return (
     <Tabs
       screenOptions={{
@@ -21,7 +24,7 @@ export default function CustomerTabsLayout() {
         tabBarStyle: { backgroundColor: theme.card, borderTopColor: theme.border },
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontSize: 14, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 6), fontWeight: '600' },
       }}
     >
       <Tabs.Screen name="index" options={{ title: t('web.nav.home') }} />

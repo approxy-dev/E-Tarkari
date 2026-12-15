@@ -1,5 +1,13 @@
 import { useRouter, type Href } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { BannerCarousel } from '../../../src/components/banner-carousel';
 import {
   EmptyState,
@@ -16,7 +24,13 @@ import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import { buildStoresQuery, localizedName, type BannerRoute } from '../../../src/lib/discovery';
-import { theme, TOUCH_TARGET } from '../../../src/lib/theme';
+import {
+  categoryColumns,
+  contentInnerWidth,
+  gridTileWidth,
+  CATEGORY_GRID_GAP,
+} from '../../../src/lib/responsive';
+import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
 
 /**
@@ -30,6 +44,15 @@ export default function CustomerHomeScreen() {
   const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
   const { location } = useCustomer();
   const router = useRouter();
+  // Category tiles: exact widths for the current window (the old
+  // 31% tiles + gaps wrapped to two columns below ~390pt).
+  const { width: windowWidth } = useWindowDimensions();
+  const categoryInner = contentInnerWidth(windowWidth);
+  const categoryTileWidth = gridTileWidth(
+    categoryInner,
+    categoryColumns(categoryInner),
+    CATEGORY_GRID_GAP,
+  );
 
   const banners = useResource(
     'banners',
@@ -168,7 +191,11 @@ export default function CustomerHomeScreen() {
                     params: { category: category.id },
                   } as Href)
                 }
-                style={({ pressed }) => [styles.categoryTile, pressed && styles.tilePressed]}
+                style={({ pressed }) => [
+                  styles.categoryTile,
+                  { width: categoryTileWidth },
+                  pressed && styles.tilePressed,
+                ]}
               >
                 <RemoteImage
                   url={category.imageUrl}
@@ -229,7 +256,14 @@ export default function CustomerHomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   greeting: { fontSize: 17, fontWeight: '600', color: theme.primary },
   hero: { fontSize: 28, fontWeight: '700', color: theme.ink },
   heroSub: { fontSize: 16, lineHeight: 23, color: theme.muted },
@@ -252,9 +286,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   searchPlaceholder: { fontSize: 16, color: theme.muted },
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: CATEGORY_GRID_GAP },
   categoryTile: {
-    width: '31%',
     minHeight: 104,
     backgroundColor: theme.card,
     borderColor: theme.border,

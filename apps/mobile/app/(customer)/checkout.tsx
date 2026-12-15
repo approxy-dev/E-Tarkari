@@ -63,7 +63,7 @@ import {
 import { formatCardMoney, formatDistanceValue, localizedName } from '../../src/lib/discovery';
 import { onlineMethodEnabled } from '../../src/lib/online-payment';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
-import { theme } from '../../src/lib/theme';
+import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 /**
  * Checkout (T10.04): one store cart, an address from the book (or
@@ -556,6 +556,8 @@ export default function CheckoutScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -943,7 +945,14 @@ export default function CheckoutScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
-  body: { padding: 20, gap: 16, paddingBottom: 32 },
+  body: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   note: { fontSize: 14, lineHeight: 20, color: theme.muted },
   warning: { fontSize: 14, lineHeight: 20, color: theme.danger },
