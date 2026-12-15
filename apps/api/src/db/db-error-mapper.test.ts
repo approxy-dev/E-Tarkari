@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapDbError } from './db-error-mapper.js';
+import { isDbUnavailableError, mapDbError } from './db-error-mapper.js';
 
 describe('mapDbError', () => {
   it('reads the exception prefix raised by DB functions', () => {
@@ -581,5 +581,30 @@ describe('mapDbError', () => {
     const mapped = mapDbError({ code: 'XX000', message: 'relation does not exist' });
     expect(mapped.code).toBe('INTERNAL_ERROR');
     expect(mapped.detail).toContain('relation does not exist');
+  });
+});
+
+describe('database unavailable (fix 6)', () => {
+  it('maps connection failures to retryable SERVICE_UNAVAILABLE, not 500', () => {
+    for (const error of [
+      { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED 127.0.0.1:5432' },
+      { code: 'ECONNRESET', message: 'read ECONNRESET' },
+      { code: '57P03', message: 'the database system is starting up' },
+      { code: '08006', message: 'connection failure' },
+      { code: '53300', message: 'too many connections' },
+      { message: 'Connection terminated unexpectedly' },
+      { message: 'timeout expired' },
+    ]) {
+      expect(isDbUnavailableError(error), JSON.stringify(error)).toBe(true);
+      const mapped = mapDbError(error);
+      expect(mapped.code).toBe('SERVICE_UNAVAILABLE');
+      expect(mapped.retryable).toBe(true);
+    }
+  });
+
+  it('does not misclassify ordinary query errors', () => {
+    expect(isDbUnavailableError({ code: '23505', message: 'duplicate key' })).toBe(false);
+    expect(isDbUnavailableError(new Error('boom'))).toBe(false);
+    expect(isDbUnavailableError(null)).toBe(false);
   });
 });

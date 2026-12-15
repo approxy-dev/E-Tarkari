@@ -199,13 +199,14 @@ export class OtpRepository {
    * per-phone cap gets a database backstop because a phone number is the thing
    * an attacker targets.
    */
-  async countSince(phone: string, since: Date): Promise<number> {
+  async countSince(phone: string, since: Date, purpose?: OtpPurpose): Promise<number> {
     const rows = await this.db.query<CountRow>(
       `SELECT count(*)::text AS count
          FROM otp_codes
         WHERE phone = $1
-          AND created_at >= $2`,
-      [phone, since],
+          AND created_at >= $2
+          AND ($3::text IS NULL OR purpose = $3)`,
+      [phone, since, purpose ?? null],
     );
     return Number(rows[0]?.count ?? '0');
   }

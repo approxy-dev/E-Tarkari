@@ -110,15 +110,16 @@ describe('SmsBudgetService', () => {
     expect(ttl).toBeGreaterThan(24 * 60 * 60);
   });
 
-  it('allows the send when the cache itself fails', async () => {
-    // A Redis outage must not become a login outage. The per-phone and per-IP
-    // limits are the ones that protect the bill in that case.
+  it('refuses the send when the cache itself fails (fail-closed, fix 7)', async () => {
+    // SMS is the money path: an unreachable budget counter must not
+    // become an unbounded bill. The OTP response stays uniform, so
+    // suppression leaks nothing to callers.
     const { cache } = clockedCache(new Date('2026-12-13T10:00:00Z'));
     cache.incrWithTtl = () => Promise.reject(new Error('cache down'));
     const budget = new SmsBudgetService(cache, configStub({ budget: 5 }));
 
     const decision = await budget.charge();
-    expect(decision.allowed).toBe(true);
+    expect(decision.allowed).toBe(false);
   });
 
   it('reports the count without charging one', async () => {

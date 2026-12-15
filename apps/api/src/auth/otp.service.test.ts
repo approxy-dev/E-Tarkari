@@ -86,8 +86,13 @@ class FakeOtpRepository {
     if (row && !row.consumed_at) row.consumed_at = new Date();
   }
 
-  async countSince(phone: string, since: Date): Promise<number> {
-    return this.rows.filter((r) => r.phone === phone && r.created_at >= since).length;
+  async countSince(phone: string, since: Date, purpose?: string): Promise<number> {
+    return this.rows.filter(
+      (r) =>
+        r.phone === phone &&
+        r.created_at >= since &&
+        (purpose === undefined || r.purpose === purpose),
+    ).length;
   }
 
   /** Every row the service produced, for assertions. */
@@ -298,8 +303,11 @@ describe('OtpService.request', () => {
     h.db.account = { status: 'active' };
     await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
 
-    // Drop the cooldown the way a clock would.
+    // Drop the cooldown the way a clock would: cache entry gone
+    // and the issued row older than the cooldown window (the DB
+    // check is authoritative since fix 7).
     await h.cache.del(`otp:cd:login:${PHONE}`);
+    for (const row of h.repo.rows) row.created_at = new Date(Date.now() - 61_000);
 
     await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
 
@@ -371,6 +379,7 @@ describe('OtpService.request', () => {
         language: 'en',
       });
       await tight.cache.del(`otp:cd:login:${PHONE}`);
+      for (const row of tight.repo.rows) row.created_at = new Date(Date.now() - 61_000);
     }
 
     const error = await tight.service
@@ -585,10 +594,12 @@ describe('OtpService.verify', () => {
   });
 });
 
-describe('OtpService with the cache down (T11.02)', () => {
-  // Measured live: unguarded cooldown calls turned a Redis outage into
-  // a 500 on every OTP request, and on a correct verify after the code
-  // was consumed. Every other cache consumer fails open; so does this.
+describe('OtpService with the cache down (T11.02, fail-closed fix 7)', () => {
+  // Credential/SMS-cost paths fail closed: the per-IP daily cap and
+  // the verify limiter refuse (429, account-blind) and the SMS
+  // budget suppresses sends, while the cooldown is DB-authoritative
+  // and the uniform request response never becomes a 500 or an
+  // enumeration oracle.
   function failingCache(): MemoryCacheStore {
     const cache = new MemoryCacheStore();
     const down = async (): Promise<never> => {
@@ -601,16 +612,19 @@ describe('OtpService with the cache down (T11.02)', () => {
     return cache;
   }
 
-  it('request still sends a code (database cap remains the bound)', async () => {
+  it('request is refused by the fail-closed per-IP cap, sending nothing', async () => {
     const h = build({}, failingCache());
-    const result = await h.service.request({
-      phone: PHONE,
-      purpose: 'signup',
-      ip: '1.2.3.4',
-      language: 'en',
-    });
-    expect(result).toEqual({ ok: true, resendAfterSeconds: 60 });
-    expect(h.sms.sent).toHaveLength(1);
+    await expect(
+      h.service.request({ phone: PHONE, purpose: 'signup', ip: '1.2.3.4', language: 'en' }),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(h.sms.sent).toHaveLength(0);
+  });
+
+  it('verify is refused by the fail-closed limiter, not answered OTP_INVALID', async () => {
+    const h = build({}, failingCache());
+    await expect(
+      h.service.verify({ phone: PHONE, purpose: 'signup', code: '123456' }),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
   });
 
   it('a correct verify still succeeds (cooldown clear is best-effort)', async () => {

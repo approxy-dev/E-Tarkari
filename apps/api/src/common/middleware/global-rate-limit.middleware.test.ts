@@ -1,6 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { globalRateLimitMiddleware } from './global-rate-limit.middleware.js';
+import {
+  classifyGlobalRateLimit,
+  globalRateLimitMiddleware,
+} from './global-rate-limit.middleware.js';
 import { MemoryCacheStore } from '../../cache/memory.store.js';
 import { RateLimiterService } from '../../cache/rate-limiter.service.js';
 
@@ -46,8 +49,18 @@ function makeResponse(): FakeResponse {
   return response;
 }
 
-function makeRequest(path: string, ip = '203.0.113.9'): Request {
-  return { path, ip, headers: {}, socket: { remoteAddress: ip } } as unknown as Request;
+function makeRequest(
+  path: string,
+  ip = '203.0.113.9',
+  init: { method?: string; authorization?: string } = {},
+): Request {
+  return {
+    path,
+    ip,
+    method: init.method ?? 'GET',
+    headers: init.authorization ? { authorization: init.authorization } : {},
+    socket: { remoteAddress: ip },
+  } as unknown as Request;
 }
 
 /** Runs the middleware and resolves with what it did. */
@@ -92,7 +105,7 @@ describe('globalRateLimitMiddleware', () => {
     const handler = globalRateLimitMiddleware(limiter, 2);
     await run(handler, makeRequest('/anything'));
     await run(handler, makeRequest('/anything'));
-    expect(await store.get('rl:global:ip:203.0.113.9')).toBe('2');
+    expect(await store.get('rl:global:read:ip:203.0.113.9')).toBe('2');
   });
 
   it('answers 429 itself, with a body and Retry-After', async () => {
@@ -132,7 +145,7 @@ describe('globalRateLimitMiddleware', () => {
       expect(response.statusCode).toBe(200);
     }
     // Not counted at all, so a probe can never contribute to its own block.
-    expect(await store.ttl('rl:global:ip:203.0.113.9')).toBe(-2);
+    expect(await store.ttl('rl:global:read:ip:203.0.113.9')).toBe(-2);
   });
 
   it('exempts by exact path only, so a lookalike is still limited', async () => {
@@ -177,5 +190,56 @@ describe('globalRateLimitMiddleware', () => {
 
     expect(first.response.statusCode).toBe(200);
     expect(other.response.statusCode).toBe(200);
+  });
+});
+
+describe('route-class buckets (CGNAT, overnight fix 5)', () => {
+  const limits = {
+    auth: { limit: 2, windowSeconds: 60 },
+    read: { limit: 5, windowSeconds: 60 },
+    write: { limit: 3, windowSeconds: 60 },
+    authenticated: { limit: 2, windowSeconds: 60 },
+  };
+
+  it('classifies auth, read and write traffic', () => {
+    expect(classifyGlobalRateLimit('POST', '/api/v1/auth/otp/request')).toBe('auth');
+    expect(classifyGlobalRateLimit('POST', '/api/v1/console/login')).toBe('auth');
+    expect(classifyGlobalRateLimit('GET', '/api/v1/catalog')).toBe('read');
+    expect(classifyGlobalRateLimit('POST', '/api/v1/me/cart/items')).toBe('write');
+  });
+
+  it('browsing a shared NAT IP does not spend the auth budget', async () => {
+    const store = new MemoryCacheStore();
+    const handler = globalRateLimitMiddleware(new RateLimiterService(store), limits);
+    for (let i = 0; i < 5; i += 1) {
+      expect((await run(handler, makeRequest('/api/v1/catalog'))).response.statusCode).toBe(200);
+    }
+    // Read budget exhausted for this IP...
+    expect((await run(handler, makeRequest('/api/v1/catalog'))).response.statusCode).toBe(429);
+    // ...but login from the same NAT still works (its own bucket).
+    const login = await run(
+      handler,
+      makeRequest('/api/v1/auth/otp/request', '203.0.113.9', { method: 'POST' }),
+    );
+    expect(login.response.statusCode).toBe(200);
+  });
+
+  it('authenticated traffic keys on the token, not just the NAT IP', async () => {
+    const store = new MemoryCacheStore();
+    const handler = globalRateLimitMiddleware(new RateLimiterService(store), {
+      ...limits,
+      read: { limit: 100, windowSeconds: 60 },
+    });
+    const a = { authorization: 'Bearer token-a' };
+    const b = { authorization: 'Bearer token-b' };
+    await run(handler, makeRequest('/api/v1/me/orders', '203.0.113.9', a));
+    await run(handler, makeRequest('/api/v1/me/orders', '203.0.113.9', a));
+    // Token A exhausted its own ceiling; token B behind the same NAT is fine.
+    expect(
+      (await run(handler, makeRequest('/api/v1/me/orders', '203.0.113.9', a))).response.statusCode,
+    ).toBe(429);
+    expect(
+      (await run(handler, makeRequest('/api/v1/me/orders', '203.0.113.9', b))).response.statusCode,
+    ).toBe(200);
   });
 });

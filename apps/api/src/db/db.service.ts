@@ -7,7 +7,7 @@ import pg from 'pg';
 // it. `test/di-imports.test.ts` checks this statically.
 import { AppConfig } from '../config/config.module.js';
 import { AppError } from '../common/errors/app-error.js';
-import { isPgError, mapDbError } from './db-error-mapper.js';
+import { isDbUnavailableError, isPgError, mapDbError } from './db-error-mapper.js';
 
 /**
  * The single owner of the connection pool.
@@ -155,7 +155,12 @@ export class DbService implements OnApplicationShutdown {
     const maxRetries = options.retries ?? 0;
 
     for (let attempt = 0; ; attempt++) {
-      const client = await this.pool.connect();
+      let client;
+      try {
+        client = await this.pool.connect();
+      } catch (error) {
+        throw this.toAppError(error);
+      }
       let released = false;
 
       try {
@@ -254,7 +259,7 @@ export class DbService implements OnApplicationShutdown {
     // An AppError raised by the callback is already correct and carries the
     // right code; mapping it again would flatten it to INTERNAL_ERROR.
     if (error instanceof AppError) return error;
-    if (!isPgError(error)) return error;
+    if (!isPgError(error) && !isDbUnavailableError(error)) return error;
 
     const mapped = mapDbError(error);
     // Full detail, including the SQLSTATE and the constraint name, stays in the

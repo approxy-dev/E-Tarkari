@@ -454,6 +454,18 @@ const CONSTRAINT_TO_CODE: ReadonlyArray<readonly [RegExp, ErrorCode]> = [
  */
 const SQLSTATE_TO_CODE: Readonly<Record<string, ErrorCode>> = {
   '57014': 'DB_TIMEOUT', // query_canceled (statement_timeout)
+  // Connection-class failures: the database is down/unreachable,
+  // not the request wrong — retryable 503 SERVICE_UNAVAILABLE.
+  '08000': 'SERVICE_UNAVAILABLE', // connection_exception
+  '08001': 'SERVICE_UNAVAILABLE', // sqlclient_unable_to_establish_sqlconnection
+  '08003': 'SERVICE_UNAVAILABLE', // connection_does_not_exist
+  '08004': 'SERVICE_UNAVAILABLE', // sqlserver_rejected_establishment_of_sqlconnection
+  '08006': 'SERVICE_UNAVAILABLE', // connection_failure
+  '08007': 'SERVICE_UNAVAILABLE', // transaction_resolution_unknown
+  '57P01': 'SERVICE_UNAVAILABLE', // admin_shutdown
+  '57P02': 'SERVICE_UNAVAILABLE', // crash_shutdown
+  '57P03': 'SERVICE_UNAVAILABLE', // cannot_connect_now
+  '53300': 'SERVICE_UNAVAILABLE', // too_many_connections
   '23505': 'VALIDATION_ERROR', // unique_violation with an unmapped index
   '23503': 'RELATED_RECORD_NOT_FOUND', // foreign_key_violation
   '23514': 'VALIDATION_ERROR', // check_violation
@@ -486,6 +498,38 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** Node/pg socket error codes for an unreachable database. */
+const DB_CONNECTION_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+]);
+
+/**
+ * True when the error means the database could not be reached at
+ * all (socket failure, pool connect timeout, terminated
+ * connection) rather than the query being wrong. These map to
+ * 503 SERVICE_UNAVAILABLE with a retry hint, never a bare 500.
+ */
+export function isDbUnavailableError(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const code = (value as PgLikeError).code;
+  if (typeof code === 'string') {
+    if (DB_CONNECTION_ERROR_CODES.has(code)) return true;
+    if (SQLSTATE_TO_CODE[code] === 'SERVICE_UNAVAILABLE') return true;
+  }
+  const message = str((value as PgLikeError).message);
+  return /connection terminated|timeout expired|terminating connection|the database system is (starting up|shutting down|in recovery)/i.test(
+    message,
+  );
+}
+
 /** True when the value is a Postgres error, i.e. carries a 5-character SQLSTATE. */
 export function isPgError(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
@@ -502,6 +546,9 @@ export function mapDbError(error: unknown): MappedDbError {
   // re-thrown error can lose it while keeping the message). The unique-
   // violation message names the constraint, so recover it from there rather
   // than degrading a known 409 to the SQLSTATE fallback.
+  if (isDbUnavailableError(error)) {
+    return { code: 'SERVICE_UNAVAILABLE', retryable: true, detail: message };
+  }
   const constraint =
     str(pgError.constraint) || /(?:unique|check) constraint "([^"]+)"/.exec(message)?.[1] || '';
 

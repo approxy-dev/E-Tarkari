@@ -10,9 +10,10 @@ import { loadEnvFile } from './config/load-env.js';
 import { validateEnv } from './config/env.schema.js';
 import { corsMiddleware } from './config/cors.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { compressionMiddleware } from './common/middleware/compression.middleware.js';
 import { globalRateLimitMiddleware } from './common/middleware/global-rate-limit.middleware.js';
 import { RateLimiterService } from './cache/rate-limiter.service.js';
-import { GLOBAL_RATE_LIMIT } from './cache/rate-limit.rules.js';
+import { GLOBAL_RATE_LIMITS } from './cache/rate-limit.rules.js';
 import { documentAndVerify, asSwaggerDocument } from './openapi/verify.js';
 import { configureBodyParsers } from './http/body-parsers.js';
 import { API_GLOBAL_PREFIX, GLOBAL_PREFIX_EXEMPT_ROUTES } from './http/routing.js';
@@ -90,8 +91,11 @@ async function bootstrap(): Promise<void> {
   // Mounted before the router, so a request to a path that does not exist is
   // still counted. A guard would never run for it, which left the coarse limit
   // trivially bypassable.
+  // JSON compression (br/gzip, >=1 KiB) for catalog/feed payloads.
+  app.use(compressionMiddleware());
+
   app.use(
-    globalRateLimitMiddleware(app.get(RateLimiterService), GLOBAL_RATE_LIMIT.limit, {
+    globalRateLimitMiddleware(app.get(RateLimiterService), GLOBAL_RATE_LIMITS, {
       // Probes must never be limited: a 429 is read as "not ready".
       exemptPaths: ['/health', '/ready'],
     }),

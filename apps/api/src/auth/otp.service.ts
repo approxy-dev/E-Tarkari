@@ -104,14 +104,22 @@ export class OtpService {
 
     // 1. Cooldown. Checked first because it is the cheapest and the one a
     //    double-tapping user hits. A hit returns success without sending.
-    //    A cache failure reads as "not on cooldown" (T11.02, measured
-    //    live: unguarded, a Redis outage turned every OTP request into a
-    //    500 — the one subsystem that failed closed, against the
-    //    fail-open posture of the limiter, deny-list and SMS budget).
-    //    The database per-phone cap below is the authoritative bound.
+    //    The cache is the fast path; the database is authoritative
+    //    (overnight fix 7): a code issued inside the cooldown window
+    //    suppresses a resend even when Redis is down, so the SMS-cost
+    //    bound fails closed without changing the uniform response —
+    //    suppressed, sent and unknown-phone answers stay identical.
     const cooldownKey = `${COOLDOWN_PREFIX}${input.purpose}:${phone}`;
     const onCooldown = await this.readCooldown(cooldownKey);
-    if (onCooldown !== null) {
+    const issuedInCooldown =
+      onCooldown === null && resendAfterSeconds > 0
+        ? await this.repo.countSince(
+            phone,
+            new Date(Date.now() - resendAfterSeconds * 1000),
+            input.purpose,
+          )
+        : 0;
+    if (onCooldown !== null || issuedInCooldown > 0) {
       this.logger.log(`OTP resend inside cooldown for ${redact(phone)} purpose=${input.purpose}`);
       return { ok: true, resendAfterSeconds };
     }
@@ -135,6 +143,9 @@ export class OtpService {
     const ipDecision = await this.limiter.hit(`${IP_DAILY_PREFIX}${input.ip}:${date}`, {
       limit: this.config.OTP_DAILY_CAP_PER_IP,
       windowSeconds: 24 * 60 * 60,
+      // SMS-cost path: fail closed when the cache is down. The 429
+      // is per-IP and account-blind, so it is no enumeration oracle.
+      failClosed: true,
     });
     if (!ipDecision.allowed) {
       this.logger.warn(`OTP IP daily cap reached for ${input.ip}`);
@@ -210,6 +221,8 @@ export class OtpService {
     const decision = await this.limiter.hit(`otp:verify:${phone}`, {
       limit: 10,
       windowSeconds: 15 * 60,
+      // Credential guessing: fail closed, like TOTP/password limits.
+      failClosed: true,
     });
     if (!decision.allowed) {
       throw Errors.rateLimited(decision.retryAfterSeconds);
@@ -307,7 +320,7 @@ export class OtpService {
     return row ? { status: row.status } : null;
   }
 
-  /** Cooldown read, fail-open: a down cache must not block OTP requests. */
+  /** Cooldown cache read; on failure the DB check above decides. */
   private async readCooldown(key: string): Promise<string | null> {
     try {
       return await this.cache.get(key);

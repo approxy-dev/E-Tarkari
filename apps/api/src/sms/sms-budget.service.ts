@@ -71,9 +71,12 @@ export class SmsBudgetService {
    * A caller that retried on every rejection would otherwise walk past the limit
    * one request at a time.
    *
-   * A cache failure allows the send. The alternative — refusing to deliver an
-   * OTP because Redis is down — turns an infrastructure blip into a total login
-   * outage, and the per-phone and per-IP limits still apply.
+   * A cache failure refuses the send (overnight fix 7): this is the
+   * SMS-cost path, so it fails closed like the credential limiters.
+   * The OTP request response stays uniform either way — the caller
+   * cannot tell a budget suppression from a send — so failing closed
+   * costs no enumeration signal, only the message itself during a
+   * Redis outage (which /ready already reports as degraded).
    *
    * There is deliberately no `purpose` argument. The budget is global, and a
    * per-purpose split would let a caller spend twice by alternating purposes.
@@ -91,7 +94,10 @@ export class SmsBudgetService {
     try {
       used = await this.cache.incrWithTtl(key, 26 * 60 * 60);
     } catch {
-      return { allowed: true, used: 0, limit };
+      this.logger.error(
+        'SMS budget counter unreachable; suppressing sends until the cache returns (fail-closed).',
+      );
+      return { allowed: false, used: limit, limit };
     }
 
     if (used > limit) {

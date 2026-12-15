@@ -51,6 +51,10 @@ export const ERROR_CODES = [
   'ROLE_MISMATCH',
   'RELATED_RECORD_NOT_FOUND',
   'DB_TIMEOUT',
+  // Database unreachable (connection refused/reset, cannot-connect,
+  // too many connections): retryable 503, distinct from a bug's 500
+  // so clients/alerts can tell "DB down, retry" from INTERNAL_ERROR.
+  'SERVICE_UNAVAILABLE',
   'NOT_IMPLEMENTED',
 
   // ---- Phase 3: stores and catalog --------------------------------------
@@ -293,6 +297,7 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   RELATED_RECORD_NOT_FOUND: 409,
   // The database gave up rather than the request being wrong: retryable.
   DB_TIMEOUT: 503,
+  SERVICE_UNAVAILABLE: 503,
   NOT_IMPLEMENTED: 501,
 
   // ---- Phase 3: stores and catalog --------------------------------------

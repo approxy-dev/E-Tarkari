@@ -21,6 +21,28 @@ export const GLOBAL_RATE_LIMIT: RateLimitOptions = {
 };
 
 /**
+ * Global coarse limits by route class (overnight fix 5). The old
+ * single 120/min/IP bucket locked out everyone behind one Nepal
+ * carrier CGNAT / office / campus NAT: a store console plus its
+ * customers shared one allowance. Classes separate the traffic so
+ * browsing cannot spend the auth budget (and vice versa), reads get
+ * a CGNAT-sized ceiling, and authenticated traffic additionally
+ * keys on the bearer token so one account cannot hide inside a NAT
+ * crowd — while the per-route user/phone/IP limits below remain
+ * the precise abuse bounds. Auth stays at the old tight bound.
+ */
+export const GLOBAL_RATE_LIMITS = {
+  /** Login/OTP/refresh surfaces: credential guessing stays tight per IP. */
+  auth: { limit: 120, windowSeconds: 60 },
+  /** GET/HEAD browsing: many shoppers legitimately share one NAT IP. */
+  read: { limit: 600, windowSeconds: 60 },
+  /** Mutations from one IP (anonymous or aggregate NAT traffic). */
+  write: { limit: 300, windowSeconds: 60 },
+  /** Per bearer token, across classes: one account's own ceiling. */
+  authenticated: { limit: 240, windowSeconds: 60 },
+} as const;
+
+/**
  * Note on `@auth/*` entries: these are the limits from §7.5. They are declared
  * now, with the routes that will use them, because writing the numbers down in
  * one file is what makes a later "why is login limited to 10?" answerable.
@@ -106,7 +128,7 @@ export const RATE_LIMITS = {
     failClosed: true,
   },
   /** `GET /app/config` runs once per app launch; this bounds a misbehaving client. */
-  appConfig: { bucket: 'appConfig', key: 'ip', limit: 60, windowSeconds: 60 },
+  appConfig: { bucket: 'appConfig', key: 'ip', limit: 300, windowSeconds: 60 },
   /**
    * Device registration/unregistration (T2.16), per authenticated user.
    * A client registers on launch and on token rotation — a handful of
@@ -158,7 +180,7 @@ export const RATE_LIMITS = {
    * store's fee table from one address, under the global 120/min.
    * Config reads/writes reuse `storeReads`/`storeMutations` above.
    */
-  deliveryQuote: { bucket: 'deliveryQuote', key: 'ip', limit: 60, windowSeconds: 60 },
+  deliveryQuote: { bucket: 'deliveryQuote', key: 'ip', limit: 300, windowSeconds: 60 },
   /**
    * Category mutations (T3.05): admin taxonomy edits share one
    * per-user bucket, like store mutations. Setting up a taxonomy is
@@ -182,7 +204,7 @@ export const RATE_LIMITS = {
    * before login (and the response is cacheable for a minute). 60/min
    * bounds scraping under the global 120/min.
    */
-  publicCategories: { bucket: 'publicCategories', key: 'ip', limit: 60, windowSeconds: 60 },
+  publicCategories: { bucket: 'publicCategories', key: 'ip', limit: 300, windowSeconds: 60 },
   /**
    * Product mutations (T3.06): create/patch/delete share one per-user
    * bucket. Catalog setup is bulkier than store config — an owner
@@ -194,12 +216,12 @@ export const RATE_LIMITS = {
   /**
    * Public product list/detail (T3.06): per IP, because anonymous
    * shoppers browse before login; the same routes also serve the
-   * owner's console list (`includeInactive`), so the bound is the
-   * global 120/min rather than the tighter quote/tree 60 — catalog
+   * owner's console list (`includeInactive`), so the bound is CGNAT-sized (600/min/IP,
+   * overnight fix 5) rather than the tighter quote/tree bound — catalog
    * browsing is the shopfront's main traffic. Declared explicitly so
    * the policy is readable here (roadmap §3 rule 9).
    */
-  publicProducts: { bucket: 'publicProducts', key: 'ip', limit: 120, windowSeconds: 60 },
+  publicProducts: { bucket: 'publicProducts', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Variant mutations (T3.07): create/patch/delete share one per-user
    * bucket, sized like product mutations — pricing a catalog is the
@@ -212,7 +234,7 @@ export const RATE_LIMITS = {
    * like public products — shoppers read variants before login and
    * the same routes serve the console's management view.
    */
-  publicVariants: { bucket: 'publicVariants', key: 'ip', limit: 120, windowSeconds: 60 },
+  publicVariants: { bucket: 'publicVariants', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Inventory mutations (T3.08): movements and threshold patches
    * share one per-user bucket. Receiving a delivery is bulkier than
@@ -279,7 +301,7 @@ export const RATE_LIMITS = {
    * fall through the slug handler (`/stores/mine`, `/stores/:id`)
    * also spend this bucket; see the discovery controller.
    */
-  publicStores: { bucket: 'publicStores', key: 'ip', limit: 120, windowSeconds: 60 },
+  publicStores: { bucket: 'publicStores', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Public catalog discovery + product detail (T4.02): per IP at the
    * global bound, like `publicStores`/`publicProducts` — anonymous
@@ -288,7 +310,7 @@ export const RATE_LIMITS = {
    * `publicProducts` so search-as-you-type cannot spend the budget
    * the console list reads under (and the reverse).
    */
-  publicCatalog: { bucket: 'publicCatalog', key: 'ip', limit: 120, windowSeconds: 60 },
+  publicCatalog: { bucket: 'publicCatalog', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Favorites list (T4.03): per authenticated customer, like store
    * reads — the list is private saved state, and a stolen session
@@ -369,7 +391,7 @@ export const RATE_LIMITS = {
    * same route serves the management widening, so the bound is
    * 120/min rather than the quote's tighter 60.
    */
-  publicOffers: { bucket: 'publicOffers', key: 'ip', limit: 120, windowSeconds: 60 },
+  publicOffers: { bucket: 'publicOffers', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Order placement (T4.07): per authenticated customer. A real
    * customer places a handful of orders a day; retries with the
@@ -451,7 +473,7 @@ export const RATE_LIMITS = {
    * of forged callbacks at the signature check. Separate bucket
    * so webhook traffic never spends a customer's budget.
    */
-  paymentWebhooks: { bucket: 'paymentWebhooks', key: 'ip', limit: 120, windowSeconds: 60 },
+  paymentWebhooks: { bucket: 'paymentWebhooks', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Wallet reads (T5.04): balance + ledger page, per user at
    * the order-read bound — the client polls it while a top-up
@@ -538,7 +560,7 @@ export const RATE_LIMITS = {
    * beside the store profile. Separate bucket so review paging
    * cannot spend the discovery budget, or the reverse.
    */
-  publicReviews: { bucket: 'publicReviews', key: 'ip', limit: 120, windowSeconds: 60 },
+  publicReviews: { bucket: 'publicReviews', key: 'ip', limit: 600, windowSeconds: 60 },
   /**
    * Admin reports (T5.09 payments, T7.08 overview + riders): per
    * user, tighter than the admin queue reads — each call
@@ -594,7 +616,7 @@ export const RATE_LIMITS = {
    * on a detail page is a handful of fetches; 60/min bounds
    * guessing and replay loops from one address.
    */
-  signedDownloadReads: { bucket: 'signedDownloadReads', key: 'ip', limit: 60, windowSeconds: 60 },
+  signedDownloadReads: { bucket: 'signedDownloadReads', key: 'ip', limit: 300, windowSeconds: 60 },
   /**
    * Rider availability toggles (T6.03): online/offline share one
    * per-user bucket. A rider toggles a handful of times a shift;
@@ -890,7 +912,7 @@ export const RATE_LIMITS = {
    * 60/min bounds scraping under the global 120/min, like the
    * public category tree.
    */
-  publicBanners: { bucket: 'publicBanners', key: 'ip', limit: 60, windowSeconds: 60 },
+  publicBanners: { bucket: 'publicBanners', key: 'ip', limit: 300, windowSeconds: 60 },
   /**
    * Admin queue summary (T7.04): the console badges poll this;
    * per admin at the admin-settings read bound — a badge refresh
@@ -941,7 +963,7 @@ export const RATE_LIMITS = {
    * the app-config bound — read on a help screen, not polled,
    * and briefly cacheable besides.
    */
-  publicSupport: { bucket: 'publicSupport', key: 'ip', limit: 60, windowSeconds: 60 },
+  publicSupport: { bucket: 'publicSupport', key: 'ip', limit: 300, windowSeconds: 60 },
   /**
    * Order issue reports (T7.09): strict per user. Each report
    * notifies every admin, so the bound is on admin attention,

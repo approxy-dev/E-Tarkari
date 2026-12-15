@@ -16,7 +16,7 @@ import type { Request, Response } from 'express';
 import { AppError } from '../errors/app-error.js';
 import type { ErrorContext, ErrorReporter } from '../../observability/error-reporter.js';
 import { resolveRequestId } from '../middleware/request-id.middleware.js';
-import { isPgError, mapDbError } from '../../db/db-error-mapper.js';
+import { isDbUnavailableError, isPgError, mapDbError } from '../../db/db-error-mapper.js';
 
 /**
  * Every error leaves the API in ONE shape:
@@ -85,6 +85,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // body: `Retry-After` is what an HTTP client, a proxy and a browser's fetch
     // retry logic actually read, and none of them parse our JSON. Both come from
     // the same `params.retryAfterSeconds`, so they cannot disagree.
+    if (body.code === 'SERVICE_UNAVAILABLE' || body.code === 'DB_TIMEOUT') {
+      // Retryable by contract: tell clients/proxies when to come back.
+      response.setHeader('Retry-After', '5');
+    }
     if (body.code === 'RATE_LIMITED') {
       const retryAfter = readRetryAfter(body.params);
       if (retryAfter !== null) response.setHeader('Retry-After', String(retryAfter));
@@ -142,7 +146,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return { code, params: message ? { detail: message } : undefined };
     }
 
-    if (isPgError(exception)) {
+    if (isPgError(exception) || isDbUnavailableError(exception)) {
       const mapped = mapDbError(exception);
       this.logger.error(`DB error ${mapped.code} at ${where}: ${mapped.detail}`, undefined, {
         requestId,
@@ -152,7 +156,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         statusCode: API_ERROR_STATUS[mapped.code],
         code: mapped.code,
       });
-      return { code: mapped.code };
+      return {
+        code: mapped.code,
+        ...(mapped.code === 'SERVICE_UNAVAILABLE' || mapped.code === 'DB_TIMEOUT'
+          ? { params: { retryAfterSeconds: 5 } }
+          : {}),
+      };
     }
 
     // A ZodError that escaped a pipe: same shape as a validation failure, so a
@@ -227,7 +236,7 @@ function httpStatusToCode(status: number): ErrorCode {
     case HttpStatus.NOT_IMPLEMENTED:
       return 'NOT_IMPLEMENTED';
     case HttpStatus.SERVICE_UNAVAILABLE:
-      return 'DB_TIMEOUT';
+      return 'SERVICE_UNAVAILABLE';
     default:
       return status >= 500 ? 'INTERNAL_ERROR' : 'VALIDATION_ERROR';
   }

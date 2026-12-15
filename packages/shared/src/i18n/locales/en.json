@@ -108,6 +108,7 @@
     "ROLE_MISMATCH": "This account type cannot be used here.",
     "RELATED_RECORD_NOT_FOUND": "Something this refers to no longer exists.",
     "DB_TIMEOUT": "The server is busy. Please try again.",
+    "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again in a moment.",
     "NOT_IMPLEMENTED": "This feature is not available yet.",
     "SLUG_TAKEN": "That slug is already in use.",
     "STORE_HAS_OPEN_ORDERS": "This store still has orders in progress and cannot be deleted yet.",

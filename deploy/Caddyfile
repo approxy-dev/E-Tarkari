@@ -50,8 +50,10 @@
 }
 
 {$API_DOMAIN} {
-	# No encode: API responses are small JSON; compression is the
-	# app's choice, and uploads must stream unmodified.
+	# Encode JSON at the edge too (the app compresses >=1 KiB JSON
+	# itself; Caddy will not re-encode an encoded response, and
+	# request bodies/uploads are never touched by encode).
+	encode zstd gzip
 	request_body {
 		# MAX_UPLOAD_SIZE_BYTES is 10 MiB (apps/api/src/storage/
 		# upload-policy.ts); 15MB leaves room for multipart overhead
