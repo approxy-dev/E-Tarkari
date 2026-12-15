@@ -194,6 +194,33 @@ export function lineTotal(price: string, quantity: string): string | null {
   return paisaToMoney(rounded);
 }
 
+/**
+ * Flash-deal-aware line total estimate (0032): the deal price covers
+ * quantity up to the deal's remaining cap, the regular price the
+ * rest — the same blend cart/checkout/order charge. Falls back to
+ * the plain total without a live deal.
+ */
+export function dealLineTotal(
+  variant: Pick<CatalogVariant, 'price' | 'regularPrice' | 'flashDeal'>,
+  quantity: string,
+): string | null {
+  const deal = variant.flashDeal;
+  if (deal === null) return lineTotal(variant.price, quantity);
+  const qtyMilli = quantityToMilli(quantity);
+  const regularPaisa = moneyToPaisa(variant.regularPrice);
+  const dealPaisa = moneyToPaisa(deal.dealPrice);
+  if (qtyMilli === null || regularPaisa === null || dealPaisa === null) return null;
+  const remainingMilli =
+    deal.stockRemaining === null ? qtyMilli : quantityToMilli(deal.stockRemaining);
+  if (remainingMilli === null) return lineTotal(variant.price, quantity);
+  const dealQty = remainingMilli < qtyMilli ? remainingMilli : qtyMilli;
+  if (dealQty <= 0n) return lineTotal(variant.regularPrice, quantity);
+  if (dealQty >= qtyMilli) return lineTotal(deal.dealPrice, quantity);
+  const regularTotal = (regularPaisa * qtyMilli + 500n) / 1000n;
+  const saving = ((regularPaisa - dealPaisa) * dealQty + 500n) / 1000n;
+  return paisaToMoney(regularTotal - saving);
+}
+
 // ---- stock states ------------------------------------------------------------
 
 /**

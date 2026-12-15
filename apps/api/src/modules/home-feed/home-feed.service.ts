@@ -12,6 +12,7 @@ import type {
   SearchSuggestions,
 } from '../../openapi/schemas/redesign.schema.js';
 import { flashDiscountPct } from '../riders/redesign.rules.js';
+import { flashDealLateral } from './flash-deal.js';
 
 /**
  * Home feed (0029): targeted banners, live flash deals, home-ordered
@@ -65,17 +66,18 @@ export class HomeFeedService {
         }
       >(
         `SELECT fd.id AS deal_id, fd.title_en, fd.title_ne,
-                fd.original_price::numeric(12,2)::text AS original_price,
+                v.price::numeric(12,2)::text AS original_price,
                 fd.deal_price::numeric(12,2)::text AS deal_price,
                 fd.ends_at,
                 CASE WHEN fd.stock_limit IS NULL THEN NULL
-                     ELSE fd.stock_limit - fd.sold_count END AS stock_remaining,
+                     ELSE (fd.stock_limit - fd.sold_count)::float8 END AS stock_remaining,
                 ${FEED_PRODUCT_COLUMNS}
            FROM flash_deals fd
            JOIN products p ON p.id = fd.product_id
            JOIN product_variants v ON v.id = fd.variant_id
            JOIN stores s ON s.id = fd.store_id
           WHERE fd.is_active AND fd.starts_at <= now() AND fd.ends_at > now()
+            AND fd.deal_price < v.price
             AND s.status = 'approved' AND s.deleted_at IS NULL
             AND (fd.stock_limit IS NULL OR fd.sold_count < fd.stock_limit)
           ORDER BY fd.sort_order, fd.ends_at
@@ -101,9 +103,10 @@ export class HomeFeedService {
            FROM products p
            JOIN stores s ON s.id = p.store_id
            JOIN LATERAL (
-             SELECT * FROM product_variants pv
+             SELECT pv.* FROM product_variants pv
               WHERE pv.product_id = p.id AND pv.is_active
               ORDER BY pv.price LIMIT 1) v ON true
+           ${flashDealLateral('v.id', 'p.store_id', 'v.price')}
           WHERE s.status = 'approved' AND s.deleted_at IS NULL AND p.is_active
           ORDER BY ST_Distance(s.location,
                      ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography),
@@ -152,6 +155,7 @@ export class HomeFeedService {
       })),
       flashDeals: flashDeals.map((row) => ({
         ...toFeedProduct(row),
+        price: row.deal_price,
         dealId: row.deal_id,
         titleEn: row.title_en,
         titleNe: row.title_ne,
@@ -251,6 +255,16 @@ export class HomeFeedService {
           fields: [{ field: 'dealPrice', rule: 'must_be_below_original_price' }],
         });
       }
+      const { rows: overlaps } = await client.query<{ id: string }>(
+        `SELECT id FROM flash_deals
+          WHERE variant_id = $1 AND is_active
+            AND starts_at < $3::timestamptz AND ends_at > $2::timestamptz
+          LIMIT 1`,
+        [body.variantId, body.startsAt, body.endsAt],
+      );
+      if (overlaps.length > 0) {
+        throw Errors.validation([{ field: 'variantId', rule: 'flash_deal_overlap' }]);
+      }
       const { rows } = await client.query<FlashDealRow>(
         `INSERT INTO flash_deals
            (store_id, product_id, variant_id, title_en, title_ne, original_price,
@@ -301,7 +315,8 @@ const FEED_PRODUCT_COLUMNS = `
   s.name_en AS store_name_en, s.name_ne AS store_name_ne,
   p.name_en, p.name_ne, p.image_url,
   v.name_en AS variant_name_en, v.name_ne AS variant_name_ne,
-  v.price::numeric(12,2)::text AS price,
+  COALESCE(fd.deal_price::text, v.price::numeric(12,2)::text) AS price,
+  v.price::numeric(12,2)::text AS regular_price,
   round(ST_Distance(s.location,
     ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography))::int AS distance_m`;
 
@@ -317,6 +332,7 @@ interface FeedProductRow extends Row {
   variant_name_en: string;
   variant_name_ne: string;
   price: string;
+  regular_price: string;
   distance_m: number;
 }
 
@@ -333,6 +349,7 @@ function toFeedProduct(row: FeedProductRow): HomeFeed['justForYou'][number] {
     variantNameEn: row.variant_name_en,
     variantNameNe: row.variant_name_ne,
     price: row.price,
+    regularPrice: row.regular_price,
     distanceM: row.distance_m,
   };
 }
@@ -359,7 +376,8 @@ const FLASH_DEAL_COLUMNS = `
   id, store_id, product_id, variant_id, title_en, title_ne,
   original_price::numeric(12,2)::text AS original_price,
   deal_price::numeric(12,2)::text AS deal_price,
-  stock_limit, sold_count, starts_at, ends_at, sort_order, is_active, created_at`;
+  stock_limit::float8 AS stock_limit, sold_count::float8 AS sold_count,
+  starts_at, ends_at, sort_order, is_active, created_at`;
 
 function toFlashDeal(row: FlashDealRow): FlashDeal {
   return {

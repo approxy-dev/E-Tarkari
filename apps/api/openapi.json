@@ -3703,6 +3703,24 @@
             "type": "string",
             "description": "The variant’s price right now, NPR decimal string. Totals use this."
           },
+          "regularUnitPrice": {
+            "type": "string",
+            "description": "Regular unit price right now, NPR decimal string. Equals `currentUnitPrice` unless a flash deal is live."
+          },
+          "flashDeal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlashDealSummary"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The live flash deal pricing this line, or null. Quantity beyond its remaining cap prices at the regular price, so `lineTotal` can blend both."
+              }
+            ]
+          },
           "currentMrp": {
             "type": [
               "string",
@@ -3767,6 +3785,8 @@
           "quantity",
           "unitPriceAtAdd",
           "currentUnitPrice",
+          "regularUnitPrice",
+          "flashDeal",
           "currentMrp",
           "priceChanged",
           "lineTotal",
@@ -4064,7 +4084,7 @@
               "string",
               "null"
             ],
-            "description": "Cheapest active variant’s price, NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer — offers are summarized, not applied."
+            "description": "Cheapest active variant’s effective price (flash-deal price while a deal is live), NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer — offers are summarized, not applied."
           },
           "variants": {
             "type": "array",
@@ -4232,12 +4252,32 @@
           {
             "type": "object",
             "properties": {
+              "regularPrice": {
+                "type": "string",
+                "description": "Regular unit price, NPR decimal string. `price` is the effective price charged (the flash-deal price while a deal is live, else this)."
+              },
+              "flashDeal": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FlashDealSummary"
+                  },
+                  {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "The live flash deal on this variant, or null. When set, `price` is its deal price and `mrp` carries the regular price for strikethrough."
+                  }
+                ]
+              },
               "availableUnits": {
                 "type": "string",
                 "description": "Sold units that can still be ordered right now (`v_variant_stock.available_units`: available stock per `baseQty`, rounded down to `qtyStep`), decimal string with trailing zeros trimmed. `\"0\"` is out of stock — shown, not hidden. A snapshot, not a reservation: the cart does not hold stock."
               }
             },
             "required": [
+              "regularPrice",
+              "flashDeal",
               "availableUnits"
             ]
           }
@@ -4487,7 +4527,25 @@
           },
           "unitPrice": {
             "type": "string",
-            "description": "Current variant price, NPR decimal string."
+            "description": "Effective unit price charged (flash-deal price while a deal is live), NPR decimal string."
+          },
+          "regularUnitPrice": {
+            "type": "string",
+            "description": "Regular unit price, NPR decimal string."
+          },
+          "flashDeal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlashDealSummary"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The live flash deal pricing this line, or null. Quantity beyond its remaining cap prices at the regular price, so `lineTotal` can blend both."
+              }
+            ]
           },
           "lineTotal": {
             "type": "string",
@@ -4540,6 +4598,8 @@
           "unit",
           "quantity",
           "unitPrice",
+          "regularUnitPrice",
+          "flashDeal",
           "lineTotal",
           "availableUnits",
           "available",
@@ -6155,7 +6215,7 @@
           },
           "stockLimit": {
             "type": [
-              "integer",
+              "number",
               "null"
             ],
             "exclusiveMinimum": 0
@@ -8134,12 +8194,12 @@
           },
           "stockLimit": {
             "type": [
-              "integer",
+              "number",
               "null"
             ]
           },
           "soldCount": {
-            "type": "integer"
+            "type": "number"
           },
           "startsAt": {
             "type": "string"
@@ -8189,6 +8249,48 @@
         "required": [
           "items"
         ],
+        "additionalProperties": false
+      },
+      "FlashDealSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "dealPrice": {
+            "type": "string",
+            "description": "Deal unit price, NPR decimal string. The price actually charged for the deal quantity."
+          },
+          "regularPrice": {
+            "type": "string",
+            "description": "Regular unit price the deal cuts from, NPR decimal string."
+          },
+          "discountPct": {
+            "type": "integer",
+            "description": "Whole-percent saving against the regular price."
+          },
+          "endsAt": {
+            "type": "string",
+            "description": "ISO 8601 instant the deal stops applying."
+          },
+          "stockRemaining": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Deal quantity still claimable (sold units, decimal string), or null when uncapped. Quantity beyond it prices at the regular price."
+          }
+        },
+        "required": [
+          "id",
+          "dealPrice",
+          "regularPrice",
+          "discountPct",
+          "endsAt",
+          "stockRemaining"
+        ],
+        "description": "The live flash deal on a variant. Display, cart, checkout and the order snapshot all price from this same deal; placement claims its stock atomically.",
         "additionalProperties": false
       },
       "GeoJsonPolygon": {
@@ -8321,7 +8423,13 @@
                 "price": {
                   "type": "string",
                   "pattern": "^-?\\d+\\.\\d{2}$",
-                  "description": "Current variant price.",
+                  "description": "Effective price charged (flash-deal price while a deal is live).",
+                  "example": "85.00"
+                },
+                "regularPrice": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "description": "Regular variant price before any flash deal.",
                   "example": "85.00"
                 },
                 "distanceM": {
@@ -8360,7 +8468,7 @@
                 },
                 "stockRemaining": {
                   "type": [
-                    "integer",
+                    "number",
                     "null"
                   ]
                 }
@@ -8377,6 +8485,7 @@
                 "variantNameEn",
                 "variantNameNe",
                 "price",
+                "regularPrice",
                 "distanceM",
                 "dealId",
                 "titleEn",
@@ -8471,7 +8580,13 @@
                 "price": {
                   "type": "string",
                   "pattern": "^-?\\d+\\.\\d{2}$",
-                  "description": "Current variant price.",
+                  "description": "Effective price charged (flash-deal price while a deal is live).",
+                  "example": "85.00"
+                },
+                "regularPrice": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$",
+                  "description": "Regular variant price before any flash deal.",
                   "example": "85.00"
                 },
                 "distanceM": {
@@ -8493,6 +8608,7 @@
                 "variantNameEn",
                 "variantNameNe",
                 "price",
+                "regularPrice",
                 "distanceM"
               ]
             }
@@ -10063,6 +10179,28 @@
             "type": "string",
             "description": "Price at placement, NPR decimal string."
           },
+          "originalUnitPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regular price at placement when a flash deal priced (part of) the line, else null."
+          },
+          "flashDealId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The flash deal that priced this line, or null."
+          },
+          "flashDealQty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quantity priced at the deal price, decimal string; the rest priced regular. Null without a deal."
+          },
           "discountAmount": {
             "type": "string",
             "description": "Line-level sale discount snapshot, NPR decimal string."
@@ -10095,6 +10233,9 @@
           "quantity",
           "quantityFulfilled",
           "unitPrice",
+          "originalUnitPrice",
+          "flashDealId",
+          "flashDealQty",
           "discountAmount",
           "lineTotal",
           "isReturnable",
@@ -11504,11 +11645,37 @@
           },
           "unitPrice": {
             "type": "string",
-            "description": "Price at placement, NPR decimal string."
+            "description": "Price at placement, NPR decimal string (the flash-deal price when the whole line was inside the deal cap)."
+          },
+          "originalUnitPrice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regular price at placement when a flash deal priced (part of) the line, else null."
+          },
+          "flashDealId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The flash deal that priced this line, or null."
+          },
+          "flashDealQty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quantity priced at the deal price, decimal string; the rest priced regular. Null without a deal."
+          },
+          "discountAmount": {
+            "type": "string",
+            "description": "Line-level discount snapshot (deal saving on a cap-straddling line), NPR decimal string."
           },
           "lineTotal": {
             "type": "string",
-            "description": "Unit price × quantity, rounded half-up, NPR decimal string."
+            "description": "What the line charges, rounded half-up, NPR decimal string."
           }
         },
         "required": [
@@ -11520,6 +11687,10 @@
           "unit",
           "quantity",
           "unitPrice",
+          "originalUnitPrice",
+          "flashDealId",
+          "flashDealQty",
+          "discountAmount",
           "lineTotal"
         ],
         "description": "One placed order line at its placement snapshot.",
@@ -36951,6 +37122,15 @@
                               "isActive": true,
                               "createdAt": "2026-12-14T00:00:00.000Z",
                               "updatedAt": "2026-12-14T00:00:00.000Z",
+                              "regularPrice": "100.00",
+                              "flashDeal": {
+                                "id": "00000000-0000-4000-8000-000000000000",
+                                "dealPrice": "100.00",
+                                "regularPrice": "100.00",
+                                "discountPct": 10,
+                                "endsAt": "2026-12-14T00:00:00.000Z",
+                                "stockRemaining": "example"
+                              },
                               "availableUnits": "1.000"
                             }
                           ],
@@ -37167,6 +37347,15 @@
                           "isActive": true,
                           "createdAt": "2026-12-14T00:00:00.000Z",
                           "updatedAt": "2026-12-14T00:00:00.000Z",
+                          "regularPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "availableUnits": "1.000"
                         }
                       ],
@@ -43675,6 +43864,15 @@
                           "quantity": "1.000",
                           "unitPriceAtAdd": "100.00",
                           "currentUnitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "currentMrp": "100.00",
                           "priceChanged": true,
                           "lineTotal": "100.00",
@@ -43915,6 +44113,15 @@
                           "quantity": "1.000",
                           "unitPriceAtAdd": "100.00",
                           "currentUnitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "currentMrp": "100.00",
                           "priceChanged": true,
                           "lineTotal": "100.00",
@@ -44142,6 +44349,15 @@
                           "quantity": "1.000",
                           "unitPriceAtAdd": "100.00",
                           "currentUnitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "currentMrp": "100.00",
                           "priceChanged": true,
                           "lineTotal": "100.00",
@@ -44393,6 +44609,15 @@
                           "quantity": "1.000",
                           "unitPriceAtAdd": "100.00",
                           "currentUnitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "currentMrp": "100.00",
                           "priceChanged": true,
                           "lineTotal": "100.00",
@@ -44625,6 +44850,15 @@
                           "quantity": "1.000",
                           "unitPriceAtAdd": "100.00",
                           "currentUnitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "currentMrp": "100.00",
                           "priceChanged": true,
                           "lineTotal": "100.00",
@@ -44806,6 +45040,15 @@
                               "quantity": "1.000",
                               "unitPriceAtAdd": "100.00",
                               "currentUnitPrice": "100.00",
+                              "regularUnitPrice": "100.00",
+                              "flashDeal": {
+                                "id": "00000000-0000-4000-8000-000000000000",
+                                "dealPrice": "100.00",
+                                "regularPrice": "100.00",
+                                "discountPct": 10,
+                                "endsAt": "2026-12-14T00:00:00.000Z",
+                                "stockRemaining": "example"
+                              },
                               "currentMrp": "100.00",
                               "priceChanged": true,
                               "lineTotal": "100.00",
@@ -44984,6 +45227,15 @@
                           "unit": "kg",
                           "quantity": "1.000",
                           "unitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "lineTotal": "100.00",
                           "availableUnits": "1.000",
                           "available": true,
@@ -48374,6 +48626,10 @@
                           "unit": "kg",
                           "quantity": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
+                          "discountAmount": "100.00",
                           "lineTotal": "100.00"
                         }
                       ],
@@ -48421,6 +48677,10 @@
                           "unit": "kg",
                           "quantity": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
+                          "discountAmount": "100.00",
                           "lineTotal": "100.00"
                         }
                       ],
@@ -48972,6 +49232,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -49488,6 +49751,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -49800,6 +50066,15 @@
                           "quantity": "1.000",
                           "unitPriceAtAdd": "100.00",
                           "currentUnitPrice": "100.00",
+                          "regularUnitPrice": "100.00",
+                          "flashDeal": {
+                            "id": "00000000-0000-4000-8000-000000000000",
+                            "dealPrice": "100.00",
+                            "regularPrice": "100.00",
+                            "discountPct": 10,
+                            "endsAt": "2026-12-14T00:00:00.000Z",
+                            "stockRemaining": "example"
+                          },
                           "currentMrp": "100.00",
                           "priceChanged": true,
                           "lineTotal": "100.00",
@@ -50300,6 +50575,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -50564,6 +50842,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -50849,6 +51130,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -51134,6 +51418,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -51436,6 +51723,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -51799,6 +52089,9 @@
                           "quantity": "1.000",
                           "quantityFulfilled": "1.000",
                           "unitPrice": "100.00",
+                          "originalUnitPrice": "100.00",
+                          "flashDealId": "00000000-0000-4000-8000-000000000000",
+                          "flashDealQty": "1.000",
                           "discountAmount": "100.00",
                           "lineTotal": "100.00",
                           "isReturnable": true,
@@ -74257,6 +74550,7 @@
                           "variantNameEn": "Example",
                           "variantNameNe": "उदाहरण",
                           "price": "85.00",
+                          "regularPrice": "85.00",
                           "distanceM": 1,
                           "dealId": "00000000-0000-4000-8000-000000000000",
                           "titleEn": "Example title",
@@ -74265,7 +74559,7 @@
                           "dealPrice": "85.00",
                           "discountPct": 10,
                           "endsAt": "2026-12-14T00:00:00.000Z",
-                          "stockRemaining": 1
+                          "stockRemaining": 1.5
                         }
                       ],
                       "categories": [
@@ -74291,6 +74585,7 @@
                           "variantNameEn": "Example",
                           "variantNameNe": "उदाहरण",
                           "price": "85.00",
+                          "regularPrice": "85.00",
                           "distanceM": 1
                         }
                       ],
@@ -74601,7 +74896,7 @@
                           "originalPrice": "85.00",
                           "dealPrice": "85.00",
                           "stockLimit": 20,
-                          "soldCount": 1,
+                          "soldCount": 1.5,
                           "startsAt": "2026-12-14T00:00:00.000Z",
                           "endsAt": "2026-12-14T00:00:00.000Z",
                           "sortOrder": 1,
@@ -74811,7 +75106,7 @@
                       "originalPrice": "85.00",
                       "dealPrice": "85.00",
                       "stockLimit": 20,
-                      "soldCount": 1,
+                      "soldCount": 1.5,
                       "startsAt": "2026-12-14T00:00:00.000Z",
                       "endsAt": "2026-12-14T00:00:00.000Z",
                       "sortOrder": 1,

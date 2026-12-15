@@ -78,6 +78,9 @@ export interface PlacedOrderItemRow extends Row {
   quantity: string;
   quantity_fulfilled: string | null;
   unit_price: string;
+  original_unit_price: string | null;
+  flash_deal_id: string | null;
+  flash_deal_qty: string | null;
   discount_amount: string;
   line_total: string;
   is_returnable: boolean;
@@ -320,6 +323,8 @@ export class OrdersRepository {
               quantity::text AS quantity,
               quantity_fulfilled::text AS quantity_fulfilled,
               unit_price::text AS unit_price,
+              original_unit_price::text AS original_unit_price,
+              flash_deal_id, flash_deal_qty::text AS flash_deal_qty,
               discount_amount::text AS discount_amount,
               line_total::text AS line_total,
               is_returnable, is_refundable, return_window_hours

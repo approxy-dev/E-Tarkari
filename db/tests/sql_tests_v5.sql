@@ -11,6 +11,12 @@
 \pset format unaligned
 SET client_min_messages = warning;
 
+-- 0032: the seeded tomato flash deal now really reprices orders, so
+-- this suite (which asserts regular-price arithmetic throughout)
+-- deactivates it first; deal pricing itself is covered by
+-- 0032_flash_deal_pricing.test.sql. Scratch DB only, as above.
+UPDATE flash_deals SET is_active = false;
+
 CREATE TEMP TABLE results(seq serial, name text, ok boolean, detail text);
 
 CREATE FUNCTION pg_temp.chk(p_name text, p_ok boolean, p_detail text DEFAULT '') RETURNS void AS $$

@@ -7,6 +7,7 @@ import {
   type SearchCursor,
   type ShelfCursor,
 } from './catalog.rules.js';
+import { flashDealLateral } from '../home-feed/flash-deal.js';
 import { likePattern } from './products.repository.js';
 
 /**
@@ -97,7 +98,9 @@ const PRODUCT_COLUMNS = `p.id, p.store_id, p.category_id, p.name_en, p.name_ne,
   p.base_unit, p.is_organic, p.origin, p.sort_order,
   COALESCE((SELECT bool_or(vs.available_units > 0)
               FROM v_variant_stock vs WHERE vs.product_id = p.id), false) AS in_stock,
-  (SELECT min(v.price)::text FROM product_variants v
+  (SELECT min(COALESCE(fd.deal_price::numeric, v.price))::text
+     FROM product_variants v
+     ${flashDealLateral('v.id', 'p.store_id', 'v.price')}
     WHERE v.product_id = p.id AND v.is_active) AS min_variant_price`;
 
 /** ISO-8601 UTC with milliseconds, matching `Date#toISOString` for JSON-embedded rows. */
@@ -122,8 +125,16 @@ function variantsAgg(alias: string): string {
                'nameNe', v.name_ne,
                'unit', v.unit,
                'baseQty', v.base_qty::text,
-               'price', v.price::text,
-               'mrp', v.mrp::text,
+               'price', COALESCE(fd.deal_price, v.price::text),
+               'regularPrice', v.price::text,
+               'flashDeal', CASE WHEN fd.deal_id IS NULL THEN NULL ELSE jsonb_build_object(
+                 'id', fd.deal_id,
+                 'dealPrice', fd.deal_price,
+                 'regularPrice', v.price::text,
+                 'discountPct', floor((v.price - fd.deal_price::numeric) * 100 / v.price)::int,
+                 'endsAt', ${isoUtc('fd.deal_ends_at')},
+                 'stockRemaining', fd.deal_remaining) END,
+               'mrp', COALESCE(v.mrp::text, CASE WHEN fd.deal_id IS NULL THEN NULL ELSE v.price::text END),
                'allowFractional', v.allow_fractional,
                'minOrderQty', v.min_order_qty::text,
                'qtyStep', v.qty_step::text,
@@ -138,6 +149,7 @@ function variantsAgg(alias: string): string {
              ORDER BY v.created_at, v.id)
       FROM product_variants v
       LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id
+      ${flashDealLateral('v.id', `${alias}.store_id`, 'v.price')}
      WHERE v.product_id = ${alias}.id AND v.is_active
   ), '[]'::jsonb) AS variants`;
 }

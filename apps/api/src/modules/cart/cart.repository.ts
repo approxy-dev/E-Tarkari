@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DbService, type Row, type TxClient } from '../../db/db.service.js';
+import { flashDealLateral } from '../home-feed/flash-deal.js';
 
 /**
  * The `carts`/`cart_items` statements (T4.04).
@@ -44,6 +45,11 @@ export interface CartItemRow {
   quantity: string;
   unit_price_at_add: string;
   current_unit_price: string;
+  regular_unit_price: string;
+  deal_id: string | null;
+  deal_price: string | null;
+  deal_ends_at: string | null;
+  deal_remaining: string | null;
   current_mrp: string | null;
   available_units: string;
   is_live: boolean;
@@ -130,8 +136,13 @@ const CART_VIEW_SELECT = `
                         'image_url', p.image_url,
                         'quantity', ci.quantity::text,
                         'unit_price_at_add', ci.unit_price_at_add::text,
-                        'current_unit_price', v.price::text,
-                        'current_mrp', v.mrp::text,
+                        'current_unit_price', COALESCE(fd.deal_price, v.price::text),
+                        'regular_unit_price', v.price::text,
+                        'deal_id', fd.deal_id,
+                        'deal_price', fd.deal_price,
+                        'deal_ends_at', fd.deal_ends_at,
+                        'deal_remaining', fd.deal_remaining,
+                        'current_mrp', COALESCE(v.mrp::text, CASE WHEN fd.deal_id IS NULL THEN NULL ELSE v.price::text END),
                         'available_units',
                           trim_scale(CASE WHEN v.is_active AND p.is_active
                                                AND p.deleted_at IS NULL
@@ -154,6 +165,7 @@ const CART_VIEW_SELECT = `
                  JOIN products p ON p.id = v.product_id
                  JOIN stores s ON s.id = p.store_id
                  LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id
+                 ${flashDealLateral('v.id', 'p.store_id', 'v.price')}
                 WHERE ci.cart_id = c.id
              ) line
          ), '[]'::jsonb) AS items
@@ -162,7 +174,7 @@ const CART_VIEW_SELECT = `
    WHERE c.status = 'active'`;
 
 const VARIANT_SELECT = `
-  SELECT v.id AS variant_id, p.store_id, v.price::text AS price,
+  SELECT v.id AS variant_id, p.store_id, COALESCE(fd.deal_price, v.price::text) AS price,
          (v.is_active AND p.is_active AND p.deleted_at IS NULL
           AND s.status = 'approved' AND s.deleted_at IS NULL) AS is_live,
          v.allow_fractional, v.min_order_qty::text AS min_order_qty,
@@ -171,7 +183,8 @@ const VARIANT_SELECT = `
     FROM product_variants v
     JOIN products p ON p.id = v.product_id
     JOIN stores s ON s.id = p.store_id
-    LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id`;
+    LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id
+    ${flashDealLateral('v.id', 'p.store_id', 'v.price')}`;
 
 @Injectable()
 export class CartRepository {

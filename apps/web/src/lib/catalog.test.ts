@@ -9,6 +9,7 @@ import {
   formatQuantityLabel,
   initialQuantity,
   isUuidSegment,
+  dealLineTotal,
   lineTotal,
   localizedNullable,
   milliToQuantity,
@@ -373,5 +374,28 @@ describe('variantNameDuplicatesUnit', () => {
     expect(variantNameDuplicatesUnit('500 g pack', 'per pack')).toBe(false);
     expect(variantNameDuplicatesUnit('Per kg, organic', 'per kg')).toBe(false);
     expect(variantNameDuplicatesUnit('', 'per kg')).toBe(false);
+  });
+});
+
+describe('flash-deal line total (0032)', () => {
+  const variant = {
+    price: '79.00',
+    regularPrice: '100.00',
+    flashDeal: {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      dealPrice: '79.00',
+      regularPrice: '100.00',
+      discountPct: 21,
+      endsAt: '2026-12-18T00:00:00.000Z',
+      stockRemaining: '1',
+    },
+  };
+  it('deal price inside cap, blended beyond, regular when exhausted', () => {
+    expect(dealLineTotal(variant, '0.5')).toBe('39.50');
+    expect(dealLineTotal(variant, '2')).toBe('179.00');
+    expect(
+      dealLineTotal({ ...variant, flashDeal: { ...variant.flashDeal, stockRemaining: '0' } }, '2'),
+    ).toBe('200.00');
+    expect(dealLineTotal({ ...variant, flashDeal: null }, '2')).toBe('158.00');
   });
 });

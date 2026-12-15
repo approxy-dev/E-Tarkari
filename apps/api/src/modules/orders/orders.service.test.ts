@@ -88,6 +88,10 @@ function lineRow(overrides: Partial<QuoteLineRow> = {}): QuoteLineRow {
     variant_name_ne: 'प्रति केजी',
     unit: 'kg',
     price: '100.00',
+    deal_id: null,
+    deal_price: null,
+    deal_ends_at: null,
+    deal_remaining: null,
     quantity: null,
     is_live: true,
     allow_fractional: true,
@@ -138,6 +142,9 @@ function placedItem(overrides: Partial<PlacedOrderItemRow> = {}): PlacedOrderIte
     quantity: '2.000',
     quantity_fulfilled: null,
     unit_price: '100.00',
+    original_unit_price: null,
+    flash_deal_id: null,
+    flash_deal_qty: null,
     discount_amount: '0.00',
     line_total: '200.00',
     is_returnable: true,
@@ -1217,5 +1224,49 @@ describe('reorder + payment summary (T5.07)', () => {
     expect((await codeOf(service.reorder(CUSTOMER, 'not-a-uuid'))).code).toBe('NOT_FOUND');
     expect((await codeOf(service.reorder(RIDER, ORDER_ID))).code).toBe('FORBIDDEN');
     expect(cart.replaceWithReorderLines).not.toHaveBeenCalled();
+  });
+});
+
+describe('flash-deal placement pricing (0032)', () => {
+  const dealLine = () =>
+    lineRow({
+      deal_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      deal_price: '79.00',
+      deal_ends_at: new Date('2026-12-18T00:00:00.000Z'),
+      deal_remaining: '50',
+    });
+  it('places at the deal subtotal the DB snapshot derives', async () => {
+    const { service } = build({
+      store: storeRow({ min_order: '0.00' }),
+      lines: [dealLine()],
+      placed: placedRow({ subtotal: '158.00', total: '208.00' }),
+      existingItems: [
+        placedItem({
+          unit_price: '79.00',
+          original_unit_price: '100.00',
+          flash_deal_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          flash_deal_qty: '2.000',
+          line_total: '158.00',
+        }),
+      ],
+    });
+    const result = await service.place(CUSTOMER, BODY, KEY);
+    expect(result.order.subtotal).toBe('158.00');
+    expect(result.order.items[0]).toMatchObject({
+      unitPrice: '79.00',
+      originalUnitPrice: '100.00',
+      flashDealQty: '2.000',
+      lineTotal: '158.00',
+    });
+  });
+  it('refuses PRICE_CHANGED when the cap was taken before the claim', async () => {
+    const { service } = build({
+      store: storeRow({ min_order: '0.00' }),
+      lines: [dealLine()],
+      placed: placedRow({ subtotal: '200.00', total: '250.00' }),
+    });
+    await expect(service.place(CUSTOMER, BODY, KEY)).rejects.toMatchObject({
+      code: 'PRICE_CHANGED',
+    });
   });
 });

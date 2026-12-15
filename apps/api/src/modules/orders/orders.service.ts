@@ -23,9 +23,9 @@ import type {
   ReorderSkippedItem,
 } from '../../openapi/schemas/orders.schema.js';
 import {
+  flashLineTotalPaisa,
   formatMilli,
   formatPaisa,
-  lineTotalPaisa,
   reorderSkipReason,
   trimMilli,
 } from '../cart/cart.rules.js';
@@ -317,6 +317,20 @@ export class OrdersService {
             quantity: formatMilli(line.quantityMilli),
           })),
         );
+
+        // Flash-deal claim check (0032): fill_order_item claimed
+        // deal stock atomically; if a concurrent checkout took the
+        // cap (or the deal expired) between our pricing read and
+        // the insert, the derived subtotal differs from the quote
+        // arithmetic — refuse with PRICE_CHANGED and roll the whole
+        // placement back rather than silently charging regular.
+        const placedEarly = await this.repo.findOrder(client, orderId);
+        if (moneyToPaisa(placedEarly.subtotal) !== subtotalPaisa) {
+          throw new AppError('PRICE_CHANGED', {
+            subtotal: placedEarly.subtotal,
+            expectedSubtotal: formatPaisa(subtotalPaisa),
+          });
+        }
 
         if (applied !== null) {
           await this.repo.insertRedemption(client, {
@@ -787,7 +801,13 @@ export class OrdersService {
         row,
         quantity,
         quantityMilli,
-        lineTotalPaisa: lineTotalPaisa(row.price, quantity),
+        lineTotalPaisa: flashLineTotalPaisa(
+          row.price,
+          row.deal_price === null
+            ? null
+            : { dealPrice: row.deal_price, remaining: row.deal_remaining },
+          quantity,
+        ).totalPaisa,
         issues: lineIssues(quantityMilli, row, row.is_live, row.available_units),
       };
     });
@@ -898,6 +918,10 @@ function toWire(
       unit: item.unit as PlaceOrderResponse['items'][number]['unit'],
       quantity: item.quantity,
       unitPrice: item.unit_price,
+      originalUnitPrice: item.original_unit_price,
+      flashDealId: item.flash_deal_id,
+      flashDealQty: item.flash_deal_qty,
+      discountAmount: item.discount_amount,
       lineTotal: item.line_total,
     })),
     placedAt: order.placed_at,
@@ -957,6 +981,9 @@ function toDetail(
       quantity: item.quantity,
       quantityFulfilled: item.quantity_fulfilled,
       unitPrice: item.unit_price,
+      originalUnitPrice: item.original_unit_price,
+      flashDealId: item.flash_deal_id,
+      flashDealQty: item.flash_deal_qty,
       discountAmount: item.discount_amount,
       lineTotal: item.line_total,
       isReturnable: item.is_returnable,

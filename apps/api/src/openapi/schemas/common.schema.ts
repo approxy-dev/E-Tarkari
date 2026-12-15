@@ -69,6 +69,37 @@ export const ErrorEnvelopeSchema = registry.register(
     }),
 );
 
+/** A live flash deal as shoppers see it on a variant/line (0032). */
+export const FlashDealSummarySchema = registry.register(
+  'FlashDealSummary',
+  z
+    .object({
+      id: z.string().uuid(),
+      dealPrice: z
+        .string()
+        .describe(
+          'Deal unit price, NPR decimal string. The price actually charged for the deal quantity.',
+        ),
+      regularPrice: z
+        .string()
+        .describe('Regular unit price the deal cuts from, NPR decimal string.'),
+      discountPct: z.number().int().describe('Whole-percent saving against the regular price.'),
+      endsAt: z.string().describe('ISO 8601 instant the deal stops applying.'),
+      stockRemaining: z
+        .string()
+        .nullable()
+        .describe(
+          'Deal quantity still claimable (sold units, decimal string), or null when uncapped. Quantity beyond it prices at the regular price.',
+        ),
+    })
+    .openapi({
+      description:
+        'The live flash deal on a variant. Display, cart, checkout and the order snapshot all price from this same deal; placement claims its stock atomically.',
+      additionalProperties: false,
+    }),
+);
+export type FlashDealSummary = z.infer<typeof FlashDealSummarySchema>;
+
 /**
  * The code-to-status table, published as a specification extension.
  *

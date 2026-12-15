@@ -2,6 +2,7 @@ import { NEPAL_BOUNDS } from '@etarkari/shared/constants';
 import { DISCOUNT_TYPES, OFFER_SCOPES, PRODUCT_UNITS } from '@etarkari/shared/enums';
 import { QUANTITY_STRING } from '../../modules/products/variant-rules.js';
 import { registry, z } from '../registry.js';
+import { FlashDealSummarySchema } from './common.schema.js';
 
 /**
  * Checkout quote schemas (T4.05): an advisory, itemised estimate
@@ -218,7 +219,15 @@ export const CheckoutQuoteLineSchema = registry.register(
       variantNameNe: z.string(),
       unit: z.enum(PRODUCT_UNITS).describe('What one sold unit of this variant is.'),
       quantity: z.string().describe('Line quantity in sold units, decimal string (3dp).'),
-      unitPrice: z.string().describe('Current variant price, NPR decimal string.'),
+      unitPrice: z
+        .string()
+        .describe(
+          'Effective unit price charged (flash-deal price while a deal is live), NPR decimal string.',
+        ),
+      regularUnitPrice: z.string().describe('Regular unit price, NPR decimal string.'),
+      flashDeal: FlashDealSummarySchema.nullable().describe(
+        'The live flash deal pricing this line, or null. Quantity beyond its remaining cap prices at the regular price, so `lineTotal` can blend both.',
+      ),
       lineTotal: z
         .string()
         .describe(

@@ -161,8 +161,34 @@ export const PlacedOrderItemSchema = registry.register(
       variantNameNe: z.string(),
       unit: z.enum(PRODUCT_UNITS).describe('What one sold unit of this variant is.'),
       quantity: z.string().describe('Ordered quantity in sold units, decimal string (3dp).'),
-      unitPrice: z.string().describe('Price at placement, NPR decimal string.'),
-      lineTotal: z.string().describe('Unit price × quantity, rounded half-up, NPR decimal string.'),
+      unitPrice: z
+        .string()
+        .describe(
+          'Price at placement, NPR decimal string (the flash-deal price when the whole line was inside the deal cap).',
+        ),
+      originalUnitPrice: z
+        .string()
+        .nullable()
+        .describe(
+          'Regular price at placement when a flash deal priced (part of) the line, else null.',
+        ),
+      flashDealId: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe('The flash deal that priced this line, or null.'),
+      flashDealQty: z
+        .string()
+        .nullable()
+        .describe(
+          'Quantity priced at the deal price, decimal string; the rest priced regular. Null without a deal.',
+        ),
+      discountAmount: z
+        .string()
+        .describe(
+          'Line-level discount snapshot (deal saving on a cap-straddling line), NPR decimal string.',
+        ),
+      lineTotal: z.string().describe('What the line charges, rounded half-up, NPR decimal string.'),
     })
     .openapi({
       description: 'One placed order line at its placement snapshot.',
@@ -366,6 +392,23 @@ export const OrderDetailItemSchema = registry.register(
             'decimal string; null until then. `lineTotal` follows it.',
         ),
       unitPrice: z.string().describe('Price at placement, NPR decimal string.'),
+      originalUnitPrice: z
+        .string()
+        .nullable()
+        .describe(
+          'Regular price at placement when a flash deal priced (part of) the line, else null.',
+        ),
+      flashDealId: z
+        .string()
+        .uuid()
+        .nullable()
+        .describe('The flash deal that priced this line, or null.'),
+      flashDealQty: z
+        .string()
+        .nullable()
+        .describe(
+          'Quantity priced at the deal price, decimal string; the rest priced regular. Null without a deal.',
+        ),
       discountAmount: z.string().describe('Line-level sale discount snapshot, NPR decimal string.'),
       lineTotal: z
         .string()

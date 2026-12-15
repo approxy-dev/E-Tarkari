@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DbService, type Row, type TxClient } from '../../db/db.service.js';
+import { flashDealLateral } from '../home-feed/flash-deal.js';
 import type { FavoriteVariant } from '../../openapi/schemas/favorites.schema.js';
 import type { FavoritesCursor } from './favorites.rules.js';
 
@@ -70,20 +71,23 @@ const FAVORITE_SELECT = `
          p.name_en, p.name_ne, p.image_url,
          COALESCE((SELECT bool_or(vs.available_units > 0)
                      FROM v_variant_stock vs WHERE vs.product_id = p.id), false) AS in_stock,
-         (SELECT min(v.price)::text FROM product_variants v
+         (SELECT min(COALESCE(fd.deal_price::numeric, v.price))::text
+            FROM product_variants v
+            ${flashDealLateral('v.id', 'p.store_id', 'v.price')}
            WHERE v.product_id = p.id AND v.is_active) AS min_variant_price,
          (SELECT jsonb_build_object(
                    'id', v.id,
                    'nameEn', v.name_en,
                    'nameNe', v.name_ne,
                    'unit', v.unit,
-                   'price', v.price::text,
-                   'mrp', v.mrp::text,
+                   'price', COALESCE(fd.deal_price, v.price::text),
+                   'mrp', COALESCE(v.mrp::text, CASE WHEN fd.deal_id IS NULL THEN NULL ELSE v.price::text END),
                    'availableUnits', trim_scale(COALESCE(vs.available_units, 0))::text)
             FROM product_variants v
             LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id
+            ${flashDealLateral('v.id', 'p.store_id', 'v.price')}
            WHERE v.product_id = p.id AND v.is_active
-           ORDER BY v.price ASC, v.created_at ASC, v.id ASC
+           ORDER BY COALESCE(fd.deal_price::numeric, v.price) ASC, v.created_at ASC, v.id ASC
            LIMIT 1) AS best_variant,
          f.created_at AS favorited_at,
          to_char(f.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')

@@ -60,6 +60,10 @@ function lineRow(overrides: Partial<QuoteLineRow> = {}): QuoteLineRow {
     variant_name_ne: 'प्रति केजी',
     unit: 'kg',
     price: '100.00',
+    deal_id: null,
+    deal_price: null,
+    deal_ends_at: null,
+    deal_remaining: null,
     quantity: null,
     is_live: true,
     allow_fractional: true,
@@ -448,5 +452,31 @@ describe('line issues and verdict order', () => {
     expect(
       orderVerdicts(['COUPON_EXPIRED', 'OUT_OF_STOCK', 'STORE_CLOSED', 'OUT_OF_STOCK']),
     ).toEqual(['STORE_CLOSED', 'OUT_OF_STOCK', 'COUPON_EXPIRED']);
+  });
+});
+
+describe('flash-deal quote pricing (0032)', () => {
+  it('charges Rs79 inside the cap and blends regular beyond it', async () => {
+    const deal = {
+      deal_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      deal_price: '79.00',
+      deal_ends_at: new Date('2026-12-18T00:00:00.000Z'),
+      deal_remaining: '1',
+    };
+    const { service } = build({ lines: [lineRow(deal)] });
+    const quote = await service.quote(CUSTOMER, ITEMS_BODY);
+    // 2 kg: 1 kg at Rs79 + 1 kg at Rs100.
+    expect(quote.lines[0]).toMatchObject({
+      unitPrice: '79.00',
+      regularUnitPrice: '100.00',
+      lineTotal: '179.00',
+      flashDeal: {
+        dealPrice: '79.00',
+        regularPrice: '100.00',
+        discountPct: 21,
+        stockRemaining: '1',
+      },
+    });
+    expect(quote.subtotal).toBe('179.00');
   });
 });

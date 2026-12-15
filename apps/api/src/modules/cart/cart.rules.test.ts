@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../../common/errors/app-error.js';
 import {
   cartTotals,
+  flashLineTotalPaisa,
   formatMilli,
   formatPaisa,
   isUuidShape,
@@ -165,5 +166,45 @@ describe('reorder skip judgement (T5.07)', () => {
   it('distinguishes no stock from stock short of the ordered quantity', () => {
     expect(reorderSkipReason(2000n, facts({ available_units: '0' }))).toBe('out_of_stock');
     expect(reorderSkipReason(2000n, facts({ available_units: '1.5' }))).toBe('insufficient_stock');
+  });
+});
+
+describe('flash-deal line pricing (0032)', () => {
+  const deal = { dealPrice: '79.00', remaining: '50' };
+  it('charges the deal price inside the cap (the Rs79 tomato)', () => {
+    expect(flashLineTotalPaisa('100.00', deal, '2.000')).toEqual({
+      totalPaisa: 15800n,
+      dealQtyMilli: 2000n,
+      discountPaisa: 4200n,
+    });
+    expect(flashLineTotalPaisa('100.00', deal, '0.500').totalPaisa).toBe(3950n);
+  });
+  it('blends regular price beyond the remaining cap', () => {
+    // 1 kg left at Rs79 + 1 kg at Rs100 = Rs179.
+    expect(flashLineTotalPaisa('100.00', { dealPrice: '79.00', remaining: '1' }, '2.000')).toEqual({
+      totalPaisa: 17900n,
+      dealQtyMilli: 1000n,
+      discountPaisa: 2100n,
+    });
+  });
+  it('uncapped deals cover the whole line; exhausted/absent deals charge regular', () => {
+    expect(
+      flashLineTotalPaisa('100.00', { dealPrice: '79.00', remaining: null }, '3.000').totalPaisa,
+    ).toBe(23700n);
+    expect(
+      flashLineTotalPaisa('100.00', { dealPrice: '79.00', remaining: '0' }, '1.000').totalPaisa,
+    ).toBe(10000n);
+    expect(flashLineTotalPaisa('100.00', null, '1.000').totalPaisa).toBe(10000n);
+  });
+  it('cart totals use the blended deal total', () => {
+    const totals = cartTotals([
+      {
+        currentUnitPrice: '79.00',
+        regularUnitPrice: '100.00',
+        quantity: '2.000',
+        flashDeal: { dealPrice: '79.00', remaining: '1' },
+      },
+    ]);
+    expect(totals.subtotal).toBe('179.00');
   });
 });

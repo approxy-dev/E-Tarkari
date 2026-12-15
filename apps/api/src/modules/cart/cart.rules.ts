@@ -121,12 +121,26 @@ export function lineTotalPaisa(currentUnitPrice: string, quantity: string): bigi
 }
 
 /** Cart totals from the lines as rendered: subtotal of rounded line totals, line count. */
-export function cartTotals(lines: ReadonlyArray<{ currentUnitPrice: string; quantity: string }>): {
+export function cartTotals(
+  lines: ReadonlyArray<{
+    currentUnitPrice: string;
+    quantity: string;
+    regularUnitPrice?: string;
+    flashDeal?: FlashDealPricing | null;
+  }>,
+): {
   subtotal: string;
   itemCount: number;
   lineTotals: string[];
 } {
-  const lineTotals = lines.map((line) => lineTotalPaisa(line.currentUnitPrice, line.quantity));
+  const lineTotals = lines.map(
+    (line) =>
+      flashLineTotalPaisa(
+        line.regularUnitPrice ?? line.currentUnitPrice,
+        line.flashDeal ?? null,
+        line.quantity,
+      ).totalPaisa,
+  );
   const subtotal = lineTotals.reduce((sum, paisa) => sum + paisa, 0n);
   return {
     subtotal: formatPaisa(subtotal),
@@ -195,4 +209,49 @@ export function reorderSkipReason(
     return available === 0n ? 'out_of_stock' : 'insufficient_stock';
   }
   return null;
+}
+
+/** A live flash deal as pricing judges it (0032). Decimals are wire strings. */
+export interface FlashDealPricing {
+  dealPrice: string;
+  /** Claimable quantity left; null = uncapped. */
+  remaining: string | null;
+}
+
+/**
+ * One line's total when a flash deal prices (part of) it — the exact
+ * arithmetic `fill_order_item` snapshots in the database, so cart,
+ * quote and order agree to the paisa:
+ *
+ *   - quantity inside the cap: `round(dealPrice × quantity)`;
+ *   - quantity straddling the cap: `round(regular × quantity)` minus
+ *     `round((regular − deal) × dealQty)` (the order line's
+ *     `discount_amount`);
+ *   - no deal / cap exhausted: `round(regular × quantity)`.
+ *
+ * Returns the deal quantity claimed by this line alongside, so
+ * placement can verify the DB claimed what the quote promised.
+ */
+export function flashLineTotalPaisa(
+  regularUnitPrice: string,
+  deal: FlashDealPricing | null,
+  quantity: string,
+): { totalPaisa: bigint; dealQtyMilli: bigint; discountPaisa: bigint } {
+  const quantityMilli = quantityToMilli(quantity);
+  const regularTotal = lineTotalPaisa(regularUnitPrice, quantity);
+  if (deal === null) {
+    return { totalPaisa: regularTotal, dealQtyMilli: 0n, discountPaisa: 0n };
+  }
+  const remainingMilli = deal.remaining === null ? quantityMilli : quantityToMilli(deal.remaining);
+  const dealQtyMilli = remainingMilli < quantityMilli ? remainingMilli : quantityMilli;
+  if (dealQtyMilli <= 0n) {
+    return { totalPaisa: regularTotal, dealQtyMilli: 0n, discountPaisa: 0n };
+  }
+  if (dealQtyMilli >= quantityMilli) {
+    const totalPaisa = lineTotalPaisa(deal.dealPrice, quantity);
+    return { totalPaisa, dealQtyMilli, discountPaisa: regularTotal - totalPaisa };
+  }
+  const savingPerUnitPaisa = moneyToPaisa(regularUnitPrice) - moneyToPaisa(deal.dealPrice);
+  const discountPaisa = (savingPerUnitPaisa * dealQtyMilli + 500n) / 1000n;
+  return { totalPaisa: regularTotal - discountPaisa, dealQtyMilli, discountPaisa };
 }

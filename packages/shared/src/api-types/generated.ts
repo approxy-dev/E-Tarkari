@@ -2106,6 +2106,7 @@ export interface components {
        * The variant’s price right now, NPR decimal string. Totals use this.
        */
       currentUnitPrice: string;
+      flashDeal: components["schemas"]["FlashDealSummary"] & Record<string, unknown> | null;
       /**
        * The cart-item id PATCH/DELETE address.
        */
@@ -2145,6 +2146,10 @@ export interface components {
        * Line quantity in sold units, decimal string (3dp).
        */
       quantity: string;
+      /**
+       * Regular unit price right now, NPR decimal string. Equals `currentUnitPrice` unless a flash deal is live.
+       */
+      regularUnitPrice: string;
       /**
        * Whether current stock covers this line’s full quantity.
        */
@@ -2274,7 +2279,7 @@ export interface components {
       inStock: boolean;
       isOrganic: boolean;
       /**
-       * Cheapest active variant’s price, NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer — offers are summarized, not applied.
+       * Cheapest active variant’s effective price (flash-deal price while a deal is live), NPR decimal string (2dp), for “from Rs …” display. Null when no active variant exists. Before any offer — offers are summarized, not applied.
        */
       minVariantPrice: string | null;
       nameEn: string;
@@ -2360,6 +2365,11 @@ export interface components {
        * Sold units that can still be ordered right now (`v_variant_stock.available_units`: available stock per `baseQty`, rounded down to `qtyStep`), decimal string with trailing zeros trimmed. `"0"` is out of stock — shown, not hidden. A snapshot, not a reservation: the cart does not hold stock.
        */
       availableUnits: string;
+      flashDeal: components["schemas"]["FlashDealSummary"] & Record<string, unknown> | null;
+      /**
+       * Regular unit price, NPR decimal string. `price` is the effective price charged (the flash-deal price while a deal is live, else this).
+       */
+      regularPrice: string;
     });
     /**
      * Admin category list query.
@@ -2457,6 +2467,7 @@ export interface components {
        * Sold units orderable right now, decimal string trimmed. `"0"` when out of stock or the line is no longer available. A quote does not reserve stock.
        */
       availableUnits: string;
+      flashDeal: components["schemas"]["FlashDealSummary"] & Record<string, unknown> | null;
       /**
        * Why placement would refuse this line: `ITEM_UNAVAILABLE`, `OUT_OF_STOCK`, or a `QTY_*` rule. Empty when the line is clean.
        */
@@ -2473,6 +2484,10 @@ export interface components {
        */
       quantity: string;
       /**
+       * Regular unit price, NPR decimal string.
+       */
+      regularUnitPrice: string;
+      /**
        * Whether current stock covers this line’s full quantity.
        */
       stockSufficient: boolean;
@@ -2481,7 +2496,7 @@ export interface components {
        */
       unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
       /**
-       * Current variant price, NPR decimal string.
+       * Effective unit price charged (flash-deal price while a deal is live), NPR decimal string.
        */
       unitPrice: string;
       variantId: string;
@@ -3991,6 +4006,32 @@ export interface components {
       items: Array<components["schemas"]["FlashDeal"]>;
     };
     /**
+     * The live flash deal on a variant. Display, cart, checkout and the order snapshot all price from this same deal; placement claims its stock atomically.
+     */
+    FlashDealSummary: {
+      /**
+       * Deal unit price, NPR decimal string. The price actually charged for the deal quantity.
+       */
+      dealPrice: string;
+      /**
+       * Whole-percent saving against the regular price.
+       */
+      discountPct: number;
+      /**
+       * ISO 8601 instant the deal stops applying.
+       */
+      endsAt: string;
+      id: string;
+      /**
+       * Regular unit price the deal cuts from, NPR decimal string.
+       */
+      regularPrice: string;
+      /**
+       * Deal quantity still claimable (sold units, decimal string), or null when uncapped. Quantity beyond it prices at the regular price.
+       */
+      stockRemaining: string | null;
+    };
+    /**
      * A GeoJSON Polygon.
      */
     GeoJsonPolygon: {
@@ -4035,10 +4076,14 @@ export interface components {
          */
         originalPrice: string;
         /**
-         * Current variant price.
+         * Effective price charged (flash-deal price while a deal is live).
          */
         price: string;
         productId: string;
+        /**
+         * Regular variant price before any flash deal.
+         */
+        regularPrice: string;
         stockRemaining: number | null;
         storeId: string;
         storeNameEn: string;
@@ -4055,10 +4100,14 @@ export interface components {
         nameEn: string;
         nameNe: string;
         /**
-         * Current variant price.
+         * Effective price charged (flash-deal price while a deal is live).
          */
         price: string;
         productId: string;
+        /**
+         * Regular variant price before any flash deal.
+         */
+        regularPrice: string;
         storeId: string;
         storeNameEn: string;
         storeNameNe: string;
@@ -4727,6 +4776,14 @@ export interface components {
        */
       discountAmount: string;
       /**
+       * The flash deal that priced this line, or null.
+       */
+      flashDealId: string | null;
+      /**
+       * Quantity priced at the deal price, decimal string; the rest priced regular. Null without a deal.
+       */
+      flashDealQty: string | null;
+      /**
        * The `order_items` row id (returns address lines by it).
        */
       id: string;
@@ -4742,6 +4799,10 @@ export interface components {
        * Unit price × fulfilled (else ordered) quantity, rounded half-up, minus `discountAmount`, NPR decimal string.
        */
       lineTotal: string;
+      /**
+       * Regular price at placement when a flash deal priced (part of) the line, else null.
+       */
+      originalUnitPrice: string | null;
       productNameEn: string;
       productNameNe: string;
       /**
@@ -5507,9 +5568,25 @@ export interface components {
      */
     PlacedOrderItem: {
       /**
-       * Unit price × quantity, rounded half-up, NPR decimal string.
+       * Line-level discount snapshot (deal saving on a cap-straddling line), NPR decimal string.
+       */
+      discountAmount: string;
+      /**
+       * The flash deal that priced this line, or null.
+       */
+      flashDealId: string | null;
+      /**
+       * Quantity priced at the deal price, decimal string; the rest priced regular. Null without a deal.
+       */
+      flashDealQty: string | null;
+      /**
+       * What the line charges, rounded half-up, NPR decimal string.
        */
       lineTotal: string;
+      /**
+       * Regular price at placement when a flash deal priced (part of) the line, else null.
+       */
+      originalUnitPrice: string | null;
       productNameEn: string;
       productNameNe: string;
       /**
@@ -5521,7 +5598,7 @@ export interface components {
        */
       unit: "kg" | "g" | "piece" | "dozen" | "bunch" | "litre" | "pack";
       /**
-       * Price at placement, NPR decimal string.
+       * Price at placement, NPR decimal string (the flash-deal price when the whole line was inside the deal cap).
        */
       unitPrice: string;
       variantId: string;

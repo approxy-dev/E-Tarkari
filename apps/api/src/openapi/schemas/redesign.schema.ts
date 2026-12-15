@@ -446,7 +446,8 @@ const feedProduct = z.object({
   imageUrl: z.string().nullable(),
   variantNameEn: z.string(),
   variantNameNe: z.string(),
-  price: money('Current variant price.'),
+  price: money('Effective price charged (flash-deal price while a deal is live).'),
+  regularPrice: money('Regular variant price before any flash deal.'),
   distanceM: z.number().int().nullable(),
 });
 
@@ -474,7 +475,7 @@ export const HomeFeedSchema = registry.register(
           dealPrice: money('Flash-deal price.'),
           discountPct: z.number().int(),
           endsAt: z.string(),
-          stockRemaining: z.number().int().nullable(),
+          stockRemaining: z.number().nullable(),
         }),
       ),
       categories: z.array(
@@ -520,7 +521,7 @@ export const CreateFlashDealBodySchema = registry.register(
       titleEn: z.string().trim().min(1).max(150),
       titleNe: z.string().trim().min(1).max(150),
       dealPrice: moneyInput,
-      stockLimit: z.number().int().positive().nullable().optional(),
+      stockLimit: z.number().positive().nullable().optional(),
       startsAt: z.string().datetime(),
       endsAt: z.string().datetime(),
       sortOrder: z.number().int().optional(),
@@ -547,8 +548,8 @@ export const FlashDealSchema = registry.register(
       titleNe: z.string(),
       originalPrice: money('Snapshotted regular price.'),
       dealPrice: money('Deal price.'),
-      stockLimit: z.number().int().nullable(),
-      soldCount: z.number().int(),
+      stockLimit: z.number().nullable(),
+      soldCount: z.number(),
       startsAt: z.string(),
       endsAt: z.string(),
       sortOrder: z.number().int(),

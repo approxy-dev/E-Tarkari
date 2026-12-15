@@ -1,6 +1,7 @@
 import { CART_STATUSES, PRODUCT_UNITS, STORE_STATUSES } from '@etarkari/shared/enums';
 import { QUANTITY_STRING } from '../../modules/products/variant-rules.js';
 import { registry, z } from '../registry.js';
+import { FlashDealSummarySchema } from './common.schema.js';
 
 /**
  * Cart schemas (T4.04): one active cart per customer per store.
@@ -143,6 +144,14 @@ export const CartItemSchema = registry.register(
       currentUnitPrice: z
         .string()
         .describe('The variant’s price right now, NPR decimal string. Totals use this.'),
+      regularUnitPrice: z
+        .string()
+        .describe(
+          'Regular unit price right now, NPR decimal string. Equals `currentUnitPrice` unless a flash deal is live.',
+        ),
+      flashDeal: FlashDealSummarySchema.nullable().describe(
+        'The live flash deal pricing this line, or null. Quantity beyond its remaining cap prices at the regular price, so `lineTotal` can blend both.',
+      ),
       currentMrp: z
         .string()
         .nullable()

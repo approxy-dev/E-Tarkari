@@ -13,6 +13,7 @@ import type {
   PatchCartItem,
 } from '../../openapi/schemas/cart.schema.js';
 import { STORAGE_PORT, type StoragePort } from '../../storage/storage.port.js';
+import { toFlashDealSummary } from '../home-feed/flash-deal.js';
 import { moneyToPaisa, quantityToMilli } from '../products/variant-rules.js';
 import { imageFields } from '../stores/stores.service.js';
 import { CartRepository, type CartItemRow, type CartViewRow } from './cart.repository.js';
@@ -323,7 +324,12 @@ export class CartService {
     const totals = cartTotals(
       view.items.map((item) => ({
         currentUnitPrice: item.current_unit_price,
+        regularUnitPrice: item.regular_unit_price,
         quantity: item.quantity,
+        flashDeal:
+          item.deal_price === null
+            ? null
+            : { dealPrice: item.deal_price, remaining: item.deal_remaining },
       })),
     );
     return {
@@ -376,6 +382,8 @@ export class CartService {
       quantity: row.quantity,
       unitPriceAtAdd: row.unit_price_at_add,
       currentUnitPrice: row.current_unit_price,
+      regularUnitPrice: row.regular_unit_price,
+      flashDeal: toFlashDealSummary(row, row.regular_unit_price),
       currentMrp: row.current_mrp,
       priceChanged: moneyToPaisa(row.current_unit_price) !== moneyToPaisa(row.unit_price_at_add),
       lineTotal,

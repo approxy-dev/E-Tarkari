@@ -8,7 +8,8 @@ import type {
   CheckoutQuoteResponse,
   CheckoutVerdictCode,
 } from '../../openapi/schemas/checkout.schema.js';
-import { formatMilli, formatPaisa, lineTotalPaisa } from '../cart/cart.rules.js';
+import { flashLineTotalPaisa, formatMilli, formatPaisa } from '../cart/cart.rules.js';
+import { toFlashDealSummary } from '../home-feed/flash-deal.js';
 import { OfferDiscountService } from '../offers/offer-discount.service.js';
 import type { OfferEvaluation } from '../offers/offer-discount.rules.js';
 import { moneyToPaisa, quantityToMilli } from '../products/variant-rules.js';
@@ -223,7 +224,11 @@ export class CheckoutService {
   } {
     const { row } = input;
     const quantityMilli = quantityToMilli(input.quantity);
-    const totalPaisa = lineTotalPaisa(row.price, input.quantity);
+    const totalPaisa = flashLineTotalPaisa(
+      row.price,
+      row.deal_price === null ? null : { dealPrice: row.deal_price, remaining: row.deal_remaining },
+      input.quantity,
+    ).totalPaisa;
     const issues = lineIssues(quantityMilli, row, row.is_live, row.available_units);
     return {
       row,
@@ -238,7 +243,9 @@ export class CheckoutService {
         variantNameNe: row.variant_name_ne,
         unit: row.unit as CheckoutQuoteLine['unit'],
         quantity: formatMilli(quantityMilli),
-        unitPrice: row.price,
+        unitPrice: row.deal_price ?? row.price,
+        regularUnitPrice: row.price,
+        flashDeal: toFlashDealSummary(row, row.price),
         lineTotal: formatPaisa(totalPaisa),
         availableUnits: row.available_units,
         available: row.is_live,

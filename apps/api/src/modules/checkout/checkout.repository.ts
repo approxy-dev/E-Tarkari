@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DbService, type Row, type TxClient } from '../../db/db.service.js';
+import { flashDealLateral } from '../home-feed/flash-deal.js';
 
 /**
  * The checkout reads (T4.05 quote, T4.07 placement). A quote
@@ -45,7 +46,12 @@ export interface QuoteLineRow extends Row {
   variant_name_en: string;
   variant_name_ne: string;
   unit: string;
+  /** Regular variant price; the deal fields carry any live flash deal. */
   price: string;
+  deal_id: string | null;
+  deal_price: string | null;
+  deal_ends_at: Date | null;
+  deal_remaining: string | null;
   /** Cart lines carry their quantity; `items` lines get it from the request. */
   quantity: string | null;
   is_live: boolean;
@@ -62,6 +68,7 @@ const LINE_SELECT = `
          p.name_en AS product_name_en, p.name_ne AS product_name_ne,
          v.name_en AS variant_name_en, v.name_ne AS variant_name_ne,
          v.unit, v.price::text AS price,
+         fd.deal_id, fd.deal_price, fd.deal_ends_at, fd.deal_remaining,
          (v.is_active AND p.is_active AND p.deleted_at IS NULL
           AND s.status = 'approved' AND s.deleted_at IS NULL) AS is_live,
          v.allow_fractional, v.min_order_qty::text AS min_order_qty,
@@ -87,7 +94,8 @@ const LINE_SELECT = `
     FROM product_variants v
     JOIN products p ON p.id = v.product_id
     JOIN stores s ON s.id = p.store_id
-    LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id`;
+    LEFT JOIN v_variant_stock vs ON vs.variant_id = v.id
+    ${flashDealLateral('v.id', 'p.store_id', 'v.price')}`;
 
 @Injectable()
 export class CheckoutRepository {

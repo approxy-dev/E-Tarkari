@@ -1,5 +1,6 @@
 import { DISCOUNT_TYPES, OFFER_SCOPES, OFFER_TARGETS, PRODUCT_UNITS } from '@etarkari/shared/enums';
 import { registry, z } from '../registry.js';
+import { FlashDealSummarySchema } from './common.schema.js';
 import { VariantResponseSchema } from './variants.schema.js';
 
 /**
@@ -162,6 +163,14 @@ export type OfferSummary = z.infer<typeof OfferSummarySchema>;
 export const CatalogVariantSchema = registry.register(
   'CatalogVariant',
   VariantResponseSchema.extend({
+    regularPrice: z
+      .string()
+      .describe(
+        'Regular unit price, NPR decimal string. `price` is the effective price charged (the flash-deal price while a deal is live, else this).',
+      ),
+    flashDeal: FlashDealSummarySchema.nullable().describe(
+      'The live flash deal on this variant, or null. When set, `price` is its deal price and `mrp` carries the regular price for strikethrough.',
+    ),
     availableUnits: z
       .string()
       .describe(
@@ -210,7 +219,7 @@ export const CatalogProductSchema = registry.register(
         .string()
         .nullable()
         .describe(
-          'Cheapest active variant’s price, NPR decimal string (2dp), ' +
+          'Cheapest active variant’s effective price (flash-deal price while a deal is live), NPR decimal string (2dp), ' +
             'for “from Rs …” display. Null when no active variant exists. ' +
             'Before any offer — offers are summarized, not applied.',
         ),

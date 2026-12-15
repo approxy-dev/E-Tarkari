@@ -10,7 +10,7 @@ import {
   defaultVariant,
   formatQuantityLabel,
   initialQuantity,
-  lineTotal,
+  dealLineTotal,
   localizedName,
   mrpSavingPercent,
   stepperState,
@@ -74,7 +74,7 @@ export function ProductPurchase({
   const stock = variantStockState(variant);
   const state = stepperState(variant, quantity);
   const saving = mrpSavingPercent(variant.price, variant.mrp);
-  const total = lineTotal(variant.price, state.quantity);
+  const total = dealLineTotal(variant, state.quantity);
   const gate = cartAction(status);
   const variantName = localizedName(variant.nameEn, variant.nameNe, locale);
 
