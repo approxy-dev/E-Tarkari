@@ -16,6 +16,11 @@
       "environment": "preview",
       "ios": { "simulator": false }
     },
+    "preview-lan": {
+      "extends": "preview",
+      "channel": "preview-lan",
+      "env": { "EXPO_PUBLIC_ALLOW_CLEARTEXT": "1" }
+    },
     "production": {
       "android": { "buildType": "app-bundle" },
       "channel": "production",

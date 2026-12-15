@@ -12,17 +12,17 @@ internal-track installable build is the owner's first run of §3.
 
 ## 1. Current state (audited 2026-12-14)
 
-| Item                       | State                                                                                                                                                                                                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App identity               | Name `E-Tarkari`, slug `etarkari`, scheme `etarkari`, Android package / iOS bundle id `np.etarkari.app`, version `1.0.0`, Android `versionCode` 1, iOS `buildNumber` 1 (`apps/mobile/app.json`)                                                             |
-| EAS profiles (`eas.json`)  | `development` (dev client, APK, internal, localhost API), `preview` (APK, internal), `production` (AAB, store distribution); submit profile targets the Play **internal** track; `cli.appVersionSource: local`, EAS CLI ≥ 12                                |
-| EAS project                | **Absent on purpose**: no `extra.eas.projectId`, no owner slug. `eas init` is an owner action (§2); until then push-token fetch reports unavailable and no build can be produced                                                                            |
-| Plugins                    | `expo-router`, `expo-splash-screen`, `expo-secure-store`, `expo-notifications` (brand colour, production mode), `expo-location` (foreground only), `expo-image-picker` — all packages installed (T11.01)                                                    |
-| API origin                 | `EXPO_PUBLIC_API_URL` per EAS environment; `app.json` `extra.apiUrl` is a `http://localhost:4000` development fallback. A production build without the env var talks to localhost and the config gate fails closed — set it (§2) and verify before building |
-| OTA updates                | **Not installed** (`expo-updates` absent, decision §6). The `channel` fields in `eas.json` are inert until it is; every fix is a store build                                                                                                                |
-| Force-update gate          | Live and rehearsed (§7): public config `minAppVersion` per platform, maintenance wins, Android update button deep-links the Play listing by package id                                                                                                      |
-| Online payments in app     | eSewa/Khalti checkout + top-up render only when public config enables the provider (T11.06 client handoff); COD pilot unchanged while both are off (`docs/runbooks/providers.md`)                                                                           |
-| Listing copy / data safety | Drafted bilingual in `store-listing.md`, including the conditional online-payment copy that must not be used while providers are disabled                                                                                                                   |
+| Item                       | State                                                                                                                                                                                                                                                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App identity               | Name `E-Tarkari`, slug `etarkari`, scheme `etarkari`, Android package / iOS bundle id `np.etarkari.app`, version `1.0.0`, Android `versionCode` 1, iOS `buildNumber` 1 (`apps/mobile/app.json`)                                                                                                                      |
+| EAS profiles (`eas.json`)  | `development` (dev client, APK, internal, localhost API), `preview` (APK, internal), `preview-lan` (extends preview; cleartext opt-in for APK-against-PC LAN testing, §3.1), `production` (AAB, store distribution); submit profile targets the Play **internal** track; `cli.appVersionSource: local`, EAS CLI ≥ 12 |
+| EAS project                | **Absent on purpose**: no `extra.eas.projectId`, no owner slug. `eas init` is an owner action (§2); until then push-token fetch reports unavailable and no build can be produced                                                                                                                                     |
+| Plugins                    | `expo-router`, `expo-splash-screen`, `expo-secure-store`, `expo-notifications` (brand colour, production mode), `expo-location` (foreground only), `expo-image-picker` — all packages installed (T11.01)                                                                                                             |
+| API origin                 | `EXPO_PUBLIC_API_URL` per EAS environment; `app.json` `extra.apiUrl` is a `http://localhost:4000` development fallback. A production build without the env var talks to localhost and the config gate fails closed — set it (§2) and verify before building                                                          |
+| OTA updates                | **Not installed** (`expo-updates` absent, decision §6). The `channel` fields in `eas.json` are inert until it is; every fix is a store build                                                                                                                                                                         |
+| Force-update gate          | Live and rehearsed (§7): public config `minAppVersion` per platform, maintenance wins, Android update button deep-links the Play listing by package id                                                                                                                                                               |
+| Online payments in app     | eSewa/Khalti checkout + top-up render only when public config enables the provider (T11.06 client handoff); COD pilot unchanged while both are off (`docs/runbooks/providers.md`)                                                                                                                                    |
+| Listing copy / data safety | Drafted bilingual in `store-listing.md`, including the conditional online-payment copy that must not be used while providers are disabled                                                                                                                                                                            |
 
 ## 2. Owner actions before the first build (in order)
 
@@ -98,6 +98,57 @@ eas submit --profile production --platform android
 Before promoting any build, record in `docs/phase11-notes.md`:
 version, versionCode, EAS build id/URL, commit, and who tested
 it on which device.
+
+### 3.1 APK against a PC server on the LAN (local testing)
+
+Use this when the API runs on your own PC (`pnpm dev` /
+`run-everything.bat`) and you want the real installed APK on your
+phone to talk to it over Wi-Fi. A release APK blocks plain
+`http://` by default, so this uses the dedicated **`preview-lan`**
+EAS profile, which sets `EXPO_PUBLIC_ALLOW_CLEARTEXT=1`.
+`app.config.js` + `config/cleartext.js` enable Android cleartext
+**only** when that flag is set **and** `EXPO_PUBLIC_API_URL` is
+`http://` to a private-LAN/localhost address — a production
+`https://` build always ships with cleartext off, even if the flag
+leaks. The API URL is baked into the APK at build time, so **if
+your PC's LAN IP changes, rebuild the APK**.
+
+Steps (Windows PC + Android phone, same Wi-Fi):
+
+1. **Start the server on the PC** and leave it running
+   (`run-everything.bat`, or `pnpm dev`). The phone can only use
+   the app while the PC server is up.
+2. **Find the PC's LAN IP**: `ipconfig` → the Wi-Fi adapter's
+   `IPv4 Address` (e.g. `192.168.1.10`). Test from the phone
+   browser: `http://192.168.1.10:4000/health` must answer. If it
+   does not, allow Node.js / port **4000** in Windows Firewall
+   (Private network) and check the router has no AP/client
+   isolation.
+3. **Point the build at that IP** (never commit a LAN IP; it lives
+   in the EAS `preview` environment):
+   ```powershell
+   cd apps\mobile
+   eas login            # once; also `eas init` once, see §2
+   eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value http://192.168.1.10:4000 --force
+   ```
+   (Use your real IP from step 2. Change it back to the staging
+   HTTPS origin before any normal `preview` build.)
+4. **Build the APK**:
+   ```powershell
+   eas build --profile preview-lan --platform android
+   ```
+5. **Install**: open the EAS build link/QR on the phone, download
+   the APK, allow "install unknown apps" for the browser, install.
+6. **Use it**: open E-Tarkari on the phone, log in with a seeded
+   account (dev OTP `123456`). Same Wi-Fi + PC server running =
+   full app against your PC database.
+
+Local-build alternative (no EAS queue; needs Android Studio SDK +
+JDK 17): from `apps/mobile`, set the same two env vars in the
+shell, then `npx expo prebuild --platform android` and
+`cd android && .\gradlew.bat assembleRelease`; the APK lands in
+`android\app\build\outputs\apk\release\`. Delete the generated
+`android\` folder afterwards — it is build output, not source.
 
 ## 4. Signing and key custody
 
