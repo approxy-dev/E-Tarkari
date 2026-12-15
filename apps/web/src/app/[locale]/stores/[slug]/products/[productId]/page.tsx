@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { localizeDigits } from '@etarkari/shared/i18n';
@@ -18,7 +19,13 @@ import { localePath, parseLocale, translatorFor, type Locale } from '../../../..
 import { pageMetadata } from '../../../../../../lib/seo';
 import { resolveImageUrl } from '../../../../../../lib/discovery';
 import { apiBaseUrl } from '../../../../../../lib/api';
-import { fetchProduct } from '../../../../../../lib/server-catalog';
+import {
+  fetchInitialCatalog,
+  fetchProduct,
+  fetchStoreReviews,
+} from '../../../../../../lib/server-catalog';
+import { formatCardMoney } from '../../../../../../lib/discovery';
+import { Rating } from '@etarkari/ui/web';
 
 /**
  * Product detail (T8.04): a page, not a modal — shareable,
@@ -89,7 +96,7 @@ export default async function ProductPage({
   if (!result.ok) {
     if (result.error.status === 404) notFound();
     return (
-      <div className="mx-auto max-w-6xl px-4 py-10">
+      <div className="mx-auto max-w-7xl px-4 py-10">
         <SectionError title={t('web.product.errorTitle')} error={result.error} />
       </div>
     );
@@ -98,6 +105,19 @@ export default async function ProductPage({
   if (slug !== product.store.slug) {
     redirect(productPath(locale, product.store.slug, product.id));
   }
+
+  const [reviews, related] = await Promise.all([
+    fetchStoreReviews(locale, product.storeId),
+    fetchInitialCatalog(locale, {
+      storeId: product.storeId,
+      query: '',
+      categoryId: product.categoryId,
+      limit: 8,
+    }),
+  ]);
+  const relatedProducts = related.ok
+    ? related.data.items.filter((item) => item.id !== product.id).slice(0, 3)
+    : [];
 
   const name = localizedName(product.nameEn, product.nameNe, locale);
   const otherName = locale === 'ne' ? product.nameEn : product.nameNe;
@@ -136,21 +156,54 @@ export default async function ProductPage({
   if (returnNote !== '') freshness.push(t('web.product.returnNote', { note: returnNote }));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <p className="mb-4">
+    <div className="mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6">
+      <nav aria-label={t('web.a11y.primaryNavigation')} className="mb-3 text-sm text-ink-muted">
+        <Link
+          href={localePath(locale, '/')}
+          className="inline-flex min-h-10 items-center py-2 hover:text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          {t('web.nav.home')}
+        </Link>
+        <span aria-hidden="true">{' / '}</span>
+        <Link
+          href={localePath(locale, '/catalog')}
+          className="inline-flex min-h-10 items-center py-2 hover:text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          {t('web.nav.categories')}
+        </Link>
+        <span aria-hidden="true">{' / '}</span>
         <Link
           href={localePath(locale, `/stores/${product.store.slug}`)}
-          className="inline-flex min-h-10 items-center py-2 text-sm font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-10 items-center py-2 hover:text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
-          {t('web.product.backToStore', { store: storeName })}
+          {storeName}
         </Link>
-      </p>
+        <span aria-hidden="true">{' / '}</span>
+        <span className="font-semibold text-ink">{name}</span>
+      </nav>
 
-      <div className="grid gap-8 md:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-[1.1fr_1.2fr_0.9fr] xl:gap-8">
         <ProductGallery product={product} />
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-brand-900">{name}</h1>
-          {otherName !== name ? <p className="mt-1 text-ink-muted">{otherName}</p> : null}
+          <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
+            {t('web.product.harvestedBadge')}
+          </span>
+          <h1 className="mt-2.5 text-[26px] font-extrabold leading-tight tracking-tight text-ink sm:text-[32px]">
+            {name}
+            {otherName !== name ? ` — ${otherName}` : ''}
+          </h1>
+          <p className="mt-2">
+            <Rating
+              value={Number(product.store.ratingAvg)}
+              countLabel={t('web.product.verifiedRatings', {
+                count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+              })}
+              ariaLabel={t('web.stores.rating', {
+                rating: localizeDigits(product.store.ratingAvg, locale === 'ne'),
+                count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+              })}
+            />
+          </p>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
             <span>{t('web.product.soldBy', { store: storeName })}</span>
             <span
@@ -196,13 +249,190 @@ export default async function ProductPage({
           <div className="mt-6">
             <ProductDetailActions product={product} />
           </div>
+
+          <dl className="mt-6 divide-y divide-line border-y border-line text-[15px]">
+            <div className="flex gap-3 py-3">
+              <dt className="w-24 shrink-0 font-bold text-brand-800">
+                {t('web.product.deliveryTitle')}
+              </dt>
+              <dd className="text-ink-muted">{t('web.product.deliveryBody')}</dd>
+            </div>
+            <div className="flex gap-3 py-3">
+              <dt className="w-24 shrink-0 font-bold text-brand-800">
+                {t('web.product.freshnessTitle')}
+              </dt>
+              <dd className="text-ink-muted">{t('web.product.freshnessPromise')}</dd>
+            </div>
+            <div className="flex gap-3 py-3">
+              <dt className="w-24 shrink-0 font-bold text-brand-800">
+                {t('web.footer.paymentTitle')}
+              </dt>
+              <dd className="text-ink-muted">{t('web.product.paymentBody')}</dd>
+            </div>
+          </dl>
         </div>
+
+        <aside className="h-fit rounded-2xl border border-line bg-surface p-5 shadow-card">
+          <p className="flex items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-lg font-extrabold text-brand-800">
+              {storeName.charAt(0)}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-extrabold text-ink">{storeName}</span>
+              <span className="block text-sm text-ink-muted">
+                {product.store.openNow ? t('web.stores.openNow') : t('web.stores.closedNow')}
+              </span>
+            </span>
+          </p>
+          <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-line py-4 text-center">
+            <div>
+              <dd className="text-xl font-extrabold text-ink">
+                {localizeDigits(product.store.ratingAvg, locale === 'ne')}
+              </dd>
+              <dt className="text-xs font-medium text-ink-muted">{t('web.product.storeRating')}</dt>
+            </div>
+            <div>
+              <dd className="text-xl font-extrabold text-ink">
+                {localizeDigits(String(product.store.ratingCount), locale === 'ne')}
+              </dd>
+              <dt className="text-xs font-medium text-ink-muted">
+                {t('web.product.verifiedRatings', { count: '' }).trim()}
+              </dt>
+            </div>
+          </dl>
+          <Link
+            href={localePath(locale, `/stores/${product.store.slug}`)}
+            className="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-4 font-bold text-brand-800 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          >
+            {t('web.product.visitStore')}
+          </Link>
+          <div className="mt-4 rounded-xl bg-surface-muted p-4 text-sm leading-relaxed text-ink-muted">
+            <p className="font-bold text-ink">
+              {t('web.location.deliverTo')}
+              {': '}
+              {t('web.header.deliverToArea', { area: t('web.location.areas.thamel') })}
+            </p>
+            <p className="mt-1">{t('web.product.deliveryBody')}</p>
+            {product.store.freeDeliveryAbove !== null ? (
+              <p className="mt-1 font-semibold text-brand-800">
+                {t('web.product.freeAbove', {
+                  amount: formatCardMoney(product.store.freeDeliveryAbove, locale),
+                })}
+              </p>
+            ) : null}
+            <p className="mt-1">
+              {t('web.stores.minOrder', {
+                amount: formatCardMoney(product.store.minOrderAmount, locale),
+              })}
+            </p>
+          </div>
+        </aside>
       </div>
 
-      <div className="mt-10 grid gap-4 md:grid-cols-2">
+      <section
+        aria-labelledby="product-reviews"
+        className="mt-8 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6"
+      >
+        <div className="grid gap-8 lg:grid-cols-2">
+          <div>
+            <h2 id="product-reviews" className="text-xl font-extrabold tracking-tight text-ink">
+              {t('web.product.ratingsReviews')}
+            </h2>
+            <p className="mt-3 flex flex-wrap items-center gap-3">
+              <span className="text-4xl font-extrabold text-accent-700">
+                {localizeDigits(product.store.ratingAvg, locale === 'ne')}
+              </span>
+              <Rating
+                value={Number(product.store.ratingAvg)}
+                countLabel={t('web.product.verifiedRatings', {
+                  count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+                })}
+                ariaLabel={t('web.stores.rating', {
+                  rating: localizeDigits(product.store.ratingAvg, locale === 'ne'),
+                  count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+                })}
+              />
+            </p>
+            {reviews.ok && reviews.data.length > 0 ? (
+              <ul className="mt-4 divide-y divide-line">
+                {reviews.data.map((review) => (
+                  <li key={review.id} className="py-3">
+                    <p className="flex flex-wrap items-center gap-2 font-bold text-ink">
+                      {review.customerDisplayName}
+                      <span aria-hidden="true" className="text-accent-700">
+                        {'★'.repeat(Math.max(0, Math.min(5, review.storeRating)))}
+                      </span>
+                    </p>
+                    {review.comment !== null && review.comment !== '' ? (
+                      <p className="mt-1 text-[15px] leading-relaxed text-ink-muted">
+                        {review.comment}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-ink-muted">{t('web.product.noReviewsYet')}</p>
+            )}
+          </div>
+          {relatedProducts.length > 0 ? (
+            <div>
+              <h2 className="text-xl font-extrabold tracking-tight text-ink">
+                {t('web.product.relatedTitle')}
+              </h2>
+              <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {relatedProducts.map((item) => {
+                  const itemName = localizedName(item.nameEn, item.nameNe, locale);
+                  const itemImage = resolveImageUrl(item.imageUrl, apiBaseUrl());
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        href={localePath(
+                          locale,
+                          `/stores/${product.store.slug}/products/${item.id}`,
+                        )}
+                        className="block overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                      >
+                        <span className="relative block aspect-[4/3] bg-brand-50">
+                          {itemImage !== null ? (
+                            <Image
+                              src={itemImage}
+                              alt=""
+                              fill
+                              sizes="(max-width: 640px) 50vw, 220px"
+                              className="object-cover"
+                            />
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className="flex h-full w-full items-center justify-center text-3xl font-extrabold text-brand-800"
+                            >
+                              {itemName.charAt(0)}
+                            </span>
+                          )}
+                        </span>
+                        <span className="block p-3">
+                          <span className="block truncate font-bold text-ink">{itemName}</span>
+                          {item.minVariantPrice !== null ? (
+                            <span className="mt-0.5 block font-extrabold text-accent-700">
+                              {formatCardMoney(item.minVariantPrice, locale)}
+                            </span>
+                          ) : null}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      <div className="mt-6 grid gap-4 pb-10 md:grid-cols-2">
         <section
           aria-labelledby="product-description"
-          className="rounded-xl border border-line bg-surface p-5"
+          className="rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
           <h2 id="product-description" className="text-xl font-semibold tracking-tight">
             {t('web.product.descriptionTitle')}
@@ -223,7 +453,7 @@ export default async function ProductPage({
         </section>
         <section
           aria-labelledby="product-freshness"
-          className="rounded-xl border border-line bg-surface p-5"
+          className="rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
           <h2 id="product-freshness" className="text-xl font-semibold tracking-tight">
             {t('web.product.freshnessTitle')}

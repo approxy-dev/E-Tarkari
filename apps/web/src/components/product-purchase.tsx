@@ -20,6 +20,7 @@ import {
   type CatalogVariant,
 } from '../lib/catalog';
 import { formatCardMoney } from '../lib/discovery';
+import { localePath } from '../lib/i18n';
 import { useCart } from './cart-provider';
 import { primaryButtonClass } from './discovery-states';
 import { useI18n } from './i18n-provider';
@@ -82,7 +83,7 @@ export function ProductPurchase({
     setQuantity(initialQuantity(next));
   };
 
-  const addToCart = async () => {
+  const addToCart = async (buyNow = false) => {
     if (gate === 'wait' || adding || !state.orderable) return;
     if (gate === 'login') {
       router.push(loginPath(locale, `${window.location.pathname}${window.location.search}`));
@@ -95,7 +96,11 @@ export function ProductPurchase({
       });
       await applyCart(cart);
       toast.push(t('web.catalog.addedToCart', { name: productName }), 'success');
-      openDrawer(storeId);
+      if (buyNow) {
+        router.push(`${localePath(locale, '/checkout')}?store=${storeId}`);
+      } else {
+        openDrawer(storeId);
+      }
     } catch (error) {
       toast.pushError(error);
     } finally {
@@ -113,10 +118,16 @@ export function ProductPurchase({
 
   return (
     <div className={layout === 'full' ? 'space-y-4' : 'space-y-3'}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <div
+        className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 ${
+          layout === 'full' ? 'rounded-2xl border border-accent-200 bg-accent-50 p-4' : ''
+        }`}
+      >
         <span
           className={
-            layout === 'full' ? 'text-2xl font-bold text-ink' : 'text-lg font-bold text-ink'
+            layout === 'full'
+              ? 'text-[28px] font-extrabold tracking-tight text-accent-700'
+              : 'text-lg font-bold text-accent-700'
           }
         >
           {formatCardMoney(variant.price, locale)}
@@ -173,9 +184,9 @@ export function ProductPurchase({
                 return (
                   <label
                     key={candidate.id}
-                    className={`inline-flex min-h-10 cursor-pointer items-center rounded-lg border px-3 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+                    className={`inline-flex min-h-11 cursor-pointer items-center rounded-xl border px-4 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                       selected
-                        ? 'border-brand-700 bg-brand-50 font-semibold text-brand-900'
+                        ? 'border-brand-600 bg-brand-50 font-semibold text-brand-900 ring-1 ring-brand-600'
                         : 'border-line bg-surface text-ink hover:bg-neutral-100'
                     }`}
                   >
@@ -187,7 +198,21 @@ export function ProductPurchase({
                       onChange={() => chooseVariant(candidate)}
                       className="sr-only"
                     />
-                    {variantOptionLabel(candidate)}
+                    {layout === 'full' ? (
+                      <span className="flex flex-col items-center leading-tight">
+                        <span className="font-bold">
+                          {localizedName(candidate.nameEn, candidate.nameNe, locale)}
+                        </span>
+                        <span className="text-[13px] text-ink-muted">
+                          {formatCardMoney(candidate.price, locale)}
+                          {variantStockState(candidate) === 'out'
+                            ? ` — ${t('web.catalog.outOfStock')}`
+                            : ''}
+                        </span>
+                      </span>
+                    ) : (
+                      variantOptionLabel(candidate)
+                    )}
                   </label>
                 );
               })}
@@ -249,15 +274,28 @@ export function ProductPurchase({
                 })}`
               : ''}
           </p>
-          <button
-            type="button"
-            onClick={() => void addToCart()}
-            disabled={adding || gate === 'wait'}
-            title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
-            className={`${primaryButtonClass} ${layout === 'full' ? 'w-full sm:w-auto' : 'w-full'}`}
-          >
-            {adding ? t('web.catalog.adding') : t('web.catalog.addToCart')}
-          </button>
+          <div className={layout === 'full' ? 'flex flex-wrap gap-2.5' : ''}>
+            {layout === 'full' ? (
+              <button
+                type="button"
+                onClick={() => void addToCart(true)}
+                disabled={adding || gate === 'wait'}
+                title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-accent-500 px-6 text-[15px] font-bold text-white shadow-sm hover:bg-accent-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-10"
+              >
+                {t('web.product.buyNow')}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void addToCart()}
+              disabled={adding || gate === 'wait'}
+              title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
+              className={`${primaryButtonClass} ${layout === 'full' ? 'min-h-12 flex-1 px-10 text-[15px] sm:flex-none' : 'w-full'}`}
+            >
+              {adding ? t('web.catalog.adding') : t('web.catalog.addToCart')}
+            </button>
+          </div>
         </>
       ) : null}
     </div>

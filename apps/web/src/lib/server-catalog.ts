@@ -1,3 +1,4 @@
+import type { ApiSchema } from '@etarkari/shared/api-types';
 import {
   buildCatalogQuery,
   type CatalogProduct,
@@ -6,7 +7,9 @@ import {
   type PublicProductDetail,
   type PublicStoreDetail,
 } from './catalog';
+import { buildStoresQuery } from './discovery';
 import type { Locale } from './i18n';
+import { KATHMANDU_PIN, type CatalogEntry, type FeedCategory } from './redesign';
 import { attempt, serverClient, type ServerResult } from './server-discovery';
 
 /**
@@ -97,4 +100,111 @@ export function fetchOffer(
   return attempt(locale, () =>
     serverClient(false).operations.getPublicOffer({ path: { id: offerId } }),
   );
+}
+
+/**
+ * Cross-store catalog (redesign Phase C, w3): there is no global
+ * product-search endpoint, so the catalog aggregates the nearest
+ * stores' catalogues server-side (bounded: 8 stores × 50 products —
+ * pilot scale, recorded here so the bound is a decision, not an
+ * accident) and merges the home feed's flash-deal flags + featured
+ * categories. Search synonyms expand through the suggestions
+ * endpoint (golbheda → tomato) before filtering. A store whose
+ * catalogue fails is skipped, not fatal; only a total failure of
+ * the store list itself errors the page.
+ */
+export interface CrossStoreCatalog {
+  entries: CatalogEntry[];
+  categories: FeedCategory[];
+  stores: Array<{ id: string; slug: string; nameEn: string; nameNe: string }>;
+  expandedTerms: string[];
+}
+
+const CATALOG_STORE_LIMIT = 8;
+const CATALOG_PRODUCTS_PER_STORE = 50;
+
+export function fetchCrossStoreCatalog(
+  locale: Locale,
+  query: string,
+): Promise<ServerResult<CrossStoreCatalog>> {
+  return attempt(locale, async () => {
+    const client = serverClient(false);
+    const [storesPage, feed, suggestions] = await Promise.all([
+      client.operations.listStores({
+        query: buildStoresQuery({
+          location: { lat: KATHMANDU_PIN.latitude, lng: KATHMANDU_PIN.longitude, label: '' },
+          limit: CATALOG_STORE_LIMIT,
+        }),
+      }),
+      client.operations
+        .getHomeFeed({
+          query: {
+            latitude: KATHMANDU_PIN.latitude,
+            longitude: KATHMANDU_PIN.longitude,
+            district: 'Kathmandu',
+          },
+        })
+        .catch(() => null),
+      query.trim() === ''
+        ? Promise.resolve(null)
+        : client.operations
+            .getSearchSuggestions({ query: { q: query.trim() } })
+            .catch(() => null),
+    ]);
+
+    const flashVariantIds = new Set((feed?.flashDeals ?? []).map((deal) => deal.variantId));
+    const catalogs = await Promise.all(
+      storesPage.items.map(async (store) => {
+        try {
+          const page = await client.operations.getStoreCatalog({
+            path: { id: store.id },
+            query: { limit: CATALOG_PRODUCTS_PER_STORE },
+          });
+          return { store, items: page.items };
+        } catch {
+          return { store, items: [] as CatalogProduct[] };
+        }
+      }),
+    );
+
+    const entries: CatalogEntry[] = catalogs.flatMap(({ store, items }) =>
+      items.map((product) => ({
+        product,
+        storeId: store.id,
+        storeSlug: store.slug,
+        storeNameEn: store.nameEn,
+        storeNameNe: store.nameNe,
+        storeRatingAvg: store.ratingAvg,
+        isFlashDeal: product.variants.some((variant) => flashVariantIds.has(variant.id)),
+      })),
+    );
+
+    return {
+      entries,
+      categories: feed?.categories ?? [],
+      stores: storesPage.items.map((store) => ({
+        id: store.id,
+        slug: store.slug,
+        nameEn: store.nameEn,
+        nameNe: store.nameNe,
+      })),
+      expandedTerms: suggestions?.expandedTerms ?? [],
+    };
+  });
+}
+
+export type PublicReview = ApiSchema<'PublicReview'>;
+
+/** Public store reviews for the product page (w4 ratings & reviews). */
+export function fetchStoreReviews(
+  locale: Locale,
+  storeId: string,
+): Promise<ServerResult<PublicReview[]>> {
+  return attempt(locale, async () => {
+    const page = await serverClient(false).operations.listStoreReviews({
+      path: { id: storeId },
+      query: { limit: 5 },
+    });
+    return page.items;
+  });
 }

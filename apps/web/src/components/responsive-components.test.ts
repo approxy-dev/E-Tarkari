@@ -12,8 +12,8 @@ const read = (file: string) => readFileSync(path.resolve(__dirname, file), 'utf8
 describe('tap targets (2026-12-15 audit)', () => {
   it('shared web button classes are at least 40px tall', () => {
     const source = read('discovery-states.tsx');
-    expect(source).toMatch(/secondaryButtonClass =\s*\n?\s*'inline-flex min-h-10/);
-    expect(source).toMatch(/primaryButtonClass =\s*\n?\s*'inline-flex min-h-10/);
+    expect(source).toMatch(/secondaryButtonClass =\s*\n?\s*'inline-flex min-h-11/);
+    expect(source).toMatch(/primaryButtonClass =\s*\n?\s*'inline-flex min-h-11/);
   });
 
   it('store category chips and login mode toggles are at least 40px', () => {

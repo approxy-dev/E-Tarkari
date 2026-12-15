@@ -24,12 +24,17 @@ export function ProductCard({
   storeSlug,
   locale,
   favorites,
+  storeName,
+  isFlashDeal = false,
 }: {
   product: CatalogProduct;
   storeId: string;
   storeSlug: string;
   locale: Locale;
   favorites: Favorites;
+  /** Cross-store catalog only: which store sells this (w3). */
+  storeName?: string;
+  isFlashDeal?: boolean;
 }) {
   const t = translatorFor(locale);
   const name = localizedName(product.nameEn, product.nameNe, locale);
@@ -38,8 +43,8 @@ export function ProductCard({
   const [firstOffer, ...moreOffers] = product.offers;
 
   return (
-    <article className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-card">
-      <div className="relative overflow-hidden rounded-lg bg-brand-50">
+    <article className="flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-md">
+      <div className="relative overflow-hidden bg-brand-50">
         <Link
           href={href}
           aria-label={name}
@@ -64,14 +69,18 @@ export function ProductCard({
             )}
           </span>
         </Link>
-        {product.isOrganic ? (
+        {isFlashDeal ? (
+          <span className="absolute left-2 top-2 rounded-md bg-accent-500 px-2 py-0.5 text-xs font-bold text-white">
+            {t('web.nav.flashDeals')}
+          </span>
+        ) : product.isOrganic ? (
           <span className="absolute left-2 top-2 rounded-full bg-brand-lime px-2 py-0.5 text-xs font-semibold text-brand-deep">
             {t('web.catalog.organic')}
           </span>
         ) : null}
       </div>
 
-      <div className="mt-3 flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 px-3.5 pt-3">
         <h3 className="text-base font-semibold leading-snug text-ink">
           <Link
             href={href}
@@ -89,7 +98,7 @@ export function ProductCard({
       </div>
 
       {firstOffer ? (
-        <p className="mt-2 flex flex-wrap items-center gap-2">
+        <p className="mt-2 flex flex-wrap items-center gap-2 px-3.5">
           <OfferBadge offer={firstOffer} locale={locale} />
           {moreOffers.length > 0 ? (
             <span className="text-xs text-ink-muted">
@@ -101,7 +110,10 @@ export function ProductCard({
         </p>
       ) : null}
 
-      <div className="mt-3">
+      {storeName !== undefined ? (
+        <p className="mt-1 truncate px-3.5 text-[13px] text-ink-muted">{storeName}</p>
+      ) : null}
+      <div className="mt-auto px-3.5 pb-3.5 pt-3">
         <ProductPurchase product={product} storeId={storeId} layout="compact" />
       </div>
     </article>

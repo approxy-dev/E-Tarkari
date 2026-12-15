@@ -22,8 +22,8 @@ export function SectionError({
   const { t } = useI18n();
   const router = useRouter();
   return (
-    <div role="alert" className="rounded-xl border border-line bg-surface p-6 text-center">
-      <p className="font-medium text-ink">{title}</p>
+    <div role="alert" className="rounded-2xl border border-line bg-surface p-6 text-center shadow-card">
+      <p className="text-lg font-extrabold text-ink">{title}</p>
       <p className="mt-1 text-sm text-ink-muted">{error.message}</p>
       {error.requestId !== null ? (
         <p className="mt-1 text-xs text-ink-muted">
@@ -33,7 +33,7 @@ export function SectionError({
       <button
         type="button"
         onClick={() => (onRetry ? onRetry() : router.refresh())}
-        className="mt-4 rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 py-2 font-bold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('common.retry')}
       </button>
@@ -51,8 +51,8 @@ export function EmptyState({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-line bg-surface p-8 text-center">
-      <p className="font-medium text-ink">{title}</p>
+    <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
+      <p className="text-lg font-extrabold text-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{description}</p>
       {children}
     </div>
@@ -60,7 +60,7 @@ export function EmptyState({
 }
 
 export const secondaryButtonClass =
-  'inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-surface px-4 py-2 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+  'inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-surface px-4 py-2 font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
 export const primaryButtonClass =
-  'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-5 py-2 font-bold text-white shadow-sm hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
