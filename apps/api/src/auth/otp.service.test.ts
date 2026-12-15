@@ -91,7 +91,7 @@ class FakeOtpRepository {
       (r) =>
         r.phone === phone &&
         r.created_at >= since &&
-        (purpose === undefined || r.purpose === purpose),
+        (purpose === undefined || (r.purpose === purpose && !r.consumed_at)),
     ).length;
   }
 
@@ -637,5 +637,20 @@ describe('OtpService with the cache down (T11.02, fail-closed fix 7)', () => {
     await expect(
       h.service.verify({ phone: PHONE, purpose: 'signup', code: '123456' }),
     ).resolves.toEqual({ ok: true });
+  });
+});
+
+describe('cooldown after successful verify (e2e regression)', () => {
+  it('a consumed code does not block a fresh request inside the window', async () => {
+    const h = build();
+    h.db.account = { status: 'active' };
+    await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
+    await expect(
+      h.service.verify({ phone: PHONE, purpose: 'login', code: '123456' }),
+    ).resolves.toEqual({ ok: true });
+    // Cache cooldown is cleared on verify; the DB-authoritative
+    // check must agree (consumed rows do not count).
+    await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
+    expect(h.sms.sent).toHaveLength(2);
   });
 });

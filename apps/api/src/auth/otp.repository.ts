@@ -205,7 +205,7 @@ export class OtpRepository {
          FROM otp_codes
         WHERE phone = $1
           AND created_at >= $2
-          AND ($3::text IS NULL OR purpose = $3)`,
+          AND ($3::text IS NULL OR (purpose = $3 AND consumed_at IS NULL))`,
       [phone, since, purpose ?? null],
     );
     return Number(rows[0]?.count ?? '0');
