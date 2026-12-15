@@ -18,11 +18,11 @@ export function LocationIndicator() {
   return (
     <Link
       href={localePath(locale, '/stores')}
-      className="flex min-h-10 min-w-0 flex-col justify-center rounded-md px-1.5 py-1 leading-tight sm:px-2 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      className="flex min-h-11 min-w-0 flex-col justify-center rounded-lg px-2 py-1 leading-tight hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
     >
-      <span className="hidden text-xs text-ink-muted sm:block">{t('web.location.deliverTo')}</span>
-      <span className="max-w-full truncate text-sm font-medium text-neutral-900 sm:max-w-40">
-        {location?.label ?? t('web.location.chooseLocation')}
+      <span className="hidden text-[11px] font-medium text-brand-100 sm:block">{t('web.location.deliverTo')}</span>
+      <span className="max-w-full truncate text-sm font-bold text-white sm:max-w-44">
+        {location?.label ?? t('web.header.deliverToArea', { area: t('web.location.areas.thamel') })}
       </span>
     </Link>
   );

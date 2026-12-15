@@ -382,7 +382,8 @@
       "offerDescription": "{offer} on {app}: fresh vegetables from nearby stores, delivered to your door."
     },
     "brand": {
-      "logoAlt": "E-Tarkari — From Farm to Your Door"
+      "logoAlt": "E-Tarkari — From Farm to Your Door",
+      "tagline": "From Farm to Your Door"
     },
     "a11y": {
       "skipToContent": "Skip to main content",

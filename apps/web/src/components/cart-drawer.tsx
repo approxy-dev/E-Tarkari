@@ -12,6 +12,7 @@ import { localePath } from '../lib/i18n';
 import { useCart } from './cart-provider';
 import { CartLines, PriceChangeBanner, localizedCount } from './cart-lines';
 import { primaryButtonClass, secondaryButtonClass } from './discovery-states';
+import { CartIcon } from './icons';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import { useToast } from './toast-provider';
@@ -35,12 +36,17 @@ export function CartNav() {
   const { status } = useSession();
   const { badgeCount, openDrawer } = useCart();
   const linkClass =
-    'relative inline-flex min-h-10 items-center whitespace-nowrap rounded-md px-2 py-2 text-sm sm:px-3 font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+    'relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-2 text-[11px] font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
 
   if (status === 'anonymous') {
     return (
-      <Link href={loginPath(locale, localePath(locale, '/cart'))} className={linkClass}>
-        {t('web.nav.cart')}
+      <Link
+        href={loginPath(locale, localePath(locale, '/cart'))}
+        aria-label={t('web.nav.cart')}
+        className={linkClass}
+      >
+        <CartIcon />
+        <span aria-hidden="true">{t('web.nav.cart')}</span>
       </Link>
     );
   }
@@ -57,15 +63,18 @@ export function CartNav() {
       }
       className={linkClass}
     >
-      {t('web.nav.cart')}
-      {badgeCount > 0 ? (
-        <span
-          aria-hidden="true"
-          className="ml-1 inline-flex min-w-5 items-center justify-center rounded-full bg-brand-600 px-1 text-xs font-bold text-white"
-        >
-          {localizedCount(badgeCount, locale)}
-        </span>
-      ) : null}
+      <span className="relative">
+        <CartIcon />
+        {badgeCount > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute -right-2.5 -top-1.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent-500 px-1 text-[10px] font-bold text-white"
+          >
+            {localizedCount(badgeCount, locale)}
+          </span>
+        ) : null}
+      </span>
+      <span aria-hidden="true">{t('web.nav.cart')}</span>
     </button>
   );
 }

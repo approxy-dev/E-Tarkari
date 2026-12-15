@@ -16,14 +16,14 @@ const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 describe('brand footer', () => {
   it('renders the logo lockup with English alt and tagline', () => {
     const html = renderToString(createElement(Footer, { locale: 'en' }));
-    expect(html).toContain('logo-primary.png');
+    expect(html).toContain('logo-mark.png');
     expect(html).toContain('E-Tarkari — From Farm to Your Door');
     expect(html).toContain('Fresh vegetable delivery for Nepal.');
   });
 
   it('renders the logo lockup with Nepali alt and tagline', () => {
     const html = renderToString(createElement(Footer, { locale: 'ne' }));
-    expect(html).toContain('logo-primary.png');
+    expect(html).toContain('logo-mark.png');
     expect(html).toContain('ई-तरकारी — खेतदेखि तपाईंको ढोकासम्म');
   });
 

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Footer } from '../../components/footer';
 import { Header } from '../../components/header';
 import { Providers } from '../../components/providers';
+import { BottomNav } from '../../components/site-nav';
 import { LOCALES, parseLocale, translatorFor } from '../../lib/i18n';
 import { pageMetadata } from '../../lib/seo';
 import '../globals.css';
@@ -74,6 +75,7 @@ export default async function LocaleLayout({
             {children}
           </main>
           <Footer locale={locale} />
+          <BottomNav />
         </Providers>
       </body>
     </html>
