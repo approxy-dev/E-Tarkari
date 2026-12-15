@@ -7,6 +7,7 @@ import { getApiClient } from '../lib/api';
 import { isConsoleRole } from '../lib/auth';
 import { canToggleOpen, type Store, type StoreHours } from '../lib/store';
 import { AdminQueueCards } from './admin-queues';
+import { AdminDashboardStats, StoreQueueStats } from './dashboard-stats';
 import { AdminOpsSummarySection } from './ops-summary';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
@@ -61,7 +62,10 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold">{t('console.dashboard.title')}</h1>
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.dashboard.title')}</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          {t(isAdmin ? 'console.dashboard.subtitleAdmin' : 'console.dashboard.subtitleStore')}
+        </p>
         <p className="mt-1 text-sm text-ink-muted">
           {t('console.dashboard.welcome', { name: user.fullName })}
           {' · '}
@@ -110,6 +114,7 @@ export function Dashboard() {
               </button>
             </div>
           ) : null}
+          <StoreQueueStats storeId={store.id} />
           <StoreStatusBanner
             store={store}
             hours={hours}
@@ -137,7 +142,7 @@ export function Dashboard() {
         </>
       ) : isAdmin ? (
         <>
-          <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.adminHelp')}</p>
+          <AdminDashboardStats />
           <AdminOpsSummarySection />
           <AdminQueueCards heading="dashboard" />
         </>

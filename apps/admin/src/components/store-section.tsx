@@ -85,10 +85,10 @@ export function SavedNote({ show, message }: { show: boolean; message: string })
 }
 
 const BADGE_TONES = {
-  ok: 'bg-brand-100 text-brand-900',
-  warn: 'bg-accent-100 text-accent-700',
-  danger: 'bg-danger-50 text-danger-700',
-  muted: 'bg-surface-muted text-ink-muted',
+  ok: 'bg-brand-100 text-brand-900 ring-1 ring-inset ring-brand-600/20',
+  warn: 'bg-accent-100 text-accent-700 ring-1 ring-inset ring-accent-600/25',
+  danger: 'bg-danger-50 text-danger-700 ring-1 ring-inset ring-danger-600/25',
+  muted: 'bg-surface-muted text-ink-muted ring-1 ring-inset ring-line',
 } as const;
 
 /**
@@ -104,7 +104,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${BADGE_TONES[tone]}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${BADGE_TONES[tone]}`}
     >
       {children}
     </span>

@@ -42,32 +42,6 @@ export function AdminOpsSummarySection() {
     void reload();
   }, [reload]);
 
-  const todayStats =
-    summary === null
-      ? []
-      : [
-          {
-            key: 'ordersPlaced',
-            value: fmt.digits(String(summary.today.ordersPlaced)),
-          },
-          {
-            key: 'ordersDelivered',
-            value: fmt.digits(String(summary.today.ordersDelivered)),
-          },
-          { key: 'gmv', value: fmt.money(summary.today.gmv) },
-          {
-            key: 'paymentsPaid',
-            value: `${fmt.digits(String(summary.today.paymentsPaid.count))} · ${fmt.money(summary.today.paymentsPaid.amount)}`,
-          },
-          {
-            key: 'dispatch',
-            value: t('console.dashboard.ops.dispatchValue', {
-              offers: fmt.digits(String(summary.today.dispatch.offers)),
-              accepted: fmt.digits(String(summary.today.dispatch.accepted)),
-              online: fmt.digits(String(summary.today.dispatch.ridersOnline)),
-            }),
-          },
-        ];
 
   return (
     <section className="space-y-4">
@@ -101,19 +75,6 @@ export function AdminOpsSummarySection() {
       ) : null}
       {summary !== null ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {todayStats.map((stat) => (
-              <section
-                key={stat.key}
-                className="rounded-2xl border border-line bg-surface p-5 shadow-card"
-              >
-                <h3 className="text-sm font-semibold text-ink-muted">
-                  {t(`console.dashboard.ops.today.${stat.key}`)}
-                </h3>
-                <p className="mt-1 text-xl font-bold">{stat.value}</p>
-              </section>
-            ))}
-          </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {opsSignalCards(summary).map((card) => (
               <section

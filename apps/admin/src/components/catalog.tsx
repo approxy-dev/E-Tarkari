@@ -3,6 +3,7 @@
 import { pickLocalized } from '@etarkari/shared/i18n';
 import { formatMoney } from '@etarkari/shared/money';
 import { formatQuantity } from '@etarkari/shared/quantity';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiBaseUrl, fetchWithSessionRefresh, getApiClient } from '../lib/api';
 import { readCsrfToken } from '../lib/auth';
@@ -876,8 +877,10 @@ function CatalogInner({
   const [categories, setCategories] = useState<FlatCategory[]>([]);
   const [loadError, setLoadError] = useState<RenderedApiError | null>(null);
   const [actionError, setActionError] = useState<RenderedApiError | null>(null);
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState('');
+  // Shell search lands here as ?q= (redesign Phase D).
+  const initialQuery = useSearchParams().get('q') ?? '';
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
   const [categoryId, setCategoryId] = useState('');
   const [editing, setEditing] = useState<'new' | string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);

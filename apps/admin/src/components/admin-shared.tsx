@@ -53,7 +53,7 @@ export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
 export function AdminPageHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <header>
-      <h1 className="text-2xl font-bold">{title}</h1>
+      <h1 className="text-[26px] font-extrabold tracking-tight">{title}</h1>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">{subtitle}</p>
     </header>
   );
@@ -81,7 +81,7 @@ export function FilterSelect({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+        className="min-h-11 rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -288,8 +288,8 @@ export function DecisionConfirm({
           onClick={() => void confirm()}
           className={
             danger
-              ? 'inline-flex min-h-10 items-center justify-center rounded-lg bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-              : 'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+              ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60'
+              : 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-60'
           }
         >
           {busy ? t('console.admin.common.working') : confirmLabel}
@@ -324,8 +324,8 @@ export function ActionButton({
       onClick={onClick}
       className={
         danger
-          ? 'inline-flex min-h-10 items-center justify-center rounded-lg border border-danger-600/50 bg-white px-3 py-2 text-sm font-semibold text-danger-700 transition hover:bg-danger-50'
-          : 'inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink transition hover:bg-brand-50'
+          ? 'inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50'
+          : 'inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:border-brand-600/50 hover:bg-brand-50'
       }
     >
       {label}

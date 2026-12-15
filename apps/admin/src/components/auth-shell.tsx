@@ -55,7 +55,7 @@ export function AuthShell({
         </div>
         <LanguageSwitcher />
       </header>
-      <main className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <main className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
         <h1 className="text-2xl font-bold">{title}</h1>
         {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
         <div className="mt-6">{children}</div>
@@ -100,13 +100,13 @@ export function ErrorBanner({ error }: { error: RenderedApiError | string | null
 // white) and a solid brand-600 focus ring; no outline-none, so the
 // global :focus-visible floor in globals.css also stands.
 export const inputClassName =
-  'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600 disabled:opacity-60';
+  'min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-100 disabled:opacity-60';
 
 export const primaryButtonClassName =
-  'inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white shadow-card transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const secondaryButtonClassName =
-  'inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink transition hover:border-brand-600/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60';
 
 export function Field({
   id,
