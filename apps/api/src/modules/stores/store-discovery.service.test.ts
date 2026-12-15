@@ -26,6 +26,7 @@ function listRow(overrides: Partial<DiscoveryListRow> = {}): DiscoveryListRow {
     name_en: 'Fresh Pasal',
     name_ne: 'ताजा पसल',
     logo_url: null,
+    banner_url: 'store_banner/cover.png',
     rating_avg: '4.50',
     rating_count: 12,
     is_open: true,
@@ -108,6 +109,9 @@ describe('StoreDiscoveryService.list with a point', () => {
     expect(page.nextCursor).toBeNull();
     expect(page.items[0]).toMatchObject({
       slug: 'fresh-pasal',
+      // Cover band is the banner, never the logo (Phase G visual QA).
+      bannerUrl: 'https://cdn.example/store_banner/cover.png',
+      logoUrl: null,
       distanceM: 1000,
       serviceable: true,
       reason: null,
