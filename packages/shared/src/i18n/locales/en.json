@@ -4193,6 +4193,22 @@
     "riderAppName": "E-Rider",
     "riderTagline": "Deliver fresh. Earn daily.",
     "wrongAppCustomer": "This account is not a customer account. Riders use the E-Rider app; staff use the web console. Sign out and use the right app.",
-    "wrongAppRider": "This account is not a rider account. Customers use the E-Tarkari app; staff use the web console. Sign out and use the right app."
+    "wrongAppRider": "This account is not a rider account. Customers use the E-Tarkari app; staff use the web console. Sign out and use the right app.",
+    "feedSearchPlaceholder": "Search tarkari… golbheda, aalu, pyaj",
+    "searchSuggestions": "Suggestions",
+    "flashEndsIn": "Ends in {time}",
+    "catalogAllStores": "All stores near Kathmandu",
+    "packageTitle": "Your package",
+    "reviewsTitle": "Ratings & reviews",
+    "storeRatingLine": "{rating} · {count} reviews",
+    "reviewBy": "{name} · {date}",
+    "noReviews": "No reviews for this store yet.",
+    "reviewsError": "Reviews could not be loaded.",
+    "categoriesBrowse": "Browse by category",
+    "soldByShort": "{store}",
+    "distanceAway": "{distance} away",
+    "openStore": "Open",
+    "closedStore": "Closed",
+    "ratingOnly": "★ {rating}"
   }
 }

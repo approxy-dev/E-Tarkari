@@ -29,6 +29,8 @@ export default function CustomerLayout() {
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="catalog" options={{ title: t('web.catalog.pageTitle') }} />
+          <Stack.Screen name="categories" options={{ title: t('web.nav.categories') }} />
           <Stack.Screen name="store/[id]" options={{ title: t('web.nav.stores') }} />
           <Stack.Screen name="product/[id]" options={{ title: t('web.catalog.title') }} />
           <Stack.Screen name="offer/[id]" options={{ title: t('mobile.offerTitle') }} />

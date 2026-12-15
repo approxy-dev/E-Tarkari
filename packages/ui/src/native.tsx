@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
   fieldMsg: { fontSize: fontSize.small, color: colors.muted },
   fieldMsgError: { color: colors.danger },
   chip: {
-    minHeight: tapTarget - 8,
+    minHeight: tapTarget,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderRadius: radius.pill,
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
   },
   cardSecondary: { fontSize: fontSize.small, color: colors.muted },
   addButton: {
-    minHeight: tapTarget - 4,
+    minHeight: tapTarget,
     marginTop: spacing.sm,
     backgroundColor: colors.primary,
     borderRadius: radius.control - 1,

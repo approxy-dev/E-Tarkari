@@ -367,11 +367,69 @@ function ProductDetail({
         <Text style={styles.line}>{t('web.product.returnNote', { note: returnNote })}</Text>
       ) : null}
 
+      <StoreReviews storeId={product.store.id} />
+
       <SecondaryButton
         label={t('web.product.backToStore', { store: storeName })}
         onPress={() => router.push(`/(customer)/store/${product.store.id}` as Href)}
       />
     </ScrollView>
+  );
+}
+
+/**
+ * Store ratings & reviews (design c3): public reviews for the
+ * selling store, newest first. Empty/error states are honest —
+ * no invented ratings.
+ */
+function StoreReviews({ storeId }: { storeId: string }) {
+  const { t, locale } = useApp();
+  const reviews = useResource(
+    `store-reviews|${storeId}`,
+    () =>
+      getApiClient().operations.listStoreReviews({
+        path: { id: storeId },
+        query: { limit: 10 },
+      }),
+    locale,
+  );
+  return (
+    <View style={styles.reviewsWrap}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        {t('mobile.reviewsTitle')}
+      </Text>
+      {reviews.state.status === 'loading' ? <LoadingState /> : null}
+      {reviews.state.status === 'error' ? (
+        <ErrorState
+          title={t('mobile.reviewsError')}
+          error={reviews.state.error}
+          onRetry={reviews.reload}
+        />
+      ) : null}
+      {reviews.state.status === 'ready' && reviews.state.data.items.length === 0 ? (
+        <Text style={styles.line}>{t('mobile.noReviews')}</Text>
+      ) : null}
+      {reviews.state.status === 'ready'
+        ? reviews.state.data.items.map((review) => (
+            <View key={review.id} style={styles.reviewCard}>
+              <Text
+                style={styles.reviewStars}
+                accessibilityLabel={t('mobile.ratingOnly', { rating: review.storeRating })}
+              >
+                {'★'.repeat(review.storeRating)}
+                {'☆'.repeat(Math.max(0, 5 - review.storeRating))}
+              </Text>
+              {review.comment !== null ? <Text style={styles.line}>{review.comment}</Text> : null}
+              <Text style={styles.reviewMeta}>
+                {t('mobile.reviewBy', {
+                  name: review.customerDisplayName,
+                  date: review.createdAt.slice(0, 10),
+                })}
+              </Text>
+            </View>
+          ))
+        : null}
+    </View>
   );
 }
 
@@ -443,4 +501,15 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   offerTitle: { fontSize: 16, fontWeight: '700', color: theme.ink },
+  reviewsWrap: { gap: 10 },
+  reviewCard: {
+    backgroundColor: theme.card,
+    borderColor: theme.border,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 4,
+  },
+  reviewStars: { fontSize: 16, color: theme.orange },
+  reviewMeta: { fontSize: 13, color: theme.muted },
 });

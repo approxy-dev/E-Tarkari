@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
+import { PackageTimelineCard } from '../../../src/components/commerce-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
 import {
   CancelPanel,
@@ -345,6 +346,8 @@ export default function OrderDetailScreen() {
         </Text>
       ) : null}
       {active ? <InfoBanner message={t('web.checkout.deliveryCodeUnavailable')} /> : null}
+
+      <PackageTimelineCard status={order.status} />
 
       <Timeline order={order} />
 

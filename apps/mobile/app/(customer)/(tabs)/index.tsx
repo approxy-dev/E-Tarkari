@@ -1,21 +1,24 @@
 import { useRouter, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { BannerCarousel } from '../../../src/components/banner-carousel';
+import { FeedProductCard, FeedSkeleton, FlashDealCard } from '../../../src/components/commerce-ui';
 import {
+  Badge,
   EmptyState,
   ErrorState,
-  LoadingState,
+  Notice,
   RemoteImage,
   SectionTitle,
-  StoreCard,
 } from '../../../src/components/discovery-ui';
 import { LocationBar } from '../../../src/components/location-bar';
 import { SavedDataNote } from '../../../src/components/offline-banner';
@@ -23,7 +26,19 @@ import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
-import { buildStoresQuery, localizedName, type BannerRoute } from '../../../src/lib/discovery';
+import {
+  formatDistanceValue,
+  localizedName,
+  type BannerRoute,
+  type PublicBanner,
+} from '../../../src/lib/discovery';
+import {
+  countdownLabel,
+  earliestDealEnd,
+  KATHMANDU_PIN,
+  liveFlashDeals,
+  type SearchSuggestions,
+} from '../../../src/lib/redesign';
 import {
   categoryColumns,
   contentInnerWidth,
@@ -34,18 +49,17 @@ import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
 
 /**
- * Customer home (T10.03): location bar, banners, categories,
- * nearby stores — same sections/order as web home (T8.03). Each
- * section carries its own loading/empty/error+retry state so one
- * failing section never blanks the screen; pull-to-refresh
- * refetches all three.
+ * Customer home feed (redesign Phase E, design c1): green header
+ * with location + product search (synonym suggestions —
+ * golbheda/aalu/pyaj), banners, category grid, flash deals with a
+ * live countdown, nearby Kathmandu stores and Just For You, all
+ * from `GET /home/feed`. Skeleton/empty/error/offline states per
+ * section; pull-to-refresh refetches the feed.
  */
 export default function CustomerHomeScreen() {
   const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
   const { location } = useCustomer();
   const router = useRouter();
-  // Category tiles: exact widths for the current window (the old
-  // 31% tiles + gaps wrapped to two columns below ~390pt).
   const { width: windowWidth } = useWindowDimensions();
   const categoryInner = contentInnerWidth(windowWidth);
   const categoryTileWidth = gridTileWidth(
@@ -53,41 +67,56 @@ export default function CustomerHomeScreen() {
     categoryColumns(categoryInner),
     CATEGORY_GRID_GAP,
   );
+  const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
+  const [query, setQuery] = useState('');
+  const [suggestions, setSuggestions] = useState<SearchSuggestions | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const banners = useResource(
-    'banners',
-    () => getApiClient().operations.listPublicBanners(),
-    locale,
-    {
-      cacheKey: 'banners',
-    },
-  );
-  const categories = useResource(
-    'categories',
-    () => getApiClient().operations.getCategoryTree(),
-    locale,
-    { cacheKey: 'categories' },
-  );
-  const pinKey =
-    location === null
-      ? 'nopin'
-      : `${location.latitude.toFixed(5)},${location.longitude.toFixed(5)}`;
-  const stores = useResource(
-    `home-stores|${pinKey}`,
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Debounced synonym suggestions; a stale response never wins.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setSuggestions(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      getApiClient()
+        .operations.getSearchSuggestions({ query: { q } })
+        .then((result) => {
+          if (!cancelled) setSuggestions(result);
+        })
+        .catch(() => {
+          if (!cancelled) setSuggestions(null);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const pin = location ?? KATHMANDU_PIN;
+  const pinKey = `${pin.latitude.toFixed(5)},${pin.longitude.toFixed(5)}`;
+  const feed = useResource(
+    `home-feed|${pinKey}`,
     () =>
-      getApiClient().operations.listStores({
-        query: buildStoresQuery({ location, limit: 10 }),
+      getApiClient().operations.getHomeFeed({
+        query: {
+          latitude: pin.latitude,
+          longitude: pin.longitude,
+          district: 'Kathmandu',
+          audience: 'all',
+        },
       }),
     locale,
-    { cacheKey: `home-stores|${pinKey}` },
+    { cacheKey: `home-feed|${pinKey}` },
   );
-
-  const refreshing = banners.refreshing || categories.refreshing || stores.refreshing;
-  const refreshAll = () => {
-    banners.refresh();
-    categories.refresh();
-    stores.refresh();
-  };
 
   const openBannerRoute = (
     route: Exclude<BannerRoute, { kind: 'none' } | { kind: 'external' }>,
@@ -103,153 +132,286 @@ export default function CustomerHomeScreen() {
         router.push(`/(customer)/offer/${route.offerId}` as Href);
         break;
       case 'category':
-        router.push({
-          pathname: '/(customer)/(tabs)/stores',
-          params: { category: route.categoryId },
-        } as Href);
+        router.push(`/(customer)/catalog?category=${route.categoryId}` as Href);
         break;
     }
   };
+
+  const submitSearch = () => {
+    const q = query.trim();
+    if (q === '') return;
+    setSuggestions(null);
+    router.push(`/(customer)/catalog?q=${encodeURIComponent(q)}` as Href);
+  };
+
+  const data = feed.state.status === 'ready' ? feed.state.data : null;
+  const deals = data === null ? [] : liveFlashDeals(data.flashDeals, nowMs);
+  const dealEnd = earliestDealEnd(deals, nowMs);
+  const countdown = dealEnd === null ? null : countdownLabel(dealEnd, nowMs);
+  const banners: PublicBanner[] =
+    data?.banners
+      .filter((banner) => banner.placement === 'home_top')
+      .map((banner, index) => ({
+        id: banner.id,
+        imageUrl: banner.imageUrl,
+        linkTarget: banner.linkTarget,
+        linkType: (['none', 'product', 'category', 'store', 'offer', 'url'].includes(
+          banner.linkType,
+        )
+          ? banner.linkType
+          : 'none') as PublicBanner['linkType'],
+        sortOrder: index,
+        titleEn: banner.titleEn,
+        titleNe: banner.titleNe,
+      })) ?? [];
 
   return (
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.body}
+      keyboardShouldPersistTaps="handled"
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refreshAll} tintColor={theme.primary} />
+        <RefreshControl
+          refreshing={feed.refreshing}
+          onRefresh={feed.refresh}
+          tintColor={theme.primary}
+        />
       }
     >
-      {user !== null ? (
-        <Text style={styles.greeting} accessibilityRole="header">
-          {t('web.account.welcome', { name: user.fullName })}
+      <View style={styles.headerCard}>
+        {user !== null ? (
+          <Text style={styles.greeting}>{t('web.account.welcome', { name: user.fullName })}</Text>
+        ) : null}
+        <Text style={styles.hero} accessibilityRole="header">
+          {t('web.home.heroHeadline')}
         </Text>
-      ) : null}
-      <Text style={styles.hero}>{t('web.home.heroTitle')}</Text>
-      <Text style={styles.heroSub}>{t('web.home.heroSubtitle')}</Text>
+        <Text style={styles.heroSub}>{t('web.home.heroBody')}</Text>
+        <LocationBar onPress={() => router.push('/(customer)/location' as Href)} />
+        <TextInput
+          accessibilityLabel={t('web.catalog.searchLabel')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChangeText={setQuery}
+          onSubmitEditing={submitSearch}
+          placeholder={t('mobile.feedSearchPlaceholder')}
+          placeholderTextColor={theme.muted}
+          returnKeyType="search"
+          style={styles.searchInput}
+          value={query}
+        />
+        {suggestions !== null && suggestions.suggestions.length > 0 ? (
+          <View style={styles.suggestions}>
+            <Text style={styles.suggestionsTitle}>{t('mobile.searchSuggestions')}</Text>
+            {suggestions.suggestions.slice(0, 6).map((suggestion) => {
+              const name = localizedName(suggestion.nameEn, suggestion.nameNe, locale);
+              return (
+                <Pressable
+                  key={suggestion.productId}
+                  accessibilityRole="button"
+                  accessibilityLabel={name}
+                  onPress={() => {
+                    setSuggestions(null);
+                    router.push(`/(customer)/product/${suggestion.productId}` as Href);
+                  }}
+                  style={styles.suggestionRow}
+                >
+                  <Text style={styles.suggestionText}>{name}</Text>
+                  <Text style={styles.suggestionMeta}>
+                    {locale === 'ne' ? suggestion.nameEn : suggestion.nameNe}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
 
       {existingAccountNotice ? (
-        <View style={styles.notice}>
+        <View style={styles.noticeCard}>
           <Text style={styles.noticeText}>
             {t('mobile.existingAccountNotice', { role: t('mobile.roleCustomerShort') })}
           </Text>
           <SecondaryButton label={t('common.confirm')} onPress={clearExistingAccountNotice} />
         </View>
       ) : null}
+      <Notice notice={notice} />
+      {feed.state.status === 'ready' && feed.state.fromCache ? <SavedDataNote /> : null}
 
-      <LocationBar onPress={() => router.push('/(customer)/location' as Href)} />
-      {(banners.state.status === 'ready' && banners.state.fromCache) ||
-      (categories.state.status === 'ready' && categories.state.fromCache) ||
-      (stores.state.status === 'ready' && stores.state.fromCache) ? (
-        <SavedDataNote />
-      ) : null}
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('web.home.searchLabel')}
-        onPress={() => router.push('/(customer)/(tabs)/stores' as Href)}
-        style={styles.searchBar}
-      >
-        <Text style={styles.searchPlaceholder}>{t('web.home.searchPlaceholder')}</Text>
-      </Pressable>
-
-      {banners.state.status === 'loading' ? <LoadingState /> : null}
-      {banners.state.status === 'error' ? (
+      {feed.state.status === 'loading' ? <FeedSkeleton /> : null}
+      {feed.state.status === 'error' ? (
         <ErrorState
-          title={t('web.home.bannersError')}
-          error={banners.state.error}
-          onRetry={banners.reload}
+          title={t('web.home.feedError')}
+          error={feed.state.error}
+          onRetry={feed.reload}
         />
       ) : null}
-      {banners.state.status === 'ready' && banners.state.data.length > 0 ? (
-        <BannerCarousel banners={banners.state.data} onRoute={openBannerRoute} />
-      ) : null}
 
-      <SectionTitle title={t('web.home.categoriesTitle')} />
-      {categories.state.status === 'loading' ? <LoadingState /> : null}
-      {categories.state.status === 'error' ? (
-        <ErrorState
-          title={t('web.home.categoriesError')}
-          error={categories.state.error}
-          onRetry={categories.reload}
-        />
-      ) : null}
-      {categories.state.status === 'ready' && categories.state.data.length === 0 ? (
-        <EmptyState title={t('web.home.categoriesEmpty')} />
-      ) : null}
-      {categories.state.status === 'ready' && categories.state.data.length > 0 ? (
-        <View style={styles.categoryGrid}>
-          {categories.state.data.map((category) => {
-            const name = localizedName(category.nameEn, category.nameNe, locale);
-            return (
+      {data !== null ? (
+        <>
+          {banners.length > 0 ? (
+            <BannerCarousel banners={banners} onRoute={openBannerRoute} />
+          ) : null}
+
+          <SectionTitle
+            title={t('web.home.shopByCategory')}
+            action={
               <Pressable
-                key={category.id}
                 accessibilityRole="button"
-                accessibilityLabel={t('mobile.categoryStores', { name })}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(customer)/(tabs)/stores',
-                    params: { category: category.id },
-                  } as Href)
-                }
-                style={({ pressed }) => [
-                  styles.categoryTile,
-                  { width: categoryTileWidth },
-                  pressed && styles.tilePressed,
-                ]}
+                accessibilityLabel={t('web.nav.allCategories')}
+                onPress={() => router.push('/(customer)/categories' as Href)}
+                style={styles.seeAll}
               >
-                <RemoteImage
-                  url={category.imageUrl}
-                  fallbackText={name}
-                  style={styles.categoryImage}
-                />
-                <Text style={styles.categoryName} numberOfLines={2}>
-                  {name}
-                </Text>
+                <Text style={styles.seeAllText}>{t('web.home.seeAll')}</Text>
               </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+            }
+          />
+          {data.categories.length === 0 ? (
+            <EmptyState title={t('web.home.categoriesEmpty')} />
+          ) : (
+            <View style={styles.categoryGrid}>
+              {data.categories.map((category) => {
+                const name = localizedName(category.nameEn, category.nameNe, locale);
+                return (
+                  <Pressable
+                    key={category.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('mobile.categoryStores', { name })}
+                    onPress={() =>
+                      router.push(`/(customer)/catalog?category=${category.id}` as Href)
+                    }
+                    style={({ pressed }) => [
+                      styles.categoryTile,
+                      { width: categoryTileWidth },
+                      pressed && styles.tilePressed,
+                    ]}
+                  >
+                    <RemoteImage
+                      url={category.imageUrl}
+                      fallbackText={name}
+                      style={styles.categoryImage}
+                    />
+                    <Text style={styles.categoryName} numberOfLines={2}>
+                      {name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
-      <SectionTitle
-        title={location === null ? t('web.home.topRatedTitle') : t('web.home.nearbyTitle')}
-        action={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('web.home.seeAllStores')}
-            onPress={() => router.push('/(customer)/(tabs)/stores' as Href)}
-            style={styles.seeAll}
-          >
-            <Text style={styles.seeAllText}>{t('web.home.seeAllStores')}</Text>
-          </Pressable>
-        }
-      />
-      {stores.state.status === 'loading' ? <LoadingState label={t('web.stores.loading')} /> : null}
-      {stores.state.status === 'error' ? (
-        <ErrorState
-          title={t('web.stores.errorTitle')}
-          error={stores.state.error}
-          onRetry={stores.reload}
-        />
-      ) : null}
-      {stores.state.status === 'ready' && stores.state.data.items.length === 0 ? (
-        <EmptyState
-          title={t('web.stores.emptyTitle')}
-          body={location === null ? t('web.stores.emptyNoStores') : t('web.stores.emptyNearPin')}
-          actionLabel={t('web.stores.browseAllStores')}
-          onAction={() => router.push('/(customer)/(tabs)/stores' as Href)}
-        />
-      ) : null}
-      {stores.state.status === 'ready'
-        ? stores.state.data.items.map((store) => (
-            <StoreCard
-              key={store.id}
-              store={store}
-              hasPin={location !== null}
-              onPress={() => router.push(`/(customer)/store/${store.id}` as Href)}
+          {deals.length > 0 ? (
+            <>
+              <View style={styles.flashHeader}>
+                <Text style={styles.flashTitle} accessibilityRole="header">
+                  {t('web.home.flashDealsTitle')}
+                </Text>
+                {countdown !== null ? (
+                  <Badge label={t('mobile.flashEndsIn', { time: countdown })} tone="orange" />
+                ) : null}
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.flashRow}
+              >
+                {deals.map((deal) => (
+                  <FlashDealCard
+                    key={deal.dealId}
+                    deal={deal}
+                    onPress={() => router.push(`/(customer)/product/${deal.productId}` as Href)}
+                    onNotice={(message, isError) => setNotice({ message, isError })}
+                  />
+                ))}
+              </ScrollView>
+            </>
+          ) : null}
+
+          <SectionTitle
+            title={t('web.home.storesNearYou')}
+            action={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('web.home.seeAllStores')}
+                onPress={() => router.push('/(customer)/(tabs)/stores' as Href)}
+                style={styles.seeAll}
+              >
+                <Text style={styles.seeAllText}>{t('web.home.seeAll')}</Text>
+              </Pressable>
+            }
+          />
+          {data.nearbyStores.length === 0 ? (
+            <EmptyState
+              title={t('web.stores.emptyTitle')}
+              body={t('web.stores.emptyNearPin')}
+              actionLabel={t('web.stores.browseAllStores')}
+              onAction={() => router.push('/(customer)/(tabs)/stores' as Href)}
             />
-          ))
-        : null}
+          ) : (
+            data.nearbyStores.map((store) => {
+              const name = localizedName(store.nameEn, store.nameNe, locale);
+              return (
+                <Pressable
+                  key={store.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('mobile.viewStoreNamed', { name })}
+                  onPress={() => router.push(`/(customer)/store/${store.id}` as Href)}
+                  style={({ pressed }) => [styles.storeCard, pressed && styles.tilePressed]}
+                >
+                  <RemoteImage url={store.logoUrl} fallbackText={name} style={styles.storeLogo} />
+                  <View style={styles.storeBody}>
+                    <View style={styles.storeTitleRow}>
+                      <Text style={styles.storeName} numberOfLines={1}>
+                        {name}
+                      </Text>
+                      <Badge
+                        label={store.isOpen ? t('mobile.openStore') : t('mobile.closedStore')}
+                        tone={store.isOpen ? 'green' : 'muted'}
+                      />
+                    </View>
+                    <Text style={styles.storeMeta} numberOfLines={1}>
+                      {t('mobile.ratingOnly', { rating: Number(store.ratingAvg).toFixed(1) })}
+                      {store.distanceM !== null
+                        ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(store.distanceM, locale, t) })}`
+                        : ''}
+                    </Text>
+                    <Text style={styles.storeMeta} numberOfLines={1}>
+                      {locale === 'ne' && store.addressTextNe !== null
+                        ? store.addressTextNe
+                        : store.addressText}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })
+          )}
+
+          <SectionTitle title={t('web.home.justForYou')} />
+          {data.justForYou.length === 0 ? (
+            <EmptyState
+              title={t('web.catalog.emptyTitle')}
+              body={t('web.catalog.emptyMatchBody')}
+            />
+          ) : (
+            <View style={styles.productGrid}>
+              {data.justForYou.map((product) => (
+                <View key={`${product.storeId}-${product.variantId}`} style={styles.productCell}>
+                  <FeedProductCard
+                    product={product}
+                    onPress={() => router.push(`/(customer)/product/${product.productId}` as Href)}
+                    onNotice={(message, isError) => setNotice({ message, isError })}
+                  />
+                </View>
+              ))}
+            </View>
+          )}
+
+          <View style={styles.trustCard}>
+            <Text style={styles.trustText}>{t('web.home.trustCod')}</Text>
+            <Text style={styles.trustText}>{t('web.home.trustSameDay')}</Text>
+            <Text style={styles.trustText}>{t('web.home.trustFresh')}</Text>
+          </View>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
@@ -257,35 +419,57 @@ export default function CustomerHomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
   body: {
-    padding: 20,
+    padding: 16,
     gap: 16,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  greeting: { fontSize: 17, fontWeight: '600', color: theme.primary },
-  hero: { fontSize: 28, fontWeight: '700', color: theme.ink },
-  heroSub: { fontSize: 16, lineHeight: 23, color: theme.muted },
-  notice: {
+  headerCard: {
+    backgroundColor: theme.primary,
+    borderRadius: 20,
+    padding: 18,
+    gap: 12,
+  },
+  greeting: { fontSize: 15, fontWeight: '600', color: theme.lime },
+  hero: { fontSize: 25, lineHeight: 31, fontWeight: '800', color: theme.onPrimary },
+  heroSub: { fontSize: 15, lineHeight: 21, color: theme.onPrimary },
+  searchInput: {
+    minHeight: TOUCH_TARGET + 4,
+    borderRadius: 13,
+    backgroundColor: theme.card,
+    color: theme.ink,
+    fontSize: 16,
+    paddingHorizontal: 16,
+  },
+  suggestions: { backgroundColor: theme.card, borderRadius: 13, padding: 8, gap: 2 },
+  suggestionsTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: theme.muted,
+    paddingHorizontal: 10,
+    paddingTop: 6,
+  },
+  suggestionRow: {
+    minHeight: TOUCH_TARGET,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  suggestionText: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  suggestionMeta: { fontSize: 12.5, color: theme.muted },
+  noticeCard: {
     backgroundColor: theme.card,
     borderColor: theme.fresh,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     gap: 10,
   },
   noticeText: { fontSize: 15, lineHeight: 21, color: theme.ink },
-  searchBar: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: theme.border,
-    backgroundColor: theme.card,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-  },
-  searchPlaceholder: { fontSize: 16, color: theme.muted },
+  seeAll: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 8 },
+  seeAllText: { fontSize: 15, fontWeight: '700', color: theme.primary },
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: CATEGORY_GRID_GAP },
   categoryTile: {
     minHeight: 104,
@@ -297,9 +481,50 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
   },
-  tilePressed: { backgroundColor: theme.cream },
+  tilePressed: { opacity: 0.85 },
   categoryImage: { width: 52, height: 52, borderRadius: 26 },
   categoryName: { fontSize: 14, fontWeight: '600', color: theme.ink, textAlign: 'center' },
-  seeAll: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 8 },
-  seeAllText: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  flashHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: theme.orangeSoft,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  flashTitle: { fontSize: 19, fontWeight: '800', color: theme.orangeText },
+  flashRow: { gap: 12, paddingRight: 4 },
+  storeCard: {
+    flexDirection: 'row',
+    gap: 12,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 14,
+    alignItems: 'center',
+  },
+  storeLogo: { width: 56, height: 56, borderRadius: 14 },
+  storeBody: { flex: 1, gap: 3 },
+  storeTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  storeName: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.ink },
+  storeMeta: { fontSize: 13, color: theme.muted },
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  productCell: { flexBasis: '47%', flexGrow: 1, maxWidth: 320 },
+  trustCard: {
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 16,
+    gap: 6,
+  },
+  trustText: { fontSize: 14, fontWeight: '600', color: theme.primary },
 });

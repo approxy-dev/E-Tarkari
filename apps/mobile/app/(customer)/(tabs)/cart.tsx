@@ -2,9 +2,11 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, CardTitle, CartLineRow, MoneyRow } from '../../../src/components/checkout-ui';
+import { FreeDeliveryBar } from '../../../src/components/commerce-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import { SavedDataNote } from '../../../src/components/offline-banner';
 import { InfoBanner, PrimaryButton, SecondaryButton } from '../../../src/components/ui';
+import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import {
   nonEmptyCarts,
@@ -14,10 +16,11 @@ import {
   type CartListItem,
 } from '../../../src/lib/checkout';
 import { useCustomer } from '../../../src/lib/customer-provider';
-import { formatCardMoney, localizedName } from '../../../src/lib/discovery';
+import { buildStoresQuery, formatCardMoney, localizedName } from '../../../src/lib/discovery';
 import { renderApiError } from '../../../src/lib/errors';
 import { formatCount } from '../../../src/lib/orders';
 import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
+import { useResource } from '../../../src/lib/use-resource';
 
 /**
  * Cart tab (T10.04): per-store carts in API order, line steppers
@@ -41,6 +44,7 @@ export default function CartScreen() {
     dismissCartSyncConflicts,
     acknowledgedPrices,
     acknowledgePrices,
+    location,
   } = useCustomer();
   const [refreshing, setRefreshing] = useState(false);
   const [busyLineId, setBusyLineId] = useState<string | null>(null);
@@ -48,6 +52,21 @@ export default function CartScreen() {
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
 
   const usable = nonEmptyCarts(carts);
+  // Free-delivery thresholds live on the store list, not the cart
+  // summary; a failed read simply hides the progress bar.
+  const stores = useResource(
+    'cart-stores',
+    () =>
+      getApiClient().operations.listStores({
+        query: buildStoresQuery({ location, limit: 50 }),
+      }),
+    locale,
+  );
+  const thresholdByStore = new Map(
+    stores.state.status === 'ready'
+      ? stores.state.data.items.map((store) => [store.id, store.freeDeliveryAbove])
+      : [],
+  );
 
   const refresh = async () => {
     setRefreshing(true);
@@ -175,13 +194,16 @@ export default function CartScreen() {
           onAction={() => router.push('/(customer)/(tabs)/stores' as Href)}
         />
       ) : (
-        usable.map((cart) => {
+        usable.map((cart, cartIndex) => {
           const storeName = localizedName(cart.store.nameEn, cart.store.nameNe, locale);
           const pricePending = priceChangePending(cart, acknowledgedPrices);
           const changed = priceChangedLines(cart);
           const storeUnavailable = cart.store.status !== 'approved';
           return (
             <View key={cart.storeId} style={styles.cartBlock}>
+              <Text style={styles.packageLabel}>
+                {t('web.cart.packageOf', { index: cartIndex + 1, total: usable.length })}
+              </Text>
               <View style={styles.storeRow}>
                 <Text style={styles.storeName} accessibilityRole="header">
                   {storeName}
@@ -235,6 +257,10 @@ export default function CartScreen() {
               ) : null}
 
               <Card>
+                <FreeDeliveryBar
+                  subtotal={cart.subtotal}
+                  threshold={thresholdByStore.get(cart.storeId) ?? null}
+                />
                 <MoneyRow
                   label={t('order.subtotal')}
                   value={formatCardMoney(cart.subtotal, locale)}
@@ -297,4 +323,5 @@ const styles = StyleSheet.create({
   storeName: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.ink },
   storeMeta: { fontSize: 14, color: theme.muted },
   note: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  packageLabel: { fontSize: 13, fontWeight: '800', color: theme.orangeText },
 });
