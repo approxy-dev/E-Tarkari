@@ -24,9 +24,9 @@ export default function CustomerTabsLayout() {
         tabBarStyle: {
           backgroundColor: theme.card,
           borderTopColor: theme.border,
-          height: 64,
+          height: 80,
           paddingTop: 6,
-          paddingBottom: 8,
+          paddingBottom: 14,
         },
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.muted,
