@@ -16352,12 +16352,18 @@
             "description": "Home longitude."
           },
           "citizenshipNumberMasked": {
-            "type": "string",
-            "description": "Citizenship number, masked to the last four: `****1234`. Never the full number."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Citizenship number, masked to the last four: `****1234`. Never the full number. Null when the stored ciphertext cannot be decrypted (legacy seed/lost key) — never a 500."
           },
           "licenseNumberMasked": {
-            "type": "string",
-            "description": "License number, masked to the last four: `****1234`. Never the full number."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "License number, masked to the last four: `****1234`. Never the full number. Null when undecryptable, as above."
           },
           "licenseExpiry": {
             "type": "string",

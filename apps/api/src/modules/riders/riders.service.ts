@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { ValidationFieldError } from '@etarkari/shared/constants';
 import { RIDER_DOC_TYPES, type RiderDocType } from '@etarkari/shared/enums';
 // Value imports: injected classes, decorator metadata (ADR 0002).
@@ -130,6 +130,9 @@ const LICENSE_PURPOSE = 'riders.license_no_enc';
 
 @Injectable()
 export class RidersService {
+  private readonly logger = new Logger('Riders');
+  private readonly warnedUndecryptable = new Set<string>();
+
   constructor(
     private readonly db: DbService,
     private readonly repo: RidersRepository,
@@ -615,18 +618,40 @@ export class RidersService {
     if (dup.vehicle) throw new AppError('VEHICLE_NUMBER_TAKEN');
   }
 
+  /**
+   * Masked last-4, or null when the ciphertext cannot be decrypted
+   * (legacy seeded dummy bytes, a lost key version). Bad ciphertext
+   * must never 500 the rider's own profile — the admin-KYC
+   * masked-null precedent. Warns once per rider+column, naming
+   * neither bytes nor numbers.
+   */
+  private maskedOrNull(riderId: string, purpose: string, payload: Buffer): string | null {
+    try {
+      return maskIdentityNumber(this.encryption.decrypt(purpose, payload));
+    } catch {
+      const key = `${riderId}:${purpose}`;
+      if (!this.warnedUndecryptable.has(key)) {
+        this.warnedUndecryptable.add(key);
+        this.logger.warn(
+          `rider ${riderId}: ${purpose} cannot be decrypted; answering masked number as null`,
+        );
+      }
+      return null;
+    }
+  }
+
   private toProfile(row: RiderRow, documents: RiderDocumentRow[]): RiderProfile {
     return {
       id: row.id,
       addressText: row.address_text,
       latitude: row.latitude,
       longitude: row.longitude,
-      citizenshipNumberMasked: maskIdentityNumber(
-        this.encryption.decrypt(CITIZENSHIP_PURPOSE, row.citizenship_no_enc),
+      citizenshipNumberMasked: this.maskedOrNull(
+        row.id,
+        CITIZENSHIP_PURPOSE,
+        row.citizenship_no_enc,
       ),
-      licenseNumberMasked: maskIdentityNumber(
-        this.encryption.decrypt(LICENSE_PURPOSE, row.license_no_enc),
-      ),
+      licenseNumberMasked: this.maskedOrNull(row.id, LICENSE_PURPOSE, row.license_no_enc),
       licenseExpiry: row.license_expiry,
       vehicleType: row.vehicle_type,
       vehicleNumber: row.vehicle_number,

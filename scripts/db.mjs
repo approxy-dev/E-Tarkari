@@ -489,6 +489,24 @@ function seed({ database = cfg.database } = {}) {
     step(`seeding ${file}`);
     runSqlFile(path.join(root, 'db', 'seeds', file), { asOwner: true, database });
   }
+  // Demo rider KYC numbers are encrypted with the API's keyring
+  // (scripts/seed-rider-kyc.mjs) so seeded riders decrypt like real
+  // ones; dummy bytes in the SQL are only placeholders until here.
+  step('encrypting demo rider KYC numbers');
+  const kycEnv = { ...process.env };
+  const apiEnv = path.join(root, 'apps/api/.env');
+  if (existsSync(apiEnv)) {
+    for (const line of readFileSync(apiEnv, 'utf8').split(/\r?\n/)) {
+      const match = /^\s*(ENCRYPTION_KEY|ENCRYPTION_KEY_VERSION|HMAC_KEY)\s*=\s*(.*)$/.exec(line);
+      if (match && kycEnv[match[1]] === undefined) kycEnv[match[1]] = match[2].trim();
+    }
+  }
+  const kyc = spawnSync(process.execPath, [path.join(root, 'scripts/seed-rider-kyc.mjs')], {
+    encoding: 'utf8',
+    env: kycEnv,
+  });
+  if (kyc.status !== 0) fail(`seed-rider-kyc failed: ${(kyc.stderr ?? '').trim()}`);
+  psql(['-c', kyc.stdout], { asOwner: true, database });
   console.log(`\n${c.green('✔')} seeds loaded`);
 }
 

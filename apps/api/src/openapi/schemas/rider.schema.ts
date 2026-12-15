@@ -148,12 +148,16 @@ export const RiderProfileSchema = registry.register(
       longitude: z.number().describe('Home longitude.'),
       citizenshipNumberMasked: z
         .string()
+        .nullable()
         .describe(
-          'Citizenship number, masked to the last four: `****1234`. Never the full number.',
+          'Citizenship number, masked to the last four: `****1234`. Never the full number. Null when the stored ciphertext cannot be decrypted (legacy seed/lost key) — never a 500.',
         ),
       licenseNumberMasked: z
         .string()
-        .describe('License number, masked to the last four: `****1234`. Never the full number.'),
+        .nullable()
+        .describe(
+          'License number, masked to the last four: `****1234`. Never the full number. Null when undecryptable, as above.',
+        ),
       licenseExpiry: z.string().describe('License expiry date, `YYYY-MM-DD`.'),
       vehicleType: z.enum(VEHICLE_TYPES),
       vehicleNumber: z.string().describe('Canonical compact vehicle number.'),

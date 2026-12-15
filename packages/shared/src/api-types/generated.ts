@@ -7370,9 +7370,9 @@ export interface components {
     RiderProfile: {
       addressText: string;
       /**
-       * Citizenship number, masked to the last four: `****1234`. Never the full number.
+       * Citizenship number, masked to the last four: `****1234`. Never the full number. Null when the stored ciphertext cannot be decrypted (legacy seed/lost key) — never a 500.
        */
-      citizenshipNumberMasked: string;
+      citizenshipNumberMasked: string | null;
       /**
        * ISO 8601 timestamp.
        */
@@ -7402,9 +7402,9 @@ export interface components {
        */
       licenseExpiry: string;
       /**
-       * License number, masked to the last four: `****1234`. Never the full number.
+       * License number, masked to the last four: `****1234`. Never the full number. Null when undecryptable, as above.
        */
-      licenseNumberMasked: string;
+      licenseNumberMasked: string | null;
       /**
        * Home longitude.
        */

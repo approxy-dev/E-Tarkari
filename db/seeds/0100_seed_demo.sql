@@ -84,7 +84,8 @@ INSERT INTO addresses(id, user_id, label, recipient_name, recipient_phone, addre
    'Koteshwor Chowk', 'Near Koteshwor Chowk', 'Kathmandu', 'Kathmandu Metropolitan City', 32, 'Koteshwor',
    ST_SetSRID(ST_MakePoint(85.3480, 27.6790), 4326)::geography, true);
 
--- riders (KYC numbers are dummy bytes here; real values are AES-GCM encrypted by the API)
+-- riders (KYC ciphertext here is a placeholder; db:seed overwrites it with
+-- real AES-GCM ciphertext via scripts/seed-rider-kyc.mjs — overnight fix 2)
 INSERT INTO riders(id, user_id, address_text, home_location, citizenship_no_enc, citizenship_no_hash, license_no_enc, license_no_hash,
                    license_expiry, vehicle_type, vehicle_number, kyc_status, status, current_location, location_updated_at, rider_commission_rate, per_delivery_bonus) VALUES
   ('00000000-0000-4000-8000-000000000121', '00000000-0000-4000-8000-000000000021', 'Thamel, Kathmandu-26', ST_SetSRID(ST_MakePoint(85.3123, 27.7154), 4326)::geography,

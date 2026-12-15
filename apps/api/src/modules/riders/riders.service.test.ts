@@ -96,6 +96,7 @@ function build(
     uploadError?: Error;
     activeDelivery?: boolean;
     historyAppended?: boolean;
+    decryptThrows?: boolean;
   } = {},
 ): Fakes {
   const existing = options.existing === undefined ? null : options.existing;
@@ -151,9 +152,10 @@ function build(
   };
   const encryption = {
     encrypt: vi.fn((purpose: string, plaintext: string) => Buffer.from(`${purpose}:${plaintext}`)),
-    decrypt: vi.fn((purpose: string, payload: Buffer) =>
-      payload.toString().slice(purpose.length + 1),
-    ),
+    decrypt: vi.fn((purpose: string, payload: Buffer) => {
+      if (options.decryptThrows) throw new Error('Decryption failed');
+      return payload.toString().slice(purpose.length + 1);
+    }),
   };
   const config = { requireSecret: vi.fn(() => HMAC_KEY) };
   const uploads = {
@@ -523,5 +525,14 @@ describe('RidersService (T6.01)', () => {
       existing: riderRow({ kyc_status: 'expired', status: 'offline' }),
     });
     expect(await codeOf(expiredIdle.service.recordLocation(RIDER_USER, pin))).toBe('KYC_REQUIRED');
+  });
+});
+
+describe('undecryptable KYC ciphertext (overnight fix 2)', () => {
+  it('answers masked nulls instead of 500ing the rider profile', async () => {
+    const { service } = build({ existing: riderRow(), decryptThrows: true });
+    const profile = await service.getMine(RIDER_USER);
+    expect(profile.citizenshipNumberMasked).toBeNull();
+    expect(profile.licenseNumberMasked).toBeNull();
   });
 });
