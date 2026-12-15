@@ -66,7 +66,7 @@ export function AuthShell({
             <a
               key={link.document}
               href={link.url}
-              className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="inline-flex min-h-10 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t(`web.legal.${link.document}.title`)}
             </a>
@@ -103,10 +103,10 @@ export const inputClassName =
   'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600 disabled:opacity-60';
 
 export const primaryButtonClassName =
-  'w-full rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const secondaryButtonClassName =
-  'rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60';
 
 export function Field({
   id,

@@ -753,7 +753,7 @@ function ProductBatches({
                       <button
                         type="button"
                         disabled={busy}
-                        className="text-sm font-medium text-brand-800 underline"
+                        className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                         onClick={() => setEditing(batch)}
                       >
                         {t('console.inventory.batches.editBatch')}
@@ -761,7 +761,7 @@ function ProductBatches({
                       <button
                         type="button"
                         disabled={busy}
-                        className="text-sm font-medium text-danger-700 underline"
+                        className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
                         onClick={() => setConfirmDiscardId(batch.id)}
                       >
                         {t('console.inventory.batches.discardBatch')}
@@ -786,7 +786,7 @@ function ProductBatches({
                     <button
                       type="button"
                       disabled={busy}
-                      className="font-medium underline"
+                      className="inline-flex min-h-10 items-center px-1 font-medium underline"
                       onClick={() => setConfirmDiscardId(null)}
                     >
                       {t('console.inventory.batches.cancel')}
@@ -1220,7 +1220,7 @@ function InventoryInner({
                           <button
                             type="button"
                             aria-expanded={expandedBatchesId === item.productId}
-                            className="text-sm font-medium text-brand-800 underline"
+                            className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                             onClick={() =>
                               setExpandedBatchesId((current) =>
                                 current === item.productId ? null : item.productId,
@@ -1233,7 +1233,7 @@ function InventoryInner({
                             <>
                               <button
                                 type="button"
-                                className="text-sm font-medium text-brand-800 underline"
+                                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                                 onClick={() => {
                                   setMovementFor(item.productId);
                                   setReceivingFor(null);
@@ -1244,7 +1244,7 @@ function InventoryInner({
                               </button>
                               <button
                                 type="button"
-                                className="text-sm font-medium text-brand-800 underline"
+                                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                                 onClick={() => {
                                   setReceivingFor(item.productId);
                                   setMovementFor(null);
@@ -1255,7 +1255,7 @@ function InventoryInner({
                               </button>
                               <button
                                 type="button"
-                                className="text-sm font-medium text-brand-800 underline"
+                                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                                 onClick={() => {
                                   setThresholdFor(item.productId);
                                   setThresholdInput(item.lowStockThreshold);

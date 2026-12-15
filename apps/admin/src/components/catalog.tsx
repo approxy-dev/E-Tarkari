@@ -389,7 +389,7 @@ function ProductForm({
               {draft.image !== null ? (
                 <button
                   type="button"
-                  className="text-sm font-medium text-danger-700 underline"
+                  className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
                   onClick={() => set('image', null)}
                 >
                   {t('console.catalog.productForm.removeImage')}
@@ -423,7 +423,7 @@ function ProductForm({
                   <button
                     type="button"
                     aria-label={t('console.catalog.productForm.removeImage')}
-                    className="text-sm font-medium text-danger-700 underline"
+                    className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
                     onClick={() =>
                       setDraft((current) => ({
                         ...current,
@@ -782,7 +782,7 @@ function VariantsPanel({
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    className="text-sm font-medium text-brand-800 underline"
+                    className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                     onClick={() => {
                       setEditing(variant.id);
                       setSaved(false);
@@ -793,7 +793,7 @@ function VariantsPanel({
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    className="text-sm font-medium text-danger-700 underline"
+                    className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
                     onClick={() => void toggleActive(variant)}
                   >
                     {t(
@@ -1113,7 +1113,7 @@ function CatalogInner({
                       <button
                         type="button"
                         aria-expanded={expandedId === product.id}
-                        className="text-sm font-medium text-brand-800 underline"
+                        className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                         onClick={() =>
                           setExpandedId((current) => (current === product.id ? null : product.id))
                         }
@@ -1129,7 +1129,7 @@ function CatalogInner({
                           <button
                             type="button"
                             disabled={busy}
-                            className="text-sm font-medium text-brand-800 underline"
+                            className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                             onClick={() => {
                               setEditing(product.id);
                               setSaved(false);
@@ -1140,7 +1140,7 @@ function CatalogInner({
                           <button
                             type="button"
                             disabled={busy}
-                            className="text-sm font-medium text-danger-700 underline"
+                            className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
                             onClick={() => setConfirmDeleteId(product.id)}
                           >
                             {t('console.catalog.deleteProduct')}
@@ -1163,7 +1163,7 @@ function CatalogInner({
                       <button
                         type="button"
                         disabled={busy}
-                        className="font-semibold underline"
+                        className="inline-flex min-h-10 items-center px-1 font-semibold underline"
                         onClick={() => void deleteProduct(product)}
                       >
                         {t('console.catalog.confirmDelete')}
@@ -1171,7 +1171,7 @@ function CatalogInner({
                       <button
                         type="button"
                         disabled={busy}
-                        className="font-medium underline"
+                        className="inline-flex min-h-10 items-center px-1 font-medium underline"
                         onClick={() => setConfirmDeleteId(null)}
                       >
                         {t('console.catalog.cancel')}

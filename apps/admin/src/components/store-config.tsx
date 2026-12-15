@@ -148,7 +148,7 @@ export function HoursEditor({
                 {!day.closed ? (
                   <button
                     type="button"
-                    className="text-sm font-medium text-brand-800 underline"
+                    className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                     onClick={() =>
                       updateDay(day.dayOfWeek, (current) => ({
                         ...current,
@@ -212,7 +212,7 @@ export function HoursEditor({
                       {day.intervals.length > 1 ? (
                         <button
                           type="button"
-                          className="pb-2.5 text-sm font-medium text-danger-700 underline"
+                          className="inline-flex min-h-10 items-center px-1 pb-2.5 text-sm font-medium text-danger-700 underline"
                           onClick={() =>
                             updateDay(day.dayOfWeek, (current) => ({
                               ...current,
@@ -351,7 +351,7 @@ export function TiersEditor({
             </Field>
             <button
               type="button"
-              className="pb-2.5 text-sm font-medium text-danger-700 underline"
+              className="inline-flex min-h-10 items-center px-1 pb-2.5 text-sm font-medium text-danger-700 underline"
               onClick={() => {
                 setRows((current) => current.filter((_, rowIndex) => rowIndex !== index));
                 setSaved(false);
@@ -538,7 +538,7 @@ export function ZonesEditor({
                 <button
                   type="button"
                   disabled={busy}
-                  className="text-sm font-medium text-brand-800 underline"
+                  className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
                   onClick={() => startEdit(zone)}
                 >
                   {t('console.store.zones.editZone')}
@@ -546,7 +546,7 @@ export function ZonesEditor({
                 <button
                   type="button"
                   disabled={busy}
-                  className="text-sm font-medium text-danger-700 underline"
+                  className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
                   onClick={() => void remove(zone.id)}
                 >
                   {t('console.store.zones.deleteZone')}

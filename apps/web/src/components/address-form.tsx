@@ -257,7 +257,7 @@ export function AddressForm({
                   longitude: String(preset.lng),
                 }))
               }
-              className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="inline-flex min-h-10 items-center rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t(`web.location.areas.${preset.key}`)}
             </button>

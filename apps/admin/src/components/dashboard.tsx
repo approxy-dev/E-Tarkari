@@ -104,7 +104,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => void loadHours()}
-                className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+                className="inline-flex min-h-10 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
               >
                 {t('common.retry')}
               </button>

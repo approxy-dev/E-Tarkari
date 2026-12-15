@@ -357,7 +357,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
       </h1>
       <Link
         href={localePath(locale, '/cart')}
-        className="mt-2 inline-block font-medium text-brand-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="mt-2 inline-flex min-h-10 items-center py-2 font-medium text-brand-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.checkout.backToCart')}
       </Link>
@@ -633,7 +633,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                   setAppliedCode(null);
                   setOfferInput('');
                 }}
-                className="rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                className="inline-flex min-h-10 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
               >
                 {t('web.checkout.removeOffer')}
               </button>

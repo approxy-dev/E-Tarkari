@@ -157,7 +157,7 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
   };
 
   const chipClass = (active: boolean) =>
-    `rounded-full px-3 py-1.5 text-sm font-medium transition ${
+    `inline-flex min-h-10 items-center rounded-full px-3 py-1.5 text-sm font-medium transition ${
       active ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink hover:bg-brand-50'
     }`;
 
@@ -353,8 +353,8 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                               onClick={() => void act(action)}
                               className={
                                 action === 'reject'
-                                  ? 'rounded-lg bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-                                  : 'rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+                                  ? 'inline-flex min-h-10 items-center justify-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
+                                  : 'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
                               }
                             >
                               {action === 'reject'

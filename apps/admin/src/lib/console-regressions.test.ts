@@ -67,3 +67,17 @@ describe('responsive overflow regressions (2026-12-15 audit)', () => {
     expect(source).toContain('xl:grid-cols-8');
   });
 });
+
+describe('tap targets (2026-12-15 audit)', () => {
+  it('shared secondary button is at least 40px tall', () => {
+    const source = readFileSync(path.join(COMPONENTS_DIR, 'auth-shell.tsx'), 'utf8');
+    expect(source).toMatch(/secondaryButtonClassName =\s*\n?\s*'inline-flex min-h-10/);
+  });
+
+  it('catalog row actions are at least 40px tall', () => {
+    const source = readFileSync(path.join(COMPONENTS_DIR, 'catalog.tsx'), 'utf8');
+    expect(source).not.toContain('className="text-sm font-medium text-brand-800 underline"');
+    expect(source).not.toContain('className="text-sm font-medium text-danger-700 underline"');
+    expect(source).toContain('inline-flex min-h-10 items-center px-1 text-sm font-medium');
+  });
+});

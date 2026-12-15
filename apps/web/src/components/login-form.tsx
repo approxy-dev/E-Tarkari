@@ -181,7 +181,7 @@ export function LoginForm({ next }: { next: string }) {
                   setFieldErrors({});
                   dispatch({ type: 'setMode', mode });
                 }}
-                className={`rounded-lg border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                className={`min-h-10 rounded-lg border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                   flow.mode === mode
                     ? 'border-brand-700 bg-brand-50 text-brand-900'
                     : 'border-line bg-surface text-neutral-700 hover:bg-neutral-100'
@@ -280,7 +280,7 @@ export function LoginForm({ next }: { next: string }) {
               type="button"
               disabled={flow.busy || flow.resendInSeconds > 0}
               onClick={() => void requestCode()}
-              className="font-medium text-brand-800 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="inline-flex min-h-10 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {flow.resendInSeconds > 0
                 ? t('auth.resendIn', {
@@ -296,7 +296,7 @@ export function LoginForm({ next }: { next: string }) {
                 setFieldErrors({});
                 dispatch({ type: 'changePhone' });
               }}
-              className="font-medium text-neutral-600 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="inline-flex min-h-10 items-center py-2 font-medium text-neutral-600 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t('web.auth.changePhone')}
             </button>

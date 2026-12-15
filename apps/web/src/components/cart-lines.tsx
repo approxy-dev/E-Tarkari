@@ -67,7 +67,7 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
   };
 
   const stepButtonClass =
-    'flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+    'flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <ul className="divide-y divide-line">
@@ -170,7 +170,7 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                     disabled={busy}
                     onClick={() => remove(line)}
                     aria-label={t('web.cart.removeItem', { name })}
-                    className="rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40"
+                    className="inline-flex min-h-10 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40"
                   >
                     {t('common.delete')}
                   </button>

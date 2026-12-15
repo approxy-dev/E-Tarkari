@@ -288,8 +288,8 @@ export function DecisionConfirm({
           onClick={() => void confirm()}
           className={
             danger
-              ? 'rounded-lg bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-              : 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+              ? 'inline-flex min-h-10 items-center justify-center rounded-lg bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
+              : 'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
           }
         >
           {busy ? t('console.admin.common.working') : confirmLabel}
@@ -324,8 +324,8 @@ export function ActionButton({
       onClick={onClick}
       className={
         danger
-          ? 'rounded-lg border border-danger-600/50 bg-white px-3 py-2 text-sm font-semibold text-danger-700 transition hover:bg-danger-50'
-          : 'rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink transition hover:bg-brand-50'
+          ? 'inline-flex min-h-10 items-center justify-center rounded-lg border border-danger-600/50 bg-white px-3 py-2 text-sm font-semibold text-danger-700 transition hover:bg-danger-50'
+          : 'inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink transition hover:bg-brand-50'
       }
     >
       {label}

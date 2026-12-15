@@ -5,7 +5,7 @@ import { LEGAL_ROUTES } from '../lib/legal';
 import { FooterSupportPhone } from './footer-support';
 
 const linkClass =
-  'font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+  'inline-flex min-h-10 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
 /**
  * Site footer (T8.01, brand §5.6): logo lockup + tagline, help and

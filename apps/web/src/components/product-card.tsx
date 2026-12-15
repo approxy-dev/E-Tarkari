@@ -75,7 +75,7 @@ export function ProductCard({
         <h3 className="text-base font-semibold leading-snug text-ink">
           <Link
             href={href}
-            className="hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="flex min-h-10 items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
             {name}
           </Link>

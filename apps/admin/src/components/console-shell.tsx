@@ -84,7 +84,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
             key={section.id}
             href={path}
             aria-current={active ? 'page' : undefined}
-            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
+            className={`flex min-h-10 items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
               active ? 'bg-brand-600 text-white' : 'text-ink hover:bg-brand-50'
             }`}
           >
@@ -145,7 +145,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                   <select
                     value={selectedStore?.id ?? ''}
                     onChange={(event) => selectStore(event.target.value)}
-                    className="w-full max-w-full min-w-0 rounded-lg border border-line bg-white px-2 py-1.5 font-medium sm:w-auto"
+                    className="w-full max-w-full min-w-0 rounded-lg border border-line bg-white min-h-10 px-2 py-1.5 font-medium sm:w-auto"
                   >
                     {stores.map((store) => (
                       <option key={store.id} value={store.id}>
@@ -197,7 +197,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => void reloadStores()}
-                className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+                className="inline-flex min-h-10 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
               >
                 {t('common.retry')}
               </button>

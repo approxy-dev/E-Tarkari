@@ -497,7 +497,7 @@ export function ProfileSection() {
             </div>
             <button
               type="button"
-              className="text-sm font-medium text-brand-800 underline"
+              className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
               onClick={() => setMfaUseRecovery((current) => !current)}
             >
               {t(mfaUseRecovery ? 'console.auth.useTotpCode' : 'console.auth.useRecoveryCode')}

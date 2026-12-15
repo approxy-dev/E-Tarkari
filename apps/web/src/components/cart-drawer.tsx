@@ -92,7 +92,7 @@ export function CartStoreSwitcher({
             type="button"
             aria-pressed={selected}
             onClick={() => onSelect(cart.storeId)}
-            className={`rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+            className={`inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               selected
                 ? 'border-brand-700 bg-brand-50 font-semibold text-brand-900'
                 : 'border-line bg-surface text-ink hover:bg-neutral-100'
@@ -123,7 +123,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
       <button
         type="button"
         onClick={() => setConfirming(true)}
-        className="rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="inline-flex min-h-10 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.cart.clearCart')}
       </button>
@@ -152,7 +152,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
               setConfirming(false);
             });
         }}
-        className="rounded-md bg-danger-700 px-3 py-1 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
+        className="inline-flex min-h-10 items-center rounded-md bg-danger-700 px-3 py-1 font-medium text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
       >
         {t('web.cart.clearYes')}
       </button>
@@ -160,7 +160,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
         type="button"
         disabled={busy}
         onClick={() => setConfirming(false)}
-        className="rounded-md px-2 py-1 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="inline-flex min-h-10 items-center rounded-md px-2 py-1 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('common.cancel')}
       </button>

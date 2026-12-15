@@ -62,7 +62,7 @@ export function StoreCard({
           <h3 className="text-base font-semibold leading-snug text-ink">
             <Link
               href={localePath(locale, `/stores/${store.slug}`)}
-              className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
+              className="inline-flex min-h-10 items-center after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none"
             >
               {meta.name}
             </Link>

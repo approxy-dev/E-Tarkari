@@ -185,7 +185,7 @@ export function LoginForm() {
               {t(busy ? 'console.auth.signingIn' : 'console.auth.signIn')}
             </button>
             <div className="flex items-center justify-between text-sm">
-              <Link href="/reset-password" className="font-medium text-brand-800 underline">
+              <Link href="/reset-password" className="inline-flex min-h-10 items-center px-1 font-medium text-brand-800 underline">
                 {t('console.auth.forgotPassword')}
               </Link>
             </div>
@@ -226,7 +226,7 @@ export function LoginForm() {
             <div className="flex items-center justify-between text-sm">
               <button
                 type="button"
-                className="font-medium text-brand-800 underline"
+                className="inline-flex min-h-10 items-center px-1 font-medium text-brand-800 underline"
                 onClick={() => {
                   setUseRecovery((current) => !current);
                   setCode('');
@@ -237,7 +237,7 @@ export function LoginForm() {
               </button>
               <button
                 type="button"
-                className="font-medium text-ink-muted underline"
+                className="inline-flex min-h-10 items-center px-1 font-medium text-ink-muted underline"
                 onClick={() => {
                   setStep({ kind: 'credentials' });
                   setCode('');

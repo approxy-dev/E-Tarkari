@@ -177,7 +177,7 @@ export function Orders() {
   if (panel !== null || store === null) return panel;
 
   const tabClass = (active: boolean) =>
-    `rounded-lg px-4 py-2 text-sm font-semibold transition ${
+    `inline-flex min-h-10 items-center rounded-lg px-4 py-2 text-sm font-semibold transition ${
       active ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink hover:bg-brand-50'
     }`;
 

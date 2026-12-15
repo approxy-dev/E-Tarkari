@@ -140,7 +140,7 @@ export default async function ProductPage({
       <p className="mb-4">
         <Link
           href={localePath(locale, `/stores/${product.store.slug}`)}
-          className="text-sm font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-10 items-center py-2 text-sm font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           {t('web.product.backToStore', { store: storeName })}
         </Link>

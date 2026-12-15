@@ -106,7 +106,7 @@ export default async function StorePage({
         <p className="mt-6">
           <Link
             href={localePath(locale, '/stores')}
-            className="font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="inline-flex min-h-10 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
             {t('web.store.backToStores')}
           </Link>
@@ -136,7 +136,7 @@ export default async function StorePage({
       <p className="mb-4">
         <Link
           href={localePath(locale, '/stores')}
-          className="text-sm font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-10 items-center py-2 text-sm font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           {t('web.store.backToStores')}
         </Link>

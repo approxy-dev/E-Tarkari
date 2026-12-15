@@ -188,7 +188,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
   if (detail === null) {
     return (
       <div className="space-y-4">
-        <Link href="/orders" className="text-sm font-medium text-brand-900 underline">
+        <Link href="/orders" className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-900 underline">
           {t('console.orders.detail.backToQueue')}
         </Link>
         {error !== null ? (
@@ -216,7 +216,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
 
   return (
     <div className="space-y-5">
-      <Link href="/orders" className="text-sm font-medium text-brand-900 underline">
+      <Link href="/orders" className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-900 underline">
         {t('console.orders.detail.backToQueue')}
       </Link>
       <header className="flex flex-wrap items-center gap-3">

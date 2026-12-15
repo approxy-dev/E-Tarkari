@@ -192,7 +192,7 @@ export function Notifications() {
               type="button"
               aria-pressed={filter === candidate}
               onClick={() => setFilter(candidate)}
-              className={`rounded-full border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              className={`inline-flex min-h-10 items-center rounded-full border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                 filter === candidate
                   ? 'border-brand-700 bg-brand-600 text-white'
                   : 'border-line bg-surface text-ink hover:bg-brand-50'
@@ -284,7 +284,7 @@ export function Notifications() {
                         <Link
                           href={href}
                           aria-label={`${t('console.notifications.open')}: ${title}`}
-                          className="rounded-lg border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                          className="inline-flex min-h-10 items-center rounded-lg border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                         >
                           {t('console.notifications.open')}
                         </Link>
