@@ -11,6 +11,7 @@ import {
   type AdminStore,
   type StoreAction,
   type StoreStatus,
+  maskPhone,
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
@@ -287,7 +288,7 @@ export function AdminStores() {
                     {': '}
                     {store.owner.fullName}
                     {' · '}
-                    {fmt.digits(store.owner.phone)}
+                    {fmt.digits(maskPhone(store.owner.phone))}
                     {' · '}
                     {t('console.admin.stores.products', {
                       count: fmt.digits(String(store.productCount)),

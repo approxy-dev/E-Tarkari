@@ -67,7 +67,9 @@ export function requestCurrentPosition(
  * Popular-area presets: one tap instead of coordinates, for the common
  * "permission denied / desktop without GPS" case. The Kathmandu pilot
  * areas (Thamel/Baneshwor/Koteshwor/Balaju/Kalanki, where the seeded
- * stores sit) come first; Kathmandu centre and Pokhara follow. Labels are dictionary keys (`web.location.areas.*`);
+ * stores sit) come first, then Kathmandu centre. Pokhara is not a
+ * pilot area and must not appear under the Kathmandu valley list.
+ * Labels are dictionary keys (`web.location.areas.*`);
  * the stored pin label is the name in the locale active when tapped.
  */
 export const AREA_PRESETS = [
@@ -77,7 +79,6 @@ export const AREA_PRESETS = [
   { key: 'balaju', lat: 27.735, lng: 85.3 },
   { key: 'kalanki', lat: 27.693, lng: 85.281 },
   { key: 'kathmandu', lat: 27.7172, lng: 85.324 },
-  { key: 'pokhara', lat: 28.2096, lng: 83.9856 },
 ] as const;
 
 export type AreaPresetKey = (typeof AREA_PRESETS)[number]['key'];

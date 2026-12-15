@@ -85,11 +85,15 @@ export function AdminSettings() {
             );
             if (groupSettings.length === 0) return null;
             return (
-              <section key={group} aria-label={t(`console.platform.settings.groups.${group}`)}>
+              <section
+                key={group}
+                aria-label={t(`console.platform.settings.groups.${group}`)}
+                className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
+              >
                 <h2 className="text-base font-bold">
                   {t(`console.platform.settings.groups.${group}`)}
                 </h2>
-                <div className="mt-3 space-y-3">
+                <div className="mt-2 divide-y divide-line">
                   {groupSettings.map((setting) => {
                     const definition = settingDefinition(setting.key);
                     if (definition === null) return null;
@@ -227,7 +231,7 @@ function SettingEditor({
         : undefined;
 
   return (
-    <article className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
+    <article className="py-4 first:pt-2 last:pb-0">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{label}</h3>

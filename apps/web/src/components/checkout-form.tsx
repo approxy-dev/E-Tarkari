@@ -386,7 +386,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
         </div>
       ) : null}
 
-      <div className="mt-6 space-y-6">
+      <div className="mt-6 flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
         <section aria-labelledby="checkout-store" className={sectionClass}>
           <h2 id="checkout-store" className={headingClass}>
             {t('web.checkout.storeTitle')}
@@ -787,7 +787,10 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
           ) : null}
         </section>
 
-        <section aria-labelledby="checkout-summary" className={sectionClass}>
+        <section
+          aria-labelledby="checkout-summary"
+          className={`${sectionClass} lg:sticky lg:top-24 lg:col-start-2 lg:row-span-6 lg:row-start-1`}
+        >
           <h2 id="checkout-summary" className={headingClass}>
             {t('web.checkout.summaryTitle')}
           </h2>
@@ -867,7 +870,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     })}
                   </p>
                 ) : null}
-                {quote.minOrderAmount !== null ? (
+                {quote.minOrderAmount !== null && Number(quote.minOrderAmount) > 0 ? (
                   quote.minOrderMet ? (
                     <p>
                       {t('web.checkout.minOrder', {

@@ -10,7 +10,6 @@ import { formatCardMoney, formatDistanceValue, localizedName } from '../lib/disc
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { localePath } from '../lib/i18n';
 import {
-  formatCoordinate,
   formatCount,
   formatOrderDate,
   isActiveStatus,
@@ -346,9 +345,11 @@ export function TrackingCard({
         <span className="absolute left-[10%] top-[58%] flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white shadow">
           {'⌂'}
         </span>
-        <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-accent-700 text-sm font-bold text-white shadow">
-          {'●'}
-        </span>
+        {tracking.status === 'picked_up' ? (
+          <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-accent-700 text-sm font-bold text-white shadow">
+            {'●'}
+          </span>
+        ) : null}
         <span className="absolute right-[12%] top-[30%] flex h-7 w-7 items-center justify-center rounded-full bg-danger-600 text-xs font-bold text-white shadow">
           {'⌖'}
         </span>
@@ -389,13 +390,7 @@ export function TrackingCard({
           </div>
           {rider.location !== null ? (
             <>
-              <p className="mt-2 text-sm text-ink">
-                {t('web.orders.riderPin', {
-                  lat: formatCoordinate(rider.location.latitude, locale),
-                  lng: formatCoordinate(rider.location.longitude, locale),
-                })}
-              </p>
-              <p className="text-sm text-ink-muted">
+              <p className="mt-2 text-sm text-ink-muted">
                 {rider.location.stale
                   ? t('web.orders.riderPinStale')
                   : t('web.orders.riderPinLive')}
@@ -432,17 +427,6 @@ export function TrackingCard({
       <p className="mt-4 rounded-2xl border border-dashed border-accent-200 bg-accent-50 p-4 text-center text-sm font-semibold text-accent-700">
         {t('web.orders.keepCodeReady')}
       </p>
-      <p className="mt-3 text-sm text-ink-muted">
-        {t('web.orders.storePin', {
-          lat: formatCoordinate(tracking.store.latitude, locale),
-          lng: formatCoordinate(tracking.store.longitude, locale),
-        })}
-        {' · '}
-        {t('web.orders.deliveryPin', {
-          lat: formatCoordinate(tracking.delivery.latitude, locale),
-          lng: formatCoordinate(tracking.delivery.longitude, locale),
-        })}
-      </p>
     </section>
   );
 }
@@ -461,7 +445,7 @@ export function DeliveryCard({ order }: { order: OrderDetailData }) {
           <dd className="text-ink">
             {delivery.recipientName}
             {' · '}
-            {localizeDigits(delivery.recipientPhone, locale === 'ne')}
+            <span dir="ltr">{delivery.recipientPhone}</span>
           </dd>
         </div>
         <div>
@@ -475,17 +459,13 @@ export function DeliveryCard({ order }: { order: OrderDetailData }) {
           </div>
         ) : null}
       </dl>
-      <p className="mt-3 text-sm text-ink-muted">
-        {t('web.orders.deliveryPin', {
-          lat: formatCoordinate(delivery.latitude, locale),
-          lng: formatCoordinate(delivery.longitude, locale),
-        })}
-        {delivery.distanceM !== null
-          ? ` · ${t('web.orders.distance', {
-              value: formatDistanceValue(delivery.distanceM, locale, t),
-            })}`
-          : ''}
-      </p>
+      {delivery.distanceM !== null ? (
+        <p className="mt-3 text-sm text-ink-muted">
+          {t('web.orders.distance', {
+            value: formatDistanceValue(delivery.distanceM, locale, t),
+          })}
+        </p>
+      ) : null}
     </section>
   );
 }

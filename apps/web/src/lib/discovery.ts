@@ -231,7 +231,7 @@ export interface StoreCardMeta {
   verdict: string | null;
   /** Fee line; `null` only when unpriced with a pin (the verdict explains). */
   feeLabel: string | null;
-  minOrderLabel: string;
+  minOrderLabel: string | null;
   /** "Free delivery above Rs …" when the store sets a threshold and the fee is non-zero. */
   freeAboveLabel: string | null;
   /** Full sentence for screen readers. */
@@ -290,9 +290,13 @@ export function storeCardMeta(
     open: store.openNow,
     verdict,
     feeLabel,
-    minOrderLabel: t('web.stores.minOrder', {
-      amount: formatCardMoney(store.minOrderAmount, locale),
-    }),
+    // No minimum is not a selling point: hide "Min. order Rs 0".
+    minOrderLabel:
+      Number(store.minOrderAmount) > 0
+        ? t('web.stores.minOrder', {
+            amount: formatCardMoney(store.minOrderAmount, locale),
+          })
+        : null,
     freeAboveLabel:
       store.freeDeliveryAbove !== null && store.fee !== null && Number(store.fee) > 0
         ? t('web.stores.freeAbove', { amount: formatCardMoney(store.freeDeliveryAbove, locale) })

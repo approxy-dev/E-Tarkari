@@ -5,9 +5,7 @@ import { describe, expect, it } from 'vitest';
 // config Next injects at build time; unit renders must supply the
 // same allowlist next.config.ts derives (fix 10) or the suite only
 // passes under NODE_ENV=production/test.
-// @ts-expect-error internal Next context, test-only
 import { ImageConfigContext } from 'next/dist/shared/lib/image-config-context.shared-runtime';
-// @ts-expect-error internal Next defaults, test-only
 import { imageConfigDefault } from 'next/dist/shared/lib/image-config';
 import type { CategoryTreeNode, PublicBanner, PublicStore } from '../lib/discovery';
 import type { Locale } from '../lib/i18n';
@@ -29,7 +27,12 @@ import { StoreList } from './store-list';
 const imageConfig = {
   ...imageConfigDefault,
   remotePatterns: [
-    { protocol: 'http', hostname: 'localhost', port: '4000', pathname: '/api/v1/uploads/**' },
+    {
+      protocol: 'http' as const,
+      hostname: 'localhost',
+      port: '4000',
+      pathname: '/api/v1/uploads/**',
+    },
     {
       protocol: 'http',
       hostname: 'localhost',
@@ -42,7 +45,7 @@ const imageConfig = {
 function render(locale: Locale, node: ReactNode): string {
   return renderToString(
     createElement(ImageConfigContext.Provider, {
-      value: imageConfig,
+      value: imageConfig as typeof imageConfigDefault,
       children: createElement(I18nProvider, {
         locale,
         children: createElement(LocationProvider, null, node),

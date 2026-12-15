@@ -33,15 +33,31 @@ export default function CustomerTabsLayout() {
         tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 6), fontWeight: '600' },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t('web.nav.home') }} />
+      <Tabs.Screen
+        name="index"
+        options={{ title: t('common.appName'), tabBarLabel: t('web.nav.home') }}
+      />
       <Tabs.Screen name="stores" options={{ title: t('web.nav.stores') }} />
-      <Tabs.Screen name="favorites" options={{ title: t('web.account.favorites.title') }} />
+      <Tabs.Screen
+        name="favorites"
+        options={{
+          title: t('web.account.favorites.title'),
+          tabBarLabelStyle: {
+            fontSize: Math.max(12, tabLabelFontSize(width, 6) - 1),
+            fontWeight: '600',
+          },
+        }}
+      />
       <Tabs.Screen
         name="cart"
         options={{
           title: t('web.nav.cart'),
           tabBarBadge: cartTotal > 0 ? cartTotal : undefined,
-          tabBarBadgeStyle: { backgroundColor: theme.orangeSoft, color: theme.orangeText },
+          tabBarBadgeStyle: {
+            backgroundColor: theme.orangeSoft,
+            color: theme.orangeText,
+            transform: [{ translateX: -14 }],
+          },
         }}
       />
       <Tabs.Screen name="orders" options={{ title: t('web.nav.orders') }} />

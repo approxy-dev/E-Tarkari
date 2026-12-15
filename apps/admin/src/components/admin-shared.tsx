@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isPlatformAdmin, validateReason, validateReference } from '../lib/admin-ops';
 import { isConsoleRole } from '../lib/auth';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
@@ -28,7 +29,12 @@ import { useSession } from './session-provider';
 /** True when the session may render admin screens; panel otherwise. */
 export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
   const { t } = useI18n();
+  const router = useRouter();
   const { user } = useSession();
+  const forbidden = user !== null && isConsoleRole(user.role) && !isPlatformAdmin(user.role);
+  useEffect(() => {
+    if (forbidden) router.replace('/dashboard');
+  }, [forbidden, router]);
   if (user === null || !isConsoleRole(user.role)) return { allowed: false, panel: null };
   if (isPlatformAdmin(user.role)) return { allowed: true, panel: null };
   return {
@@ -152,6 +158,7 @@ export function DecisionConfirm({
   reason,
   reference,
   typeToConfirm,
+  confirmDisabled,
   onConfirm,
   onCancel,
 }: {
@@ -162,6 +169,8 @@ export function DecisionConfirm({
   reason: 'none' | 'optional' | 'required';
   reference?: 'optional' | 'required';
   typeToConfirm?: { label: string; expected: string };
+  /** Blocks confirmation (e.g. KYC approval with missing documents). */
+  confirmDisabled?: boolean;
   onConfirm: (values: DecisionValues) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -286,7 +295,7 @@ export function DecisionConfirm({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || confirmDisabled}
           onClick={() => void confirm()}
           className={
             danger
@@ -314,20 +323,27 @@ export function DecisionConfirm({
 export function ActionButton({
   label,
   danger,
+  disabled,
+  title,
   onClick,
 }: {
   label: string;
   danger?: boolean;
+  disabled?: boolean;
+  title?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
+      disabled={disabled}
+      title={title}
+      aria-disabled={disabled || undefined}
       onClick={onClick}
       className={
         danger
-          ? 'inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50'
-          : 'inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:border-brand-600/50 hover:bg-brand-50'
+          ? 'inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50'
+          : 'inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:border-brand-600/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50'
       }
     >
       {label}

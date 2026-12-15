@@ -10,7 +10,7 @@ import { StatusBadge } from './store-section';
 
 export function useMoneyFormatters() {
   const { locale, t } = useI18n();
-  const tag = locale === 'ne' ? 'ne-NP' : 'en-NP';
+  const tag = locale === 'ne' ? 'ne-NP-u-nu-latn' : 'en-NP';
   const digits = (value: string) => localizeDigits(value, locale === 'ne');
   return {
     locale,

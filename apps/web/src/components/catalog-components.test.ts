@@ -47,6 +47,8 @@ function variant(overrides: Partial<CatalogVariant> = {}): CatalogVariant {
     unit: 'kg',
     baseQty: '1.000',
     price: '100.00',
+    regularPrice: '100.00',
+    flashDeal: null,
     mrp: '120.00',
     sku: null,
     barcode: null,

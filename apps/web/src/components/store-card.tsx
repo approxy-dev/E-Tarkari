@@ -89,7 +89,11 @@ export function StoreCard({
               {meta.name}
             </Link>
           </h3>
-          {place !== '' ? <p className="truncate text-sm text-ink-muted">{place}</p> : null}
+          {place !== '' ? (
+            <p className="truncate text-sm text-ink-muted" title={place}>
+              {place}
+            </p>
+          ) : null}
           <p className="mt-1 text-sm text-ink-muted">
             <span aria-hidden="true" className="font-bold text-accent-700">
               ★{' '}
@@ -108,8 +112,12 @@ export function StoreCard({
                 {meta.distanceLabel}
               </>
             ) : null}
-            <span aria-hidden="true"> · </span>
-            {meta.minOrderLabel}
+            {meta.minOrderLabel !== null ? (
+              <>
+                <span aria-hidden="true"> · </span>
+                {meta.minOrderLabel}
+              </>
+            ) : null}
           </p>
           {meta.feeLabel !== null ? (
             <p className="mt-0.5 text-sm font-semibold text-ink">{meta.feeLabel}</p>

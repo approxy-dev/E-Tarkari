@@ -8,6 +8,7 @@ import {
   refundStale,
   type AdminRefund,
   type RefundStatus,
+  maskPhone,
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
@@ -178,7 +179,7 @@ export function AdminRefunds() {
                   {': '}
                   {refund.customer.fullName}
                   {' · '}
-                  {fmt.digits(refund.customer.phone)}
+                  {fmt.digits(maskPhone(refund.customer.phone))}
                 </p>
                 <p className="mt-1 text-xs text-ink-muted">
                   {t('console.admin.refunds.queuedAt', {

@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { isConsoleRole } from '../lib/auth';
 import { canAccessSection, sectionById } from '../lib/nav';
 import { canCreateStore } from '../lib/store';
@@ -20,12 +22,23 @@ export function useStoreSection(sectionId: string): {
   panel: React.ReactNode;
 } {
   const { t } = useI18n();
+  const router = useRouter();
   const { user, selectedStore, membership } = useSession();
+  const section = sectionById(sectionId);
+  const forbidden =
+    user !== null &&
+    isConsoleRole(user.role) &&
+    (section === null || !canAccessSection(section, user.role, membership));
+  // Direct-URL visits to a section this role cannot use (e.g.
+  // platform admin typing /orders or /catalog) land on the
+  // dashboard instead of a dead-end panel (fix 22).
+  useEffect(() => {
+    if (forbidden) router.replace('/dashboard');
+  }, [forbidden, router]);
 
   if (user === null || !isConsoleRole(user.role)) return { store: null, panel: null };
 
-  const section = sectionById(sectionId);
-  if (section === null || !canAccessSection(section, user.role, membership)) {
+  if (forbidden) {
     return {
       store: null,
       panel: (

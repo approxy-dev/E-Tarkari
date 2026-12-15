@@ -40,6 +40,8 @@ function line(overrides: Partial<CartLine> = {}): CartLine {
     quantity: '1.000',
     unitPriceAtAdd: '100.00',
     currentUnitPrice: '100.00',
+    regularUnitPrice: '100.00',
+    flashDeal: null,
     currentMrp: null,
     priceChanged: false,
     lineTotal: '100.00',

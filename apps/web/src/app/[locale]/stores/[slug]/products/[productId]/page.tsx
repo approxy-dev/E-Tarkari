@@ -123,6 +123,8 @@ export default async function ProductPage({
   const otherName = locale === 'ne' ? product.nameEn : product.nameNe;
   const storeName = localizedName(product.store.nameEn, product.store.nameNe, locale);
   const description = localizedNullable(product.descriptionEn, product.descriptionNe, locale);
+  const hasRatings = product.store.ratingCount > 0;
+  const storeLogoUrl = resolveImageUrl(product.store.logoUrl, apiBaseUrl());
   const storageNote = localizedNullable(product.storageNoteEn, product.storageNoteNe, locale);
   const returnNote = localizedNullable(
     product.returnPolicyNoteEn,
@@ -193,16 +195,20 @@ export default async function ProductPage({
             {otherName !== name ? ` — ${otherName}` : ''}
           </h1>
           <p className="mt-2">
-            <Rating
-              value={Number(product.store.ratingAvg)}
-              countLabel={t('web.product.verifiedRatings', {
-                count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
-              })}
-              ariaLabel={t('web.stores.rating', {
-                rating: localizeDigits(product.store.ratingAvg, locale === 'ne'),
-                count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
-              })}
-            />
+            {hasRatings ? (
+              <Rating
+                value={Number(product.store.ratingAvg)}
+                countLabel={t('web.product.verifiedRatings', {
+                  count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+                })}
+                ariaLabel={t('web.stores.rating', {
+                  rating: localizeDigits(product.store.ratingAvg, locale === 'ne'),
+                  count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+                })}
+              />
+            ) : (
+              <span className="text-sm text-ink-muted">{t('web.stores.noRatings')}</span>
+            )}
           </p>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
             <span>{t('web.product.soldBy', { store: storeName })}</span>
@@ -274,8 +280,12 @@ export default async function ProductPage({
 
         <aside className="h-fit rounded-2xl border border-line bg-surface p-5 shadow-card">
           <p className="flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-lg font-extrabold text-brand-800">
-              {storeName.charAt(0)}
+            <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-50 text-lg font-extrabold text-brand-800">
+              {storeLogoUrl !== null ? (
+                <Image src={storeLogoUrl} alt="" fill sizes="48px" className="object-cover" />
+              ) : (
+                storeName.charAt(0)
+              )}
             </span>
             <span className="min-w-0">
               <span className="block truncate font-extrabold text-ink">{storeName}</span>
@@ -284,22 +294,30 @@ export default async function ProductPage({
               </span>
             </span>
           </p>
-          <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-line py-4 text-center">
-            <div>
-              <dd className="text-xl font-extrabold text-ink">
-                {localizeDigits(product.store.ratingAvg, locale === 'ne')}
-              </dd>
-              <dt className="text-xs font-medium text-ink-muted">{t('web.product.storeRating')}</dt>
-            </div>
-            <div>
-              <dd className="text-xl font-extrabold text-ink">
-                {localizeDigits(String(product.store.ratingCount), locale === 'ne')}
-              </dd>
-              <dt className="text-xs font-medium text-ink-muted">
-                {t('web.product.verifiedRatings', { count: '' }).trim()}
-              </dt>
-            </div>
-          </dl>
+          {hasRatings ? (
+            <dl className="mt-4 grid grid-cols-2 gap-3 border-y border-line py-4 text-center">
+              <div>
+                <dd className="text-xl font-extrabold text-ink">
+                  {localizeDigits(product.store.ratingAvg, locale === 'ne')}
+                </dd>
+                <dt className="text-xs font-medium text-ink-muted">
+                  {t('web.product.storeRating')}
+                </dt>
+              </div>
+              <div>
+                <dd className="text-xl font-extrabold text-ink">
+                  {localizeDigits(String(product.store.ratingCount), locale === 'ne')}
+                </dd>
+                <dt className="text-xs font-medium text-ink-muted">
+                  {t('web.product.verifiedRatings', { count: '' }).trim()}
+                </dt>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-4 border-y border-line py-4 text-center text-sm text-ink-muted">
+              {t('web.stores.noRatings')}
+            </p>
+          )}
           <Link
             href={localePath(locale, `/stores/${product.store.slug}`)}
             className="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-4 font-bold text-brand-800 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -320,11 +338,13 @@ export default async function ProductPage({
                 })}
               </p>
             ) : null}
-            <p className="mt-1">
-              {t('web.stores.minOrder', {
-                amount: formatCardMoney(product.store.minOrderAmount, locale),
-              })}
-            </p>
+            {Number(product.store.minOrderAmount) > 0 ? (
+              <p className="mt-1">
+                {t('web.stores.minOrder', {
+                  amount: formatCardMoney(product.store.minOrderAmount, locale),
+                })}
+              </p>
+            ) : null}
           </div>
         </aside>
       </div>
@@ -338,21 +358,23 @@ export default async function ProductPage({
             <h2 id="product-reviews" className="text-xl font-extrabold tracking-tight text-ink">
               {t('web.product.ratingsReviews')}
             </h2>
-            <p className="mt-3 flex flex-wrap items-center gap-3">
-              <span className="text-4xl font-extrabold text-accent-700">
-                {localizeDigits(product.store.ratingAvg, locale === 'ne')}
-              </span>
-              <Rating
-                value={Number(product.store.ratingAvg)}
-                countLabel={t('web.product.verifiedRatings', {
-                  count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
-                })}
-                ariaLabel={t('web.stores.rating', {
-                  rating: localizeDigits(product.store.ratingAvg, locale === 'ne'),
-                  count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
-                })}
-              />
-            </p>
+            {hasRatings ? (
+              <p className="mt-3 flex flex-wrap items-center gap-3">
+                <span className="text-4xl font-extrabold text-accent-700">
+                  {localizeDigits(product.store.ratingAvg, locale === 'ne')}
+                </span>
+                <Rating
+                  value={Number(product.store.ratingAvg)}
+                  countLabel={t('web.product.verifiedRatings', {
+                    count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+                  })}
+                  ariaLabel={t('web.stores.rating', {
+                    rating: localizeDigits(product.store.ratingAvg, locale === 'ne'),
+                    count: localizeDigits(String(product.store.ratingCount), locale === 'ne'),
+                  })}
+                />
+              </p>
+            ) : null}
             {reviews.ok && reviews.data.length > 0 ? (
               <ul className="mt-4 divide-y divide-line">
                 {reviews.data.map((review) => (

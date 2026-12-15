@@ -14,6 +14,7 @@ import {
   type PayoutStatus,
   type RiderPayout,
   type RiderPayoutDetail,
+  maskPhone,
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
@@ -109,7 +110,7 @@ function CodRemittanceForm({
             <option value="">{t('console.admin.payouts.codRiderPlaceholder')}</option>
             {riders.map((rider) => (
               <option key={rider.id} value={rider.id}>
-                {rider.user.fullName} · {fmt.digits(rider.user.phone)}
+                {rider.user.fullName} · {fmt.digits(maskPhone(rider.user.phone))}
               </option>
             ))}
           </select>

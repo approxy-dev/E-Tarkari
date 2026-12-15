@@ -224,11 +224,14 @@ export type BootstrapResult =
  * stop trying.
  */
 export async function bootstrapSession(deps: BootstrapDeps): Promise<BootstrapResult> {
+  // No hint = this browser never signed in (or signed out): skip
+  // the /me probe entirely so public pages stay console-clean
+  // instead of logging a 401 on every anonymous load (fix 21).
+  if (!deps.hasSessionHint()) return { status: 'anonymous', clearHint: false };
   try {
     return { status: 'authenticated', user: await deps.fetchProfile() };
   } catch (error) {
     if (!deps.isUnauthorized(error)) return { status: 'anonymous', clearHint: false };
-    if (!deps.hasSessionHint()) return { status: 'anonymous', clearHint: false };
   }
   try {
     await deps.refreshSession();

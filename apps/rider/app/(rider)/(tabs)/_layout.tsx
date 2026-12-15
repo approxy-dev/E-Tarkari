@@ -30,7 +30,10 @@ export default function RiderTabsLayout() {
         tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 4), fontWeight: '600' },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t('web.nav.home') }} />
+      <Tabs.Screen
+        name="index"
+        options={{ title: t('mobile.riderAppName'), tabBarLabel: t('web.nav.home') }}
+      />
       <Tabs.Screen name="packages" options={{ title: t('mobile.riderPackagesTab') }} />
       <Tabs.Screen name="earnings" options={{ title: t('mobile.riderEarningsTab') }} />
       <Tabs.Screen name="account" options={{ title: t('web.nav.account') }} />

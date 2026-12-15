@@ -345,6 +345,15 @@ export function documentReviewActions(status: DocStatus): Array<'approved' | 're
  * itself, so it is checked against the Kathmandu day. The server
  * still judges (`KYC_DOCUMENTS_INCOMPLETE`); this only warns early.
  */
+/** Display mask for phone numbers: country code + last 4 only,
+ * matching the API's masked fields (fix 4). */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length <= 4) return '****';
+  const cc = phone.startsWith('+') ? `+${digits.slice(0, digits.length - 10)}` : '';
+  return `${cc}******${digits.slice(-4)}`;
+}
+
 export function kycApprovalBlockers(
   rider: Pick<AdminRider, 'missingRequiredDocuments' | 'licenseExpiry'>,
   documents: readonly AdminRiderDocument[] | null,

@@ -11,6 +11,7 @@ import {
   isRemittance,
   kycActions,
   kycApprovalBlockers,
+  maskPhone,
   normalizeAdminMoneyInput,
   normalizeBonusInput,
   normalizeCommissionInput,
@@ -500,5 +501,13 @@ describe('admin i18n coverage en+ne', () => {
       expect(dictionary.console.roles.customer).toBeTruthy();
       expect(dictionary.console.roles.rider).toBeTruthy();
     }
+  });
+});
+
+describe('maskPhone (fix 4)', () => {
+  it('keeps country code and last four only', () => {
+    expect(maskPhone('+9779812345678')).toBe('+977******5678');
+    expect(maskPhone('9812345678')).toBe('******5678');
+    expect(maskPhone('123')).toBe('****');
   });
 });

@@ -13,7 +13,11 @@ import { useI18n } from './i18n-provider';
  */
 export function FlashCountdown({ endsAt }: { endsAt: string }) {
   const { locale, t } = useI18n();
-  const [label, setLabel] = useState<string | null>(() => countdownLabel(endsAt, Date.now()));
+  // Starts null on server AND first client render: seeding from
+  // Date.now() in the initializer made SSR text differ from the
+  // hydration render every second (React #418). The effect fills
+  // the label immediately after mount.
+  const [label, setLabel] = useState<string | null>(null);
 
   useEffect(() => {
     const tick = () => setLabel(countdownLabel(endsAt, Date.now()));

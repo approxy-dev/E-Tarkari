@@ -229,13 +229,17 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               {' →'}
             </Link>
           </div>
-          <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <ul
+            className={`mt-3 grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-6 ${
+              flashDeals.length === 1 ? 'max-w-xs' : ''
+            }`}
+          >
             {flashDeals.slice(0, 6).map((deal) => (
               <li key={deal.dealId} className="flex">
-                <div className="flex w-full flex-col [&>article]:h-full [&>article]:w-full">
+                <div className="flex w-full flex-col overflow-hidden rounded-2xl bg-surface shadow-card [&>article]:h-full [&>article]:w-full [&>article]:rounded-b-none [&>article]:border-0 [&>article]:shadow-none">
                   <FeedProductCard product={deal} deal={deal} />
                   {deal.stockRemaining !== null ? (
-                    <p className="px-1 pt-1.5 text-xs font-semibold text-accent-700">
+                    <p className="px-3 pb-3 pt-1 text-xs font-semibold text-accent-700">
                       {deal.stockRemaining <= 0
                         ? t('web.home.soldOut')
                         : t('web.home.stockLeft', {

@@ -5,7 +5,12 @@ import { pickLocalized } from '@etarkari/shared/i18n';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { optionalReasonBody, signedUrlUsable, type AdminRiderDetail } from '../lib/admin-ops';
+import {
+  maskPhone,
+  optionalReasonBody,
+  signedUrlUsable,
+  type AdminRiderDetail,
+} from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
@@ -178,27 +183,89 @@ function RiderTable({
   onOpen: (rider: RiderAdmin360) => void;
 }) {
   const { t } = useI18n();
+  const fmt = useMoneyFormatters();
   return (
-    <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
-      <table className="min-w-[820px]">
-        <thead>
-          <tr>
-            <th scope="col">{t('console.riderAdmin.col.rider')}</th>
-            <th scope="col">{t('console.riderAdmin.col.location')}</th>
-            <th scope="col">{t('console.riderAdmin.col.package')}</th>
-            <th scope="col">{t('console.riderAdmin.col.commission')}</th>
-            <th scope="col">{t('console.riderAdmin.col.earnings')}</th>
-            <th scope="col">{t('console.riderAdmin.col.codHeld')}</th>
-            <th scope="col">{t('console.riderAdmin.col.status')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {riders.map((rider) => (
-            <RiderRow key={rider.riderId} rider={rider} onOpen={onOpen} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      {/* Mobile: stacked cards — the 820px table clipped at 390px. */}
+      <ul className="space-y-3 md:hidden">
+        {riders.map((rider) => (
+          <li
+            key={rider.riderId}
+            className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
+          >
+            <button
+              type="button"
+              onClick={() => onOpen(rider)}
+              className="flex min-h-11 w-full items-center gap-3 text-left"
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-extrabold text-white"
+              >
+                {riderInitials(rider.fullName)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-bold text-ink">{rider.fullName}</span>
+                <span className="block truncate text-xs text-ink-muted">
+                  {rider.vehicleNumber}
+                  {' · ★ '}
+                  {fmt.digits(rider.ratingAvg)}
+                </span>
+              </span>
+              <StatusBadge tone={riderStatusTone(rider)}>
+                {rider.kycStatus !== 'approved'
+                  ? t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)
+                  : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
+              </StatusBadge>
+            </button>
+            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <dd className="font-bold text-ink">
+                  {fmt.digits(rider.commissionPct)}% + {fmt.money(rider.perDeliveryBonus)}
+                </dd>
+                <dt className="text-xs text-ink-muted">{t('console.riderAdmin.col.commission')}</dt>
+              </div>
+              <div>
+                <dd className="font-bold text-ink">{fmt.money(rider.earningsTotal)}</dd>
+                <dt className="text-xs text-ink-muted">{t('console.riderAdmin.col.earnings')}</dt>
+              </div>
+              <div>
+                <dd
+                  className={
+                    codTone(rider.codHeld, rider.codOverdue) === 'warn'
+                      ? 'font-bold text-accent-700'
+                      : 'font-bold text-ink'
+                  }
+                >
+                  {fmt.money(rider.codHeld)}
+                </dd>
+                <dt className="text-xs text-ink-muted">{t('console.riderAdmin.col.codHeld')}</dt>
+              </div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card md:block">
+        <table className="min-w-[820px]">
+          <thead>
+            <tr>
+              <th scope="col">{t('console.riderAdmin.col.rider')}</th>
+              <th scope="col">{t('console.riderAdmin.col.location')}</th>
+              <th scope="col">{t('console.riderAdmin.col.package')}</th>
+              <th scope="col">{t('console.riderAdmin.col.commission')}</th>
+              <th scope="col">{t('console.riderAdmin.col.earnings')}</th>
+              <th scope="col">{t('console.riderAdmin.col.codHeld')}</th>
+              <th scope="col">{t('console.riderAdmin.col.status')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {riders.map((rider) => (
+              <RiderRow key={rider.riderId} rider={rider} onOpen={onOpen} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -306,7 +373,7 @@ function RiderDetail({
       </div>
       <DetailRows
         rows={[
-          { label: t('console.riderAdmin.phone'), value: rider.phone },
+          { label: t('console.riderAdmin.phone'), value: maskPhone(rider.phone) },
           { label: t('console.riderAdmin.address'), value: rider.addressText },
           {
             label: t('console.riderAdmin.vehicle'),
@@ -889,7 +956,7 @@ function ZonesTab({ zones }: { zones: RiderAdminList['zones'] }) {
         <EmptyState>{t('console.riderAdmin.zonesEmpty')}</EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
-          <table className="min-w-[640px]">
+          <table className="min-w-[560px]">
             <thead>
               <tr>
                 <th scope="col">{t('console.riderAdmin.zoneCol.zone')}</th>

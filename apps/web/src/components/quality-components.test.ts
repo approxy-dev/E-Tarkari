@@ -53,6 +53,8 @@ const variant: CatalogVariant = {
   unit: 'kg',
   baseQty: '1.000',
   price: '100.00',
+  regularPrice: '100.00',
+  flashDeal: null,
   mrp: null,
   sku: null,
   barcode: null,

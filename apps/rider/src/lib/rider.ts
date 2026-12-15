@@ -231,8 +231,9 @@ export function maskIdentityNumber(canonical: string): string {
  * mask untouched. The input is the API's masked form; this never
  * unmasks anything.
  */
-export function maskedDisplay(masked: string, locale: Locale): string {
-  return localizeDigits(masked, locale === 'ne');
+export function maskedDisplay(masked: string | null, locale: Locale): string {
+  // Null when stored ciphertext cannot be decrypted (fix 2).
+  return masked === null ? '—' : localizeDigits(masked, locale === 'ne');
 }
 
 /** Vehicle number display: canonical form, digits localised. */

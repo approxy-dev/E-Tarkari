@@ -201,9 +201,14 @@ export function AdminDashboardStats() {
                       href="/rider-admin?tab=kyc"
                       className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                     >
-                      {t('console.dashboard.actionKyc', {
-                        count: fmt.digits(String(data.kycWaiting)),
-                      })}
+                      {t(
+                        data.kycWaiting === 1
+                          ? 'console.dashboard.actionKycOne'
+                          : 'console.dashboard.actionKyc',
+                        {
+                          count: fmt.digits(String(data.kycWaiting)),
+                        },
+                      )}
                     </Link>
                   </li>
                 ) : null}
@@ -213,9 +218,14 @@ export function AdminDashboardStats() {
                       href="/rider-admin?tab=cod"
                       className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                     >
-                      {t('console.dashboard.actionCod', {
-                        count: fmt.digits(String(data.codPending)),
-                      })}
+                      {t(
+                        data.codPending === 1
+                          ? 'console.dashboard.actionCodOne'
+                          : 'console.dashboard.actionCod',
+                        {
+                          count: fmt.digits(String(data.codPending)),
+                        },
+                      )}
                     </Link>
                   </li>
                 ) : null}
@@ -224,9 +234,14 @@ export function AdminDashboardStats() {
                     href="/queues"
                     className="inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                   >
-                    {t('console.dashboard.actionQueues', {
-                      count: fmt.digits(String(data.queueWaiting)),
-                    })}
+                    {t(
+                      data.queueWaiting === 1
+                        ? 'console.dashboard.actionQueuesOne'
+                        : 'console.dashboard.actionQueues',
+                      {
+                        count: fmt.digits(String(data.queueWaiting)),
+                      },
+                    )}
                   </Link>
                 </li>
               </ul>

@@ -200,7 +200,11 @@ export default function CatalogScreen() {
               />
             ))}
           </ScrollView>
-          <View style={styles.chipWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
             <Chip
               label={t('web.catalog.filterFlash')}
               selected={filters.flashOnly}
@@ -228,8 +232,13 @@ export default function CatalogScreen() {
                 toggle({ maxPricePaisa: filters.maxPricePaisa === null ? 10000n : null })
               }
             />
-          </View>
-          <View style={styles.chipWrap} accessibilityLabel={t('web.catalog.sortBy')}>
+          </ScrollView>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+            accessibilityLabel={t('web.catalog.sortBy')}
+          >
             {SORTS.map((option) => (
               <Chip
                 key={option.key}
@@ -238,7 +247,7 @@ export default function CatalogScreen() {
                 onPress={() => setSort(option.key)}
               />
             ))}
-          </View>
+          </ScrollView>
           <Text style={styles.count}>
             {t('web.catalog.resultsCount', { count: visible.length })}
           </Text>
@@ -253,19 +262,21 @@ export default function CatalogScreen() {
               }}
             />
           ) : (
-            visible.map((entry) => (
-              <View key={`${entry.storeId}-${entry.product.id}`}>
-                <Text style={styles.storeLine}>
-                  {localizedName(entry.storeNameEn, entry.storeNameNe, locale)}
-                  {entry.isFlashDeal ? ` · ${t('web.nav.flashDeals')}` : ''}
-                </Text>
-                <ProductCard
-                  product={entry.product}
-                  onPress={() => router.push(`/(customer)/product/${entry.product.id}` as Href)}
-                  onNotice={(message, isError) => setNotice({ message, isError })}
-                />
-              </View>
-            ))
+            <View style={styles.grid}>
+              {visible.map((entry) => (
+                <View key={`${entry.storeId}-${entry.product.id}`} style={styles.gridItem}>
+                  <Text style={styles.storeLine}>
+                    {localizedName(entry.storeNameEn, entry.storeNameNe, locale)}
+                    {entry.isFlashDeal ? ` · ${t('web.nav.flashDeals')}` : ''}
+                  </Text>
+                  <ProductCard
+                    product={entry.product}
+                    onPress={() => router.push(`/(customer)/product/${entry.product.id}` as Href)}
+                    onNotice={(message, isError) => setNotice({ message, isError })}
+                  />
+                </View>
+              ))}
+            </View>
           )}
         </>
       ) : null}
@@ -296,7 +307,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   chipRow: { gap: 8, paddingRight: 4 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  gridItem: { width: '48%', flexGrow: 1 },
   count: { fontSize: 14, fontWeight: '600', color: theme.muted },
   storeLine: { fontSize: 13, fontWeight: '700', color: theme.primary, marginBottom: 6 },
 });

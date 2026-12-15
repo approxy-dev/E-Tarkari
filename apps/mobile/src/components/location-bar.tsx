@@ -44,6 +44,7 @@ const styles = StyleSheet.create({
   bar: {
     minHeight: TOUCH_TARGET,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
     backgroundColor: theme.card,
@@ -53,7 +54,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   barPressed: { backgroundColor: theme.cream },
-  body: { flex: 1, gap: 2 },
+  body: { flex: 1, minWidth: 160, gap: 2 },
   caption: { fontSize: 13, fontWeight: '700', color: theme.muted, textTransform: 'uppercase' },
   label: { fontSize: 16, fontWeight: '600', color: theme.ink },
   change: {

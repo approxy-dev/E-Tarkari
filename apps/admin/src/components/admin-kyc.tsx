@@ -6,6 +6,7 @@ import {
   documentReviewActions,
   kycActions,
   kycApprovalBlockers,
+  maskPhone,
   normalizeBonusInput,
   normalizeCommissionInput,
   optionalReasonBody,
@@ -298,7 +299,7 @@ export function AdminKyc() {
                   <p className="mt-1 text-sm text-ink-muted">
                     {t('console.admin.kyc.phone')}
                     {': '}
-                    {fmt.digits(rider.user.phone)}
+                    {fmt.digits(maskPhone(rider.user.phone))}
                     {' · '}
                     {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}
                     {' · '}
@@ -393,6 +394,12 @@ export function AdminKyc() {
                   <ActionButton
                     key={action}
                     danger={action === 'reject'}
+                    disabled={action === 'approve' && blockers.length > 0}
+                    title={
+                      action === 'approve' && blockers.length > 0
+                        ? t('console.admin.kyc.approveBlocked')
+                        : undefined
+                    }
                     label={t(
                       action === 'approve'
                         ? 'console.admin.kyc.approve'
@@ -402,6 +409,11 @@ export function AdminKyc() {
                   />
                 ))}
               </div>
+              {blockers.length > 0 && kycActions(rider.kycStatus).includes('approve') ? (
+                <p className="mt-2 text-sm font-medium text-accent-700">
+                  {t('console.admin.kyc.approveBlocked')}
+                </p>
+              ) : null}
 
               {decision !== null && decision.kind === 'kyc' && decision.rider.id === rider.id ? (
                 <>
@@ -447,6 +459,7 @@ export function AdminKyc() {
                         : 'console.admin.kyc.reject',
                     )}
                     danger={decision.action === 'reject'}
+                    confirmDisabled={decision.action === 'approve' && blockers.length > 0}
                     reason={decision.action === 'reject' ? 'required' : 'optional'}
                     onConfirm={decide}
                     onCancel={() => setDecision(null)}

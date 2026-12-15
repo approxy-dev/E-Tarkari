@@ -69,15 +69,21 @@ export function StoreList({
   const discovery = useStoreDiscovery({ query, categoryId, limit: PAGE_LIMIT, initial });
   const { items, status, error, hasPin } = discovery;
   const filtered = query !== '' || categoryId !== null;
-  const visibleItems = items.filter((store) =>
-    quick === 'open'
-      ? store.openNow
-      : quick === 'free'
-        ? store.freeDeliveryAbove !== null
-        : quick === 'rating'
-          ? Number(store.ratingAvg) >= 4.5
-          : true,
-  );
+  // Nearest first whenever distances are known (the API orders this
+  // way with a pin; this keeps the promise after quick filters too).
+  const visibleItems = [...items]
+    .sort(
+      (a, b) => (a.distanceM ?? Number.MAX_SAFE_INTEGER) - (b.distanceM ?? Number.MAX_SAFE_INTEGER),
+    )
+    .filter((store) =>
+      quick === 'open'
+        ? store.openNow
+        : quick === 'free'
+          ? store.freeDeliveryAbove !== null
+          : quick === 'rating'
+            ? Number(store.ratingAvg) >= 4.5
+            : true,
+    );
 
   // Chips are the roots; a leaf selected via banner/tile deep link still
   // gets its chip so the active filter is visible and removable.

@@ -217,6 +217,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   toggleSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
-  toggleText: { color: theme.ink, fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  toggleText: {
+    color: theme.ink,
+    fontSize: 16,
+    fontWeight: '600',
+    textAlign: 'center',
+    flexShrink: 1,
+  },
   toggleTextSelected: { color: theme.onPrimary },
 });

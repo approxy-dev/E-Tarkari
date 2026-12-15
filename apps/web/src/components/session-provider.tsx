@@ -24,10 +24,11 @@ import { SessionRefreshCoordinator, type RefreshOutcome } from '../lib/session-e
 /**
  * Session bootstrap for the customer web store (T8.02).
  *
- * On mount: `GET /me` with the cookie session; on 401, if this browser has
- * signed in before (the localStorage hint), one refresh rotation and a
- * retry. Anonymous visitors cost exactly one `/me` call and never touch
- * the refresh endpoint, whose per-IP rate limit real sessions need.
+ * On mount, only if this browser has signed in before (the
+ * localStorage hint): `GET /me` with the cookie session; on 401,
+ * one refresh rotation and a retry. Anonymous visitors make no
+ * auth call at all — no console 401 on public pages, and the
+ * refresh endpoint's per-IP rate limit stays for real sessions.
  *
  * While authenticated, a timer refreshes ahead of the access cookie's
  * expiry (the verify/refresh responses carry `expiresIn`; after a plain

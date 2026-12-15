@@ -78,6 +78,8 @@ function variant(partial: Partial<CatalogVariant>): CatalogVariant {
     nameNe: 'प्रति केजी',
     unit: 'kg',
     price: '120.00',
+    regularPrice: '120.00',
+    flashDeal: null,
     mrp: null,
     baseQty: '1.000',
     minOrderQty: '0.500',

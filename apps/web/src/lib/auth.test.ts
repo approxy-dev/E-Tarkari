@@ -178,7 +178,7 @@ describe('bootstrapSession', () => {
     expect(fetchProfile).toHaveBeenCalledTimes(2);
   });
 
-  it('does not refresh anonymous loads (no hint) — the rate limit is for real sessions', async () => {
+  it('does not probe /me at all without a hint — public pages stay console-clean', async () => {
     const d = deps({
       fetchProfile: vi.fn(async () => {
         throw unauthorized;
@@ -190,6 +190,7 @@ describe('bootstrapSession', () => {
       clearHint: false,
     });
     expect(d.refreshSession).not.toHaveBeenCalled();
+    expect(d.fetchProfile).not.toHaveBeenCalled();
   });
 
   it('clears the hint when refresh fails; keeps it on transport failure', async () => {

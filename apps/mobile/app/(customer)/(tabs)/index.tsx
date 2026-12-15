@@ -360,7 +360,7 @@ export default function CustomerHomeScreen() {
                   <RemoteImage url={store.logoUrl} fallbackText={name} style={styles.storeLogo} />
                   <View style={styles.storeBody}>
                     <View style={styles.storeTitleRow}>
-                      <Text style={styles.storeName} numberOfLines={1}>
+                      <Text style={styles.storeName} numberOfLines={2}>
                         {name}
                       </Text>
                       <Badge
@@ -368,13 +368,13 @@ export default function CustomerHomeScreen() {
                         tone={store.isOpen ? 'green' : 'muted'}
                       />
                     </View>
-                    <Text style={styles.storeMeta} numberOfLines={1}>
+                    <Text style={styles.storeMeta} numberOfLines={2}>
                       {t('mobile.ratingOnly', { rating: Number(store.ratingAvg).toFixed(1) })}
                       {store.distanceM !== null
                         ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(store.distanceM, locale, t) })}`
                         : ''}
                     </Text>
-                    <Text style={styles.storeMeta} numberOfLines={1}>
+                    <Text style={styles.storeMeta} numberOfLines={2}>
                       {locale === 'ne' && store.addressTextNe !== null
                         ? store.addressTextNe
                         : store.addressText}

@@ -32,17 +32,17 @@ INSERT INTO stores(id, owner_id, name_en, name_ne, slug, description_en, descrip
    'Green Basket Baneshwor', 'ग्रीन बास्केट बानेश्वर', 'green-basket-baneshwor',
    'Daily vegetables from Kalimati, packed to order', 'कालिमाटीबाट दैनिक तरकारी, अर्डरअनुसार प्याक',
    '+9779800000003', 'New Baneshwor, Kathmandu', 'नयाँ बानेश्वर, काठमाडौं', 'Kathmandu', 'Kathmandu Metropolitan City', 10,
-   ST_SetSRID(ST_MakePoint(85.3350, 27.6930), 4326)::geography, 'approved', true, 12.00, 1200, 5000, NULL, NULL),
+   ST_SetSRID(ST_MakePoint(85.3350, 27.6930), 4326)::geography, 'approved', true, 12.00, 1200, 5000, '/api/v1/default-images/store/store-logo.webp', '/api/v1/default-images/store/store-banner.webp'),
   ('00000000-0000-4000-8000-000000001004', '00000000-0000-4000-8000-000000000002',
    'Fresh Tarkari Balaju', 'फ्रेस तरकारी बालाजु', 'fresh-tarkari-balaju',
    'Morning harvest, same-day delivery in Balaju', 'बिहानको तरकारी, बालाजुमा सोही दिन डेलिभरी',
    '+9779800000002', 'Balaju Chowk, Kathmandu', 'बालाजु चोक, काठमाडौं', 'Kathmandu', 'Kathmandu Metropolitan City', 16,
-   ST_SetSRID(ST_MakePoint(85.3000, 27.7350), 4326)::geography, 'approved', true, 10.00, 1000, 5000, NULL, NULL),
+   ST_SetSRID(ST_MakePoint(85.3000, 27.7350), 4326)::geography, 'approved', true, 10.00, 1000, 5000, '/api/v1/default-images/store/store-logo.webp', '/api/v1/default-images/store/store-banner.webp'),
   ('00000000-0000-4000-8000-000000001005', '00000000-0000-4000-8000-000000000003',
    'Fresh Tarkari Kalanki', 'फ्रेस तरकारी कलंकी', 'fresh-tarkari-kalanki',
    'Fresh vegetables for Kalanki and nearby toles', 'कलंकी र आसपासका टोलका लागि ताजा तरकारी',
    '+9779800000003', 'Kalanki Chowk, Kathmandu', 'कलंकी चोक, काठमाडौं', 'Kathmandu', 'Kathmandu Metropolitan City', 14,
-   ST_SetSRID(ST_MakePoint(85.2810, 27.6930), 4326)::geography, 'approved', true, 10.00, 1000, 5000, NULL, NULL),
+   ST_SetSRID(ST_MakePoint(85.2810, 27.6930), 4326)::geography, 'approved', true, 10.00, 1000, 5000, '/api/v1/default-images/store/store-logo.webp', '/api/v1/default-images/store/store-banner.webp'),
   -- A pending application, so the admin approval queue is never
   -- empty in dev and approve/suspend/close have a fixture to act on.
   -- Pending means closed (chk_store_open_only_when_approved) and no
@@ -129,6 +129,15 @@ INSERT INTO products(id, store_id, category_id, name_en, name_ne, search_keyword
  ('00000000-0000-4000-8000-000000002023','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='fruits'),         'Lemon','कागती','kagati nimbu lemon','piece',false,'Bhaktapur',14,true,false,24,'/api/v1/default-images/products/lemon.webp'),
  ('00000000-0000-4000-8000-000000002024','00000000-0000-4000-8000-000000001001',(SELECT id FROM categories WHERE slug='fruits'),         'Apple','स्याउ','syau seb apple','kg',false,'Mustang',21,true,false,24,'/api/v1/default-images/products/apple.webp');
 
+-- Bilingual descriptions for the showcase catalogue (overnight fix 20):
+-- honest, origin-aware copy instead of the empty-description state.
+UPDATE products SET
+  description_en = 'Fresh ' || lower(name_en) || ' from ' || coalesce(origin, 'local farms') ||
+    ', hand-checked and packed to order. Store in a cool, dry place and wash before use.',
+  description_ne = coalesce(origin, 'स्थानीय') || 'बाट आएको ताजा ' || name_ne ||
+    ', छानेर अर्डरअनुसार प्याक गरिन्छ। चिसो, सुख्खा ठाउँमा राख्नुहोस् र प्रयोगअघि धुनुहोस्।'
+ WHERE store_id = '00000000-0000-4000-8000-000000001001';
+
 INSERT INTO product_variants(id, product_id, name_en, name_ne, unit, base_qty, price, allow_fractional, qty_step, min_order_qty, max_order_qty) VALUES
  ('00000000-0000-4000-8000-000000003001','00000000-0000-4000-8000-000000002001','Per kg',    'प्रति केजी',   'kg',    1,    100, true, 0.25, 0.25, 10),
  ('00000000-0000-4000-8000-000000003002','00000000-0000-4000-8000-000000002001','500 g pack','५०० ग्राम प्याक','pack', 0.5,   55, false, 1,   1,    10),
@@ -161,10 +170,10 @@ INSERT INTO product_variants(id, product_id, name_en, name_ne, unit, base_qty, p
  ('00000000-0000-4000-8000-000000003026','00000000-0000-4000-8000-000000002024','Per kg',    'प्रति केजी',   'kg',    1,    280, true, 0.5,  0.5,  10);
 
 -- The other approved Kathmandu stores carry a starter catalogue too.
-INSERT INTO products(id, store_id, category_id, name_en, name_ne, search_keywords, base_unit, is_organic, origin, shelf_life_days,
+INSERT INTO products(id, store_id, category_id, name_en, name_ne, description_en, description_ne, search_keywords, base_unit, is_organic, origin, shelf_life_days,
                      is_refundable, is_returnable, return_window_hours, image_url)
 SELECT ('00000000-0000-4000-8000-0000000021' || lpad((row_number() OVER ())::text, 2, '0'))::uuid,
-       store.id, p.category_id, p.name_en, p.name_ne, p.search_keywords, p.base_unit, p.is_organic,
+       store.id, p.category_id, p.name_en, p.name_ne, p.description_en, p.description_ne, p.search_keywords, p.base_unit, p.is_organic,
        p.origin, p.shelf_life_days, p.is_refundable, p.is_returnable, p.return_window_hours, p.image_url
   FROM (VALUES ('00000000-0000-4000-8000-000000001002'::uuid),
                ('00000000-0000-4000-8000-000000001004'::uuid),
