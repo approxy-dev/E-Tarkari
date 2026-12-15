@@ -79,10 +79,23 @@ describe('brand contrast tokens (WCAG AA)', () => {
   // token values by computing the ratios from globals.css so a
   // palette tweak cannot silently drop below AA for normal text.
   const css = readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8');
+  // Since redesign Phase B the brand values live in @etarkari/ui
+  // tokens.css and globals.css references them via var(--et-color-*).
+  // Resolve through the token file so the AA assertions below pin the
+  // actual shipped values, whichever file spells them.
+  const tokensCss = readFileSync(
+    path.resolve(__dirname, '../../../../packages/ui/tokens.css'),
+    'utf8',
+  );
   const token = (name: string): string => {
-    const match = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css);
-    if (!match?.[1]) throw new Error(`missing token ${name}`);
-    return match[1];
+    const direct = new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css);
+    if (direct?.[1]) return direct[1];
+    const ref = new RegExp(`--color-${name}:\\s*var\\((--et-color-[a-z-]+)\\)`).exec(css);
+    const resolved = ref?.[1]
+      ? new RegExp(`${ref[1]}:\\s*(#[0-9a-fA-F]{6})`).exec(tokensCss)
+      : null;
+    if (!resolved?.[1]) throw new Error(`missing token ${name}`);
+    return resolved[1];
   };
   const luminance = (hex: string): number => {
     const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);

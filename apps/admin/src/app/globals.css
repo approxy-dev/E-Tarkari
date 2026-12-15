@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@etarkari/ui/tokens.css';
 
 /*
  * E-Tarkari design tokens — Boss's brand palette, same tokens as the
@@ -38,40 +39,40 @@
   --color-brand-50: #eef6e9;
   --color-brand-100: #dcefd2;
   --color-brand-200: #b9df9f;
-  --color-brand-300: #9acd32;
+  --color-brand-300: var(--et-color-lime);
   --color-brand-400: #5dbb63;
-  --color-brand-500: #1e9e4a;
-  --color-brand-600: #0b5d2e;
+  --color-brand-500: var(--et-color-fresh);
+  --color-brand-600: var(--et-color-primary);
   --color-brand-700: #094e26;
-  --color-brand-800: #0b5d2e;
-  --color-brand-900: #073f1f;
+  --color-brand-800: var(--et-color-primary);
+  --color-brand-900: var(--et-color-deep);
 
   /* Named palette tokens (BRAND.md), for one-off brand surfaces. */
-  --color-brand-primary: #0b5d2e;
-  --color-brand-deep: #073f1f;
-  --color-brand-fresh: #1e9e4a;
-  --color-brand-lime: #9acd32;
-  --color-brand-orange: #d97a16;
-  --color-brand-cream: #faf7f0;
+  --color-brand-primary: var(--et-color-primary);
+  --color-brand-deep: var(--et-color-deep);
+  --color-brand-fresh: var(--et-color-fresh);
+  --color-brand-lime: var(--et-color-lime);
+  --color-brand-orange: var(--et-color-orange);
+  --color-brand-cream: var(--et-color-cream);
 
   /* Harvest orange: offers/prices accents, sparingly. */
   --color-accent-50: #fdf3e7;
-  --color-accent-100: #fbe3c8;
+  --color-accent-100: var(--et-color-orange-soft);
   --color-accent-200: #f5c88f;
-  --color-accent-500: #d97a16;
+  --color-accent-500: var(--et-color-orange);
   --color-accent-600: #b86410;
-  --color-accent-700: #9a540e;
+  --color-accent-700: var(--et-color-orange-text);
 
   --color-danger-50: #fef2f2;
   --color-danger-600: #dc2626;
   --color-danger-700: #b91c1c;
 
   /* Semantic surfaces/text (light pilot): cream page, white cards. */
-  --color-surface: #ffffff;
-  --color-surface-muted: #faf7f0;
-  --color-ink: #14261a;
-  --color-ink-muted: #5a6b5e;
-  --color-line: #e3e8df;
+  --color-surface: var(--et-color-surface);
+  --color-surface-muted: var(--et-color-cream);
+  --color-ink: var(--et-color-ink);
+  --color-ink-muted: var(--et-color-muted);
+  --color-line: var(--et-color-border);
 
   /* Fresh-market shape: 12px controls, 16px cards, soft green shadow. */
   --radius-lg: 0.75rem;
@@ -87,17 +88,18 @@
 
 :root {
   color-scheme: light;
-  /* BRAND.md variables, verbatim, for non-Tailwind consumers. */
-  --brand-primary: #0b5d2e;
-  --brand-deep: #073f1f;
-  --brand-fresh: #1e9e4a;
-  --brand-lime: #9acd32;
-  --brand-orange: #d97a16;
-  --brand-cream: #faf7f0;
-  --brand-surface: #ffffff;
-  --brand-ink: #14261a;
-  --brand-muted: #5a6b5e;
-  --brand-border: #e3e8df;
+  /* Brand variables for non-Tailwind consumers; values come from
+   * @etarkari/ui tokens (single source of truth, redesign Phase B). */
+  --brand-primary: var(--et-color-primary);
+  --brand-deep: var(--et-color-deep);
+  --brand-fresh: var(--et-color-fresh);
+  --brand-lime: var(--et-color-lime);
+  --brand-orange: var(--et-color-orange);
+  --brand-cream: var(--et-color-cream);
+  --brand-surface: var(--et-color-surface);
+  --brand-ink: var(--et-color-ink);
+  --brand-muted: var(--et-color-muted);
+  --brand-border: var(--et-color-border);
 }
 
 html,
