@@ -124,6 +124,7 @@ function store(partial: Partial<PublicStore>): PublicStore {
     nameEn: 'Fresh Store',
     nameNe: 'ताजा पसल',
     logoUrl: null,
+    bannerUrl: null,
     ratingAvg: '4.50',
     ratingCount: 12,
     freeDeliveryAbove: null,
