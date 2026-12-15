@@ -32,14 +32,14 @@ import type { RiderDocType, RiderDocumentContentType, RiderProfile } from './rid
 
 export type DocumentUploadStage = 'grant' | 'upload' | 'confirm' | 'attach';
 
-export interface RiderDocumentUploadDeps {
+export interface RiderDocumentUploadDeps<TAttach = RiderProfile> {
   createUpload: (body: {
     purpose: 'rider_document';
     contentType: RiderDocumentContentType;
     sizeBytes: number;
   }) => Promise<UploadGrant>;
   confirmUpload: (uploadId: string) => Promise<{ uploadId: string }>;
-  attachDocument: (docType: RiderDocType, uploadId: string) => Promise<RiderProfile>;
+  attachDocument: (docType: RiderDocType, uploadId: string) => Promise<TAttach>;
   /** Reads the picked bytes and PUTs them; rejects on non-2xx. */
   putBytes: (input: {
     url: string;
@@ -56,11 +56,11 @@ export interface UploadableDocument extends PickedPhoto {
   size: number;
 }
 
-export async function uploadRiderDocumentWith(
+export async function uploadRiderDocumentWith<TAttach = RiderProfile>(
   docType: RiderDocType,
   document: UploadableDocument,
-  deps: RiderDocumentUploadDeps,
-): Promise<RiderProfile> {
+  deps: RiderDocumentUploadDeps<TAttach>,
+): Promise<TAttach> {
   deps.onStage?.('grant');
   const grant = await deps.createUpload({
     purpose: 'rider_document',

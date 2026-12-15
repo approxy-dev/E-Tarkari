@@ -6,6 +6,7 @@ import {
   RiderProfileSummary,
   RiderStatusCard,
 } from '../../src/components/rider-ui';
+import { RiderRegistrationWizard } from '../../src/components/rider-registration-ui';
 import { useApp } from '../../src/lib/app-provider';
 import { renderApiError } from '../../src/lib/errors';
 import { useRider } from '../../src/lib/rider-provider';
@@ -53,6 +54,7 @@ export default function RiderOnboardingScreen() {
           (profile.kycStatus === 'rejected' || profile.kycStatus === 'expired') ? (
             <RiderStatusCard profile={profile} />
           ) : null}
+          <RiderRegistrationWizard />
           <RiderOnboardingForm profile={profile} />
           {profile !== null ? (
             <>

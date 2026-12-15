@@ -341,7 +341,7 @@ function OfferCard({ offer, nowMs }: { offer: RiderAssignmentOffer; nowMs: numbe
 
 // ---- available orders ------------------------------------------------------------------
 
-function AvailableCard({ nowMs }: { nowMs: number }) {
+export function AvailableCard({ nowMs }: { nowMs: number }) {
   const { t, locale } = useApp();
   const { available, claimOrder, busyAction, refreshOps } = useRiderOps();
   const [notice, setNotice] = useState<NoticeState>(null);
@@ -969,7 +969,6 @@ export function RiderOpsPanel({ profile }: { profile: RiderProfile }) {
               {t('mobile.riderWaitingOffers')}
             </Text>
           ) : null}
-          <AvailableCard nowMs={nowMs} />
         </>
       ) : null}
 

@@ -10,6 +10,10 @@ import {
   RiderPayoutForm,
   RiderPayoutHistory,
 } from '../../../src/components/rider-money-ui';
+import {
+  RiderCodLedgerCard,
+  RiderDashboardStats,
+} from '../../../src/components/rider-dashboard-ui';
 import { RiderProfileSummary } from '../../../src/components/rider-ui';
 import { PrimaryButton, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
@@ -134,6 +138,8 @@ export default function RiderEarningsScreen() {
 
       {onboarded ? (
         <>
+          {profile !== null ? <RiderDashboardStats profile={profile} /> : null}
+          <RiderCodLedgerCard />
           {balance.state.status === 'loading' ? <LoadingState /> : null}
           {balance.state.status === 'error' ? (
             <ErrorState

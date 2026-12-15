@@ -1,11 +1,12 @@
 import { useRouter, type Href } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
 import { ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
+import { RiderDashboardStats } from '../../../src/components/rider-dashboard-ui';
 import { RiderOpsPanel } from '../../../src/components/rider-ops-ui';
+import { RiderRegistrationWizard } from '../../../src/components/rider-registration-ui';
 import {
   RiderAvailabilityCard,
   RiderDocumentsCard,
-  RiderOnboardingForm,
   RiderProfileSummary,
   RiderStatusCard,
 } from '../../../src/components/rider-ui';
@@ -18,13 +19,12 @@ import { useRider } from '../../../src/lib/rider-provider';
 import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 
 /**
- * Rider home (T10.06 gate + T10.07 operations): not onboarded →
- * the onboarding form; pending → status + document checklist;
- * rejected/expired → reason + fix/resubmit; approved → the
- * online toggle plus the operations panel (sharing indicator,
- * offer countdown, claimable deliveries, current delivery,
- * today's summary). Loading and error+retry are classified
- * states, never a blank screen.
+ * E-Rider dashboard (redesign Phase E, design r2): not yet
+ * approved → the 3-step KYC registration wizard (draft/resume,
+ * pending/rejected states); approved → money-first stats
+ * (today/total earnings, COD to deposit by 9 PM, commission,
+ * rating), the online toggle and the operations panel (offers,
+ * current delivery). Packages live in their own tab.
  */
 export default function RiderHomeScreen() {
   const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
@@ -50,7 +50,7 @@ export default function RiderHomeScreen() {
       }
     >
       <Text style={styles.title} accessibilityRole="header">
-        {t('mobile.riderHomeTitle')}
+        {t('mobile.riderDashboardTitle')}
       </Text>
       {user !== null ? (
         <Text style={styles.subtitle}>{t('mobile.signedInAs', { name: user.fullName })}</Text>
@@ -76,18 +76,20 @@ export default function RiderHomeScreen() {
         />
       ) : null}
 
-      {gate === 'onboarding' ? <RiderOnboardingForm profile={null} /> : null}
+      {gate === 'onboarding' ? <RiderRegistrationWizard /> : null}
 
       {profile !== null && gate !== null && gate !== 'onboarding' ? (
         <>
           {gate === 'approved' ? (
             <>
               <RiderAvailabilityCard profile={profile} />
+              <RiderDashboardStats profile={profile} />
               <RiderOpsPanel profile={profile} />
             </>
           ) : (
             <>
               <RiderStatusCard profile={profile} onFix={openOnboarding} />
+              <RiderRegistrationWizard />
               <RiderDocumentsCard profile={profile} />
             </>
           )}
