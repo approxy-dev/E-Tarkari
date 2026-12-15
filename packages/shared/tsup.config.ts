@@ -1,6 +1,6 @@
 import { defineConfig } from 'tsup';
 
-export default defineConfig({
+export default defineConfig((options) => ({
   entry: {
     index: 'src/index.ts',
     'enums/index': 'src/enums/index.ts',
@@ -13,9 +13,13 @@ export default defineConfig({
   format: ['esm', 'cjs'],
   dts: true,
   sourcemap: true,
-  clean: true,
+  // Never clean in watch mode: `turbo dev` runs this watcher alongside the
+  // apps importing dist/, and unlinking files they hold open is an EPERM
+  // crash on Windows. The one-shot build (which turbo runs first, via the
+  // package turbo.json dev -> build dependency) still cleans.
+  clean: !options.watch,
   treeshake: true,
   // Nest, Next and Expo all import this package; keep the output boring.
   splitting: false,
   target: 'es2022',
-});
+}));
