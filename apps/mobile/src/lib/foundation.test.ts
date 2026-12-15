@@ -7,10 +7,10 @@ import { GROUP_HOME, homeGroupForRole, requiredGroup } from './routing';
 import {
   SessionRefreshCoordinator,
   bearerSessionFetch,
-  isRefreshExcludedUrl,
+  isBearerRefreshExcludedUrl as isRefreshExcludedUrl,
   type BearerSessionHooks,
   type RefreshOutcome,
-} from './session-refresh';
+} from '@etarkari/api-client';
 import { InMemoryTokenStore, type StoredSession } from './token-store';
 import { compareVersions, isBelowMinimum, parseVersion } from './version';
 

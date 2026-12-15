@@ -1,8 +1,13 @@
-import { createApiClient, type ApiClient, type ApiFetch } from '@etarkari/api-client';
+import {
+  bearerSessionFetch,
+  createApiClient,
+  type ApiClient,
+  type ApiFetch,
+  type BearerSessionHooks,
+} from '@etarkari/api-client';
 import Constants from 'expo-constants';
 import { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './api-base';
 import { reportRequestOutcome } from './connectivity-bus';
-import { bearerSessionFetch, type BearerSessionHooks } from './session-refresh';
 
 export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl };
 

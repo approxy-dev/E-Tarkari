@@ -43,7 +43,7 @@ import {
   type RegistrationOutcome,
 } from './push';
 import type { SessionStatus } from './routing';
-import { SessionRefreshCoordinator, type RefreshOutcome } from './session-refresh';
+import { SessionRefreshCoordinator, type RefreshOutcome } from '@etarkari/api-client';
 import { clearOfflineData, getPersistentStore } from './persistent-store';
 import { tokenStore, type StoredSession } from './token-store';
 
@@ -57,7 +57,7 @@ import { tokenStore, type StoredSession } from './token-store';
  * Session lifecycle: sign-in stores the token pair (token-store.ts,
  * expo-secure-store on native) and resets the refresh
  * coordinator for a new episode. A 401 anywhere refreshes once via
- * the coordinator and replays (session-refresh.ts); a refused
+ * the coordinator and replays (@etarkari/api-client bearer seam); a refused
  * refresh clears the session and raises `sessionExpiredNotice` so
  * the login screen can say why.
  *
