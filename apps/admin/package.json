@@ -13,7 +13,9 @@
     "check:strings": "node scripts/check-hardcoded-strings.mjs"
   },
   "dependencies": {
+    "@etarkari/api-client": "workspace:*",
     "@etarkari/shared": "workspace:*",
+    "@etarkari/ui": "workspace:*",
     "next": "^15.5.29",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

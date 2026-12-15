@@ -1,4 +1,4 @@
-import { createApiClient, type ApiClient, type ApiFetch } from '@etarkari/shared/api-types';
+import { createApiClient, type ApiClient, type ApiFetch } from '@etarkari/api-client';
 import Constants from 'expo-constants';
 import { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './api-base';
 import { reportRequestOutcome } from './connectivity-bus';

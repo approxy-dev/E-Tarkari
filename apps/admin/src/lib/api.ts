@@ -1,11 +1,15 @@
 import {
   createApiClient,
+  normalizeApiBaseUrl,
+  sessionAwareFetch,
   type ApiClient,
   type ApiClientConfig,
   type ApiFetch,
-} from '@etarkari/shared/api-types';
+  type SessionFetchHooks,
+} from '@etarkari/api-client';
 import { readCsrfToken } from './auth';
-import { sessionAwareFetch, type SessionFetchHooks } from './session-expiry';
+
+export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from '@etarkari/api-client';
 
 /**
  * Typed-client wiring for the admin/store console (T9.01).
@@ -24,14 +28,6 @@ import { sessionAwareFetch, type SessionFetchHooks } from './session-expiry';
  * the browser even though curl works — the classic console smoke trap,
  * recorded in phase9-notes §1.
  */
-export const DEFAULT_API_BASE_URL = 'http://localhost:4000';
-
-export function normalizeApiBaseUrl(raw: string | undefined | null): string {
-  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
-  if (trimmed === '') return DEFAULT_API_BASE_URL;
-  return trimmed.replace(/\/api\/v1$/, '');
-}
-
 export function apiBaseUrl(): string {
   return normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 }

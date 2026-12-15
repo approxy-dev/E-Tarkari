@@ -50,9 +50,15 @@ importers:
 
   apps/admin:
     dependencies:
+      '@etarkari/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@etarkari/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@etarkari/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       next:
         specifier: ^15.5.29
         version: 15.5.29(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -196,9 +202,15 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@etarkari/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@etarkari/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@etarkari/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@react-native-async-storage/async-storage':
         specifier: 2.2.0
         version: 2.2.0(react-native@0.88.2(@babel/core@7.29.19)(@react-native/metro-config@0.89.0(@babel/core@7.29.19))(@types/react@19.2.18)(react@19.3.0))
@@ -281,9 +293,15 @@ importers:
 
   apps/web:
     dependencies:
+      '@etarkari/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@etarkari/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@etarkari/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       next:
         specifier: ^15.5.29
         version: 15.5.29(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -325,8 +343,54 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
 
+  packages/api-client:
+    dependencies:
+      '@etarkari/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      rimraf:
+        specifier: ^6.0.1
+        version: 6.1.4
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(@swc/core@1.16.30)(jiti@2.7.0)(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+
   packages/shared:
     devDependencies:
+      rimraf:
+        specifier: ^6.0.1
+        version: 6.1.4
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(@swc/core@1.16.30)(jiti@2.7.0)(postcss@8.5.35)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.4)(yaml@2.9.1)
+
+  packages/ui:
+    devDependencies:
+      '@types/react':
+        specifier: ~19.2.0
+        version: 19.2.18
+      react:
+        specifier: 19.3.0
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.3.0
+        version: 19.3.0(react@19.3.0)
+      react-native:
+        specifier: 0.88.2
+        version: 0.88.2(@babel/core@7.29.19)(@types/react@19.2.18)(react@19.3.0)
       rimraf:
         specifier: ^6.0.1
         version: 6.1.4
@@ -8104,6 +8168,15 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.18
 
+  '@react-native/virtualized-lists@0.88.2(@types/react@19.2.18)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)':
+    dependencies:
+      invariant: 2.2.4
+      nullthrows: 1.1.1
+      react: 19.3.0
+      react-native: 0.88.2(@babel/core@7.29.19)(@types/react@19.2.18)(react@19.3.0)
+    optionalDependencies:
+      '@types/react': 19.2.18
+
   '@rolldown/pluginutils@1.1.2': {}
 
   '@rollup/pluginutils@5.6.1(rollup@4.70.2)':
@@ -11172,6 +11245,48 @@ snapshots:
       '@react-native/gradle-plugin': 0.88.2
       '@react-native/normalize-colors': 0.88.2
       '@react-native/virtualized-lists': 0.88.2(@types/react@19.2.18)(react-native@0.88.2(@babel/core@7.29.19)(@react-native/metro-config@0.89.0(@babel/core@7.29.19))(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)
+      anser: 1.4.10
+      ansi-regex: 5.0.1
+      base64-js: 1.5.1
+      flow-enums-runtime: 0.0.6
+      flow-parser: 0.327.0
+      hermes-compiler: 260318099.0.5
+      invariant: 2.2.4
+      memoize-one: 5.2.1
+      metro-runtime: 0.87.3
+      metro-source-map: 0.87.3
+      nullthrows: 1.1.1
+      pretty-format: 29.7.0
+      promise: 8.3.0
+      react: 19.3.0
+      react-devtools-core: 6.1.5
+      react-refresh: 0.14.2
+      regenerator-runtime: 0.13.11
+      scheduler: 0.28.0
+      semver: 7.8.6
+      stacktrace-parser: 0.1.11
+      tinyglobby: 0.2.17
+      whatwg-fetch: 3.6.20
+      ws: 7.5.15
+      yargs: 17.7.3
+    optionalDependencies:
+      '@types/react': 19.2.18
+    transitivePeerDependencies:
+      - '@babel/core'
+      - '@react-native-community/cli'
+      - '@react-native/metro-config'
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.2.18)(react@19.3.0):
+    dependencies:
+      '@react-native/asset-utils': 0.88.2
+      '@react-native/codegen': 0.88.2(@babel/core@7.29.19)
+      '@react-native/community-cli-plugin': 0.88.2(@react-native/metro-config@0.89.0(@babel/core@7.29.19))
+      '@react-native/gradle-plugin': 0.88.2
+      '@react-native/normalize-colors': 0.88.2
+      '@react-native/virtualized-lists': 0.88.2(@types/react@19.2.18)(react-native@0.88.2(@babel/core@7.29.19)(@types/react@19.2.18)(react@19.3.0))(react@19.3.0)
       anser: 1.4.10
       ansi-regex: 5.0.1
       base64-js: 1.5.1
