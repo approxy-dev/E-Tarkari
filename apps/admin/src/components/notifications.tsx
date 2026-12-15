@@ -110,8 +110,8 @@ export function Notifications() {
   const role: ConsoleRole = user.role;
   if (!allowed) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-2xl font-bold">{t('console.shell.forbiddenTitle')}</h1>
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
@@ -192,7 +192,7 @@ export function Notifications() {
               type="button"
               aria-pressed={filter === candidate}
               onClick={() => setFilter(candidate)}
-              className={`inline-flex min-h-10 items-center rounded-full border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              className={`inline-flex min-h-11 items-center rounded-full border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                 filter === candidate
                   ? 'border-brand-700 bg-brand-600 text-white'
                   : 'border-line bg-surface text-ink hover:bg-brand-50'
@@ -284,7 +284,7 @@ export function Notifications() {
                         <Link
                           href={href}
                           aria-label={`${t('console.notifications.open')}: ${title}`}
-                          className="inline-flex min-h-10 items-center rounded-lg border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                          className="inline-flex min-h-11 items-center rounded-lg border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                         >
                           {t('console.notifications.open')}
                         </Link>

@@ -154,13 +154,13 @@ export function AdminRefunds() {
         </p>
       ) : null}
       {refunds !== null && refunds.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.refunds.empty')}
         </p>
       ) : null}
       <ul className="space-y-3">
         {(refunds ?? []).map((refund) => (
-          <li key={refund.id} className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+          <li key={refund.id} className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-bold">

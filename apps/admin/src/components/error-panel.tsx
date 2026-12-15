@@ -19,7 +19,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
   return (
     <section
       role="alert"
-      className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card"
+      className="mx-auto w-full max-w-xl rounded-[18px] border border-line bg-surface p-6 shadow-card"
     >
       <Image
         src="/brand/logo-primary.png"
@@ -28,7 +28,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
         height={48}
         className="h-12 w-auto rounded-lg bg-white object-contain"
       />
-      <h1 className="mt-4 text-2xl font-bold">{t('console.boundary.title')}</h1>
+      <h1 className="mt-4 text-[26px] font-extrabold tracking-tight">{t('console.boundary.title')}</h1>
       <p className="mt-2 max-w-prose text-sm text-ink-muted">{t('console.boundary.help')}</p>
       {digest ? (
         <p className="mt-2 text-xs text-ink-muted">
@@ -54,7 +54,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
 export function ConsoleNotFoundPanel() {
   const { t } = useI18n();
   return (
-    <section className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card">
+    <section className="mx-auto w-full max-w-xl rounded-[18px] border border-line bg-surface p-6 shadow-card">
       <Image
         src="/brand/logo-primary.png"
         alt={t('console.brand.logoAlt')}
@@ -62,7 +62,7 @@ export function ConsoleNotFoundPanel() {
         height={48}
         className="h-12 w-auto rounded-lg bg-white object-contain"
       />
-      <h1 className="mt-4 text-2xl font-bold">{t('console.boundary.notFoundTitle')}</h1>
+      <h1 className="mt-4 text-[26px] font-extrabold tracking-tight">{t('console.boundary.notFoundTitle')}</h1>
       <p className="mt-2 max-w-prose text-sm text-ink-muted">
         {t('console.boundary.notFoundHelp')}
       </p>

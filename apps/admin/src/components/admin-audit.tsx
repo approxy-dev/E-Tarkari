@@ -116,7 +116,7 @@ export function AdminAudit() {
       <form
         onSubmit={apply}
         noValidate
-        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="audit-action" label={t('console.platform.audit.filterAction')}>
@@ -233,7 +233,7 @@ export function AdminAudit() {
             return (
               <li
                 key={entry.id}
-                className="rounded-2xl border border-line bg-surface p-4 shadow-card"
+                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">

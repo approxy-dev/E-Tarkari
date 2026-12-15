@@ -339,7 +339,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                     aria-label={t('console.shell.storePicker')}
                     value={selectedStore?.id ?? ''}
                     onChange={(event) => selectStore(event.target.value)}
-                    className="min-h-11 max-w-44 rounded-xl border border-line bg-white px-2 py-2 font-semibold sm:max-w-none"
+                    className="min-h-11 w-full min-w-0 max-w-44 rounded-xl border border-line bg-white px-2 py-2 font-semibold sm:w-auto sm:max-w-none"
                   >
                     {stores.map((store) => (
                       <option key={store.id} value={store.id}>

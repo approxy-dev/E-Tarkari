@@ -190,7 +190,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
       <div className="space-y-4">
         <Link
           href="/orders"
-          className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-900 underline"
+          className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-900 underline"
         >
           {t('console.orders.detail.backToQueue')}
         </Link>
@@ -221,12 +221,12 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
     <div className="space-y-5">
       <Link
         href="/orders"
-        className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-900 underline"
+        className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-900 underline"
       >
         {t('console.orders.detail.backToQueue')}
       </Link>
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-bold">
+        <h1 className="text-[26px] font-extrabold tracking-tight">
           {t('console.orders.detail.title', { number: fmt.digits(detail.orderNumber) })}
         </h1>
         <OrderStatusBadge status={detail.status} />
@@ -240,7 +240,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
       <ErrorBanner error={error} />
       <SavedNote show={saved} message={t('console.orders.detail.saved')} />
 
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+      <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
         <h2 className="font-bold">{t('console.orders.detail.customer')}</h2>
         <p className="mt-1 text-sm">
           {detail.customerName}
@@ -275,7 +275,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
       </section>
 
       {actions.length > 0 ? (
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
           <div className="flex flex-wrap gap-2">
             {actions
               .filter((action) => action !== 'reject')
@@ -364,7 +364,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
         </section>
       ) : null}
 
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+      <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
         <h2 className="font-bold">
           {preparing ? t('console.orders.weigh.title') : t('console.orders.detail.items')}
         </h2>
@@ -477,7 +477,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
       </section>
 
       <div className="grid gap-5 md:grid-cols-2">
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
           <h2 className="mb-2 font-bold">{t('console.orders.detail.money')}</h2>
           {moneyRow(t('console.orders.detail.subtotal'), detail.subtotal)}
           {moneyRow(t('console.orders.detail.discount'), detail.discount)}
@@ -518,7 +518,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
             </>
           ) : null}
         </section>
-        <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
           <h2 className="mb-2 font-bold">{t('console.orders.detail.history')}</h2>
           <ol className="space-y-1 text-sm text-ink-muted">
             {detail.statusHistory.map((entry, index) => (

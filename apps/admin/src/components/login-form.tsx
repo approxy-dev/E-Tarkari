@@ -142,7 +142,7 @@ export function LoginForm() {
             <p>{t('console.auth.alreadySignedIn')}</p>
             <Link
               href="/dashboard"
-              className="inline-flex min-h-10 items-center px-1 font-semibold text-brand-800 underline"
+              className="inline-flex min-h-11 items-center px-1 font-semibold text-brand-800 underline"
             >
               {t('console.auth.goToDashboard')}
             </Link>
@@ -190,7 +190,7 @@ export function LoginForm() {
             <div className="flex items-center justify-between text-sm">
               <Link
                 href="/reset-password"
-                className="inline-flex min-h-10 items-center px-1 font-medium text-brand-800 underline"
+                className="inline-flex min-h-11 items-center px-1 font-medium text-brand-800 underline"
               >
                 {t('console.auth.forgotPassword')}
               </Link>
@@ -202,7 +202,7 @@ export function LoginForm() {
               {t('console.auth.noAccount')}{' '}
               <Link
                 href="/register"
-                className="inline-flex min-h-10 items-center px-1 font-semibold text-brand-800 underline"
+                className="inline-flex min-h-11 items-center px-1 font-semibold text-brand-800 underline"
               >
                 {t('console.auth.registerLink')}
               </Link>
@@ -235,7 +235,7 @@ export function LoginForm() {
             <div className="flex items-center justify-between text-sm">
               <button
                 type="button"
-                className="inline-flex min-h-10 items-center px-1 font-medium text-brand-800 underline"
+                className="inline-flex min-h-11 items-center px-1 font-medium text-brand-800 underline"
                 onClick={() => {
                   setUseRecovery((current) => !current);
                   setCode('');
@@ -246,7 +246,7 @@ export function LoginForm() {
               </button>
               <button
                 type="button"
-                className="inline-flex min-h-10 items-center px-1 font-medium text-ink-muted underline"
+                className="inline-flex min-h-11 items-center px-1 font-medium text-ink-muted underline"
                 onClick={() => {
                   setStep({ kind: 'credentials' });
                   setCode('');

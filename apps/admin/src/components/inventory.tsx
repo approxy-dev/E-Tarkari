@@ -753,7 +753,7 @@ function ProductBatches({
                       <button
                         type="button"
                         disabled={busy}
-                        className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
+                        className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
                         onClick={() => setEditing(batch)}
                       >
                         {t('console.inventory.batches.editBatch')}
@@ -761,7 +761,7 @@ function ProductBatches({
                       <button
                         type="button"
                         disabled={busy}
-                        className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
+                        className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
                         onClick={() => setConfirmDiscardId(batch.id)}
                       >
                         {t('console.inventory.batches.discardBatch')}
@@ -778,7 +778,7 @@ function ProductBatches({
                     <button
                       type="button"
                       disabled={busy}
-                      className="inline-flex min-h-10 items-center px-1 font-semibold underline"
+                      className="inline-flex min-h-11 items-center px-1 font-semibold underline"
                       onClick={() => void discard(batch)}
                     >
                       {t('console.inventory.batches.confirmDiscardButton')}
@@ -786,7 +786,7 @@ function ProductBatches({
                     <button
                       type="button"
                       disabled={busy}
-                      className="inline-flex min-h-10 items-center px-1 font-medium underline"
+                      className="inline-flex min-h-11 items-center px-1 font-medium underline"
                       onClick={() => setConfirmDiscardId(null)}
                     >
                       {t('console.inventory.batches.cancel')}
@@ -998,7 +998,7 @@ function InventoryInner({
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{t('console.inventory.title')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.inventory.title')}</h1>
           <p className="mt-1 max-w-prose text-sm text-ink-muted">
             {t('console.inventory.subtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -1064,7 +1064,7 @@ function InventoryInner({
         />
       ) : null}
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-[18px] border border-line bg-surface p-6 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">{t('console.inventory.stock.title')}</h2>
           <label className="flex items-center gap-2 text-sm">
@@ -1194,7 +1194,7 @@ function InventoryInner({
                               <button
                                 type="button"
                                 disabled={busy}
-                                className="inline-flex min-h-10 items-center px-1 text-sm font-semibold text-brand-800 underline"
+                                className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-brand-800 underline"
                                 onClick={() => void saveThreshold(item)}
                               >
                                 {t(
@@ -1220,7 +1220,7 @@ function InventoryInner({
                           <button
                             type="button"
                             aria-expanded={expandedBatchesId === item.productId}
-                            className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
+                            className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
                             onClick={() =>
                               setExpandedBatchesId((current) =>
                                 current === item.productId ? null : item.productId,
@@ -1233,7 +1233,7 @@ function InventoryInner({
                             <>
                               <button
                                 type="button"
-                                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
+                                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
                                 onClick={() => {
                                   setMovementFor(item.productId);
                                   setReceivingFor(null);
@@ -1244,7 +1244,7 @@ function InventoryInner({
                               </button>
                               <button
                                 type="button"
-                                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
+                                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
                                 onClick={() => {
                                   setReceivingFor(item.productId);
                                   setMovementFor(null);
@@ -1255,7 +1255,7 @@ function InventoryInner({
                               </button>
                               <button
                                 type="button"
-                                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
+                                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
                                 onClick={() => {
                                   setThresholdFor(item.productId);
                                   setThresholdInput(item.lowStockThreshold);
@@ -1296,7 +1296,7 @@ function InventoryInner({
         )}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-[18px] border border-line bg-surface p-6 shadow-card">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">{t('console.inventory.batches.nearExpiryTitle')}</h2>
@@ -1380,7 +1380,7 @@ function InventoryInner({
         )}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-[18px] border border-line bg-surface p-6 shadow-card">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-bold">{t('console.inventory.history.title')}</h2>
           <Field id="history-reason" label={t('console.inventory.history.filterReason')}>

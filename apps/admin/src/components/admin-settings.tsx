@@ -112,7 +112,7 @@ export function AdminSettings() {
           {unknown.map((setting) => (
             <section
               key={setting.key}
-              className="rounded-2xl border border-line bg-surface p-5 shadow-card"
+              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
             >
               <h2 className="text-base font-bold">
                 {t('console.platform.settings.unknownTitle', { key: setting.key })}
@@ -227,7 +227,7 @@ function SettingEditor({
         : undefined;
 
   return (
-    <article className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+    <article className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{label}</h3>

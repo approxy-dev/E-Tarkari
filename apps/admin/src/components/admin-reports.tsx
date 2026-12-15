@@ -240,7 +240,7 @@ function ReportCard({
   return (
     <section
       aria-label={title}
-      className="rounded-2xl border border-line bg-surface p-5 shadow-card"
+      className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
     >
       <h2 className="text-base font-bold">{title}</h2>
       {help !== undefined ? (

@@ -292,7 +292,7 @@ export function MfaEnroll({
       {!required && onSkip ? (
         <button
           type="button"
-          className="inline-flex min-h-10 w-full items-center justify-center text-center text-sm font-medium text-brand-800 underline"
+          className="inline-flex min-h-11 w-full items-center justify-center text-center text-sm font-medium text-brand-800 underline"
           onClick={onSkip}
         >
           {skipLabel ?? t('console.enroll.skip')}

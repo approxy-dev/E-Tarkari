@@ -44,7 +44,7 @@ import { SavedNote, StatusBadge } from './store-section';
 
 type MfaMode = 'idle' | 'proof' | 'enroll-first' | 'enroll-rotate' | 'done';
 
-const cardClassName = 'space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card';
+const cardClassName = 'space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card';
 
 export function ProfileSection() {
   const { locale, t, setLocale } = useI18n();
@@ -104,8 +104,8 @@ export function ProfileSection() {
   if (user === null || !isConsoleRole(user.role)) return null;
   if (!allowed) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-2xl font-bold">{t('console.shell.forbiddenTitle')}</h1>
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
@@ -497,7 +497,7 @@ export function ProfileSection() {
             </div>
             <button
               type="button"
-              className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-brand-800 underline"
+              className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
               onClick={() => setMfaUseRecovery((current) => !current)}
             >
               {t(mfaUseRecovery ? 'console.auth.useTotpCode' : 'console.auth.useRecoveryCode')}

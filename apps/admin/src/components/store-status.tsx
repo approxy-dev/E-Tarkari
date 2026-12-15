@@ -76,7 +76,7 @@ export function StoreStatusBanner({
               className={
                 store.isOpen
                   ? secondaryButtonClassName
-                  : 'inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60'
+                  : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60'
               }
             >
               {t(

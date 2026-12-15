@@ -199,7 +199,7 @@ function RevealField({
         <button
           type="button"
           onClick={() => setRevealed(null)}
-          className="min-h-10 rounded-lg px-2 text-sm font-semibold text-brand-800 underline-offset-2 hover:underline"
+          className="min-h-11 rounded-lg px-2 text-sm font-semibold text-brand-800 underline-offset-2 hover:underline"
         >
           {t('console.riderAdmin.hideRevealed')}
         </button>
@@ -207,7 +207,7 @@ function RevealField({
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="min-h-10 rounded-lg px-2 text-sm font-semibold text-brand-800 underline-offset-2 hover:underline"
+          className="min-h-11 rounded-lg px-2 text-sm font-semibold text-brand-800 underline-offset-2 hover:underline"
         >
           {t('console.riderAdmin.reveal')}
         </button>
@@ -347,7 +347,7 @@ function RiderDetail({
                     href={doc.signedUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="ml-auto inline-flex min-h-10 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
+                    className="ml-auto inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
                   >
                     {t('console.riderAdmin.viewDocument')}
                   </a>

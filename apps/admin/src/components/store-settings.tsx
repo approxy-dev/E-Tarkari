@@ -61,8 +61,8 @@ export function StoreOnboarding() {
 
   if (!canCreateStore(user.role)) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-2xl font-bold">{t('console.store.createForbiddenTitle')}</h1>
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.store.createForbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.store.createForbiddenHelp')}
         </p>
@@ -89,12 +89,12 @@ export function StoreOnboarding() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold">{t('console.store.createTitle')}</h1>
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.store.createTitle')}</h1>
         <p className="mt-1 max-w-prose text-sm text-ink-muted">
           {t('console.store.createSubtitle')}
         </p>
       </header>
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
         <StoreForm
           mode="create"
           initial={initial}
@@ -159,7 +159,7 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{t('console.store.settingsTitle')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.store.settingsTitle')}</h1>
           <p className="mt-1 text-sm text-ink-muted">
             {t('console.store.settingsSubtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -190,7 +190,7 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
         </p>
       ) : null}
 
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
         <StoreForm
           key={store.id}
           mode="edit"
@@ -202,14 +202,14 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
       </section>
 
       {loadError !== null ? (
-        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
           <ErrorState error={loadError} onRetry={() => void load()} />
         </section>
       ) : config === null ? (
         <LoadingState message={t('console.store.loading')} />
       ) : (
         <>
-          <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
             <HoursEditor
               storeId={store.id}
               initial={config.hours}
@@ -219,10 +219,10 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
               }
             />
           </section>
-          <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
             <TiersEditor storeId={store.id} initial={config.tiers} readOnly={configReadOnly} />
           </section>
-          <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
             <ZonesEditor storeId={store.id} initial={config.zones} readOnly={configReadOnly} />
           </section>
         </>
@@ -239,8 +239,8 @@ export function StoreSettings() {
   const section = sectionById('store-settings');
   if (section === null || !canAccessSection(section, user.role, membership)) {
     return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-2xl font-bold">{t('console.shell.forbiddenTitle')}</h1>
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
@@ -257,8 +257,8 @@ export function StoreSettings() {
   if (selectedStore === null) {
     const isOwner = canCreateStore(user.role);
     return (
-      <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-2xl font-bold">{t('console.store.noStoreTitle')}</h1>
+      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.store.noStoreTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t(isOwner ? 'console.store.noStoreHelp' : 'console.store.noStoreStaffHelp')}
         </p>

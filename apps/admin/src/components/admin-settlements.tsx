@@ -157,7 +157,7 @@ function CreateSettlementForm({
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+    <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
       <h2 className="text-lg font-bold">{t('console.admin.settlements.createTitle')}</h2>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">
         {t('console.admin.settlements.createHelp')}
@@ -583,7 +583,7 @@ export function AdminSettlements() {
         </p>
       ) : null}
       {settlements !== null && settlements.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.settlements.emptyFiltered')}
         </p>
       ) : null}
@@ -593,7 +593,7 @@ export function AdminSettlements() {
           return (
             <li
               key={settlement.id}
-              className="rounded-2xl border border-line bg-surface p-5 shadow-card"
+              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>

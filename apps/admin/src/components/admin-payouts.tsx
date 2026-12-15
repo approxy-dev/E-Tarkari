@@ -93,7 +93,7 @@ function CodRemittanceForm({
   const normalizedAmount = normalizeAdminMoneyInput(amount);
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+    <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
       <h2 className="text-lg font-bold">{t('console.admin.payouts.codTitle')}</h2>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">
         {t('console.admin.payouts.codHelp')}
@@ -346,7 +346,7 @@ export function AdminPayouts() {
         </p>
       ) : null}
       {payouts !== null && payouts.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.payouts.empty')}
         </p>
       ) : null}
@@ -356,7 +356,7 @@ export function AdminPayouts() {
           return (
             <li
               key={payout.id}
-              className="rounded-2xl border border-line bg-surface p-5 shadow-card"
+              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>

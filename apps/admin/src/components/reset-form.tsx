@@ -173,7 +173,7 @@ export function ResetForm() {
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-ink-muted underline"
+                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-ink-muted underline"
                 onClick={() => setStep('phone')}
               >
                 {t('console.auth.changePhone')}
@@ -206,7 +206,7 @@ export function ResetForm() {
         <p className="text-center text-sm text-ink-muted">
           <Link
             href="/login"
-            className="inline-flex min-h-10 items-center px-1 font-semibold text-brand-800 underline"
+            className="inline-flex min-h-11 items-center px-1 font-semibold text-brand-800 underline"
           >
             {t('console.auth.backToLogin')}
           </Link>

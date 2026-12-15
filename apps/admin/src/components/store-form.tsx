@@ -274,7 +274,7 @@ export function StoreForm({
           draft[purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage'] !== null ? (
             <button
               type="button"
-              className="inline-flex min-h-10 items-center px-1 text-sm font-medium text-danger-700 underline"
+              className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
               onClick={() => {
                 set(field, null);
                 set(purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage', null);

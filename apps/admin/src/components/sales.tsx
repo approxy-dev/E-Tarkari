@@ -103,7 +103,7 @@ export function Sales() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-2xl font-bold">{t('console.sales.title')}</h1>
+        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.sales.title')}</h1>
         <p className="mt-1 max-w-prose text-sm text-ink-muted">
           {t('console.sales.subtitle', {
             name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -177,7 +177,7 @@ export function Sales() {
               from: fmt.day(report.from),
               to: fmt.day(report.to),
             })}
-            className="rounded-2xl border border-line bg-surface p-5 shadow-card"
+            className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
           >
             <h2 className="text-base font-bold">
               {t('console.sales.totalsTitle', {
@@ -204,11 +204,11 @@ export function Sales() {
           <section aria-label={t('console.sales.topProductsTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.sales.topProductsTitle')}</h2>
             {report.topProducts.length === 0 ? (
-              <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+              <p className="rounded-[18px] border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
                 {t('console.sales.topEmpty')}
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+              <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-ink-muted">
@@ -258,7 +258,7 @@ export function Sales() {
             {dailyNewestFirst.length === 0 ? (
               <EmptyState>{t('console.sales.dailyEmpty')}</EmptyState>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
+              <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-ink-muted">

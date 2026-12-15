@@ -203,7 +203,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
                   <Link
                     href={`/orders/${order.id}`}
                     aria-label={t('console.orders.openOrder', { number: order.orderNumber })}
-                    className="block rounded-2xl border border-line bg-surface p-4 shadow-card transition hover:border-brand-600/50 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                    className="block rounded-[18px] border border-line bg-surface p-4 shadow-card transition hover:border-brand-600/50 focus:outline-none focus:ring-2 focus:ring-brand-100"
                   >
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="font-bold">
@@ -249,7 +249,7 @@ export function Orders() {
   if (panel !== null || store === null) return panel;
 
   const tabClass = (active: boolean) =>
-    `inline-flex min-h-10 items-center rounded-lg px-4 py-2 text-sm font-semibold transition ${
+    `inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-semibold transition ${
       active ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink hover:bg-brand-50'
     }`;
 

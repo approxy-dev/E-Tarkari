@@ -238,7 +238,7 @@ export function AdminBanners() {
             return (
               <li
                 key={banner.id}
-                className="rounded-2xl border border-line bg-surface p-4 shadow-card"
+                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
               >
                 <div className="flex flex-wrap items-center gap-3">
                   {banner.imageUrl !== null ? (
@@ -453,7 +453,7 @@ function BannerForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+      className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
     >
       <h2 className="text-base font-bold">
         {form.mode === 'create'

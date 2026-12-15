@@ -569,7 +569,7 @@ export function Offers() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{t('console.offers.title')}</h1>
+          <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.offers.title')}</h1>
           <p className="mt-1 max-w-prose text-sm text-ink-muted">
             {t('console.offers.subtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -666,7 +666,7 @@ export function Offers() {
             return (
               <li
                 key={offer.id}
-                className="rounded-2xl border border-line bg-surface p-4 shadow-card"
+                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <span className="font-bold">

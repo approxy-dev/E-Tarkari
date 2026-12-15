@@ -105,7 +105,7 @@ function QueueCardView({ card, generatedAt }: { card: QueueCard; generatedAt: st
       )}
     </>
   );
-  const className = 'block rounded-2xl border border-line bg-surface p-5 shadow-card';
+  const className = 'block rounded-[18px] border border-line bg-surface p-5 shadow-card';
   return card.href === null ? (
     <section className={className}>{body}</section>
   ) : (
@@ -256,13 +256,13 @@ function ReturnsWorklist() {
         </p>
       ) : null}
       {items !== null && items.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.queues.returnsEmpty')}
         </p>
       ) : null}
       <ul className="space-y-3">
         {(items ?? []).map((item) => (
-          <li key={item.id} className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+          <li key={item.id} className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-bold">

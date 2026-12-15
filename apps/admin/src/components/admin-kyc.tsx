@@ -276,7 +276,7 @@ export function AdminKyc() {
         </p>
       ) : null}
       {riders !== null && riders.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.kyc.empty')}
         </p>
       ) : null}
@@ -290,7 +290,7 @@ export function AdminKyc() {
           return (
             <li
               key={rider.id}
-              className="rounded-2xl border border-line bg-surface p-5 shadow-card"
+              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -506,7 +506,7 @@ export function AdminKyc() {
                               href={doc.signedUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex min-h-10 items-center px-1 text-sm font-semibold text-brand-700 underline"
+                              className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-brand-700 underline"
                             >
                               {t('console.admin.kyc.viewDocument')}
                             </a>

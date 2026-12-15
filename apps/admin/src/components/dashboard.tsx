@@ -85,7 +85,7 @@ export function Dashboard() {
       </header>
 
       {ownerWithoutStore ? (
-        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
           <h2 className="text-lg font-bold">{t('console.dashboard.ownerEmptyTitle')}</h2>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.ownerEmptyHelp')}
@@ -108,7 +108,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => void loadHours()}
-                className="inline-flex min-h-10 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
               >
                 {t('common.retry')}
               </button>
@@ -124,7 +124,7 @@ export function Dashboard() {
               void reloadStores();
             }}
           />
-          <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
             <p className="max-w-prose text-sm text-ink-muted">
               {t(
                 membership === 'staff'
@@ -147,13 +147,13 @@ export function Dashboard() {
           <AdminQueueCards heading="dashboard" />
         </>
       ) : (
-        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
           <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.staffHelp')}</p>
         </section>
       )}
 
       {user.role === 'store_staff' && store !== null ? (
-        <section className="rounded-2xl border border-line bg-surface p-6 shadow-card">
+        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
           <h2 className="text-lg font-bold">{t('console.dashboard.staffStartTitle')}</h2>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.staffStartHelp')}

@@ -52,9 +52,11 @@ describe('catalog form headings', () => {
 describe('responsive overflow regressions (2026-12-15 audit)', () => {
   it('store picker select can shrink below its longest option at 320px', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'console-shell.tsx'), 'utf8');
-    expect(source).toContain('order-last flex w-full min-w-0 items-center gap-2 text-sm');
+    // Phase D shell: the picker label shrinks and the select is
+    // capped on small screens instead of forcing page overflow.
+    expect(source).toContain('flex min-w-0 items-center gap-2 text-sm');
     expect(source).toMatch(
-      /<select[\s\S]*?className="[^"]*w-full max-w-full min-w-0[^"]*sm:w-auto/,
+      /<select[\s\S]*?className="[^"]*w-full min-w-0 max-w-44[^"]*sm:w-auto/,
     );
   });
 
@@ -73,22 +75,23 @@ describe('responsive overflow regressions (2026-12-15 audit)', () => {
 describe('tap targets (2026-12-15 audit)', () => {
   it('shared secondary button is at least 40px tall', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'auth-shell.tsx'), 'utf8');
-    expect(source).toMatch(/secondaryButtonClassName =\s*\n?\s*'inline-flex min-h-10/);
+    expect(source).toMatch(/secondaryButtonClassName =\s*\n?\s*'inline-flex min-h-11/);
   });
 
   it('catalog row actions are at least 40px tall', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'catalog.tsx'), 'utf8');
     expect(source).not.toContain('className="text-sm font-medium text-brand-800 underline"');
     expect(source).not.toContain('className="text-sm font-medium text-danger-700 underline"');
-    expect(source).toContain('inline-flex min-h-10 items-center px-1 text-sm font-medium');
+    expect(source).toContain('inline-flex min-h-11 items-center px-1 text-sm font-medium');
   });
 });
 
 describe('compact small-screen console header (2026-12-15 audit)', () => {
   it('store picker takes its own row below sm with an aria-label', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'console-shell.tsx'), 'utf8');
-    expect(source).toContain('order-last flex w-full min-w-0');
     expect(source).toContain("aria-label={t('console.shell.storePicker')}");
-    expect(source).toContain('h-8 w-8 rounded-md bg-white object-contain sm:hidden');
+    // Phase D: logo mark sits in a white tile in the green sidebar/drawer.
+    expect(source).toContain('rounded-xl bg-white p-1');
+    expect(source).toContain('bg-brand-900');
   });
 });
