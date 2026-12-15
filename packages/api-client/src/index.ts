@@ -45,8 +45,4 @@ export {
   type RefreshOutcome,
   type SessionFetchHooks,
 } from './session';
-export {
-  bearerSessionFetch,
-  isBearerRefreshExcludedUrl,
-  type BearerSessionHooks,
-} from './bearer';
+export { bearerSessionFetch, isBearerRefreshExcludedUrl, type BearerSessionHooks } from './bearer';
