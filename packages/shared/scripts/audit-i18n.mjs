@@ -76,6 +76,12 @@ export const NO_DEVANAGARI_ALLOWLIST = new Set([
   'console.platform.reports.payments.method.esewa',
   'console.platform.reports.payments.method.khalti',
   'mobile.riderLicenseExpiryPlaceholder',
+  // Phase D Rider Admin: payment provider brand names, the KYC
+  // acronym used across the console, and a bare em-dash placeholder.
+  'console.riderAdmin.codMethod.esewa',
+  'console.riderAdmin.codMethod.khalti',
+  'console.riderAdmin.col.kyc',
+  'console.riderAdmin.registrationStatus.none',
 ]);
 
 /**
