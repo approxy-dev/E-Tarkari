@@ -42,6 +42,7 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
 import { ReturnsModule } from './modules/returns/returns.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { RidersModule } from './modules/riders/riders.module.js';
+import { HomeFeedModule } from './modules/home-feed/home-feed.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SupportModule } from './modules/support/support.module.js';
 import { ObservabilityModule } from './observability/observability.module.js';
@@ -145,6 +146,7 @@ import { ObservabilityModule } from './observability/observability.module.js';
     // T6.01. Rider onboarding: encrypted KYC identity numbers,
     // private document attach, the KYC gate for T6.02/T6.03.
     RidersModule,
+    HomeFeedModule,
     // T7.08. Reports: admin overview + riders, store sales,
     // read-only Kathmandu-day aggregates.
     ReportsModule,

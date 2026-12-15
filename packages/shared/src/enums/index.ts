@@ -65,9 +65,54 @@ export const RIDER_DOC_TYPES = [
   'nid_back',
   'license',
   'vehicle_registration',
+  'vehicle_photo',
   'selfie',
 ] as const;
 export type RiderDocType = (typeof RIDER_DOC_TYPES)[number];
+
+// Redesign Phase F (0025): registration draft lifecycle + the coded
+// rejection reasons the rider app translates EN/NE (the free-text
+// note beside the code is reviewer detail, never the only reason).
+export const RIDER_REGISTRATION_STATUSES = [
+  'draft',
+  'submitted',
+  'under_review',
+  'approved',
+  'rejected',
+] as const;
+export type RiderRegistrationStatus = (typeof RIDER_REGISTRATION_STATUSES)[number];
+
+export const KYC_REJECTION_REASON_CODES = [
+  'document_unreadable',
+  'document_mismatch',
+  'license_expired',
+  'vehicle_mismatch',
+  'photo_unclear',
+  'duplicate_account',
+  'other',
+] as const;
+export type KycRejectionReasonCode = (typeof KYC_REJECTION_REASON_CODES)[number];
+
+// 0026: package reservation lifecycle.
+export const PACKAGE_RESERVATION_STATUSES = [
+  'reserved',
+  'confirmed',
+  'released',
+  'expired',
+] as const;
+export type PackageReservationStatus = (typeof PACKAGE_RESERVATION_STATUSES)[number];
+
+// 0027: COD deposit lifecycle + methods.
+export const COD_DEPOSIT_STATUSES = ['pending', 'confirmed', 'rejected'] as const;
+export type CodDepositStatus = (typeof COD_DEPOSIT_STATUSES)[number];
+export const COD_DEPOSIT_METHODS = ['cash', 'bank', 'esewa', 'khalti'] as const;
+export type CodDepositMethod = (typeof COD_DEPOSIT_METHODS)[number];
+
+// 0029: banner targeting.
+export const BANNER_PLACEMENTS = ['home_top', 'home_mid', 'category', 'store'] as const;
+export type BannerPlacement = (typeof BANNER_PLACEMENTS)[number];
+export const BANNER_AUDIENCES = ['all', 'new', 'returning'] as const;
+export type BannerAudience = (typeof BANNER_AUDIENCES)[number];
 
 export const ASSIGNMENT_STATUSES = [
   'offered',

@@ -37,6 +37,10 @@ export interface paths {
     delete: operations["deactivateCategory"];
     patch: operations["updateCategory"];
   };
+  "/api/v1/admin/flash-deals": {
+    get: operations["listFlashDeals"];
+    post: operations["createFlashDeal"];
+  };
   "/api/v1/admin/offers": {
     get: operations["listAdminOffers"];
     post: operations["createPlatformOffer"];
@@ -84,6 +88,31 @@ export interface paths {
   };
   "/api/v1/admin/returns": {
     get: operations["listAdminReturns"];
+  };
+  "/api/v1/admin/rider-admin/cod-deposits": {
+    get: operations["listCodDeposits"];
+  };
+  "/api/v1/admin/rider-admin/cod-deposits/{id}/confirm": {
+    post: operations["confirmCodDeposit"];
+  };
+  "/api/v1/admin/rider-admin/cod-deposits/{id}/reject": {
+    post: operations["rejectCodDeposit"];
+  };
+  "/api/v1/admin/rider-admin/commission-rules": {
+    get: operations["listCommissionRules"];
+    post: operations["createCommissionRule"];
+  };
+  "/api/v1/admin/rider-admin/commission-rules/{id}": {
+    patch: operations["updateCommissionRule"];
+  };
+  "/api/v1/admin/rider-admin/riders": {
+    get: operations["listRiderAdminRiders"];
+  };
+  "/api/v1/admin/rider-admin/riders/{id}": {
+    get: operations["getRiderAdminRider"];
+  };
+  "/api/v1/admin/rider-admin/riders/{id}/reveal-identity": {
+    post: operations["revealRiderIdentity"];
   };
   "/api/v1/admin/rider-payouts": {
     get: operations["listAdminRiderPayouts"];
@@ -237,6 +266,12 @@ export interface paths {
   "/api/v1/default-images/{kind}/{file}": {
     get: operations["getDefaultImageFile"];
   };
+  "/api/v1/home/feed": {
+    get: operations["getHomeFeed"];
+  };
+  "/api/v1/home/search-suggestions": {
+    get: operations["getSearchSuggestions"];
+  };
   "/api/v1/me": {
     get: operations["getProfile"];
     delete: operations["deleteAccount"];
@@ -352,6 +387,12 @@ export interface paths {
   "/api/v1/me/rider/balance": {
     get: operations["getMyRiderBalance"];
   };
+  "/api/v1/me/rider/cod-deposits": {
+    post: operations["submitCodDeposit"];
+  };
+  "/api/v1/me/rider/cod-ledger": {
+    get: operations["getRiderCodLedger"];
+  };
   "/api/v1/me/rider/documents/{docType}": {
     put: operations["attachRiderDocument"];
   };
@@ -385,12 +426,39 @@ export interface paths {
   "/api/v1/me/rider/orders/{id}/verify-code": {
     post: operations["verifyRiderDeliveryCode"];
   };
+  "/api/v1/me/rider/packages/available": {
+    get: operations["listAvailablePackages"];
+  };
+  "/api/v1/me/rider/packages/{orderId}/confirm": {
+    post: operations["confirmPackage"];
+  };
+  "/api/v1/me/rider/packages/{orderId}/reservation": {
+    delete: operations["releasePackageReservation"];
+  };
+  "/api/v1/me/rider/packages/{orderId}/reserve": {
+    post: operations["reservePackage"];
+  };
   "/api/v1/me/rider/payouts": {
     get: operations["listMyRiderPayouts"];
     post: operations["requestMyRiderPayout"];
   };
   "/api/v1/me/rider/payouts/{id}": {
     get: operations["getMyRiderPayout"];
+  };
+  "/api/v1/me/rider/registration": {
+    get: operations["getRiderRegistration"];
+  };
+  "/api/v1/me/rider/registration/documents/{docType}": {
+    put: operations["attachRiderRegistrationDocument"];
+  };
+  "/api/v1/me/rider/registration/draft": {
+    put: operations["saveRiderRegistrationDraft"];
+  };
+  "/api/v1/me/rider/registration/resubmit": {
+    post: operations["resubmitRiderRegistration"];
+  };
+  "/api/v1/me/rider/registration/submit": {
+    post: operations["submitRiderRegistration"];
   };
   "/api/v1/me/uploads": {
     post: operations["createUpload"];
@@ -1142,7 +1210,7 @@ export interface components {
        * ISO 8601 timestamp of the current attachment.
        */
       createdAt: string;
-      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie";
       /**
        * ISO 8601 timestamp, when reviewed.
        */
@@ -1310,7 +1378,7 @@ export interface components {
       /**
        * Required documents not yet attached (`nid_front` and `license` are required for approval). Empty does not guarantee approval: a rejected required document also blocks it.
        */
-      missingRequiredDocuments: Array<"nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie">;
+      missingRequiredDocuments: Array<"nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie">;
       /**
        * Flat per-delivery bonus in NPR, decimal string.
        */
@@ -1714,6 +1782,12 @@ export interface components {
       reason?: string;
     };
     /**
+     * Attach one of the caller’s confirmed `rider_document` uploads as this document type (replace semantics).
+     */
+    AttachRegistrationDocumentBody: {
+      uploadId: string;
+    };
+    /**
      * Attach (or replace) the document of the docType in the path. Replace semantics: one document per docType, the new upload supersedes the old and its review status resets to `pending`.
      */
     AttachRiderDocumentBody: {
@@ -1778,7 +1852,7 @@ export interface components {
       /**
        * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
        */
-      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.registration_submit" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
       /**
        * Only rows this user acted in. System rows have no actor and never match.
        */
@@ -1794,7 +1868,7 @@ export interface components {
       /**
        * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
        */
-      entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
+      entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
       /**
        * Only rows at or after this instant (ISO 8601). Inclusive.
        */
@@ -1826,6 +1900,49 @@ export interface components {
        * Pickup radius in metres from the rider’s current pin, 100 to 50000. Omit for the platform dispatch radius.
        */
       radiusM?: number;
+    };
+    AvailablePackage: {
+      /**
+       * Cash to collect at the door (0.00 when prepaid).
+       */
+      codAmount: string;
+      deliveryDistanceM: number | null;
+      distanceToStoreM: number;
+      /**
+       * Coarse drop area only; exact address after confirm-take.
+       */
+      dropAreaText: string;
+      earning: components["schemas"]["EarningBreakdown"];
+      itemCount: number;
+      /**
+       * Free platform-maps deep link to the store (no maps SDK/key needed).
+       */
+      mapDeepLink: string;
+      orderId: string;
+      orderNumber: string;
+      paymentMethod: string;
+      readyAt: string | null;
+      /**
+       * The caller’s own live hold on this package, when held.
+       */
+      reservation: {
+        expiresAt: string;
+        id: string;
+        secondsRemaining: number;
+        status: "reserved" | "confirmed" | "released" | "expired";
+      } | null;
+      storeAddressText: string;
+      storeId: string;
+      storeLatitude: number;
+      storeLongitude: number;
+      storeNameEn: string;
+      storeNameNe: string;
+    };
+    AvailablePackages: {
+      activePackages: number;
+      items: Array<components["schemas"]["AvailablePackage"]>;
+      maxActivePackages: number;
+      reservationMinutes: number;
     };
     /**
      * Admin banner list query.
@@ -2545,6 +2662,67 @@ export interface components {
        */
       reason: string;
     };
+    CodDeposit: {
+      /**
+       * Deposited amount, NPR.
+       */
+      amount: string;
+      confirmedAt: string | null;
+      createdAt: string;
+      depositDate: string;
+      hasProof: boolean;
+      id: string;
+      method: "cash" | "bank" | "esewa" | "khalti";
+      reference: string | null;
+      rejectionReason: string | null;
+      riderId: string;
+      status: "pending" | "confirmed" | "rejected";
+    };
+    CodLedger: {
+      autoOfflineEnabled: boolean;
+      /**
+       * Cash cap before auto-offline.
+       */
+      capAmount: string;
+      /**
+       * Lifetime COD cash collected.
+       */
+      codCollected: string;
+      /**
+       * Lifetime COD cash deposited/remitted.
+       */
+      codDeposited: string;
+      /**
+       * Cash still in the rider’s hand.
+       */
+      codHeld: string;
+      /**
+       * Submitted deposits awaiting admin confirmation.
+       */
+      codPendingDeposit: string;
+      days: Array<{
+        /**
+         * Collected that Kathmandu day.
+         */
+        collected: string;
+        day: string;
+        /**
+         * Confirmed deposits dated that day.
+         */
+        deposited: string;
+        orders: number;
+        /**
+         * Pending deposits dated that day.
+         */
+        pendingDeposit: string;
+      }>;
+      /**
+       * Kathmandu hour, 21 = 9 PM.
+       */
+      depositDeadlineHour: number;
+      deposits: Array<components["schemas"]["CodDeposit"]>;
+      overdue: boolean;
+    };
     /**
      * Record COD cash a rider handed back: a negative payout row, already `paid`, method `cash`. Partial remittances are allowed; the outstanding amount falls by `amount`.
      */
@@ -2558,6 +2736,49 @@ export interface components {
        * Required receipt/reference for the cash handed in, recorded on the remittance row and shown to the rider.
        */
       reference: string;
+    };
+    CommissionRule: {
+      commissionPct: string;
+      createdAt: string;
+      endsAt: string | null;
+      id: string;
+      isActive: boolean;
+      isDefault: boolean;
+      maxDistanceM: number | null;
+      minDistanceM: number | null;
+      nameEn: string;
+      nameNe: string;
+      peakEndHour: number | null;
+      peakStartHour: number | null;
+      /**
+       * Per-delivery bonus under this rule.
+       */
+      perDeliveryBonus: string;
+      priority: number;
+      startsAt: string | null;
+      updatedAt: string;
+      zoneName: string | null;
+    };
+    CommissionRuleBody: {
+      commissionPct: string;
+      endsAt?: string | null;
+      isActive?: boolean;
+      maxDistanceM?: number | null;
+      minDistanceM?: number | null;
+      nameEn: string;
+      nameNe: string;
+      peakEndHour?: number | null;
+      peakStartHour?: number | null;
+      /**
+       * Decimal amount string, NPR.
+       */
+      perDeliveryBonus: string;
+      priority?: number;
+      startsAt?: string | null;
+      zoneName?: string | null;
+    };
+    CommissionRules: {
+      items: Array<components["schemas"]["CommissionRule"]>;
     };
     /**
      * Confirm a rider-reported failed delivery, cancelling the order. The body may be empty: the rider’s report reason becomes the cancellation reason unless one is sent here. Prepaid money is queued as a refund by the database; the rider is freed.
@@ -2855,6 +3076,19 @@ export interface components {
       sortOrder?: number;
     };
     /**
+     * Submit a COD deposit for admin reconciliation. `proofUploadId` is the caller’s confirmed `rider_document` upload (receipt photo). Money moves only when an admin confirms.
+     */
+    CreateCodDepositBody: {
+      /**
+       * Decimal amount string, NPR.
+       */
+      amount: string;
+      idempotencyKey: string;
+      method: "cash" | "bank" | "esewa" | "khalti";
+      proofUploadId?: string;
+      reference?: string;
+    };
+    /**
      * One distance tier. A distance beyond every tier (but within the store’s delivery radius) quotes `no_fee_tier`, so gaps are allowed but visible in the quote.
      */
     CreateDeliveryTierBody: {
@@ -2885,6 +3119,23 @@ export interface components {
        */
       minOrderAmount?: string;
       name: string;
+    };
+    /**
+     * Admin flash deal on one variant. `originalPrice` is snapshotted from the variant; the deal price must be below it.
+     */
+    CreateFlashDealBody: {
+      /**
+       * Decimal amount string, NPR.
+       */
+      dealPrice: string;
+      endsAt: string;
+      sortOrder?: number;
+      startsAt: string;
+      stockLimit?: number | null;
+      storeId: string;
+      titleEn: string;
+      titleNe: string;
+      variantId: string;
     };
     /**
      * Record one stock movement. The movement row is the ledger: it is append-only, attributed to the caller, and the database trigger applies it to the inventory balances in the same transaction.
@@ -3390,6 +3641,9 @@ export interface components {
        */
       limit?: number | null;
     };
+    DecideCodDepositBody: {
+      reason?: string;
+    };
     DefaultImage: {
       /**
        * Search terms incl. romanized Nepali, e.g. ["golbheda", "tamatar", "tomato"].
@@ -3541,12 +3795,34 @@ export interface components {
        */
       reason?: string;
     };
+    EarningBreakdown: {
+      /**
+       * Per-delivery bonus (Boss model default Rs 15).
+       */
+      bonusAmount: string;
+      /**
+       * deliveryFee x commissionPct, rounded to paisa.
+       */
+      commissionAmount: string;
+      commissionPct: string;
+      /**
+       * Gross delivery fee the commission is judged on.
+       */
+      deliveryFee: string;
+      ruleId: string | null;
+      ruleNameEn: string | null;
+      ruleNameNe: string | null;
+      /**
+       * commissionAmount + bonusAmount.
+       */
+      totalAmount: string;
+    };
     /**
      * The single error shape, used by every non-2xx response. The status code is always derived from the code, so the two cannot disagree.
      */
     ErrorEnvelope: {
       /**
-       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, PAYMENT_PROVIDER_UNAVAILABLE, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED, MAINTENANCE_MODE.
+       * Stable machine-readable code; clients switch on this, never on the message. One of: INTERNAL_ERROR, VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, RATE_LIMITED, OUT_OF_STOCK, STORE_CLOSED, STORE_NOT_APPROVED, OUT_OF_RANGE, MIN_ORDER_NOT_MET, QTY_STEP_INVALID, QTY_MIN_INVALID, QTY_MAX_INVALID, PRICE_CHANGED, COUPON_INVALID, COUPON_EXPIRED, COUPON_LIMIT_REACHED, PAYMENT_FAILED, PAYMENT_AMOUNT_MISMATCH, ORDER_NOT_PAYABLE, INVALID_ORDER_STATE, WEIGHT_TOLERANCE_EXCEEDED, DELIVERY_CODE_INVALID, ACCOUNT_SUSPENDED, OTP_LOCKED, KYC_REQUIRED, EMAIL_TAKEN, PHONE_TAKEN, INVALID_CREDENTIALS, OTP_INVALID, REFRESH_INVALID, REFRESH_REUSED, ACCOUNT_UNAVAILABLE, MFA_REQUIRED, MFA_INVALID, CSRF_INVALID, ACCOUNT_HAS_ACTIVE_ORDERS, ACCOUNT_STATUS_CONFLICT, ADDRESS_LIMIT_REACHED, ADDRESS_DEFAULT_CONFLICT, ROLE_IMMUTABLE, ROLE_MISMATCH, RELATED_RECORD_NOT_FOUND, DB_TIMEOUT, NOT_IMPLEMENTED, SLUG_TAKEN, STORE_HAS_OPEN_ORDERS, STORE_STAFF_EXISTS, PRODUCT_NAME_TAKEN, VARIANT_NAME_TAKEN, VARIANT_SKU_TAKEN, STORE_STATUS_CONFLICT, FAVORITE_LIMIT_REACHED, CART_LIMIT_REACHED, COUPON_NOT_APPLICABLE, COUPON_FIRST_ORDER_ONLY, COUPON_MIN_ORDER_NOT_MET, ITEM_UNAVAILABLE, DELIVERY_UNAVAILABLE, INSUFFICIENT_WALLET_BALANCE, COUPON_CODE_TAKEN, OFFER_STATUS_CONFLICT, PAYMENT_METHOD_UNAVAILABLE, IDEMPOTENCY_CONFLICT, ORDER_ITEMS_UNWEIGHED, PAYMENT_STATUS_CONFLICT, REFUND_STATUS_CONFLICT, PAYMENT_PROVIDER_UNAVAILABLE, RETURN_NOT_ELIGIBLE, RETURN_STATUS_CONFLICT, REVIEW_ALREADY_EXISTS, CITIZENSHIP_TAKEN, DRIVING_LICENSE_TAKEN, VEHICLE_NUMBER_TAKEN, RIDER_ALREADY_ONBOARDED, KYC_STATUS_CONFLICT, KYC_DOCUMENTS_INCOMPLETE, RIDER_BUSY, LOCATION_REQUIRED, ASSIGNMENT_NOT_AVAILABLE, RIDER_OFFLINE, DELIVERY_CODE_NOT_VERIFIED, DELIVERY_CODE_LOCKED, PAYOUT_EXCEEDS_BALANCE, PAYOUT_STATUS_CONFLICT, COD_REMITTANCE_EXCEEDS_OUTSTANDING, SETTLEMENT_CONFLICT, SETTLEMENT_STATUS_CONFLICT, ACCOUNT_ANONYMISATION_BLOCKED, MAINTENANCE_MODE, REGISTRATION_INCOMPLETE, REGISTRATION_STATUS_CONFLICT, PACKAGE_RESERVATION_EXPIRED, PACKAGE_LIMIT_REACHED, COD_OVERDUE, COD_DEPOSIT_STATUS_CONFLICT.
        */
       code: string;
       /**
@@ -3683,6 +3959,29 @@ export interface components {
        */
       nextCursor: string | null;
     };
+    FlashDeal: {
+      createdAt: string;
+      /**
+       * Deal price.
+       */
+      dealPrice: string;
+      endsAt: string;
+      id: string;
+      isActive: boolean;
+      /**
+       * Snapshotted regular price.
+       */
+      originalPrice: string;
+      productId: string;
+      soldCount: number;
+      sortOrder: number;
+      startsAt: string;
+      stockLimit: number | null;
+      storeId: string;
+      titleEn: string;
+      titleNe: string;
+      variantId: string;
+    };
     /**
      * A GeoJSON Polygon.
      */
@@ -3692,6 +3991,105 @@ export interface components {
        */
       coordinates: Array<Array<[number, number]>>;
       type: "Polygon";
+    };
+    HomeFeed: {
+      banners: Array<{
+        id: string;
+        imageUrl: string;
+        linkTarget: string | null;
+        linkType: string;
+        placement: "home_top" | "home_mid" | "category" | "store";
+        titleEn: string;
+        titleNe: string;
+      }>;
+      categories: Array<{
+        homeSortOrder: number;
+        id: string;
+        imageUrl: string | null;
+        nameEn: string;
+        nameNe: string;
+        slug: string;
+      }>;
+      flashDeals: Array<{
+        dealId: string;
+        /**
+         * Flash-deal price.
+         */
+        dealPrice: string;
+        discountPct: number;
+        distanceM: number | null;
+        endsAt: string;
+        imageUrl: string | null;
+        nameEn: string;
+        nameNe: string;
+        /**
+         * Price before the deal.
+         */
+        originalPrice: string;
+        /**
+         * Current variant price.
+         */
+        price: string;
+        productId: string;
+        stockRemaining: number | null;
+        storeId: string;
+        storeNameEn: string;
+        storeNameNe: string;
+        titleEn: string;
+        titleNe: string;
+        variantId: string;
+        variantNameEn: string;
+        variantNameNe: string;
+      }>;
+      justForYou: Array<{
+        distanceM: number | null;
+        imageUrl: string | null;
+        nameEn: string;
+        nameNe: string;
+        /**
+         * Current variant price.
+         */
+        price: string;
+        productId: string;
+        storeId: string;
+        storeNameEn: string;
+        storeNameNe: string;
+        variantId: string;
+        variantNameEn: string;
+        variantNameNe: string;
+      }>;
+      nearbyStores: Array<{
+        addressText: string;
+        addressTextNe: string | null;
+        distanceM: number | null;
+        district: string | null;
+        id: string;
+        isOpen: boolean;
+        logoUrl: string | null;
+        municipality: string | null;
+        nameEn: string;
+        nameNe: string;
+        ratingAvg: string;
+        slug: string;
+      }>;
+    };
+    HomeFeedQuery: {
+      /**
+       * Banner audience: all, new or returning.
+       */
+      audience?: "all" | "new" | "returning";
+      /**
+       * Banner targeting district, e.g. Kathmandu.
+       */
+      district?: string;
+      /**
+       * Pin latitude; defaults to Kathmandu centre.
+       */
+      latitude?: number;
+      /**
+       * Pin longitude; defaults to Kathmandu centre.
+       */
+      longitude?: number;
     };
     /**
      * A payment-initiation request: the method only. Send with a required `Idempotency-Key` header.
@@ -4852,6 +5250,19 @@ export interface components {
        */
       role?: "customer" | "rider";
     };
+    PackageReservation: {
+      assignmentId: string | null;
+      confirmedAt: string | null;
+      earning: components["schemas"]["EarningBreakdown"];
+      expiresAt: string;
+      id: string;
+      mapDeepLink: string;
+      orderId: string;
+      orderNumber: string;
+      reservedAt: string;
+      secondsRemaining: number;
+      status: "reserved" | "confirmed" | "released" | "expired";
+    };
     /**
      * Set one cart line’s quantity.
      */
@@ -5599,6 +6010,13 @@ export interface components {
        */
       pushToken: string;
     };
+    RegistrationDocument: {
+      createdAt: string;
+      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie";
+      status: "pending" | "approved" | "rejected" | "expired";
+      updatedAt: string;
+      uploadId: string | null;
+    };
     /**
      * A store rejection: the reason is the whole body.
      */
@@ -5625,6 +6043,11 @@ export interface components {
        * Why the decision is being made. Recorded in the audit log (and, for a KYC rejection, shown to the rider), so it must not contain secrets.
        */
       reason: string;
+      reasonCode?: "document_unreadable" | "document_mismatch" | "license_expired" | "vehicle_mismatch" | "photo_unclear" | "duplicate_account" | "other";
+    };
+    RejectRiderKycWithCodeBody: {
+      reason: string;
+      reasonCode?: "document_unreadable" | "document_mismatch" | "license_expired" | "vehicle_mismatch" | "photo_unclear" | "duplicate_account" | "other";
     };
     /**
      * Reject a `requested`/`processing` payout. The bundled earnings are released back to unpaid and can be requested again. `reason` is required, stored on the payout and shown to the rider. Rejecting an already-decided payout is 409 `PAYOUT_STATUS_CONFLICT`.
@@ -5998,6 +6421,22 @@ export interface components {
        */
       updatedAt: string;
     };
+    RevealIdentity: {
+      field: "citizenshipNumber" | "licenseNumber";
+      revealedAt: string;
+      riderId: string;
+      /**
+       * The full number. Handle as KYC secret; do not log or store.
+       */
+      value: string;
+    };
+    /**
+     * Admin-only full reveal of one identity number. Every reveal writes an audit row naming the admin, rider and field (never the number).
+     */
+    RevealIdentityBody: {
+      field: "citizenshipNumber" | "licenseNumber";
+      reason?: string;
+    };
     /**
      * One review of a delivered order, with the maintained store and rider rating aggregates as they stand after it.
      */
@@ -6051,6 +6490,123 @@ export interface components {
        * The document’s new review status. `expired` is not an admin decision (licence expiry is a job, T6.03). Setting the status it already has is 409 `KYC_STATUS_CONFLICT`.
        */
       status: "pending" | "approved" | "rejected";
+    };
+    RiderAdmin360: {
+      addressText: string;
+      /**
+       * Masked to the last 3 digits in Rider Admin lists.
+       */
+      citizenshipNumberMasked: string | null;
+      /**
+       * COD cash held.
+       */
+      codHeld: string;
+      codOverdue: boolean;
+      /**
+       * Pending COD deposits.
+       */
+      codPendingDeposit: string;
+      commissionPct: string;
+      createdAt: string;
+      currentOrderId: string | null;
+      currentOrderNumber: string | null;
+      currentOrderStatus: "pending" | "accepted" | "rejected" | "preparing" | "ready_for_pickup" | "rider_assigned" | "picked_up" | "delivered" | "cancelled" | null;
+      currentStoreNameEn: string | null;
+      currentStoreNameNe: string | null;
+      /**
+       * Earnings today (Kathmandu).
+       */
+      earningsToday: string;
+      /**
+       * Lifetime earnings.
+       */
+      earningsTotal: string;
+      fullName: string;
+      kycSlaBreached: boolean;
+      kycSlaDueAt: string | null;
+      kycStatus: "pending" | "approved" | "rejected" | "expired";
+      kycSubmittedAt: string | null;
+      latitude: number | null;
+      licenseExpiry: string;
+      licenseNumberMasked: string | null;
+      locationAgeSeconds: number | null;
+      locationUpdatedAt: string | null;
+      longitude: number | null;
+      /**
+       * Unpaid earnings minus COD held.
+       */
+      netPayable: string;
+      /**
+       * Per-delivery bonus.
+       */
+      perDeliveryBonus: string;
+      phone: string;
+      ratingAvg: string;
+      registrationStatus: "draft" | "submitted" | "under_review" | "approved" | "rejected" | null;
+      rejectionReasonCode: "document_unreadable" | "document_mismatch" | "license_expired" | "vehicle_mismatch" | "photo_unclear" | "duplicate_account" | "other" | null;
+      riderId: string;
+      riderStatus: "offline" | "online" | "busy";
+      totalDeliveries: number;
+      userId: string;
+      vehicleNumber: string;
+      vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    RiderAdminList: {
+      items: Array<components["schemas"]["RiderAdmin360"]>;
+      summary: {
+        busy: number;
+        /**
+         * Total COD cash held by listed riders.
+         */
+        codHeldTotal: string;
+        codOverdue: number;
+        /**
+         * Total earnings today.
+         */
+        earningsTodayTotal: string;
+        kycPending: number;
+        online: number;
+        riders: number;
+      };
+      total: number;
+      zones: Array<{
+        deliveredToday: number;
+        district: string | null;
+        municipality: string | null;
+        packagesActive: number;
+        /**
+         * Rider fees earned today in the zone.
+         */
+        riderFeesToday: string;
+        stores: number;
+        zoneName: string | null;
+      }>;
+    };
+    RiderAdminListQuery: {
+      /**
+       * Filter to COD-overdue riders when true.
+       */
+      codOverdue?: "true" | "false";
+      /**
+       * Filter by KYC status; pending is the review queue.
+       */
+      kycStatus?: "pending" | "approved" | "rejected" | "expired";
+      /**
+       * Page size (default 50).
+       */
+      limit?: number;
+      /**
+       * Page offset.
+       */
+      offset?: number | null;
+      /**
+       * Search name, phone or vehicle number.
+       */
+      q?: string;
+      /**
+       * Filter by availability status.
+       */
+      riderStatus?: "offline" | "online" | "busy";
     };
     /**
      * One assignment after an accept, reject or admin manual assign. Pickup and drop details are the current-order read (T6.06).
@@ -6423,7 +6979,7 @@ export interface components {
        * ISO 8601 timestamp of the current attachment.
        */
       createdAt: string;
-      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie";
       /**
        * Per-document review status; `pending` until an admin reviews (T6.02).
        */
@@ -6437,7 +6993,7 @@ export interface components {
      * The reviewed document and the profile state it left behind.
      */
     RiderDocumentReviewResponse: {
-      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "selfie";
+      docType: "nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie";
       reviewedAt: string | null;
       reviewedBy: string | null;
       /**
@@ -6462,6 +7018,32 @@ export interface components {
        * The delivery-fee share snapshotted at delivery (commission rate on the gross fee, plus the per-delivery bonus).
        */
       baseFee: string;
+      /**
+       * Frozen commission breakdown (0028); null for pre-redesign earnings.
+       */
+      breakdown: {
+        /**
+         * Per-delivery bonus snapshotted at delivery.
+         */
+        bonusAmount: string;
+        /**
+         * deliveryFee x commissionPct.
+         */
+        commissionAmount: string;
+        /**
+         * Commission % snapshotted at delivery.
+         */
+        commissionPct: string;
+        /**
+         * Gross delivery fee snapshotted at delivery.
+         */
+        deliveryFee: string;
+        ruleId: string | null;
+        /**
+         * commissionAmount + bonusAmount.
+         */
+        totalAmount: string;
+      } | null;
       /**
        * ISO 8601 timestamp the earning was written.
        */
@@ -6765,6 +7347,38 @@ export interface components {
       vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
     };
     /**
+     * The caller’s rider registration draft and review state. Identity numbers are masked last-4 only.
+     */
+    RiderRegistration: {
+      addressText: string | null;
+      citizenshipNumberMasked: string | null;
+      consentAt: string | null;
+      consentVersion: string | null;
+      createdAt: string;
+      currentStep: number;
+      documents: Array<components["schemas"]["RegistrationDocument"]>;
+      fullName: string | null;
+      id: string;
+      kycStatus: "pending" | "approved" | "rejected" | "expired" | null;
+      latitude: number | null;
+      licenseExpiry: string | null;
+      licenseNumberMasked: string | null;
+      longitude: number | null;
+      missingDocuments: Array<"nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie">;
+      rejectionNote: string | null;
+      rejectionReasonCode: "document_unreadable" | "document_mismatch" | "license_expired" | "vehicle_mismatch" | "photo_unclear" | "duplicate_account" | "other" | null;
+      requiredDocuments: Array<"nid_front" | "nid_back" | "license" | "vehicle_registration" | "vehicle_photo" | "selfie">;
+      resubmitCount: number;
+      reviewSlaDueAt: string | null;
+      reviewedAt: string | null;
+      riderId: string | null;
+      status: "draft" | "submitted" | "under_review" | "approved" | "rejected";
+      submittedAt: string | null;
+      updatedAt: string;
+      vehicleNumber: string | null;
+      vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike" | null;
+    };
+    /**
      * One rider with deliveries in range or COD outstanding now. Id only; no name or phone.
      */
     RiderReportRow: {
@@ -6781,6 +7395,49 @@ export interface components {
        */
       earnings: string;
       riderId: string;
+    };
+    /**
+     * Partial draft save (any step, resumable). Sending `consentVersion` records consent to KYC processing at that version.
+     */
+    SaveRegistrationDraftBody: {
+      addressText?: string;
+      /**
+       * Citizenship number as printed. Spaces/hyphens ignored; stored AES-256-GCM encrypted with an HMAC duplicate hash; never returned in full.
+       */
+      citizenshipNumber?: string;
+      consentVersion?: string;
+      currentStep?: number;
+      fullName?: string;
+      /**
+       * Latitude within Nepal.
+       */
+      latitude?: number;
+      licenseExpiry?: string;
+      /**
+       * Driving license number as printed. Spaces/hyphens ignored; stored AES-256-GCM encrypted with an HMAC duplicate hash; never returned in full.
+       */
+      licenseNumber?: string;
+      /**
+       * Longitude within Nepal.
+       */
+      longitude?: number;
+      vehicleNumber?: string;
+      vehicleType?: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    SearchSuggestions: {
+      expandedTerms: Array<string>;
+      query: string;
+      suggestions: Array<{
+        nameEn: string;
+        nameNe: string;
+        productId: string;
+      }>;
+    };
+    SearchSuggestionsQuery: {
+      /**
+       * Search text; romanised/Nepali synonyms expand it.
+       */
+      q: string;
     };
     /**
      * One store settlement batch.
@@ -10888,6 +11545,79 @@ export interface operations {
     };
   };
   /**
+   * Attach registration document
+   *
+   * Attach a confirmed `rider_document` upload as a registration document (replace semantics).
+   */
+  attachRiderRegistrationDocument: {
+    parameters: {
+      path: {
+        /**
+         * Document type: nid_front, nid_back, license, selfie, vehicle_photo, vehicle_registration, insurance.
+         */
+        docType: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AttachRegistrationDocumentBody"];
+      };
+    };
+    responses: {
+      /**
+       * The registration with documents.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderRegistration"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Cancel one of my orders
    *
    * Cancels the caller’s order from `pending`, `accepted` or `preparing` — once packed (`ready_for_pickup` and beyond) the customer can no longer cancel. The `reason` is required and stored on the order. The database releases the stock reservation and any coupon usage and queues a pending refund for prepaid money (wallet orders included); the answer is the order detail as cancelled, refund row included. Cancelling an order in any other state — a repeat cancel included — is 409 `INVALID_ORDER_STATE` naming the current status; it is not idempotent. Another customer’s order is the same 404 as a missing one. Cookie-authenticated callers must send the CSRF header.
@@ -11293,6 +12023,82 @@ export interface operations {
     };
   };
   /**
+   * Confirm a COD deposit
+   *
+   * Admin only. Writes the remittance and confirms the deposit in one transaction; held COD drops by the amount.
+   */
+  confirmCodDeposit: {
+    parameters: {
+      path: {
+        /**
+         * The row id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The confirmed deposit.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CodDeposit"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COD_DEPOSIT_STATUS_CONFLICT`: already decided.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Confirm a reported failed delivery
    *
    * Admin, store owner or store manager (plain staff 403; a cross-store order is 404). Confirms the rider’s failed-delivery report and cancels the order from `picked_up`: prepaid money is queued as a refund, the coupon released and the rider freed, all by the database. The optional reason replaces the report reason as the cancellation reason shown to the customer. Confirming an order with no report is 409; repeating a confirm answers the same cancellation. Cookie-authenticated callers must send the CSRF header.
@@ -11353,6 +12159,82 @@ export interface operations {
       };
       /**
        * `INVALID_ORDER_STATE`: not picked up, or no failed-delivery report to confirm.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Confirm-take a reserved package
+   *
+   * Converts a live reservation into the assignment. An expired hold answers `PACKAGE_RESERVATION_EXPIRED` and the package returns to the pool.
+   */
+  confirmPackage: {
+    parameters: {
+      path: {
+        /**
+         * The order (package) id.
+         */
+        orderId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The confirmed reservation with assignment id.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PackageReservation"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `PACKAGE_RESERVATION_EXPIRED` or `ASSIGNMENT_NOT_AVAILABLE`.
        */
       409: {
         content: {
@@ -12136,6 +13018,74 @@ export interface operations {
     };
   };
   /**
+   * Create a commission rule
+   *
+   * Admin only. Active non-default rules win by priority when zone/distance/peak match; snapshots on delivered orders never change.
+   */
+  createCommissionRule: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommissionRuleBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created rule.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["CommissionRule"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Create a delivery fee tier
    *
    * Admin, the owner, or a manager of the store. Plain staff are read-only (403); another owner’s store is 404. A threshold another tier already holds is 422 (`tier_overlap`); gaps quote `no_fee_tier`.
@@ -12267,6 +13217,74 @@ export interface operations {
        * `NOT_FOUND`: no such store — including one belonging to another owner.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Create a flash deal (admin)
+   *
+   * Admin only. Original price snapshots from the variant; deal price must be below it.
+   */
+  createFlashDeal: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateFlashDealBody"];
+      };
+    };
+    responses: {
+      /**
+       * The created flash deal.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["FlashDeal"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -15915,6 +16933,70 @@ export interface operations {
     };
   };
   /**
+   * Home feed
+   *
+   * Targeted banners, live flash deals, ordered featured categories, just-for-you products and nearby stores for a pin (defaults to Kathmandu centre).
+   */
+  getHomeFeed: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Banner audience: all, new or returning.
+         */
+        audience?: "all" | "new" | "returning";
+        /**
+         * Banner targeting district, e.g. Kathmandu.
+         */
+        district?: string;
+        /**
+         * Pin latitude; defaults to Kathmandu centre.
+         */
+        latitude?: number;
+        /**
+         * Pin longitude; defaults to Kathmandu centre.
+         */
+        longitude?: number;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The home feed.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["HomeFeed"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get one of my returns
    *
    * Customer only. The claim in full: lines with their claimed shares, evidence photo upload ids (private — download as owner through `/me/uploads/:id/download`), review state and settlement.
@@ -16657,6 +17739,145 @@ export interface operations {
     };
   };
   /**
+   * Rider Admin 360 detail
+   *
+   * One rider 360. Signed document URLs live on `GET /admin/riders/{id}`.
+   */
+  getRiderAdminRider: {
+    parameters: {
+      path: {
+        /**
+         * The row id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The rider 360.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderAdmin360"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * My COD ledger
+   *
+   * Collected/deposited/held per Kathmandu day, pending deposits, deadline hour, cap and overdue state.
+   */
+  getRiderCodLedger: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The COD ledger.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CodLedger"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Get my active delivery
    *
    * Rider role only; 404 before onboarding and when no delivery is active. The assigned/picked-up order with pickup store, drop-off, items, payment method and the COD amount to collect. The customer is named by first name only and the phone is masked until pickup, full after. The delivery code is never returned — only its hash exists server-side.
@@ -16697,6 +17918,121 @@ export interface operations {
        * `NOT_FOUND`: not onboarded, or no active delivery.
        */
       404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * My rider registration
+   *
+   * Draft/submitted/under-review/approved/rejected state with masked identity numbers, documents and review SLA. `status: none` when never started.
+   */
+  getRiderRegistration: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The registration state.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderRegistration"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Search suggestions (synonym-aware)
+   *
+   * Romanised/Nepali synonyms expand the query (golbheda → tomato) before product matching.
+   */
+  getSearchSuggestions: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Search text; romanised/Nepali synonyms expand it.
+         */
+        q: string;
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Suggestions.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["SearchSuggestions"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -18309,7 +19645,7 @@ export interface operations {
         /**
          * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
          */
-        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.registration_submit" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
         /**
          * Only rows this user acted in. System rows have no actor and never match.
          */
@@ -18325,7 +19661,7 @@ export interface operations {
         /**
          * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
          */
-        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
+        entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
         /**
          * Only rows at or after this instant (ISO 8601). Inclusive.
          */
@@ -19210,6 +20546,69 @@ export interface operations {
     };
   };
   /**
+   * Available packages near me
+   *
+   * Ready unassigned packages within dispatch radius, each with store pin, coarse drop area, distances, COD amount, earning breakdown and map deep-link. Packages reserved by another rider are hidden.
+   */
+  listAvailablePackages: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Available packages.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AvailablePackages"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COD_OVERDUE` when held COD is past the deposit deadline/cap, or `FORBIDDEN`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List every active cart
    *
    * All of the caller’s active carts — one per store — most recently active first, each in the per-store envelope shape plus a store summary (slug, bilingual name, logo, status, open-now). This is the discovery read the per-store cart cannot provide: `GET /me/cart` needs a `storeId`, so carts built on another surface or in an earlier session were unfindable. Empty active carts are included; converted and abandoned carts are not. Never writes.
@@ -19242,6 +20641,137 @@ export interface operations {
        * Authenticated, but this role may not use this route.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * COD deposits queue (admin)
+   *
+   * Admin only. Deposits newest first; filter `?status=pending` for the reconciliation queue.
+   */
+  listCodDeposits: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Filter by deposit status; pending is the reconciliation queue.
+         */
+        status?: "pending" | "confirmed" | "rejected";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * COD deposits.
+       */
+      200: {
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Commission rules
+   *
+   * Admin only. Default 85% + Rs 15 plus zone/distance/peak tiers.
+   */
+  listCommissionRules: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Commission rules.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CommissionRules"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -19506,6 +21036,69 @@ export interface operations {
       200: {
         content: {
           "application/json": components["schemas"]["FavoritesResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List flash deals (admin)
+   *
+   * Admin only. All flash deals, newest window first.
+   */
+  listFlashDeals: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Flash deals.
+       */
+      200: {
+        content: {
+          "application/json": unknown;
         };
       };
       /**
@@ -20440,6 +22033,94 @@ export interface operations {
     };
   };
   /**
+   * Rider Admin list / KYC queue
+   *
+   * Rider 360 rows (location age, current package, earnings, COD held, masked identity last-3) with summary and zone aggregates. Filter `kycStatus=pending` for the SLA-ordered KYC queue.
+   */
+  listRiderAdminRiders: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Filter to COD-overdue riders when true.
+         */
+        codOverdue?: "true" | "false";
+        /**
+         * Filter by KYC status; pending is the review queue.
+         */
+        kycStatus?: "pending" | "approved" | "rejected" | "expired";
+        /**
+         * Page size (default 50).
+         */
+        limit?: number;
+        /**
+         * Page offset.
+         */
+        offset?: number | null;
+        /**
+         * Search name, phone or vehicle number.
+         */
+        q?: string;
+        /**
+         * Filter by availability status.
+         */
+        riderStatus?: "offline" | "online" | "busy";
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * Riders, summary and zones.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderAdminList"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List my open dispatch offers
    *
    * Rider role only; 404 before onboarding. Open, unexpired offers made to the caller, soonest to expire first (at most 50). Offers live 30 seconds and are made to the nearest online KYC-approved riders when an order becomes ready; poll while online. Each offer carries the store, pickup and delivery distances and the fee estimate — no customer name, phone, address or drop location before acceptance.
@@ -20603,7 +22284,7 @@ export interface operations {
         /**
          * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
          */
-        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.remit" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.registration_submit" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
         /**
          * Only rows this user acted in. System rows have no actor and never match.
          */
@@ -20619,7 +22300,7 @@ export interface operations {
         /**
          * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
          */
-        entityType?: "assignment" | "banner" | "batch" | "category" | "inventory" | "offer" | "offers" | "order" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
+        entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
         /**
          * Only rows at or after this instant (ISO 8601). Inclusive.
          */
@@ -23065,6 +24746,87 @@ export interface operations {
     };
   };
   /**
+   * Reject a COD deposit
+   *
+   * Admin only. Reason required; no money moves.
+   */
+  rejectCodDeposit: {
+    parameters: {
+      path: {
+        /**
+         * The row id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DecideCodDepositBody"];
+      };
+    };
+    responses: {
+      /**
+       * The rejected deposit.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CodDeposit"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `COD_DEPOSIT_STATUS_CONFLICT`: already decided.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Reject a dispatch offer
    *
    * Rider role only. Rejecting immediately re-offers the order to the next-nearest eligible riders in the same transaction. An already-decided offer is 409 `ASSIGNMENT_NOT_AVAILABLE`; re-rejecting your own rejection is an idempotent success. Another rider’s assignment is 404. No body. Cookie-authenticated callers must send the CSRF header.
@@ -23385,6 +25147,74 @@ export interface operations {
        * `RETURN_STATUS_CONFLICT`: the return’s current status does not allow that transition (params carry `fromStatus`/`toStatus`) — decisions are never replayed, so a repeat complete never writes a second refund or replacement order.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Release my package reservation
+   *
+   * Releases the caller’s live hold; the package returns to the pool.
+   */
+  releasePackageReservation: {
+    parameters: {
+      path: {
+        /**
+         * The order (package) id.
+         */
+        orderId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The released reservation.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["PackageReservation"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -24083,6 +25913,310 @@ export interface operations {
     };
   };
   /**
+   * Reserve a package (15-minute hold)
+   *
+   * Holds the package for this rider only; one live hold per package, capped active packages per rider. Idempotent for the holder.
+   */
+  reservePackage: {
+    parameters: {
+      path: {
+        /**
+         * The order (package) id.
+         */
+        orderId: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The reservation.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["PackageReservation"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ASSIGNMENT_NOT_AVAILABLE` (held/taken) or `PACKAGE_LIMIT_REACHED`.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Resubmit registration after rejection
+   *
+   * Validates completeness (identity, vehicle, consent, required documents), rejects duplicate citizenship/license/vehicle, creates/updates the pending rider profile and starts the review SLA.
+   */
+  resubmitRiderRegistration: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The submitted registration.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderRegistration"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * duplicate-identity codes / `REGISTRATION_STATUS_CONFLICT`.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `REGISTRATION_INCOMPLETE` with the missing fields/documents, or `VALIDATION_ERROR`.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Reveal full identity number (audited)
+   *
+   * Admin only. Decrypts one citizenship/license number; every reveal writes an audit row naming admin, rider, field and reason — never the value.
+   */
+  revealRiderIdentity: {
+    parameters: {
+      path: {
+        /**
+         * The row id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RevealIdentityBody"];
+      };
+    };
+    responses: {
+      /**
+       * The revealed value, once.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RevealIdentity"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rider.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Save registration draft
+   *
+   * Partial save of one registration step. Identity numbers are encrypted + HMAC-hashed on save and only ever returned masked. Editable while draft or rejected.
+   */
+  saveRiderRegistrationDraft: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SaveRegistrationDraftBody"];
+      };
+    };
+    responses: {
+      /**
+       * The saved draft.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderRegistration"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `REGISTRATION_STATUS_CONFLICT` while under review; `CITIZENSHIP_TAKEN`/`DRIVING_LICENSE_TAKEN`/`VEHICLE_NUMBER_TAKEN` for a number already registered.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Schedule return pickup
    *
    * Any store staff, owner, manager or admin. `approved → pickup_scheduled`: the physical walk is staff work. Optional — completion settles from any approved state. Cookie-authenticated callers must send the CSRF header.
@@ -24214,6 +26348,145 @@ export interface operations {
       };
       /**
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Submit a COD deposit
+   *
+   * Records a cash/bank/eSewa/Khalti deposit with optional proof upload for admin reconciliation. Money moves only on admin confirmation. Idempotent per rider + idempotencyKey.
+   */
+  submitCodDeposit: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateCodDepositBody"];
+      };
+    };
+    responses: {
+      /**
+       * The pending deposit.
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["CodDeposit"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Submit registration for KYC review
+   *
+   * Validates completeness (identity, vehicle, consent, required documents), rejects duplicate citizenship/license/vehicle, creates/updates the pending rider profile and starts the review SLA.
+   */
+  submitRiderRegistration: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The submitted registration.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderRegistration"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * duplicate-identity codes / `REGISTRATION_STATUS_CONFLICT`.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `REGISTRATION_INCOMPLETE` with the missing fields/documents, or `VALIDATION_ERROR`.
        */
       422: {
         content: {
@@ -24593,6 +26866,87 @@ export interface operations {
        * `SLUG_TAKEN`: the new slug is already in use.
        */
       409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Update a commission rule
+   *
+   * Admin only. Applies to future deliveries only; earning snapshots are immutable.
+   */
+  updateCommissionRule: {
+    parameters: {
+      path: {
+        /**
+         * The row id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CommissionRuleBody"];
+      };
+    };
+    responses: {
+      /**
+       * The updated rule.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["CommissionRule"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such rule.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -26236,12 +28590,15 @@ export const OPERATION_ROUTES = {
   approveStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/approve" },
   approveStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/approve" },
   attachRiderDocument: { method: "PUT", path: "/api/v1/me/rider/documents/{docType}" },
+  attachRiderRegistrationDocument: { method: "PUT", path: "/api/v1/me/rider/registration/documents/{docType}" },
   cancelOrder: { method: "POST", path: "/api/v1/me/orders/{id}/cancel" },
   claimRiderAvailableOrder: { method: "POST", path: "/api/v1/me/rider/available-orders/{orderId}/claim" },
   clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
   completeStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/complete" },
+  confirmCodDeposit: { method: "POST", path: "/api/v1/admin/rider-admin/cod-deposits/{id}/confirm" },
   confirmFailedDelivery: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/failed-delivery/confirm" },
+  confirmPackage: { method: "POST", path: "/api/v1/me/rider/packages/{orderId}/confirm" },
   confirmTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/confirm" },
   confirmUpload: { method: "POST", path: "/api/v1/me/uploads/{id}/confirm" },
   consoleLogin: { method: "POST", path: "/api/v1/auth/console/login" },
@@ -26253,8 +28610,10 @@ export const OPERATION_ROUTES = {
   createAddress: { method: "POST", path: "/api/v1/me/addresses" },
   createBanner: { method: "POST", path: "/api/v1/admin/banners" },
   createCategory: { method: "POST", path: "/api/v1/admin/categories" },
+  createCommissionRule: { method: "POST", path: "/api/v1/admin/rider-admin/commission-rules" },
   createDeliveryTier: { method: "POST", path: "/api/v1/stores/{id}/delivery-tiers" },
   createDeliveryZone: { method: "POST", path: "/api/v1/stores/{id}/delivery-zones" },
+  createFlashDeal: { method: "POST", path: "/api/v1/admin/flash-deals" },
   createInventoryMovement: { method: "POST", path: "/api/v1/stores/{id}/inventory/movements" },
   createPlatformOffer: { method: "POST", path: "/api/v1/admin/offers" },
   createProduct: { method: "POST", path: "/api/v1/stores/{id}/products" },
@@ -26307,6 +28666,7 @@ export const OPERATION_ROUTES = {
   getDeliveryTier: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   getDeliveryZone: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   getHealth: { method: "GET", path: "/health" },
+  getHomeFeed: { method: "GET", path: "/api/v1/home/feed" },
   getMyReturn: { method: "GET", path: "/api/v1/me/returns/{id}" },
   getMyRiderBalance: { method: "GET", path: "/api/v1/me/rider/balance" },
   getMyRiderPayout: { method: "GET", path: "/api/v1/me/rider/payouts/{id}" },
@@ -26319,7 +28679,11 @@ export const OPERATION_ROUTES = {
   getPublicProduct: { method: "GET", path: "/api/v1/products/{id}" },
   getPublicUpload: { method: "GET", path: "/api/v1/uploads/{purpose}/{fileName}" },
   getReadiness: { method: "GET", path: "/ready" },
+  getRiderAdminRider: { method: "GET", path: "/api/v1/admin/rider-admin/riders/{id}" },
+  getRiderCodLedger: { method: "GET", path: "/api/v1/me/rider/cod-ledger" },
   getRiderCurrentOrder: { method: "GET", path: "/api/v1/me/rider/orders/current" },
+  getRiderRegistration: { method: "GET", path: "/api/v1/me/rider/registration" },
+  getSearchSuggestions: { method: "GET", path: "/api/v1/home/search-suggestions" },
   getSignedUpload: { method: "GET", path: "/api/v1/uploads/signed/{purpose}/{fileName}" },
   getStore: { method: "GET", path: "/api/v1/stores/{id}" },
   getStoreBatch: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/batches/{batchId}" },
@@ -26353,11 +28717,15 @@ export const OPERATION_ROUTES = {
   listAdminSettlementCandidates: { method: "GET", path: "/api/v1/admin/settlements/candidates" },
   listAdminSettlements: { method: "GET", path: "/api/v1/admin/settlements" },
   listAdminStores: { method: "GET", path: "/api/v1/admin/stores" },
+  listAvailablePackages: { method: "GET", path: "/api/v1/me/rider/packages/available" },
   listCarts: { method: "GET", path: "/api/v1/me/carts" },
+  listCodDeposits: { method: "GET", path: "/api/v1/admin/rider-admin/cod-deposits" },
+  listCommissionRules: { method: "GET", path: "/api/v1/admin/rider-admin/commission-rules" },
   listDefaultImages: { method: "GET", path: "/api/v1/default-images" },
   listDeliveryTiers: { method: "GET", path: "/api/v1/stores/{id}/delivery-tiers" },
   listDeliveryZones: { method: "GET", path: "/api/v1/stores/{id}/delivery-zones" },
   listFavorites: { method: "GET", path: "/api/v1/me/favorites" },
+  listFlashDeals: { method: "GET", path: "/api/v1/admin/flash-deals" },
   listInventoryMovements: { method: "GET", path: "/api/v1/stores/{id}/inventory/movements" },
   listMyReturns: { method: "GET", path: "/api/v1/me/returns" },
   listMyReviews: { method: "GET", path: "/api/v1/me/reviews" },
@@ -26370,6 +28738,7 @@ export const OPERATION_ROUTES = {
   listOrders: { method: "GET", path: "/api/v1/me/orders" },
   listProductVariants: { method: "GET", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   listPublicBanners: { method: "GET", path: "/api/v1/banners" },
+  listRiderAdminRiders: { method: "GET", path: "/api/v1/admin/rider-admin/riders" },
   listRiderAssignments: { method: "GET", path: "/api/v1/me/rider/assignments" },
   listRiderAvailableOrders: { method: "GET", path: "/api/v1/me/rider/available-orders" },
   listStoreAudit: { method: "GET", path: "/api/v1/stores/{id}/audit" },
@@ -26403,10 +28772,12 @@ export const OPERATION_ROUTES = {
   refreshSession: { method: "POST", path: "/api/v1/auth/refresh" },
   registerDevice: { method: "PUT", path: "/api/v1/me/devices" },
   registerStoreOwner: { method: "POST", path: "/api/v1/auth/console/register" },
+  rejectCodDeposit: { method: "POST", path: "/api/v1/admin/rider-admin/cod-deposits/{id}/reject" },
   rejectRiderAssignment: { method: "POST", path: "/api/v1/me/rider/assignments/{id}/reject" },
   rejectStoreOffer: { method: "POST", path: "/api/v1/admin/offers/{id}/reject" },
   rejectStoreOrder: { method: "POST", path: "/api/v1/stores/{id}/orders/{orderId}/reject" },
   rejectStoreReturn: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/reject" },
+  releasePackageReservation: { method: "DELETE", path: "/api/v1/me/rider/packages/{orderId}/reservation" },
   removeCartItem: { method: "DELETE", path: "/api/v1/me/cart/items/{id}" },
   removeFavorite: { method: "DELETE", path: "/api/v1/me/favorites/{productId}" },
   removeStoreStaff: { method: "DELETE", path: "/api/v1/stores/{id}/staff/{userId}" },
@@ -26416,13 +28787,20 @@ export const OPERATION_ROUTES = {
   reportRiderDeliveryFailure: { method: "POST", path: "/api/v1/me/rider/orders/{id}/failed" },
   requestMyRiderPayout: { method: "POST", path: "/api/v1/me/rider/payouts" },
   requestOtp: { method: "POST", path: "/api/v1/auth/otp/request" },
+  reservePackage: { method: "POST", path: "/api/v1/me/rider/packages/{orderId}/reserve" },
+  resubmitRiderRegistration: { method: "POST", path: "/api/v1/me/rider/registration/resubmit" },
+  revealRiderIdentity: { method: "POST", path: "/api/v1/admin/rider-admin/riders/{id}/reveal-identity" },
+  saveRiderRegistrationDraft: { method: "PUT", path: "/api/v1/me/rider/registration/draft" },
   scheduleStoreReturnPickup: { method: "POST", path: "/api/v1/stores/{id}/returns/{returnId}/schedule-pickup" },
   startTotpEnrollment: { method: "POST", path: "/api/v1/auth/console/totp/enroll/start" },
+  submitCodDeposit: { method: "POST", path: "/api/v1/me/rider/cod-deposits" },
+  submitRiderRegistration: { method: "POST", path: "/api/v1/me/rider/registration/submit" },
   unregisterDevice: { method: "DELETE", path: "/api/v1/me/devices" },
   updateAddress: { method: "PATCH", path: "/api/v1/me/addresses/{id}" },
   updateAdminSettings: { method: "PATCH", path: "/api/v1/admin/settings" },
   updateBanner: { method: "PATCH", path: "/api/v1/admin/banners/{id}" },
   updateCategory: { method: "PATCH", path: "/api/v1/admin/categories/{id}" },
+  updateCommissionRule: { method: "PATCH", path: "/api/v1/admin/rider-admin/commission-rules/{id}" },
   updateDeliveryTier: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-tiers/{tierId}" },
   updateDeliveryZone: { method: "PATCH", path: "/api/v1/stores/{id}/delivery-zones/{zoneId}" },
   updateLowStockThreshold: { method: "PATCH", path: "/api/v1/stores/{id}/inventory/{productId}" },

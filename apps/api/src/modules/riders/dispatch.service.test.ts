@@ -184,7 +184,7 @@ function harness(options: HarnessOptions = {}) {
         work: (client: TxClient) => Promise<unknown>,
       ): Promise<unknown> => {
         txActors.push(actor);
-        return work({} as TxClient);
+        return work({ query: async () => ({ rows: [{ overdue: false, auto_offline: true, reserved: false }], rowCount: 0 }) } as unknown as TxClient);
       },
     ),
   };

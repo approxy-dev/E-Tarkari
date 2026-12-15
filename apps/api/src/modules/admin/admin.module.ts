@@ -26,6 +26,8 @@ import { AdminStoresService } from './admin-stores.service.js';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersRepository } from './admin-users.repository.js';
 import { AdminUsersService } from './admin-users.service.js';
+import { RiderAdminController } from './rider-admin.controller.js';
+import { RiderAdminService } from './rider-admin.service.js';
 
 /**
  * Admin surfaces: user management (T2.15, T7.01), store approval
@@ -55,6 +57,7 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminSettlementsController,
     AdminSettingsController,
     AdminQueuesController,
+    RiderAdminController,
   ],
   providers: [
     AdminUsersRepository,
@@ -71,6 +74,7 @@ import { AdminUsersService } from './admin-users.service.js';
     SettlementService,
     AdminSettingsService,
     AdminQueuesService,
+    RiderAdminService,
     CsrfGuard,
   ],
 })

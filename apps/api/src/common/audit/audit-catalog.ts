@@ -700,6 +700,38 @@ export const AUDIT_ACTIONS = {
    * logged, never in the notification params.
    */
   orderReportIssue: 'order.report_issue',
+  /**
+   * Redesign Phase F. A rider submitted (or resubmitted) their
+   * registration draft for KYC review. The draft table's DB trigger
+   * snapshots the status flip beside it; this row names the submit
+   * and the SLA deadline. Data: rider/user id, resubmit count, SLA
+   * due — never an identity number, address or document key.
+   */
+  riderRegistrationSubmit: 'rider.registration_submit',
+  /**
+   * An admin revealed a rider's full citizenship/license number
+   * (Rider Admin). Every reveal is its own audit row — the whole
+   * point of the masked-by-default rule. Data: rider id, which
+   * field was revealed, the stated reason when given — NEVER the
+   * number itself, not even masked.
+   */
+  riderIdentityReveal: 'rider.identity_reveal',
+  /** A rider reserved a package (15-minute confirm-take hold). Data: order/rider ids, expiry. */
+  packageReserve: 'package.reserve',
+  /** A rider confirmed-take a reserved package. Data: order/rider ids. */
+  packageConfirm: 'package.confirm',
+  /** A package hold was released or expired. Data: order/rider ids, reason. */
+  packageRelease: 'package.release',
+  /** A rider submitted a COD deposit with proof. Data: rider id, amount, method — never the proof key. */
+  codDepositSubmit: 'cod.deposit_submit',
+  /** An admin confirmed a COD deposit, writing the remittance. Data: rider id, amount, method, outstanding after. */
+  codDepositConfirm: 'cod.deposit_confirm',
+  /** An admin rejected a COD deposit. Data: rider id, amount, reason. */
+  codDepositReject: 'cod.deposit_reject',
+  /** An admin created/updated a commission rule. Data: rule id, pct, bonus, active. */
+  commissionRuleUpdate: 'commission_rule.update',
+  /** An admin created/updated a flash deal. Data: deal/store/product ids, prices, window. */
+  flashDealUpdate: 'flash_deal.update',
 } as const;
 
 /** One catalog action. Anything else does not compile. */
@@ -741,6 +773,11 @@ export const AUDIT_ENTITY_TYPES = [
   'settings',
   'banner',
   'support',
+  'registration',
+  'package',
+  'cod_deposit',
+  'commission_rule',
+  'flash_deal',
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

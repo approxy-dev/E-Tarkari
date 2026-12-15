@@ -41,6 +41,7 @@ import { registerReviewsPaths } from './paths/reviews.paths.js';
 import { registerDeliveryPaths } from './paths/delivery.paths.js';
 import { registerDispatchPaths } from './paths/dispatch.paths.js';
 import { registerRiderPaths } from './paths/rider.paths.js';
+import { registerRedesignPaths } from './paths/redesign.paths.js';
 import { registerRiderMoneyPaths } from './paths/rider-money.paths.js';
 import { registerSettlementPaths } from './paths/settlement.paths.js';
 import { registry } from './registry.js';
@@ -170,6 +171,7 @@ function ensurePathsRegistered(): void {
   registerAuditPaths(registry);
   registerNotificationsPaths(registry);
   registerSupportPaths(registry);
+  registerRedesignPaths(registry);
   pathsRegistered = true;
 }
 

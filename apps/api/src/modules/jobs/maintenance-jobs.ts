@@ -98,6 +98,10 @@ export const PUSH_RECEIPTS_JOB = 'push-receipts';
 export const ALERT_EVALUATION_JOB = 'alert-evaluation';
 /** Aged notifications + stale device tokens purged, daily (T11.09). */
 export const RETENTION_PURGE_JOB = 'retention-purge';
+/** COD-overdue online riders are forced offline, every 5 min (0027). */
+export const COD_OVERDUE_OFFLINE_JOB = 'cod-overdue-offline';
+/** Lapsed 15-minute package reservations expire, every minute (0026). */
+export const PACKAGE_RESERVATION_EXPIRY_JOB = 'package-reservation-expiry';
 
 /** Read inbox rows are kept 180 days (T11.09 retention decision). */
 export const NOTIFICATION_READ_RETENTION_DAYS = 180;
@@ -507,6 +511,27 @@ export class MaintenanceJobs {
         intervalMs: DAY_MS,
         initialDelayMs: 13 * 60 * 1000,
         run: () => this.purgeRetainedData(clock()),
+      },
+      {
+        name: COD_OVERDUE_OFFLINE_JOB,
+        // Every five minutes: the 9 PM deposit deadline and the
+        // held-cash cap are judged in the database
+        // (`rider_cod_overdue`); go-online and package claim already
+        // refuse an overdue rider, so this bounds how long an
+        // already-online rider stays in the pool. Busy riders are
+        // never forced mid-delivery.
+        intervalMs: 5 * 60 * 1000,
+        initialDelayMs: 2 * 60 * 1000,
+        run: () => this.forceCodOverdueRidersOffline(clock()),
+      },
+      {
+        name: PACKAGE_RESERVATION_EXPIRY_JOB,
+        // Every minute: reservations also expire lazily on every
+        // package read/reserve/confirm, so this only keeps the
+        // claim audit current for packages nobody re-reads.
+        intervalMs: 60 * 1000,
+        initialDelayMs: 50 * 1000,
+        run: () => this.expirePackageReservations(clock()),
       },
     ];
   }
@@ -1557,6 +1582,135 @@ export class MaintenanceJobs {
    * is explicit rather than driver-dependent. A read, so no transaction and
    * no actor.
    */
+  /**
+   * COD auto-offline (0027): online (never busy) riders whose held
+   * COD is overdue — past the 9 PM Kathmandu deadline or over the
+   * cap — are forced offline, open offers cancelled, audited as
+   * `rider.offline` with `reason: 'cod_overdue'`. The database
+   * judges overdue; the setting can switch the forcing off (the
+   * claim/go-online refusals still apply). Idempotent: an offline
+   * rider no longer matches.
+   */
+  async forceCodOverdueRidersOffline(nowMs: number): Promise<JobResult> {
+    void nowMs;
+    const enabled = await this.db.queryOne<{ enabled: boolean }>(
+      `SELECT COALESCE((SELECT (value #>> '{}')::boolean FROM platform_settings
+                         WHERE key = 'cod_overdue_auto_offline'), true) AS enabled`,
+    );
+    if (enabled?.enabled === false) {
+      return { rowsAffected: 0, detail: 'disabled' };
+    }
+    const candidates = await this.db.query<{ id: string }>(
+      `SELECT r.id FROM riders r
+        WHERE r.status = 'online' AND rider_cod_overdue(r.id)
+        ORDER BY r.id LIMIT 200`,
+    );
+    let forcedOffline = 0;
+    let failed = 0;
+    for (const candidate of candidates) {
+      try {
+        const done = await this.db.withTx(
+          null,
+          async (client) => {
+            const locked = await client.query<{
+              id: string;
+              status: string;
+              overdue: boolean;
+              has_active_delivery: boolean;
+            }>(
+              `SELECT r.id, r.status, rider_cod_overdue(r.id) AS overdue,
+                      EXISTS (SELECT 1 FROM orders o
+                               WHERE o.rider_id = r.id
+                                 AND o.status IN ('rider_assigned', 'picked_up'))
+                        AS has_active_delivery
+                 FROM riders r WHERE r.id = $1 FOR UPDATE`,
+              [candidate.id],
+            );
+            const rider = locked.rows[0];
+            if (
+              rider === undefined ||
+              rider.status !== 'online' ||
+              !rider.overdue ||
+              rider.has_active_delivery
+            ) {
+              return false;
+            }
+            const cancelled = await client.query(
+              `UPDATE rider_assignments
+                  SET status = 'cancelled', responded_at = now()
+                WHERE rider_id = $1 AND status = 'offered'`,
+              [rider.id],
+            );
+            await client.query(
+              `UPDATE riders SET status = 'offline', updated_at = now()
+                WHERE id = $1 AND status = 'online'`,
+              [rider.id],
+            );
+            await this.audit.record(client, {
+              actorUserId: null,
+              action: AUDIT_ACTIONS.riderOffline,
+              entityType: 'rider',
+              entityId: rider.id,
+              oldData: { status: 'online' },
+              data: {
+                status: 'offline',
+                cancelledOffers: cancelled.rowCount ?? 0,
+                reason: 'cod_overdue',
+              },
+            });
+            return true;
+          },
+          { retries: 2 },
+        );
+        if (done) forcedOffline += 1;
+      } catch (error) {
+        failed += 1;
+        this.logger.error(
+          `cod-overdue-offline could not take rider ${candidate.id} offline: ` +
+            `${(error as Error).message}. They stay online; the next run retries it.`,
+        );
+      }
+    }
+    if (forcedOffline > 0) {
+      this.logger.warn(
+        `cod-overdue-offline forced ${forcedOffline} rider(s) offline for overdue ` +
+          'COD. They return by depositing the cash and going online again.',
+      );
+    }
+    return { rowsAffected: forcedOffline, detail: `forcedOffline=${forcedOffline} failed=${failed}` };
+  }
+
+  /**
+   * Package reservation expiry (0026): lapsed holds flip to
+   * `expired` with a claim-audit row. Lazy expiry on the package
+   * endpoints already guarantees correctness; this keeps the audit
+   * trail complete without waiting for a read.
+   */
+  async expirePackageReservations(nowMs: number): Promise<JobResult> {
+    const now = new Date(nowMs);
+    const expired = await this.db.withTx(null, async (client) => {
+      const { rows } = await client.query<{
+        id: string;
+        order_id: string;
+        rider_id: string;
+      }>(
+        `UPDATE package_reservations SET status = 'expired'
+          WHERE status = 'reserved' AND expires_at <= $1
+          RETURNING id, order_id, rider_id`,
+        [now],
+      );
+      for (const row of rows) {
+        await client.query(
+          `INSERT INTO package_claim_audit (order_id, rider_id, reservation_id, action)
+           VALUES ($1, $2, $3, 'expired')`,
+          [row.order_id, row.rider_id, row.id],
+        );
+      }
+      return rows.length;
+    });
+    return { rowsAffected: expired, detail: `expired=${expired}` };
+  }
+
   async checkInventoryDrift(): Promise<JobResult> {
     const row = await this.db.queryOne<{ count: string }>(
       'SELECT count(*)::text AS count FROM v_inventory_drift',

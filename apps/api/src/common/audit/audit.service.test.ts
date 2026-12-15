@@ -153,6 +153,16 @@ describe('AUDIT_ACTIONS catalog', () => {
         'user.status_change',
         'variant.create',
         'variant.update',
+        'rider.registration_submit',
+        'rider.identity_reveal',
+        'package.reserve',
+        'package.confirm',
+        'package.release',
+        'cod.deposit_submit',
+        'cod.deposit_confirm',
+        'cod.deposit_reject',
+        'commission_rule.update',
+        'flash_deal.update',
       ].sort(),
     );
   });

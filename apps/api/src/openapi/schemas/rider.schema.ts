@@ -8,6 +8,7 @@ import {
   PAYMENT_STATUSES,
   PAYOUT_STATUSES,
   PRODUCT_UNITS,
+  KYC_REJECTION_REASON_CODES,
   RIDER_DOC_TYPES,
   RIDER_PAYOUT_METHODS,
   RIDER_STATUSES,
@@ -47,7 +48,7 @@ const latitudeSchema = z
   .max(NEPAL_BOUNDS.maxLat)
   .openapi({
     description: `Home latitude, within Nepal (${NEPAL_BOUNDS.minLat} to ${NEPAL_BOUNDS.maxLat}).`,
-    example: 28.687,
+    example: 27.7154,
   });
 
 const longitudeSchema = z
@@ -56,7 +57,7 @@ const longitudeSchema = z
   .max(NEPAL_BOUNDS.maxLng)
   .openapi({
     description: `Home longitude, within Nepal (${NEPAL_BOUNDS.minLng} to ${NEPAL_BOUNDS.maxLng}).`,
-    example: 80.589,
+    example: 85.3123,
   });
 
 const addressTextSchema = z.string().trim().min(1).max(500);
@@ -107,7 +108,7 @@ const vehicleNumberSchema = z
       'stored and returned. Required for every vehicle type (the schema ' +
       'column is NOT NULL UNIQUE) — bicycle riders enter a frame or other ' +
       'identifying number.',
-    example: 'SU1PA1111',
+    example: 'BA1PA1111',
   });
 
 export const RiderDocumentSchema = registry.register(
@@ -517,7 +518,10 @@ export type ApproveRiderKycBody = z.infer<typeof ApproveRiderKycBodySchema>;
 export const RejectRiderKycBodySchema = registry.register(
   'RejectRiderKycBody',
   z
-    .object({ reason: adminReasonSchema })
+    .object({
+      reason: adminReasonSchema,
+      reasonCode: z.enum(KYC_REJECTION_REASON_CODES).optional(),
+    })
     .strict()
     .openapi({
       description:
@@ -654,7 +658,7 @@ const currentLatitudeSchema = z
   .max(NEPAL_BOUNDS.maxLat)
   .openapi({
     description: `Current latitude, within Nepal (${NEPAL_BOUNDS.minLat} to ${NEPAL_BOUNDS.maxLat}).`,
-    example: 28.687,
+    example: 27.7154,
   });
 
 const currentLongitudeSchema = z
@@ -663,7 +667,7 @@ const currentLongitudeSchema = z
   .max(NEPAL_BOUNDS.maxLng)
   .openapi({
     description: `Current longitude, within Nepal (${NEPAL_BOUNDS.minLng} to ${NEPAL_BOUNDS.maxLng}).`,
-    example: 80.589,
+    example: 85.3123,
   });
 
 export const RiderOnlineBodySchema = registry.register(
@@ -1440,6 +1444,17 @@ export const RiderEarningSchema = registry.register(
         .uuid()
         .nullable()
         .describe('The payout this earning is bundled into, when it is.'),
+      breakdown: z
+        .object({
+          deliveryFee: moneyStringSchema('Gross delivery fee snapshotted at delivery.'),
+          commissionPct: z.string().describe('Commission % snapshotted at delivery.'),
+          commissionAmount: moneyStringSchema('deliveryFee x commissionPct.'),
+          bonusAmount: moneyStringSchema('Per-delivery bonus snapshotted at delivery.'),
+          totalAmount: moneyStringSchema('commissionAmount + bonusAmount.'),
+          ruleId: z.string().uuid().nullable(),
+        })
+        .nullable()
+        .describe('Frozen commission breakdown (0028); null for pre-redesign earnings.'),
       deliveredAt: z.string().nullable().describe('ISO 8601 delivery time of the order.'),
       createdAt: z.string().describe('ISO 8601 timestamp the earning was written.'),
     })

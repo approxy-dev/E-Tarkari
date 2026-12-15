@@ -5,6 +5,8 @@ import type { AuditService } from '../../common/audit/audit.service.js';
 import {
   ALERT_EVALUATION_JOB,
   ASSIGNMENT_EXPIRY_JOB,
+  COD_OVERDUE_OFFLINE_JOB,
+  PACKAGE_RESERVATION_EXPIRY_JOB,
   BATCH_EXPIRY_JOB,
   CART_CLEANUP_JOB,
   DRIFT_CHECK_JOB,
@@ -108,7 +110,7 @@ function build(
 }
 
 describe('MaintenanceJobs definitions', () => {
-  it('registers the sixteen jobs with their cadences and staggered first runs', () => {
+  it('registers the eighteen jobs with their cadences and staggered first runs', () => {
     const { jobs } = build();
     const definitions = jobs.definitions(() => NOW);
     expect(definitions.map((d) => [d.name, d.intervalMs, d.initialDelayMs])).toEqual([
@@ -128,6 +130,8 @@ describe('MaintenanceJobs definitions', () => {
       [PUSH_RECEIPTS_JOB, 15 * 60 * 1000, 12 * 60 * 1000],
       [ALERT_EVALUATION_JOB, 5 * 60 * 1000, 90 * 1000],
       [RETENTION_PURGE_JOB, DAY_MS, 13 * 60 * 1000],
+      [COD_OVERDUE_OFFLINE_JOB, 5 * 60 * 1000, 2 * 60 * 1000],
+      [PACKAGE_RESERVATION_EXPIRY_JOB, 60 * 1000, 50 * 1000],
     ]);
   });
 

@@ -72,6 +72,20 @@ SELECT pg_temp.err('C8 non-positive deposit refused',
   $q$INSERT INTO cod_deposits(rider_id, amount, method)
      VALUES ('00000000-0000-4000-8000-000000000121', 0, 'cash')$q$, 'amount');
 
+-- Remit down to Rs 100 held: under the cap, so only the deadline
+-- judges overdue (0031 regression: cod_collected column name).
+INSERT INTO rider_payouts(rider_id, amount, status, method, processed_at)
+SELECT '00000000-0000-4000-8000-000000000121', -(cod_outstanding - 100),
+       'paid', 'bank', now()
+  FROM v_rider_balance WHERE rider_id = '00000000-0000-4000-8000-000000000121';
+SELECT pg_temp.chk('C9 under-cap cash is overdue only at/after the 21:00 deadline',
+  rider_cod_overdue('00000000-0000-4000-8000-000000000121',
+                    (date_trunc('day', now() AT TIME ZONE 'Asia/Kathmandu')
+                     + interval '22 hours') AT TIME ZONE 'Asia/Kathmandu')
+  AND NOT rider_cod_overdue('00000000-0000-4000-8000-000000000121',
+                    (date_trunc('day', now() AT TIME ZONE 'Asia/Kathmandu')
+                     + interval '10 hours') AT TIME ZONE 'Asia/Kathmandu'));
+
 SELECT CASE WHEN ok THEN 'PASS ' ELSE 'FAIL ' END || name
        || CASE WHEN ok OR detail = '' THEN '' ELSE '   <-- ' || detail END
   FROM pg_temp.results ORDER BY seq;

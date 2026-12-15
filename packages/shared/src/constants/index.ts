@@ -198,6 +198,22 @@ export const ERROR_CODES = [
   // admin/store/rider flow keep working so work drains; the flag is
   // also published on `GET /app/config` for the client screen.
   'MAINTENANCE_MODE',
+
+  // ---- Redesign Phase F: rider registration, packages, COD ------------
+  // Registration submit with missing steps/documents/consent is 422
+  // (fixable by completing the draft; params name what is missing);
+  // editing a submitted/approved registration conflicts with its
+  // state (409). A confirm-take after the 15-minute hold lapsed is
+  // its own 409 so the rider app can re-list instead of guessing,
+  // and the anti-hoarding cap is a 409 with the limit in params.
+  // Overdue COD cash blocks going online / taking packages with 403
+  // (deposit first; the deadline and amount ride in params).
+  'REGISTRATION_INCOMPLETE',
+  'REGISTRATION_STATUS_CONFLICT',
+  'PACKAGE_RESERVATION_EXPIRED',
+  'PACKAGE_LIMIT_REACHED',
+  'COD_OVERDUE',
+  'COD_DEPOSIT_STATUS_CONFLICT',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -392,6 +408,13 @@ export const API_ERROR_STATUS: Record<ErrorCode, number> = {
   ACCOUNT_ANONYMISATION_BLOCKED: 409,
   // T7.02: maintenance refuses new orders only; retryable later.
   MAINTENANCE_MODE: 503,
+  // Redesign Phase F.
+  REGISTRATION_INCOMPLETE: 422,
+  REGISTRATION_STATUS_CONFLICT: 409,
+  PACKAGE_RESERVATION_EXPIRED: 409,
+  PACKAGE_LIMIT_REACHED: 409,
+  COD_OVERDUE: 403,
+  COD_DEPOSIT_STATUS_CONFLICT: 409,
 };
 
 /** Nepal mobile numbers: 98XXXXXXXX / 97XXXXXXXX / 96XXXXXXXX, optionally +977. */

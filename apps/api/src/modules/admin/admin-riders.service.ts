@@ -173,7 +173,7 @@ export class AdminRidersService {
     body: RejectRiderKycBody,
     context: { ip?: string | null },
   ): Promise<AdminRiderSummary> {
-    return this.decide(caller, riderId, 'reject', body.reason, context);
+    return this.decide(caller, riderId, 'reject', body.reason, context, body.reasonCode);
   }
 
   /**
@@ -289,6 +289,7 @@ export class AdminRidersService {
     action: KycDecisionAction,
     reason: string | undefined,
     context: { ip?: string | null },
+    reasonCode?: string,
   ): Promise<AdminRiderSummary> {
     this.assertAdmin(caller);
     if (!UUID_SHAPE.test(riderId)) throw Errors.notFound('rider');
@@ -338,6 +339,26 @@ export class AdminRidersService {
           toStatus: rule.to,
         });
       }
+      // Redesign Phase F: keep the registration draft and the
+      // coded rejection reason in step with the KYC decision, so
+      // the rider app reads one state whichever surface it polls.
+      await client.query(
+        `UPDATE riders SET kyc_rejection_reason_code = $2 WHERE id = $1`,
+        [riderId, action === 'reject' ? (reasonCode ?? 'other') : null],
+      );
+      await client.query(
+        `UPDATE rider_registration_drafts
+            SET status = $1, reviewed_by = $2, reviewed_at = now(),
+                rejection_reason_code = $3, rejection_note = $4
+          WHERE user_id = $5 AND status IN ('submitted', 'under_review')`,
+        [
+          action === 'approve' ? 'approved' : 'rejected',
+          caller.id,
+          action === 'reject' ? (reasonCode ?? 'other') : null,
+          action === 'reject' ? (reason ?? null) : null,
+          updated.user_id,
+        ],
+      );
       await this.audit.record(client, {
         actorUserId: caller.id,
         action: action === 'approve' ? AUDIT_ACTIONS.riderKycApprove : AUDIT_ACTIONS.riderKycReject,

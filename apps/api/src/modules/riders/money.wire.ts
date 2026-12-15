@@ -10,6 +10,7 @@ import type {
 } from '../../openapi/schemas/rider.schema.js';
 import type { RiderEarningRow, RiderPayoutEarningRow, RiderPayoutRow } from './money.repository.js';
 import { maskAccountRef, signedMoneyToPaisa } from './money.rules.js';
+import { moneyToPaisa, paisaToMoney } from './redesign.rules.js';
 
 /**
  * Wire rendering shared by the rider money service and the admin
@@ -110,6 +111,22 @@ export function toEarningWire(row: RiderEarningRow): RiderEarning {
     totalAmount: row.total_amount,
     status: row.status,
     payoutId: row.payout_id,
+    breakdown:
+      row.delivery_fee_snapshot === null ||
+      row.commission_pct_snapshot === null ||
+      row.commission_amount === null ||
+      row.bonus_amount === null
+        ? null
+        : {
+            deliveryFee: row.delivery_fee_snapshot,
+            commissionPct: row.commission_pct_snapshot,
+            commissionAmount: row.commission_amount,
+            bonusAmount: row.bonus_amount,
+            totalAmount: paisaToMoney(
+              moneyToPaisa(row.commission_amount) + moneyToPaisa(row.bonus_amount),
+            ),
+            ruleId: row.commission_rule_id,
+          },
     deliveredAt: row.delivered_at?.toISOString() ?? null,
     createdAt: row.created_at.toISOString(),
   };

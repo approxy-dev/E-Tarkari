@@ -467,6 +467,12 @@ adding a code (`pnpm docs:error-codes:check` fails when it is stale).
 | `SETTLEMENT_STATUS_CONFLICT`         | 409  | `errors.SETTLEMENT_STATUS_CONFLICT`         | This settlement cannot be changed in its current state.                                                                 |
 | `ACCOUNT_ANONYMISATION_BLOCKED`      | 409  | `errors.ACCOUNT_ANONYMISATION_BLOCKED`      | This account still has open orders or unsettled money and cannot be anonymised yet.                                     |
 | `MAINTENANCE_MODE`                   | 503  | `errors.MAINTENANCE_MODE`                   | We are doing maintenance right now and cannot take new orders. Please try again shortly.                                |
+| `REGISTRATION_INCOMPLETE`            | 422  | `errors.REGISTRATION_INCOMPLETE`            | Your rider registration is not complete yet. Finish the missing steps and documents, then submit again.                 |
+| `REGISTRATION_STATUS_CONFLICT`       | 409  | `errors.REGISTRATION_STATUS_CONFLICT`       | Your registration cannot be changed in its current state.                                                               |
+| `PACKAGE_RESERVATION_EXPIRED`        | 409  | `errors.PACKAGE_RESERVATION_EXPIRED`        | Your hold on this package has expired. It is back in the available list.                                                |
+| `PACKAGE_LIMIT_REACHED`              | 409  | `errors.PACKAGE_LIMIT_REACHED`              | You already hold the maximum number of packages. Finish or release one first.                                           |
+| `COD_OVERDUE`                        | 403  | `errors.COD_OVERDUE`                        | Cash you collected is overdue for deposit. Deposit it before going online or taking new packages.                       |
+| `COD_DEPOSIT_STATUS_CONFLICT`        | 409  | `errors.COD_DEPOSIT_STATUS_CONFLICT`        | This COD deposit has already been decided.                                                                              |
 
 <!-- error-codes:end -->
 

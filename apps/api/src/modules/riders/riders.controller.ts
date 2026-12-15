@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -63,7 +64,21 @@ import {
   type UpdateRiderBody,
   type VerifyDeliveryCodeBody,
 } from '../../openapi/schemas/rider.schema.js';
+import {
+  AttachRegistrationDocumentBodySchema,
+  CreateCodDepositBodySchema,
+  SaveRegistrationDraftBodySchema,
+  type AttachRegistrationDocumentBody,
+  type AvailablePackages,
+  type CodDeposit,
+  type CodLedger,
+  type CreateCodDepositBody,
+  type PackageReservation,
+  type RiderRegistration,
+  type SaveRegistrationDraftBody,
+} from '../../openapi/schemas/redesign.schema.js';
 import { DeliveryService } from './delivery.service.js';
+import { RiderRedesignService } from './redesign.service.js';
 import { MoneyService } from './money.service.js';
 import { DispatchService } from './dispatch.service.js';
 import { RidersService } from './riders.service.js';
@@ -91,6 +106,7 @@ export class RidersController {
     private readonly dispatch: DispatchService,
     private readonly delivery: DeliveryService,
     private readonly money: MoneyService,
+    private readonly redesign: RiderRedesignService,
   ) {}
 
   @Post()
@@ -328,6 +344,118 @@ export class RidersController {
     @Query(new ZodValidationPipe(RiderPayoutListQuerySchema)) query: RiderPayoutListQuery,
   ): Promise<CursorPage<RiderPayout>> {
     return this.money.listPayouts(caller, query);
+  }
+
+  // ---- Redesign Phase F: registration, packages, COD ledger ----
+
+  @Get('registration')
+  @RateLimit(RATE_LIMITS.riderProfileReads)
+  getRegistration(@CurrentUser() caller: AuthenticatedUser): Promise<RiderRegistration> {
+    return this.redesign.getRegistration(caller);
+  }
+
+  @Put('registration/draft')
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderProfileMutations)
+  saveRegistrationDraft(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Body(new ZodValidationPipe(SaveRegistrationDraftBodySchema))
+    body: SaveRegistrationDraftBody,
+  ): Promise<RiderRegistration> {
+    return this.redesign.saveDraft(caller, body);
+  }
+
+  @Put('registration/documents/:docType')
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderProfileMutations)
+  attachRegistrationDocument(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('docType') docType: string,
+    @Body(new ZodValidationPipe(AttachRegistrationDocumentBodySchema))
+    body: AttachRegistrationDocumentBody,
+  ): Promise<RiderRegistration> {
+    return this.redesign.attachDocument(caller, docType, body);
+  }
+
+  @Post('registration/submit')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderProfileMutations)
+  submitRegistration(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Req() request: Request,
+  ): Promise<RiderRegistration> {
+    return this.redesign.submitRegistration(caller, { ip: clientIp(request) });
+  }
+
+  @Post('registration/resubmit')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderProfileMutations)
+  resubmitRegistration(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Req() request: Request,
+  ): Promise<RiderRegistration> {
+    return this.redesign.submitRegistration(caller, { ip: clientIp(request) });
+  }
+
+  @Get('packages/available')
+  @RateLimit(RATE_LIMITS.riderAvailableOrderReads)
+  listPackages(@CurrentUser() caller: AuthenticatedUser): Promise<AvailablePackages> {
+    return this.redesign.listPackages(caller);
+  }
+
+  @Post('packages/:orderId/reserve')
+  @HttpCode(201)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAvailableOrderClaims)
+  reservePackage(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('orderId') orderId: string,
+    @Req() request: Request,
+  ): Promise<PackageReservation> {
+    return this.redesign.reservePackage(caller, orderId, { ip: clientIp(request) });
+  }
+
+  @Post('packages/:orderId/confirm')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAvailableOrderClaims)
+  confirmPackage(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('orderId') orderId: string,
+    @Req() request: Request,
+  ): Promise<PackageReservation> {
+    return this.redesign.confirmPackage(caller, orderId, { ip: clientIp(request) });
+  }
+
+  @Delete('packages/:orderId/reservation')
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderAvailableOrderClaims)
+  releasePackage(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('orderId') orderId: string,
+    @Req() request: Request,
+  ): Promise<PackageReservation> {
+    return this.redesign.releasePackage(caller, orderId, { ip: clientIp(request) });
+  }
+
+  @Get('cod-ledger')
+  @RateLimit(RATE_LIMITS.riderMoneyReads)
+  codLedger(@CurrentUser() caller: AuthenticatedUser): Promise<CodLedger> {
+    return this.redesign.codLedger(caller);
+  }
+
+  @Post('cod-deposits')
+  @HttpCode(201)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.riderPayoutRequests)
+  submitCodDeposit(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Body(new ZodValidationPipe(CreateCodDepositBodySchema)) body: CreateCodDepositBody,
+    @Req() request: Request,
+  ): Promise<CodDeposit> {
+    return this.redesign.submitCodDeposit(caller, body, { ip: clientIp(request) });
   }
 
   @Get('payouts/:id')

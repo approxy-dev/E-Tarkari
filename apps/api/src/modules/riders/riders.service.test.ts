@@ -141,7 +141,7 @@ function build(
   };
   const db = {
     withTx: vi.fn(async (_actor: string, fn: (client: TxClient) => Promise<unknown>) =>
-      fn({} as TxClient),
+      fn({ query: async () => ({ rows: [{ overdue: false, auto_offline: true, reserved: false }], rowCount: 0 }) } as unknown as TxClient),
     ),
   };
   const encryption = {

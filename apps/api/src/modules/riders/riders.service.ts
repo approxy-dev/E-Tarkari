@@ -369,12 +369,43 @@ export class RidersService {
     context: { ip?: string | null } = {},
   ): Promise<RiderAvailability> {
     this.requireRider(caller);
-    return this.db.withTx(caller.id, async (client) => {
+    const result = await this.db.withTx(caller.id, async (client) => {
       await this.repo.lockUser(client, caller.id);
       const current = await this.repo.findByUserId(client, caller.id, true);
       if (current === null) throw Errors.notFound('rider');
       this.requireApprovedAndLicensed(current);
       if (current.status === 'busy') throw new AppError('RIDER_BUSY');
+      // Overdue COD cash (0027) blocks going online until deposited;
+      // an already-online rider is forced offline by the same rule.
+      const { rows: cod } = await client.query<{
+        overdue: boolean;
+        enabled: boolean;
+        held: string;
+      }>(
+        `SELECT rider_cod_overdue($1) AS overdue,
+                COALESCE((SELECT (value #>> '{}')::boolean FROM platform_settings
+                           WHERE key = 'cod_overdue_auto_offline'), true) AS enabled,
+                COALESCE((SELECT cod_outstanding::text FROM v_rider_balance
+                           WHERE rider_id = $1), '0.00') AS held`,
+        [current.id],
+      );
+      if (cod[0]?.overdue && cod[0]?.enabled) {
+        if (current.status === 'online') {
+          await this.repo.setStatus(client, current.id, caller.id, 'offline');
+          await this.audit.record(client, {
+            actorUserId: caller.id,
+            action: AUDIT_ACTIONS.riderOffline,
+            entityType: 'rider',
+            entityId: current.id,
+            oldData: { status: 'online' },
+            data: { status: 'offline', reason: 'cod_overdue' },
+            ip: context.ip ?? null,
+          });
+        }
+        // Commit the forced-offline flip first; throwing inside
+        // the transaction would roll it back.
+        return { codOverdueHeld: cod[0].held } as const;
+      }
 
       let row = current;
       if (body.latitude !== undefined && body.longitude !== undefined) {
@@ -408,6 +439,10 @@ export class RidersService {
       });
       return this.toAvailability(updated);
     });
+    if ('codOverdueHeld' in result) {
+      throw new AppError('COD_OVERDUE', { codHeld: result.codOverdueHeld });
+    }
+    return result;
   }
 
   /**

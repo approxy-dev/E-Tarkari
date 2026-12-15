@@ -310,6 +310,16 @@ export class DispatchService {
         if (await this.repo.hasDroppedOrder(client, orderId, callerRider.id)) {
           throw notAvailable({ reason: 'previously_dropped' });
         }
+        // A live package reservation by another rider (0026) holds
+        // the package for its confirm-take window; a direct claim
+        // must not bypass the hold.
+        const { rows: holds } = await client.query<{ held: boolean }>(
+          `SELECT EXISTS (SELECT 1 FROM package_reservations
+                           WHERE order_id = $1 AND rider_id <> $2
+                             AND status = 'reserved' AND expires_at > now()) AS held`,
+          [orderId, callerRider.id],
+        );
+        if (holds[0]?.held) throw notAvailable({ reason: 'reserved' });
         const rider = (await this.repo.riderById(client, callerRider.id, true)) ?? callerRider;
         await this.requirePullEligible(client, rider);
         const distanceM = await this.repo.pickupDistanceM(client, orderId, rider.id);
@@ -688,6 +698,16 @@ export class DispatchService {
     }
     if (rider.status === 'offline') {
       throw new AppError('RIDER_OFFLINE', { riderStatus: rider.status });
+    }
+    // Overdue COD cash (0027): no new packages until deposited.
+    const { rows: cod } = await client.query<{ overdue: boolean; enabled: boolean }>(
+      `SELECT rider_cod_overdue($1) AS overdue,
+              COALESCE((SELECT (value #>> '{}')::boolean FROM platform_settings
+                         WHERE key = 'cod_overdue_auto_offline'), true) AS enabled`,
+      [rider.id],
+    );
+    if (cod[0]?.overdue && cod[0]?.enabled) {
+      throw new AppError('COD_OVERDUE', { riderId: rider.id });
     }
     if (
       !rider.has_location ||

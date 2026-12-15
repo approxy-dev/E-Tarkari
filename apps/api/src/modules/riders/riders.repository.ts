@@ -188,9 +188,9 @@ export class RidersRepository {
    */
   async defaultCommissionRate(client: TxClient): Promise<string> {
     const { rows } = await client.query<{ rate: string }>(
-      `SELECT setting_num('default_rider_commission_pct', 100)::text AS rate`,
+      `SELECT setting_num('default_rider_commission_pct', 85)::text AS rate`,
     );
-    return rows[0]?.rate ?? '100';
+    return rows[0]?.rate ?? '85';
   }
 
   /**
@@ -204,9 +204,10 @@ export class RidersRepository {
               (user_id, address_text, home_location,
                citizenship_no_enc, citizenship_no_hash,
                license_no_enc, license_no_hash, license_expiry,
-               vehicle_type, vehicle_number, rider_commission_rate)
+               vehicle_type, vehicle_number, rider_commission_rate, per_delivery_bonus)
        VALUES ($1, $2, ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography,
-               $5, $6, $7, $8, $9::date, $10, $11, $12::numeric)
+               $5, $6, $7, $8, $9::date, $10, $11, $12::numeric,
+               setting_num('default_rider_per_delivery_bonus', 15))
        RETURNING id`,
       [
         userId,

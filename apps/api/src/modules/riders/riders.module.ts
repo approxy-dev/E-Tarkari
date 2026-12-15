@@ -10,6 +10,7 @@ import { DispatchRepository } from './dispatch.repository.js';
 import { DispatchService } from './dispatch.service.js';
 import { RidersController } from './riders.controller.js';
 import { RidersRepository } from './riders.repository.js';
+import { RiderRedesignService } from './redesign.service.js';
 import { RidersService } from './riders.service.js';
 
 /**
@@ -35,6 +36,7 @@ import { RidersService } from './riders.service.js';
     DeliveryService,
     MoneyRepository,
     MoneyService,
+    RiderRedesignService,
     CsrfGuard,
   ],
   exports: [RidersService, DispatchService, DeliveryService],

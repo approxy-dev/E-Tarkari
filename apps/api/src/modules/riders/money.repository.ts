@@ -61,6 +61,11 @@ export interface RiderEarningRow extends Row {
   total_amount: string;
   status: EarningStatus;
   payout_id: string | null;
+  delivery_fee_snapshot: string | null;
+  commission_pct_snapshot: string | null;
+  commission_amount: string | null;
+  bonus_amount: string | null;
+  commission_rule_id: string | null;
   delivered_at: Date | null;
   created_at: Date;
   /** `created_at` at microsecond precision, for the keyset cursor. */
@@ -123,7 +128,13 @@ const EARNING_COLUMNS = `e.id, e.order_id, o.order_number,
   e.tip_amount::text AS tip_amount,
   e.adjustment::text AS adjustment,
   e.total_amount::text AS total_amount,
-  e.status, e.payout_id, o.delivered_at, e.created_at,
+  e.status, e.payout_id,
+  e.delivery_fee_snapshot::numeric(12,2)::text AS delivery_fee_snapshot,
+  e.commission_pct_snapshot::text AS commission_pct_snapshot,
+  e.commission_amount::numeric(12,2)::text AS commission_amount,
+  e.bonus_amount::numeric(12,2)::text AS bonus_amount,
+  e.commission_rule_id,
+  o.delivered_at, e.created_at,
   to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
     AS created_at_cursor`;
 
