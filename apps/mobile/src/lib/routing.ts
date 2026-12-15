@@ -1,25 +1,25 @@
+import { APP_ROLE } from './app-identity';
+
 /**
- * Role routing decision (T10.01): which route group a session state
- * belongs in. Pure and unit-tested; the root layout applies it with
- * expo-router segments so a signed-in customer can never sit in the
- * rider group (or back in auth) and a signed-out user can never sit
- * in a role group, whatever deep link or back-stack state arrives.
+ * Role routing decision: which route group a session state belongs
+ * in. Pure and unit-tested; the root layout applies it with
+ * expo-router segments so a signed-in user can never sit in auth
+ * and a signed-out user can never sit in the app group, whatever
+ * deep link or back-stack state arrives.
  *
- * Only `customer` and `rider` self-register and use this app
- * (ROADMAP §12). A staff account that somehow holds a mobile
- * session (admin/store roles can OTP-verify too) is `unsupported`:
- * the app says so and offers logout instead of guessing a home.
+ * Phase E split: this binary serves only the `customer` role. Any
+ * other signed-in role (the other app's users, staff) is
+ * `unsupported`: the app says which app to use and offers logout
+ * instead of guessing a home.
  */
 
 export type SessionStatus = 'loading' | 'signed-out' | 'signed-in';
 export type MobileRole = 'customer' | 'rider';
 
-export type RouteGroup = '(auth)' | '(customer)' | '(rider)' | 'unsupported' | 'wait';
+export type RouteGroup = '(auth)' | '(customer)' | 'unsupported' | 'wait';
 
 export function homeGroupForRole(role: string): RouteGroup {
-  if (role === 'customer') return '(customer)';
-  if (role === 'rider') return '(rider)';
-  return 'unsupported';
+  return role === APP_ROLE ? '(customer)' : 'unsupported';
 }
 
 /**
@@ -37,6 +37,5 @@ export function requiredGroup(status: SessionStatus, role: string | null): Route
 export const GROUP_HOME: Record<Exclude<RouteGroup, 'wait'>, string> = {
   '(auth)': '/(auth)/login',
   '(customer)': '/(customer)',
-  '(rider)': '/(rider)',
   unsupported: '/unsupported',
 };

@@ -4,9 +4,9 @@ import { useApp } from '../src/lib/app-provider';
 import { theme } from '../src/lib/theme';
 
 /**
- * A staff account (admin/store roles) holding a mobile session:
- * this app is customer+rider only (ROADMAP §12), so say so and
- * offer logout instead of guessing a home.
+ * A session for the wrong role (the other app's users, or staff):
+ * this binary serves one role only (Phase E split), so say which
+ * app to use and offer logout instead of guessing a home.
  */
 export default function UnsupportedRoleScreen() {
   const { t, signOut } = useApp();
@@ -14,7 +14,7 @@ export default function UnsupportedRoleScreen() {
     <Screen>
       <BrandHeader />
       <View style={styles.body}>
-        <Text style={styles.message}>{t('mobile.unsupportedRole')}</Text>
+        <Text style={styles.message}>{t('mobile.wrongAppCustomer')}</Text>
       </View>
       <LanguageToggle />
       <SecondaryButton label={t('common.logout')} onPress={() => void signOut()} />

@@ -63,8 +63,12 @@ export function deviceInfoString(input: {
   platform: string;
   appVersion: string;
   locale: string;
+  appName?: string;
 }): string {
-  return `${input.platform} · E-Tarkari ${input.appVersion} · ${input.locale}`.slice(0, 255);
+  return `${input.platform} · ${input.appName ?? 'E-Tarkari'} ${input.appVersion} · ${input.locale}`.slice(
+    0,
+    255,
+  );
 }
 
 export type AuthMode = 'login' | 'signup';

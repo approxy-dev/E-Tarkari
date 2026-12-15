@@ -17,9 +17,9 @@
       "bundleIdentifier": "np.etarkari.app",
       "buildNumber": "1",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Allow E-Tarkari to use your location to show stores that deliver to you and, for riders, to share your position while you are online or on a delivery.",
-        "NSCameraUsageDescription": "Allow E-Tarkari to use the camera so you can photograph items for a return request or capture rider verification documents.",
-        "NSPhotoLibraryUsageDescription": "Allow E-Tarkari to access your photos so you can attach evidence to a return request or upload rider verification documents."
+        "NSLocationWhenInUseUsageDescription": "Allow E-Tarkari to use your location to show stores that deliver to you.",
+        "NSCameraUsageDescription": "Allow E-Tarkari to use the camera so you can photograph items for a return request.",
+        "NSPhotoLibraryUsageDescription": "Allow E-Tarkari to access your photos so you can attach evidence to a return request."
       }
     },
     "android": {
@@ -38,20 +38,24 @@
       "expo-secure-store",
       [
         "expo-notifications",
-        { "icon": "./assets/icon.png", "color": "#0B5D2E", "mode": "production" }
+        {
+          "icon": "./assets/icon.png",
+          "color": "#0B5D2E",
+          "mode": "production"
+        }
       ],
       [
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": false,
-          "locationWhenInUsePermission": "Allow E-Tarkari to use your location to show stores that deliver to you, and for riders, to share your position while you are online or on a delivery."
+          "locationWhenInUsePermission": "Allow E-Tarkari to use your location to show stores that deliver to you."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow E-Tarkari to access your photos so you can attach evidence to a return request or upload rider verification documents.",
-          "cameraPermission": "Allow E-Tarkari to use the camera so you can photograph items for a return request or capture rider verification documents."
+          "photosPermission": "Allow E-Tarkari to access your photos so you can attach evidence to a return request.",
+          "cameraPermission": "Allow E-Tarkari to use the camera so you can photograph items for a return request."
         }
       ]
     ],

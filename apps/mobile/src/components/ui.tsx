@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
 import { useApp } from '../lib/app-provider';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
@@ -47,9 +48,9 @@ export function BrandHeader() {
   return (
     <View style={styles.brand}>
       <Text style={styles.brandName} accessibilityRole="header">
-        {t('common.appName')}
+        {t(APP_NAME_KEY)}
       </Text>
-      <Text style={styles.brandTagline}>{t('mobile.tagline')}</Text>
+      <Text style={styles.brandTagline}>{t(APP_TAGLINE_KEY)}</Text>
     </View>
   );
 }

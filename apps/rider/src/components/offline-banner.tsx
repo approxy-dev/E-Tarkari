@@ -1,0 +1,100 @@
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApp } from '../lib/app-provider';
+import { useConnectivity } from '../lib/connectivity-provider';
+import { theme, TOUCH_TARGET } from '../lib/theme';
+
+/**
+ * Offline banner, mounted above the rider stack. It announces itself to assistive tech, offers a retry
+ * probe, and never blocks the screen — cached browsing continues
+ * underneath it. Suspect (one failed request) shows nothing:
+ * hysteresis lives in the connectivity machine, not here.
+ *
+ * Colours: ink text on cream with a danger rule — the danger red
+ * is an accent, never body text on a tinted ground.
+ */
+export function OfflineBanner() {
+  const { t } = useApp();
+  const insets = useSafeAreaInsets();
+  const { offline, probe } = useConnectivity();
+  const [probing, setProbing] = useState(false);
+
+  if (!offline) return null;
+
+  const retry = async () => {
+    if (probing) return;
+    setProbing(true);
+    try {
+      await probe();
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  return (
+    <View style={[styles.banner, { paddingTop: insets.top + 10 }]} accessibilityLiveRegion="polite">
+      <View style={styles.textBlock}>
+        <Text style={styles.title} accessibilityRole="alert">
+          {t('common.offline')}
+        </Text>
+        <Text style={styles.body}>{t('mobile.offlineBody')}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('common.retry')}
+        accessibilityState={{ busy: probing, disabled: probing }}
+        disabled={probing}
+        onPress={() => void retry()}
+        style={({ pressed }) => [styles.retry, pressed && styles.retryPressed]}
+      >
+        <Text style={styles.retryText}>{t('common.retry')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * "Showing saved data" note for stale-while-revalidate surfaces:
+ * rendered when a screen is displaying the read cache because the
+ * refresh has not landed (or failed offline).
+ */
+export function SavedDataNote() {
+  const { t } = useApp();
+  const { offline } = useConnectivity();
+  return (
+    <Text style={styles.savedNote} accessibilityLiveRegion="polite">
+      {offline ? t('mobile.savedDataOffline') : t('mobile.savedData')}
+    </Text>
+  );
+}
+
+const styles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: theme.cream,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.danger,
+  },
+  textBlock: { flex: 1, gap: 2 },
+  title: { fontSize: 16, fontWeight: '700', color: theme.ink },
+  body: { fontSize: 14, lineHeight: 19, color: theme.muted },
+  retry: {
+    minHeight: TOUCH_TARGET,
+    minWidth: TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: theme.primary,
+    backgroundColor: theme.card,
+  },
+  retryPressed: { backgroundColor: theme.cream },
+  retryText: { fontSize: 15, fontWeight: '600', color: theme.primary },
+  savedNote: { fontSize: 13, lineHeight: 18, color: theme.muted },
+});

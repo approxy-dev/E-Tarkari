@@ -4189,6 +4189,10 @@
     "riderLocationQueued": "{count} location update(s) saved on this phone; the latest will send when you reconnect.",
     "riderCodeNeedsConnection": "You are offline. The delivery code can only be checked with a connection — nothing was sent, so no attempt was used.",
     "legalTitle": "Terms, privacy and refunds",
-    "legalBody": "Read the terms of service, privacy policy and refund and COD policy on our website."
+    "legalBody": "Read the terms of service, privacy policy and refund and COD policy on our website.",
+    "riderAppName": "E-Rider",
+    "riderTagline": "Deliver fresh. Earn daily.",
+    "wrongAppCustomer": "This account is not a customer account. Riders use the E-Rider app; staff use the web console. Sign out and use the right app.",
+    "wrongAppRider": "This account is not a rider account. Customers use the E-Tarkari app; staff use the web console. Sign out and use the right app."
   }
 }

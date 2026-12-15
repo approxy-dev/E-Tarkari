@@ -109,7 +109,6 @@ function RootNavigator() {
       >
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(customer)" options={{ headerShown: false }} />
-        <Stack.Screen name="(rider)" options={{ headerShown: false }} />
         <Stack.Screen name="unsupported" options={{ headerShown: false }} />
       </Stack>
     </>

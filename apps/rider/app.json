@@ -1,0 +1,74 @@
+{
+  "expo": {
+    "name": "E-Rider",
+    "slug": "etarkari-rider",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "etarkari-rider",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF7F0"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "np.etarkari.rider",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Allow E-Rider to use your location to show nearby packages and share your position while you are online or on a delivery.",
+        "NSCameraUsageDescription": "Allow E-Rider to use the camera so you can capture verification documents and COD deposit proof.",
+        "NSPhotoLibraryUsageDescription": "Allow E-Rider to access your photos so you can upload verification documents and COD deposit proof."
+      }
+    },
+    "android": {
+      "package": "np.etarkari.rider",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FAF7F0"
+      },
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-splash-screen",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#D97A16",
+          "mode": "production"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationWhenInUsePermission": "Allow E-Rider to use your location to show nearby packages and share your position while you are online or on a delivery."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow E-Rider to access your photos so you can upload verification documents and COD deposit proof.",
+          "cameraPermission": "Allow E-Rider to use the camera so you can capture verification documents and COD deposit proof."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "http://localhost:4000"
+    },
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    }
+  }
+}

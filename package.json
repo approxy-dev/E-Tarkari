@@ -13,6 +13,7 @@
     "dev:admin": "pnpm --filter @etarkari/admin dev",
     "dev:web": "pnpm --filter @etarkari/web dev",
     "dev:mobile": "pnpm --filter @etarkari/mobile dev",
+    "dev:rider": "pnpm --filter @etarkari/rider dev",
     "build": "turbo run build",
     "lint": "eslint scripts && turbo run lint",
     "typecheck": "turbo run typecheck",

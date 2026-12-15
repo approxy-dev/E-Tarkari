@@ -1,0 +1,34 @@
+{
+  "build": {
+    "development": {
+      "android": { "buildType": "apk" },
+      "channel": "development",
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "EXPO_PUBLIC_API_URL": "http://localhost:4000" },
+      "environment": "development",
+      "ios": { "simulator": true }
+    },
+    "preview": {
+      "android": { "buildType": "apk" },
+      "channel": "preview",
+      "distribution": "internal",
+      "environment": "preview",
+      "ios": { "simulator": false }
+    },
+    "preview-lan": {
+      "extends": "preview",
+      "channel": "preview-lan",
+      "env": { "EXPO_PUBLIC_ALLOW_CLEARTEXT": "1" }
+    },
+    "production": {
+      "android": { "buildType": "app-bundle" },
+      "channel": "production",
+      "distribution": "store",
+      "environment": "production",
+      "ios": { "simulator": false }
+    }
+  },
+  "cli": { "appVersionSource": "local", "version": ">= 12.0.0" },
+  "submit": { "production": { "android": { "track": "internal" }, "ios": {} } }
+}

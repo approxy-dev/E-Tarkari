@@ -32,16 +32,17 @@ import {
   type AuthMode,
   type AuthRole,
 } from '../../src/lib/auth-flow';
+import { APP_DEVICE_NAME, APP_ROLE } from '../../src/lib/app-identity';
 import { renderApiError } from '../../src/lib/errors';
 import { theme, TOUCH_TARGET } from '../../src/lib/theme';
 
 /**
- * Phone OTP login/signup (T10.01 shell, completed in T10.02). One
- * screen, two steps: phone (+ name/role for signup), then the
- * 6-digit code. Role choice exists only for signup — login's role
- * comes from the account, and the root guard routes by it. If
- * signup lands in an existing account with a different role, the
- * home shell says so (existingAccountNotice).
+ * Phone OTP login/signup. One screen, two steps: phone (+ name
+ * for signup), then the 6-digit code. Phase E split: signup role
+ * is fixed by the binary (app-identity.ts) — there is no role
+ * picker; login's role comes from the account and the root guard
+ * sends a wrong-role session to the unsupported screen, which
+ * points at the other app.
  *
  * Validation mirrors the API (auth-flow.ts): any Nepali mobile
  * spelling including Devanagari digits, name 2–100 on signup, code
@@ -57,7 +58,7 @@ import { theme, TOUCH_TARGET } from '../../src/lib/theme';
 export default function LoginScreen() {
   const { t, locale, signIn, sessionExpiredNotice, clearSessionExpiredNotice } = useApp();
   const [flow, dispatch] = useReducer(loginFlowReducer, initialLoginFlow);
-  const [role, setRole] = useState<AuthRole>('customer');
+  const role: AuthRole = APP_ROLE;
   const [fullName, setFullName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [phone, setPhone] = useState('');
@@ -119,6 +120,7 @@ export default function LoginScreen() {
       platform: Platform.OS,
       appVersion: appVersion(),
       locale,
+      appName: APP_DEVICE_NAME,
     });
     try {
       const auth = await getApiClient().operations.verifyOtp({
@@ -208,19 +210,6 @@ export default function LoginScreen() {
 
               {mode === 'signup' ? (
                 <>
-                  <Text style={styles.label}>{t('mobile.rolePrompt')}</Text>
-                  <View style={styles.modeRow}>
-                    <ModeButton
-                      label={t('mobile.roleCustomer')}
-                      selected={role === 'customer'}
-                      onPress={() => setRole('customer')}
-                    />
-                    <ModeButton
-                      label={t('mobile.roleRider')}
-                      selected={role === 'rider'}
-                      onPress={() => setRole('rider')}
-                    />
-                  </View>
                   <Text style={styles.label}>{t('web.auth.fullName')}</Text>
                   <TextInput
                     accessibilityLabel={t('web.auth.fullName')}

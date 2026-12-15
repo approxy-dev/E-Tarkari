@@ -144,9 +144,9 @@ describe('role routing decision', () => {
     expect(requiredGroup('signed-out', null)).toBe('(auth)');
   });
 
-  it('customer and rider split; staff roles are unsupported', () => {
+  it('customer app admits customers only; rider/staff are unsupported', () => {
     expect(requiredGroup('signed-in', 'customer')).toBe('(customer)');
-    expect(requiredGroup('signed-in', 'rider')).toBe('(rider)');
+    expect(requiredGroup('signed-in', 'rider')).toBe('unsupported');
     expect(requiredGroup('signed-in', 'admin')).toBe('unsupported');
     expect(requiredGroup('signed-in', 'store_owner')).toBe('unsupported');
     expect(homeGroupForRole('store_staff')).toBe('unsupported');
@@ -155,7 +155,6 @@ describe('role routing decision', () => {
   it('every group has an entry href', () => {
     expect(GROUP_HOME['(auth)']).toBe('/(auth)/login');
     expect(GROUP_HOME['(customer)']).toBe('/(customer)');
-    expect(GROUP_HOME['(rider)']).toBe('/(rider)');
     expect(GROUP_HOME.unsupported).toBe('/unsupported');
   });
 });
