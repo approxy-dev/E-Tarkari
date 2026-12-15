@@ -12,14 +12,6 @@ import type { RateLimitOptions } from '../common/decorators/rate-limit.decorator
  * are resolved in the guard rather than duplicated here.
  */
 
-/** Applied to every route that is not `@SkipRateLimit`. */
-export const GLOBAL_RATE_LIMIT: RateLimitOptions = {
-  bucket: 'global',
-  key: 'ip',
-  limit: 120,
-  windowSeconds: 60,
-};
-
 /**
  * Global coarse limits by route class (overnight fix 5). The old
  * single 120/min/IP bucket locked out everyone behind one Nepal

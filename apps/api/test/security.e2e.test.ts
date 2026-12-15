@@ -12,7 +12,7 @@ import { globalRateLimitMiddleware } from '../src/common/middleware/global-rate-
 import { MemoryCacheStore } from '../src/cache/memory.store.js';
 import { RateLimiterService } from '../src/cache/rate-limiter.service.js';
 import { CACHE_STORE } from '../src/cache/cache-store.js';
-import { GLOBAL_RATE_LIMIT } from '../src/cache/rate-limit.rules.js';
+import { GLOBAL_RATE_LIMITS } from '../src/cache/rate-limit.rules.js';
 import { corsMiddleware } from '../src/config/cors.js';
 
 /**
@@ -21,7 +21,7 @@ import { corsMiddleware } from '../src/config/cors.js';
  * without a server.
  *
  * The assertions the spec names:
- *   - 130 rapid requests from one IP produce 429;
+ *   - rapid requests past the read-class limit from one IP produce 429;
  *   - a CORS preflight from a non-allowed origin is rejected;
  *   - response headers contain Helmet defaults and no `X-Powered-By`.
  *
@@ -91,7 +91,7 @@ const BLOCKED = 'https://evil.example.com';
 
 /** The key supertest's requests produce: the server binds 127.0.0.1. */
 const ipKey = '127.0.0.1';
-const GLOBAL_CACHE_KEY = `rl:global:ip:${ipKey}`;
+const GLOBAL_CACHE_KEY = `rl:global:read:ip:${ipKey}`;
 
 describe('T2.06 security middleware over HTTP', () => {
   let app: INestApplication;
@@ -121,7 +121,7 @@ describe('T2.06 security middleware over HTTP', () => {
       }),
     );
     app.use(
-      globalRateLimitMiddleware(moduleRef.get(RateLimiterService), GLOBAL_RATE_LIMIT.limit, {
+      globalRateLimitMiddleware(moduleRef.get(RateLimiterService), GLOBAL_RATE_LIMITS, {
         exemptPaths: ['/health', '/ready'],
       }),
     );
@@ -199,19 +199,21 @@ describe('T2.06 security middleware over HTTP', () => {
   });
 
   describe('rate limiting', () => {
-    it('produces 429 after 120 requests from one IP in a minute', async () => {
+    it('produces 429 after the read-class limit from one IP in a minute (CGNAT-sized)', async () => {
       await resetGlobal();
       const server = app.getHttpServer();
       const statuses: number[] = [];
 
-      for (let i = 0; i < 130; i += 1) {
+      for (let i = 0; i < GLOBAL_RATE_LIMITS.read.limit + 10; i += 1) {
         statuses.push((await request(server).get('/plain/open')).status);
       }
 
-      // Exactly 120 pass and the remaining 10 are blocked. Not "at most 120":
+      // Exactly the read limit passes and the remaining 10 are blocked.
       // a limiter that blocks early is also wrong, and "some were blocked"
       // would pass with a limit of 1.
-      expect(statuses.filter((status) => status === 200)).toHaveLength(120);
+      expect(statuses.filter((status) => status === 200)).toHaveLength(
+        GLOBAL_RATE_LIMITS.read.limit,
+      );
       expect(statuses.filter((status) => status === 429)).toHaveLength(10);
     });
 
@@ -223,7 +225,7 @@ describe('T2.06 security middleware over HTTP', () => {
       const server = app.getHttpServer();
 
       // Spend the window on a route that does not exist.
-      for (let i = 0; i < GLOBAL_RATE_LIMIT.limit; i += 1) {
+      for (let i = 0; i < GLOBAL_RATE_LIMITS.read.limit; i += 1) {
         const response = await request(server).get('/definitely-not-a-route');
         expect(response.status).toBe(404);
       }
@@ -256,12 +258,14 @@ describe('T2.06 security middleware over HTTP', () => {
       await resetGlobal();
       const response = await request(app.getHttpServer()).get('/plain/open');
       expect(response.status).toBe(200);
-      expect(response.headers['ratelimit-limit']).toBe('120');
-      expect(Number(response.headers['ratelimit-remaining'])).toBe(119);
+      expect(response.headers['ratelimit-limit']).toBe(String(GLOBAL_RATE_LIMITS.read.limit));
+      expect(Number(response.headers['ratelimit-remaining'])).toBe(
+        GLOBAL_RATE_LIMITS.read.limit - 1,
+      );
     });
 
     it('applies the route limit on top of the global one', async () => {
-      // Route limit is 2/minute while the global allows 120, so the route must
+      // Route limit is 2/minute while the global read class allows far more, so the route must
       // bite first — otherwise the per-route policy would be dead code.
       await resetGlobal();
       await store.del(`rl:route:tight:ip:${ipKey}`);
@@ -324,11 +328,13 @@ describe('T2.06 security middleware over HTTP', () => {
       await resetGlobal();
       const server = app.getHttpServer();
       const statuses: number[] = [];
-      for (let i = 0; i < GLOBAL_RATE_LIMIT.limit + 5; i += 1) {
+      for (let i = 0; i < GLOBAL_RATE_LIMITS.read.limit + 5; i += 1) {
         statuses.push((await request(server).get('/probe/open')).status);
       }
 
-      expect(statuses.filter((status) => status === 200)).toHaveLength(GLOBAL_RATE_LIMIT.limit);
+      expect(statuses.filter((status) => status === 200)).toHaveLength(
+        GLOBAL_RATE_LIMITS.read.limit,
+      );
       expect(statuses.filter((status) => status === 429)).toHaveLength(5);
     });
 

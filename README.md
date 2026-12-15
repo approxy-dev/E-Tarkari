@@ -168,8 +168,8 @@ the database** (drop schema, migrate, seed), so it is destructive by design
 and refuses to run when `NODE_ENV=production`:
 
 ```
-reset -> 32 migrations -> seed -> 387 SQL assertions (22 suites)
-      -> 49 least-privilege checks -> 13 concurrency races
+reset -> 32 migrations -> seed -> 436 SQL assertions (29 suites)
+      -> 52 least-privilege checks -> 13 concurrency races
 ```
 
 ## Run

@@ -79,12 +79,12 @@ describe('toast live regions', () => {
 });
 
 describe('BannerCarousel keyboard affordances', () => {
-  it('announces arrow-key operation and gives dots a 24px+ target', () => {
+  it('announces arrow-key operation and gives dots a 44px target', () => {
     const html = render('en', createElement(BannerCarousel, { banners }));
     expect(html).toContain('Use the left and right arrow keys to change slides.');
     expect(html).toContain('aria-label="Go to banner 1 of 2"');
-    // h-6 hit area around the visual pill (WCAG target size).
-    expect(html).toContain('flex h-6 items-center justify-center');
+    // h-11 hit area around the visual pill (WCAG target size).
+    expect(html).toContain('flex h-11 min-w-11 items-center justify-center');
   });
 
   it('localises the hint in Nepali', () => {

@@ -207,12 +207,13 @@ describe('order components (SSR)', () => {
     expect(html).toContain('Current status: Preparing');
   });
 
-  it('tracking card shows ETA, rider and pins without a map', () => {
+  it('tracking card shows ETA and rider without raw coordinates', () => {
     const html = render('en', createElement(TrackingCard, { tracking: tracking(), error: false }));
     expect(html).toContain('Estimated arrival in 10–15 minutes');
     expect(html).toContain('Bikash');
     expect(html).toContain('Motorcycle');
-    expect(html).toContain('28.70500');
+    // Raw coordinates never render to customers (fix 17); map links carry them.
+    expect(html).not.toContain('28.70500');
     expect(html).toContain('Rider location is live.');
   });
 
