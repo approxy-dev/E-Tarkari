@@ -138,20 +138,14 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">
-            {t(
-              heading === 'dashboard'
-                ? 'console.admin.queues.dashboardTitle'
-                : 'console.admin.queues.title',
-            )}
-          </h2>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t(
-              heading === 'dashboard'
-                ? 'console.admin.queues.dashboardHelp'
-                : 'console.admin.queues.subtitle',
-            )}
-          </p>
+          {heading === 'dashboard' ? (
+            <>
+              <h2 className="text-xl font-bold">{t('console.admin.queues.dashboardTitle')}</h2>
+              <p className="mt-1 max-w-prose text-sm text-ink-muted">
+                {t('console.admin.queues.dashboardHelp')}
+              </p>
+            </>
+          ) : null}
           {snapshot !== null ? (
             <p role="status" className="mt-1 text-sm font-medium">
               {worklistTotal(snapshot) > 0

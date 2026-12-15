@@ -232,17 +232,17 @@ function ProductForm({
       noValidate
       className="space-y-6 rounded-xl border border-brand-600/30 bg-brand-50 p-4"
     >
-      <h3 className="text-base font-bold">
+      <h2 className="text-base font-bold">
         {t(
           mode === 'create'
             ? 'console.catalog.productForm.createTitle'
             : 'console.catalog.productForm.editTitle',
         )}
-      </h3>
+      </h2>
       <ErrorBanner error={error} />
       <fieldset disabled={busy} className="space-y-6">
         <section className="space-y-4">
-          <h4 className="font-bold">{t('console.catalog.productForm.basics')}</h4>
+          <h3 className="font-bold">{t('console.catalog.productForm.basics')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             {textField('nameEn', { maxLength: 255 })}
             {textField('nameNe', { maxLength: 255 })}
@@ -317,7 +317,7 @@ function ProductForm({
         </section>
 
         <section className="space-y-4">
-          <h4 className="font-bold">{t('console.catalog.productForm.details')}</h4>
+          <h3 className="font-bold">{t('console.catalog.productForm.details')}</h3>
           <div className="grid gap-4 sm:grid-cols-3">
             {textField('shelfLifeDays', { inputMode: 'numeric' })}
             {textField('returnWindowHours', { inputMode: 'numeric' })}
@@ -339,7 +339,7 @@ function ProductForm({
         </section>
 
         <section className="space-y-4">
-          <h4 className="font-bold">{t('console.catalog.productForm.images')}</h4>
+          <h3 className="font-bold">{t('console.catalog.productForm.images')}</h3>
           {imageError !== null ? (
             <p role="alert" className="text-sm font-medium text-danger-700">
               {imageError}
@@ -570,13 +570,13 @@ function VariantForm({
       noValidate
       className="space-y-4 rounded-xl border border-brand-600/30 bg-white p-4"
     >
-      <h4 className="font-bold">
+      <h2 className="font-bold">
         {t(
           mode === 'create'
             ? 'console.catalog.variantForm.createTitle'
             : 'console.catalog.variantForm.editTitle',
         )}
-      </h4>
+      </h2>
       <ErrorBanner error={error} />
       <fieldset disabled={busy} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1074,7 +1074,7 @@ function CatalogInner({
                   <div className="flex flex-wrap items-center gap-3">
                     {product.imageUrl ? (
                       <img
-                        src={product.imageUrl}
+                        src={resolveImageUrl(product.imageUrl) ?? undefined}
                         alt={t('console.catalog.productForm.imageAlt')}
                         className="h-12 w-12 rounded-lg border border-line bg-white object-cover"
                       />

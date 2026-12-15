@@ -120,7 +120,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
             aria-label={t(menuOpen ? 'console.a11y.closeMenu' : 'console.a11y.openMenu')}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
-            className="rounded-lg border border-line px-2.5 py-2 text-sm font-medium lg:hidden"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line px-2.5 py-2 text-sm font-medium lg:hidden"
           >
             <span aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
           </button>
@@ -171,7 +171,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
               onClick={() => {
                 void logout().then(() => router.replace('/login'));
               }}
-              className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+              className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
             >
               {t('console.shell.signOut')}
             </button>

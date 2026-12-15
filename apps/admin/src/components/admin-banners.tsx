@@ -3,6 +3,7 @@
 import { pickLocalized } from '@etarkari/shared/i18n';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getApiClient } from '../lib/api';
+import { resolveImageUrl } from '../lib/default-images';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
   BANNER_LINK_TYPES,
@@ -243,7 +244,7 @@ export function AdminBanners() {
                   {banner.imageUrl !== null ? (
                     // Plain img: uploaded image on an unknown host.
                     <img
-                      src={banner.imageUrl}
+                      src={resolveImageUrl(banner.imageUrl) ?? undefined}
                       alt={name}
                       className="h-12 w-20 rounded-lg border border-line object-cover"
                     />

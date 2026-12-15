@@ -20,7 +20,9 @@
  *
  * Contrast (WCAG AA, computed in phase8-notes §5.6): white on
  * primary 8.02, white on deep 12.07, deep on lime 6.41, muted on
- * cream 5.31, ink on cream 14.85, accent-700 on accent-100 4.64.
+ * cream 5.31, ink on cream 14.85, accent-700 (#9A540E) on white 5.76, on cream 5.38, on
+ * accent-100 4.64 — small price/offer text uses accent-700, and
+ * white button/badge text sits on brand-600, never brand-500.
  * Fresh (#1E9E4A, 3.47 on white) and lime (1.88) never carry normal
  * text: fresh is for large/active accents, lime is a badge
  * background under deep text.
