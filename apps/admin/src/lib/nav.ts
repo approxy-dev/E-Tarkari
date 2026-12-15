@@ -33,43 +33,51 @@ export type NavAudience = 'admin' | 'store' | 'shared';
 /** Minimum store standing for a store section. */
 export type StoreStanding = 'staff' | 'manager' | 'owner';
 
+export type NavGroup = 'operations' | 'people' | 'money' | 'platform' | 'store' | 'account';
+
 export interface NavSection {
   /** Route segment and dictionary suffix (`console.nav.<id>`). */
   id: string;
   audience: NavAudience;
+  /** Sidebar group heading (`console.navGroups.<group>`), redesign Phase D. */
+  group: NavGroup;
   /** For store sections: the least standing that may see it. */
   minStanding?: StoreStanding;
 }
 
 export const NAV_SECTIONS: readonly NavSection[] = [
-  { id: 'dashboard', audience: 'shared' },
+  { id: 'dashboard', audience: 'shared', group: 'operations' },
   // Platform admin (§11 Admin row).
-  { id: 'queues', audience: 'admin' },
-  { id: 'stores', audience: 'admin' },
-  { id: 'offers', audience: 'shared', minStanding: 'staff' },
-  { id: 'kyc', audience: 'admin' },
-  { id: 'users', audience: 'admin' },
-  { id: 'refunds', audience: 'admin' },
-  { id: 'payouts', audience: 'admin' },
-  { id: 'settlements', audience: 'shared', minStanding: 'manager' },
-  { id: 'categories', audience: 'admin' },
-  { id: 'banners', audience: 'admin' },
-  { id: 'settings', audience: 'admin' },
-  { id: 'audit', audience: 'admin' },
-  { id: 'reports', audience: 'admin' },
+  { id: 'queues', audience: 'admin', group: 'operations' },
+  { id: 'stores', audience: 'admin', group: 'operations' },
+  { id: 'offers', audience: 'shared', minStanding: 'staff', group: 'operations' },
+  { id: 'kyc', audience: 'admin', group: 'people' },
+  // Rider Admin 360 + flash deals (redesign Phase D/F): platform-only,
+  // store roles never see rider identity/COD or platform deal pricing.
+  { id: 'rider-admin', audience: 'admin', group: 'people' },
+  { id: 'flash-deals', audience: 'admin', group: 'operations' },
+  { id: 'users', audience: 'admin', group: 'people' },
+  { id: 'refunds', audience: 'admin', group: 'money' },
+  { id: 'payouts', audience: 'admin', group: 'money' },
+  { id: 'settlements', audience: 'shared', minStanding: 'manager', group: 'money' },
+  { id: 'categories', audience: 'admin', group: 'platform' },
+  { id: 'banners', audience: 'admin', group: 'platform' },
+  { id: 'settings', audience: 'admin', group: 'platform' },
+  { id: 'audit', audience: 'admin', group: 'platform' },
+  { id: 'reports', audience: 'admin', group: 'platform' },
   // Store operations (§11 Store row).
-  { id: 'orders', audience: 'store', minStanding: 'staff' },
-  { id: 'catalog', audience: 'store', minStanding: 'staff' },
-  { id: 'inventory', audience: 'store', minStanding: 'staff' },
-  { id: 'sales', audience: 'store', minStanding: 'manager' },
-  { id: 'staff', audience: 'store', minStanding: 'manager' },
+  { id: 'orders', audience: 'store', minStanding: 'staff', group: 'store' },
+  { id: 'catalog', audience: 'store', minStanding: 'staff', group: 'store' },
+  { id: 'inventory', audience: 'store', minStanding: 'staff', group: 'store' },
+  { id: 'sales', audience: 'store', minStanding: 'manager', group: 'money' },
+  { id: 'staff', audience: 'store', minStanding: 'manager', group: 'people' },
   // Store settings (T9.02): every store member may view; writes are
   // owner (profile) / owner+manager (hours, tiers, zones) per the API,
   // so plain staff get the read-only rendering, not a hidden section.
-  { id: 'store-settings', audience: 'store', minStanding: 'staff' },
+  { id: 'store-settings', audience: 'store', minStanding: 'staff', group: 'store' },
   // Shared.
-  { id: 'notifications', audience: 'shared' },
-  { id: 'profile', audience: 'shared' },
+  { id: 'notifications', audience: 'shared', group: 'account' },
+  { id: 'profile', audience: 'shared', group: 'account' },
 ] as const;
 
 const STANDING_RANK: Record<StoreStanding, number> = { staff: 1, manager: 2, owner: 3 };
@@ -121,7 +129,9 @@ const NAV_ORDER: Record<'admin' | 'store', readonly string[]> = {
     'queues',
     'stores',
     'offers',
+    'flash-deals',
     'kyc',
+    'rider-admin',
     'users',
     'refunds',
     'payouts',
