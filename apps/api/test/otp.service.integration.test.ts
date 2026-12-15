@@ -263,12 +263,16 @@ describeDb('OtpService (integration)', () => {
     const phone = freshPhone();
     const userId = await insertUser(helper, { phone });
     createdUsers.push(userId);
-    const { service, cache } = buildService({ OTP_DAILY_CAP_PER_PHONE: 2 });
+    // Cooldown 0: the DB-authoritative cooldown (fix 7) suppresses a
+    // resend inside the window even when the cache key is cleared, so
+    // clearing cache alone no longer reaches the cap check.
+    const { service } = buildService({
+      OTP_DAILY_CAP_PER_PHONE: 2,
+      OTP_RESEND_COOLDOWN_SECONDS: 0,
+    });
 
     for (let i = 0; i < 2; i += 1) {
       await service.request({ phone, purpose: 'login', ip: `203.0.113.${20 + i}`, language: 'en' });
-      // Clear the cooldown so the next request reaches the cap check.
-      await cache.del(`otp:cd:login:${phone}`);
     }
 
     const error = await service
