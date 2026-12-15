@@ -33,6 +33,7 @@ export interface DiscoveryListRow extends Row {
   name_en: string;
   name_ne: string;
   logo_url: string | null;
+  banner_url: string | null;
   rating_avg: string;
   rating_count: number;
   is_open: boolean;
@@ -88,7 +89,7 @@ export interface DiscoveryDetailRow extends Row {
   zones: Array<{ id: string; name: string; fee: string; minOrderAmount: string }>;
 }
 
-const LIST_COLUMNS = `s.id, s.slug, s.name_en, s.name_ne, s.logo_url,
+const LIST_COLUMNS = `s.id, s.slug, s.name_en, s.name_ne, s.logo_url, s.banner_url,
   s.rating_avg::text AS rating_avg, s.rating_count, s.is_open,
   s.min_order_amount::text AS min_order_amount,
   s.free_delivery_above::text AS free_delivery_above,

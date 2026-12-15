@@ -146,6 +146,10 @@ export const PublicStoreListItemSchema = registry.register(
       nameEn: z.string(),
       nameNe: z.string(),
       logoUrl: z.string().nullable().describe('Public URL of the logo, when one is set.'),
+      bannerUrl: z
+        .string()
+        .nullable()
+        .describe('Public URL of the cover banner, when one is set. Never the logo.'),
       ...ratingFields,
       distanceM: z
         .number()

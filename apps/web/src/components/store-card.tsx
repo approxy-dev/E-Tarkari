@@ -25,6 +25,7 @@ export function StoreCard({
   const t = translatorFor(locale);
   const meta = storeCardMeta(store, locale, t, hasPin);
   const logoUrl = resolveImageUrl(store.logoUrl, apiBaseUrl());
+  const bannerUrl = resolveImageUrl(store.bannerUrl, apiBaseUrl());
   const muted = !meta.open || store.serviceable === false;
   const place = [store.addressText, store.municipality, store.district]
     .filter(Boolean)
@@ -43,9 +44,9 @@ export function StoreCard({
           muted ? 'grayscale' : ''
         }`}
       >
-        {logoUrl !== null ? (
+        {bannerUrl !== null ? (
           <Image
-            src={logoUrl}
+            src={bannerUrl}
             alt=""
             fill
             sizes="(max-width: 640px) 100vw, 600px"

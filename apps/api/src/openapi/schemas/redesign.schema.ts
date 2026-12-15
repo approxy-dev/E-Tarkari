@@ -500,8 +500,10 @@ export const HomeFeedSchema = registry.register(
           municipality: z.string().nullable(),
           isOpen: z.boolean(),
           ratingAvg: z.string(),
+          ratingCount: z.number().int(),
           distanceM: z.number().int().nullable(),
           logoUrl: z.string().nullable(),
+          bannerUrl: z.string().nullable(),
         }),
       ),
     })

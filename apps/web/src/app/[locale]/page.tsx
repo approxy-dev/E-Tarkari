@@ -291,10 +291,14 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                     <span className="block truncate font-bold text-ink">{name}</span>
                     <span className="block truncate text-sm text-ink-muted">{address}</span>
                     <span className="mt-0.5 block text-sm text-ink-muted">
-                      <span aria-hidden="true" className="font-bold text-accent-700">
-                        {'★ '}
-                        {localizeDigits(store.ratingAvg, locale === 'ne')}
-                      </span>
+                      {store.ratingCount > 0 ? (
+                        <span aria-hidden="true" className="font-bold text-accent-700">
+                          {'★ '}
+                          {localizeDigits(Number(store.ratingAvg).toFixed(1), locale === 'ne')}
+                        </span>
+                      ) : (
+                        <span>{t('web.stores.noRatings')}</span>
+                      )}
                       {store.distanceM !== null
                         ? ` · ${formatDistanceValue(store.distanceM, locale, t)}`
                         : ''}

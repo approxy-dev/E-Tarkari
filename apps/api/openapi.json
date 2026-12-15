@@ -8542,6 +8542,9 @@
                 "ratingAvg": {
                   "type": "string"
                 },
+                "ratingCount": {
+                  "type": "integer"
+                },
                 "distanceM": {
                   "type": [
                     "integer",
@@ -8549,6 +8552,12 @@
                   ]
                 },
                 "logoUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "bannerUrl": {
                   "type": [
                     "string",
                     "null"
@@ -8566,8 +8575,10 @@
                 "municipality",
                 "isOpen",
                 "ratingAvg",
+                "ratingCount",
                 "distanceM",
-                "logoUrl"
+                "logoUrl",
+                "bannerUrl"
               ]
             }
           }
@@ -12803,6 +12814,13 @@
             ],
             "description": "Public URL of the logo, when one is set."
           },
+          "bannerUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public URL of the cover banner, when one is set. Never the logo."
+          },
           "ratingAvg": {
             "type": "string",
             "description": "Decimal string, 0–5."
@@ -12904,6 +12922,7 @@
           "nameEn",
           "nameNe",
           "logoUrl",
+          "bannerUrl",
           "ratingAvg",
           "ratingCount",
           "distanceM",
@@ -28179,6 +28198,7 @@
                           "nameEn": "Example",
                           "nameNe": "उदाहरण",
                           "logoUrl": "https://example.com/example",
+                          "bannerUrl": "https://example.com/example",
                           "ratingAvg": "100.00",
                           "ratingCount": 5,
                           "distanceM": 1,
@@ -74286,8 +74306,10 @@
                           "municipality": "Example",
                           "isOpen": true,
                           "ratingAvg": "100.00",
+                          "ratingCount": 5,
                           "distanceM": 1,
-                          "logoUrl": "https://example.com/example"
+                          "logoUrl": "https://example.com/example",
+                          "bannerUrl": "https://example.com/example"
                         }
                       ]
                     }

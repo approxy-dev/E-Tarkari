@@ -4069,6 +4069,7 @@ export interface components {
       nearbyStores: Array<{
         addressText: string;
         addressTextNe: string | null;
+        bannerUrl: string | null;
         distanceM: number | null;
         district: string | null;
         id: string;
@@ -4078,6 +4079,7 @@ export interface components {
         nameEn: string;
         nameNe: string;
         ratingAvg: string;
+        ratingCount: number;
         slug: string;
       }>;
     };
@@ -5897,6 +5899,10 @@ export interface components {
      */
     PublicStoreListItem: {
       addressText: string;
+      /**
+       * Public URL of the cover banner, when one is set. Never the logo.
+       */
+      bannerUrl: string | null;
       /**
        * Straight-line distance from the store pin, metres. Null without a point.
        */

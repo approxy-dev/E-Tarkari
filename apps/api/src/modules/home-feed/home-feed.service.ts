@@ -122,14 +122,17 @@ export class HomeFeedService {
         municipality: string | null;
         is_open: boolean;
         rating_avg: string;
+        rating_count: number;
         distance_m: number;
         logo_url: string | null;
+        banner_url: string | null;
       }>(
         `SELECT id, name_en, name_ne, slug, address_text, address_text_ne,
                 district, municipality, is_open, rating_avg::text AS rating_avg,
+                rating_count,
                 round(ST_Distance(location,
                   ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography))::int AS distance_m,
-                logo_url
+                logo_url, banner_url
            FROM stores
           WHERE status = 'approved' AND deleted_at IS NULL
           ORDER BY distance_m
@@ -178,8 +181,10 @@ export class HomeFeedService {
         municipality: s.municipality,
         isOpen: s.is_open,
         ratingAvg: s.rating_avg,
+        ratingCount: s.rating_count,
         distanceM: s.distance_m,
         logoUrl: s.logo_url,
+        bannerUrl: s.banner_url,
       })),
     };
   }

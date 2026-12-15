@@ -135,6 +135,7 @@ export class StoreDiscoveryService {
       nameEn: row.name_en,
       nameNe: row.name_ne,
       logoUrl: imageFields(row.logo_url, 'store_logo', this.storage).url,
+      bannerUrl: imageFields(row.banner_url, 'store_banner', this.storage).url,
       ratingAvg: row.rating_avg,
       ratingCount: row.rating_count,
       freeDeliveryAbove: row.free_delivery_above,

@@ -42,6 +42,7 @@ function store(overrides: Partial<PublicStore>): PublicStore {
     nameEn: 'Fresh Tarkari Thamel',
     nameNe: 'फ्रेस तरकारी ठमेल',
     logoUrl: null,
+    bannerUrl: null,
     ratingAvg: '4.50',
     ratingCount: 12,
     isOpen: true,

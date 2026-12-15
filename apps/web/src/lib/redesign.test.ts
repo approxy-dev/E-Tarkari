@@ -9,6 +9,7 @@ import {
   mapDeepLink,
   packageSteps,
   paginateCatalog,
+  paginationWindow,
   sortCatalog,
   type CatalogEntry,
   type FlashDeal,
@@ -174,5 +175,18 @@ describe('mapDeepLink', () => {
     expect(mapDeepLink(27.7154, 85.3123)).toBe(
       'https://www.google.com/maps/search/?api=1&query=27.7154,85.3123',
     );
+  });
+});
+
+describe('paginationWindow (Phase G visual QA regression)', () => {
+  it('marks skipped pages with an ellipsis instead of a silent gap', () => {
+    expect(paginationWindow(1, 4)).toEqual([1, 2, 'ellipsis', 4]);
+    expect(paginationWindow(4, 4)).toEqual([1, 'ellipsis', 3, 4]);
+    expect(paginationWindow(5, 10)).toEqual([1, 'ellipsis', 4, 5, 6, 'ellipsis', 10]);
+  });
+  it('shows every page when the window covers them all', () => {
+    expect(paginationWindow(2, 3)).toEqual([1, 2, 3]);
+    expect(paginationWindow(1, 1)).toEqual([1]);
+    expect(paginationWindow(1, 0)).toEqual([]);
   });
 });

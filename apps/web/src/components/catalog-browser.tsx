@@ -7,6 +7,7 @@ import {
   EMPTY_CATALOG_FILTERS,
   filterCatalog,
   paginateCatalog,
+  paginationWindow,
   sortCatalog,
   type CatalogEntry,
   type CatalogFilters,
@@ -367,12 +368,16 @@ export function CatalogBrowser({
             >
               {'‹'}
             </button>
-            {Array.from({ length: paged.pageCount }, (_, index) => index + 1)
-              .filter(
-                (value) =>
-                  value === 1 || value === paged.pageCount || Math.abs(value - paged.page) <= 1,
-              )
-              .map((value) => (
+            {paginationWindow(paged.page, paged.pageCount).map((value, index) =>
+              value === 'ellipsis' ? (
+                <span
+                  key={`ellipsis-${index}`}
+                  aria-hidden="true"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center font-bold text-ink-muted"
+                >
+                  {'…'}
+                </span>
+              ) : (
                 <button
                   key={value}
                   type="button"
@@ -389,7 +394,8 @@ export function CatalogBrowser({
                 >
                   {localizeDigits(String(value), locale === 'ne')}
                 </button>
-              ))}
+              ),
+            )}
             <button
               type="button"
               disabled={paged.page >= paged.pageCount}

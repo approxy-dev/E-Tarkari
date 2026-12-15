@@ -257,3 +257,26 @@ export function packageSteps(status: string): PackageStep[] | null {
 export function mapDeepLink(latitude: number, longitude: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
 }
+
+/**
+ * Page-number window for catalog pagination: first, last and the
+ * current page ±1, with an explicit ellipsis marker wherever pages
+ * are skipped — never a silent gap (Phase G visual QA: page 1 of 4
+ * rendered `1 2 4`, which reads as a missing page).
+ */
+export type PaginationItem = number | 'ellipsis';
+
+export function paginationWindow(page: number, pageCount: number): PaginationItem[] {
+  if (pageCount <= 1) return pageCount === 1 ? [1] : [];
+  const wanted = new Set([1, pageCount, page - 1, page, page + 1]);
+  const pages = [...wanted]
+    .filter((value) => value >= 1 && value <= pageCount)
+    .sort((a, b) => a - b);
+  const items: PaginationItem[] = [];
+  for (const value of pages) {
+    const previous = items[items.length - 1];
+    if (typeof previous === 'number' && value - previous > 1) items.push('ellipsis');
+    items.push(value);
+  }
+  return items;
+}
