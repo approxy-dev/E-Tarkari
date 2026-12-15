@@ -1,5 +1,27 @@
 # Runbook: mobile release (EAS, Play Store, force-update)
 
+> **Two apps since the 2026-12-15 redesign.** E-Tarkari
+> (`apps/mobile`, `np.etarkari.app`, slug `etarkari`) and E-Rider
+> (`apps/rider`, `np.etarkari.rider`, slug `etarkari-rider`,
+> scheme `etarkari-rider`) are separate Expo apps with separate
+> EAS projects, Play listings, signing credentials and OTA
+> channels. Both carry the same `eas.json` profile set
+> (`development`, `preview`, `preview-lan`, `production`) and the
+> same `EXPO_PUBLIC_API_URL` rule. Every step below applies
+> **per app**: run `eas init`, set env origins, create the Play
+> app and upload the first AAB manually for E-Rider exactly as
+> for E-Tarkari, from `apps/rider`. Confirm **both** package ids
+> are permanent before the first submission of either. The
+> force-update gate (`min_app_version`) is shared platform config
+> today; version the two apps independently in their own
+> `app.json` (`version` / `versionCode` / `buildNumber`) and do
+> not raise the gate past the older app's store version until
+> both listings are live. E-Rider listing copy must describe
+> partner onboarding (KYC documents: citizenship, licence,
+> vehicle) and its data-safety section must declare the document
+> uploads and location use; do not reuse the customer listing
+> text for it.
+
 T11.06. The app is release-shaped — `apps/mobile/app.json` +
 `eas.json` audited below, bilingual listing copy in
 [`../store-listing.md`](../store-listing.md), the

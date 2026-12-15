@@ -177,3 +177,57 @@ Rider endpoints resolve the rider from the session — there is no rider
 id parameter to tamper with. Admin endpoints are admin-role only.
 Registration/COD/package data is always the caller's own; reservations
 can only be confirmed/released by their holder.
+
+## Phase G — hardening + final verification (2026-12-15)
+
+Visual QA over every surface (web desktop 1440 / mobile 390 / 320,
+EN + NE; admin dashboard, Rider Admin list/detail/KYC/COD/
+commission/zones, flash deals, queues, stores, store-owner orders/
+catalog + default-image picker; both Expo apps) found and fixed:
+
+- Store cards stretched the **logo** as the cover band.
+  `PublicStoreListItem` and home-feed `nearbyStores` now carry
+  `bannerUrl` (cover) separately from `logoUrl`, and
+  `nearbyStores` carries `ratingCount` so unrated stores read
+  "No ratings yet" instead of ★ 0.00. OpenAPI + api-types
+  regenerated (204 paths).
+- Catalog pagination silently skipped pages (`1 2 4`).
+  `paginationWindow()` renders an explicit ellipsis; unit-tested.
+- Home nearby-stores grid overflowed a 320px viewport by 105px
+  (implicit grid column sized to card max-content). Explicit
+  `grid-cols-1` + `min-w-0`, pinned by a responsive regression
+  test; programmatic matrix (320/390/768/1440 × home EN/NE,
+  catalog, stores, product, admin login) now reports zero
+  horizontal overflow, zero images without `alt`, zero unlabelled
+  inputs. Brand contrast re-verified (white on primary 8.02:1,
+  primary on cream 7.49:1; fresh/orange never carry small white
+  text, per `packages/ui` token rules).
+- E2E wall-clock flake: the redesign suite's 23:00 COD deadline
+  made riderA overdue when the suite ran in the 23:00 Kathmandu
+  hour (reserve returned 403 `COD_OVERDUE`). Test deadline is now
+  24 (end of day); the explicit overdue scenario still moves it.
+
+Final verification (this system, fresh test DB, serial e2e):
+
+| Gate                                    | Result                                                                                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                                    | shared 96, ui 22, api-client 16, web 314, admin 276, mobile 264, rider 276, api 1922 (+21 skipped) = **3186 passed**                                                                                                 |
+| API e2e (serial, fresh `etarkari_test`) | **1746** tests, 68 files. First run 1741 passed + 5 failed (3 create-admin spawn `pnpm`, absent on this box — re-run green via a vite-node shim; 2 deadline flake above). Both files re-run **13/13** after fixes    |
+| DB integration                          | **89/89** (8 suites, none skipped)                                                                                                                                                                                   |
+| `db:verify`                             | 31 migrations, SQL **430** passed / 28 suites, hardening **52**, concurrency **13**                                                                                                                                  |
+| Lint / typecheck                        | all 8 packages clean; hardcoded-string gates web 91 / admin 94 / mobile 41 / rider 29 tsx files                                                                                                                      |
+| i18n                                    | check + audit clean: 3715 EN = 3715 NE keys, 97 error codes bilingual                                                                                                                                                |
+| Format / secrets                        | Prettier clean; secrets pattern scan 0 findings                                                                                                                                                                      |
+| Contract                                | `openapi:check` + `check:api-types` current (204 paths)                                                                                                                                                              |
+| Builds                                  | shared/ui/api-client (tsup), api (nest), web + admin (next), Expo export web **and** Android for both apps                                                                                                           |
+| Security probes                         | unauthenticated rider/admin endpoints 401; customer token on Rider Admin / rider packages / COD ledger 403; masked KYC + audited reveal + non-admin refusal covered by `redesign-phase-f` e2e and role-matrix suites |
+
+Known gaps (honest): Docker image builds and `pnpm audit` are
+CI-only (no Docker/pnpm on this box; first hosted CI run is still
+an owner action). No real-device/APK build this phase — Expo
+config + web/Android exports verified only. Seeded riders carry
+dummy KYC, so Rider Admin detail shows masked/absent identity and
+the E-Rider capture account lands in the KYC wizard rather than a
+populated dashboard. Owner-blocked launch items are unchanged
+(hosting/domain, SMS/payments/storage accounts, EAS/Play for both
+apps, Nepali native review, legal sign-off, pilot store/riders).

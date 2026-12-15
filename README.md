@@ -1,12 +1,30 @@
 # E-Tarkari
 
-Hyperlocal vegetable delivery for Nepal. One platform, four surfaces:
-customer web store, admin console, customer mobile app, rider app.
+Hyperlocal vegetable delivery for Nepal (Kathmandu pilot). One
+platform, five surfaces: customer web store, admin console with
+Rider Admin, the **E-Tarkari** customer app (`np.etarkari.app`) and
+the separate **E-Rider** delivery-partner app (`np.etarkari.rider`),
+all on one design system in the brand colours.
 
 Everything is bilingual (English + Nepali) by rule, not by feature flag:
 no user-visible string may be hardcoded in a component.
 
-## What exists today: Phases 2–11 (backend, web, console, mobile, hardening/launch)
+## What exists today: Phases 2–11 + the 2026-12-15 redesign (A–G)
+
+The redesign rebuilt every surface Daraz-style for vegetables:
+marketplace home feed with flash deals, category/catalog/product,
+cart/checkout and package tracking on web and in E-Tarkari; a
+dark-green grouped admin console with **Rider Admin** (riders, live
+location, packages, KYC queue, COD deposits, commission rules,
+zones); and E-Rider as its own app (KYC registration wizard,
+available packages with reserve/confirm-take, earnings + COD
+ledger). API/DB gained migrations `0025`–`0031` (rider
+registration, package reservation, COD ledger, commission rules,
+home feed, Rider Admin views) — contract in
+[`docs/redesign-api.md`](docs/redesign-api.md). Demo/pilot seed data
+is **Kathmandu** (Thamel, Baneshwor, Balaju, Kalanki, Koteshwor;
+Dhangadhi retired). Phase G hardening + final verification numbers
+are recorded at the end of `docs/redesign-api.md`.
 
 Phases 2–10 are complete and Phase 11 (hardening, deployment,
 launch — `docs/phase11-notes.md`) is complete as far as a
@@ -34,14 +52,17 @@ statuses in `docs/runbooks/pilot.md` §7. Verification records:
 the final verification: unit 2818/2818, e2e 1601/1601,
 COD smoke 25/25).
 
-| Package           | What it is                                                                                        | Status                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `apps/api`        | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 182 paths / 233 operations; final counts in phase11-notes §11 |
-| `apps/admin`      | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                         |
-| `apps/web`        | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                |
-| `apps/mobile`     | Expo (React Native) customer + rider app                                                          | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)        |
-| `packages/shared` | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                       |
-| `db/`             | PostGIS schema (migrations `0001`–`0024`), demo + reference seeds, SQL test suite                 | 387 SQL checks (22 suites), 49 hardening, 13 concurrency (`pnpm db:verify`)              |
+| Package               | What it is                                                                                        | Status                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `apps/api`            | NestJS REST API, ESM: OTP + console/MFA auth, commerce, rider ops, money, audit, jobs, OpenAPI    | complete through Phase 11; 182 paths / 233 operations; final counts in phase11-notes §11 |
+| `apps/admin`          | Next.js admin + store console (bilingual, role-based)                                             | complete; ops dashboard (T11.07)                                                         |
+| `apps/web`            | Next.js customer store (bilingual, `/en` + `/ne`)                                                 | complete; legal pages drafted (T11.08, awaiting sign-off)                                |
+| `apps/mobile`         | Expo **E-Tarkari** customer app (`np.etarkari.app`)                                               | complete; EAS/Play release is an owner action (`docs/runbooks/mobile-release.md`)        |
+| `apps/rider`          | Expo **E-Rider** partner app (`np.etarkari.rider`): KYC, packages, earnings/COD                   | complete; separate EAS project + Play listing are owner actions (same runbook)           |
+| `packages/ui`         | design system: brand tokens + shared components                                                   | complete; one token source for web/admin/both apps                                       |
+| `packages/api-client` | typed API client (auth/refresh, offline queue)                                                    | complete                                                                                 |
+| `packages/shared`     | enums, i18n, money, quantities, error codes, phone/geo, generated API client + error dictionaries | complete; i18n audit gate (T11.08)                                                       |
+| `db/`                 | PostGIS schema (migrations `0001`–`0031`), Kathmandu demo + reference seeds, SQL test suite       | SQL + hardening + concurrency suites (`pnpm db:verify`; counts in redesign-api.md)       |
 
 What does **not** exist yet, so nobody goes looking for it: a
 deployed staging/production environment, real provider accounts
@@ -154,11 +175,12 @@ reset -> 24 migrations -> seed -> 387 SQL assertions (22 suites)
 ## Run
 
 ```powershell
-pnpm dev           # turbo: api + web + admin + mobile (+ shared watch), in parallel
+pnpm dev           # turbo: api + web + admin + mobile + rider, in parallel
 pnpm dev:api       # API only, http://localhost:4000
-pnpm dev:admin     # admin only, http://localhost:3001
+pnpm dev:admin     # admin + Rider Admin, http://localhost:3001
 pnpm dev:web       # customer store, http://localhost:3000
-pnpm dev:mobile    # Expo
+pnpm dev:mobile    # Expo E-Tarkari (customer)
+pnpm dev:rider     # Expo E-Rider (delivery partner)
 ```
 
 API developer surfaces: `http://localhost:4000/health`, `/ready`, `/docs`
@@ -210,13 +232,16 @@ lint-staged. Both run from husky hooks.
 ```
 apps/
   api/       NestJS: auth, sessions, guards, users/addresses/devices, jobs, OpenAPI
-  admin/     Next.js admin + store console
+  admin/     Next.js admin + store console + Rider Admin
   web/       Next.js customer store
-  mobile/    Expo: customer + rider app
+  mobile/    Expo E-Tarkari customer app (np.etarkari.app)
+  rider/     Expo E-Rider partner app (np.etarkari.rider)
 packages/
   shared/    the only place strings, money and enums may be defined; generated API client
+  ui/        design-system tokens + components (brand colours, one source)
+  api-client/ typed client over the OpenAPI contract
 db/
-  migrations/  numbering: 0001 baseline … 0024 (forward-only)
+  migrations/  numbering: 0001 baseline … 0031 (forward-only; 0025+ = redesign)
   seeds/       demo data (never production)
   seeds-reference/  production reference data only
   tests/       SQL assertions + hardening + concurrency races
