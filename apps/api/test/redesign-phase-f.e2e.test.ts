@@ -262,10 +262,12 @@ describeDb('redesign phase F (e2e)', () => {
     riderA = await makeRider();
     riderB = await makeRider();
     // Wall-clock independence: the 21:00 COD deadline would make
-    // riderA overdue mid-suite when CI runs in the evening. The
+    // riderA overdue mid-suite when CI runs in the evening (and a
+    // 23:00 deadline still flaked in the 23:00 hour, Phase G).
+    // 24 = end of day: hour >= 24 is never true same-day. The
     // overdue scenario below moves the deadline explicitly.
     await ownerPool.query(
-      `UPDATE platform_settings SET value = '23' WHERE key = 'cod_deposit_deadline_hour'`,
+      `UPDATE platform_settings SET value = '24' WHERE key = 'cod_deposit_deadline_hour'`,
     );
   });
 
@@ -553,7 +555,7 @@ describeDb('redesign phase F (e2e)', () => {
     const ledger = await call('get', `${BASE}/me/rider/cod-ledger`, riderA.token);
     expect(ledger.status, JSON.stringify(ledger.body)).toBe(200);
     expect(ledger.body.codHeld).toBe('150.00');
-    expect(ledger.body.depositDeadlineHour).toBe(23);
+    expect(ledger.body.depositDeadlineHour).toBe(24);
     expect(ledger.body.days.length).toBeGreaterThan(0);
 
     const deposit = await call('post', `${BASE}/me/rider/cod-deposits`, riderA.token).send({
@@ -634,7 +636,7 @@ describeDb('redesign phase F (e2e)', () => {
     ).send({});
     expect(confirmRest.status).toBe(200);
     await ownerPool.query(
-      `UPDATE platform_settings SET value = '23' WHERE key = 'cod_deposit_deadline_hour'`,
+      `UPDATE platform_settings SET value = '24' WHERE key = 'cod_deposit_deadline_hour'`,
     );
     const online = await call('post', `${BASE}/me/rider/online`, riderA.token).send({
       latitude: THAMEL.latitude,
