@@ -11,6 +11,7 @@ import {
   flattenCategories,
   formatCardMoney,
   formatDistance,
+  showDistance,
   groupByCategory,
   initialFavoritesState,
   initialQuantity,
@@ -388,6 +389,12 @@ describe('store list query and card meta', () => {
     expect(formatDistance(1200, 'en', tEn)).toBe('1.2 km away');
     expect(formatDistance(10000, 'en', tEn)).toBe('10 km away');
     expect(formatDistance(850, 'ne', tNe)).toContain('८५०');
+    // No location yet (fallback pin) or a noise-level figure: hide.
+    expect(showDistance(0, false)).toBe(false);
+    expect(showDistance(850, false)).toBe(false);
+    expect(showDistance(null, true)).toBe(false);
+    expect(showDistance(0, true)).toBe(false);
+    expect(showDistance(850, true)).toBe(true);
   });
 
   it('explains serviceability exactly like web', () => {

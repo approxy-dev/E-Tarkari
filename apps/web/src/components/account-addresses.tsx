@@ -65,12 +65,6 @@ export function AddressCard({
             .join(' · ')}
         </p>
       ) : null}
-      <p className="mt-1 text-sm text-ink-muted">
-        {t('web.account.addresses.pin', {
-          lat: localizeDigits(address.latitude.toFixed(5), locale === 'ne'),
-          lng: localizeDigits(address.longitude.toFixed(5), locale === 'ne'),
-        })}
-      </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"

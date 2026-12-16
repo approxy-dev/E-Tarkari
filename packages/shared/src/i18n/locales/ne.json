@@ -725,7 +725,6 @@
         "limitHint": "तपाईंले बढीमा {count} ठेगाना सुरक्षित गर्न सक्नुहुन्छ।",
         "limitReached": "तपाईंले अधिकतम संख्यामा ठेगाना सुरक्षित गर्नुभएको छ। अर्को थप्न एउटा मेटाउनुहोस्।",
         "recipient": "प्राप्तकर्ता",
-        "pin": "पिन {lat}, {lng}",
         "unnamed": "सुरक्षित ठेगाना"
       },
       "favorites": {
@@ -1215,7 +1214,6 @@
       "recipient": "प्राप्तकर्ता",
       "address": "ठेगाना",
       "instructions": "डेलिभरी निर्देशन",
-      "deliveryPin": "डेलिभरी पिन: {lat}, {lng}",
       "distance": "पसलबाट {value}",
       "trackingTitle": "ट्र्याकिङ",
       "eta": "अनुमानित आगमन {min}–{max} मिनेटमा",
@@ -1230,11 +1228,9 @@
       },
       "riderRating": "{count} समीक्षाबाट {rating} मूल्याङ्कन",
       "riderRatingNone": "अहिलेसम्म मूल्याङ्कन छैन",
-      "riderPin": "राइडर पिन: {lat}, {lng}",
       "riderPinLive": "राइडरको स्थान लाइभ छ।",
       "riderPinStale": "राइडरको अन्तिम ज्ञात स्थान (लाइभ होइन)।",
       "riderPinUpdated": "{date} मा अद्यावधिक",
-      "storePin": "पसल पिन: {lat}, {lng}",
       "trackingError": "ट्र्याकिङ लोड हुन सकेन।",
       "cancelledReason": "कारण: {reason}",
       "actionsTitle": "अर्डर कार्यहरू",

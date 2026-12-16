@@ -11,7 +11,6 @@ import {
   admittedResolutions,
   canCancel,
   CANCEL_REASON_KEYS,
-  formatCoordinate,
   formatCount,
   formatOrderDate,
   formatOrderNumber,
@@ -201,12 +200,6 @@ export function TrackingCard({ tracking }: { tracking: OrderTracking }) {
                   })}
                 </Text>
               ) : null}
-              <Text style={styles.cardLine}>
-                {t('web.orders.riderPin', {
-                  lat: formatCoordinate(riderLocation.latitude, locale),
-                  lng: formatCoordinate(riderLocation.longitude, locale),
-                })}
-              </Text>
               <SecondaryButton
                 label={t('mobile.riderInMaps')}
                 onPress={() => openMaps(riderLocation.latitude, riderLocation.longitude)}
@@ -217,22 +210,10 @@ export function TrackingCard({ tracking }: { tracking: OrderTracking }) {
       ) : null}
 
       <View style={styles.block}>
-        <Text style={styles.cardLine}>
-          {t('web.orders.storePin', {
-            lat: formatCoordinate(tracking.store.latitude, locale),
-            lng: formatCoordinate(tracking.store.longitude, locale),
-          })}
-        </Text>
         <SecondaryButton
           label={t('mobile.storeInMaps')}
           onPress={() => openMaps(tracking.store.latitude, tracking.store.longitude)}
         />
-        <Text style={styles.cardLine}>
-          {t('web.orders.deliveryPin', {
-            lat: formatCoordinate(tracking.delivery.latitude, locale),
-            lng: formatCoordinate(tracking.delivery.longitude, locale),
-          })}
-        </Text>
         <SecondaryButton
           label={t('mobile.deliveryInMaps')}
           onPress={() => openMaps(tracking.delivery.latitude, tracking.delivery.longitude)}

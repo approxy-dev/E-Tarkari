@@ -725,7 +725,6 @@
         "limitHint": "You can save up to {count} addresses.",
         "limitReached": "You have saved the maximum number of addresses. Delete one to add another.",
         "recipient": "Recipient",
-        "pin": "Pin {lat}, {lng}",
         "unnamed": "Saved address"
       },
       "favorites": {
@@ -1215,7 +1214,6 @@
       "recipient": "Recipient",
       "address": "Address",
       "instructions": "Delivery instructions",
-      "deliveryPin": "Delivery pin: {lat}, {lng}",
       "distance": "{value} from the store",
       "trackingTitle": "Tracking",
       "eta": "Estimated arrival in {min}–{max} minutes",
@@ -1230,11 +1228,9 @@
       },
       "riderRating": "Rated {rating} from {count} reviews",
       "riderRatingNone": "No ratings yet",
-      "riderPin": "Rider pin: {lat}, {lng}",
       "riderPinLive": "Rider location is live.",
       "riderPinStale": "Last known rider location (not live).",
       "riderPinUpdated": "Updated {date}",
-      "storePin": "Store pin: {lat}, {lng}",
       "trackingError": "Tracking could not be loaded.",
       "cancelledReason": "Reason: {reason}",
       "actionsTitle": "Order actions",

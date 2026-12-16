@@ -3,7 +3,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
-import { formatCardMoney, formatDistanceValue, localizedName } from '../lib/discovery';
+import {
+  formatCardMoney,
+  formatDistanceValue,
+  localizedName,
+  showDistance,
+} from '../lib/discovery';
 import { renderApiError } from '../lib/errors';
 import {
   freeDeliveryProgress,
@@ -53,10 +58,12 @@ function useAddToCart(onNotice: (message: string, isError: boolean) => void) {
 
 export function FeedProductCard({
   product,
+  hasLocation,
   onPress,
   onNotice,
 }: {
   product: FeedProduct;
+  hasLocation: boolean;
   onPress: () => void;
   onNotice: (message: string, isError: boolean) => void;
 }) {
@@ -87,8 +94,8 @@ export function FeedProductCard({
           </Text>
           <Text style={styles.cardMeta} numberOfLines={1}>
             {t('mobile.soldByShort', { store: storeName })}
-            {product.distanceM !== null
-              ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(product.distanceM, locale, t) })}`
+            {showDistance(product.distanceM, hasLocation)
+              ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(product.distanceM as number, locale, t) })}`
               : ''}
           </Text>
           <Price amount={formatCardMoney(product.price, locale)} size="small" />

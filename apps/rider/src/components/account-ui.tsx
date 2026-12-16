@@ -14,7 +14,6 @@ import { useApp } from '../lib/app-provider';
 import { addressSummary, type Address } from '../lib/checkout';
 import { formatCardMoney } from '../lib/discovery';
 import { renderApiError } from '../lib/errors';
-import { formatCoordinate } from '../lib/orders';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { Badge } from './discovery-ui';
 import { CheckRow } from './checkout-ui';
@@ -111,12 +110,6 @@ export function AddressCard({
           {recipient}
         </Text>
       ) : null}
-      <Text style={styles.cardMuted}>
-        {t('web.account.addresses.pin', {
-          lat: formatCoordinate(address.latitude, locale),
-          lng: formatCoordinate(address.longitude, locale),
-        })}
-      </Text>
       <View style={styles.actionRow}>
         <View style={styles.action}>
           <SecondaryButton

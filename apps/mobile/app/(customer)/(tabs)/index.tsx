@@ -28,6 +28,7 @@ import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import {
   formatDistanceValue,
+  showDistance,
   localizedName,
   type BannerRoute,
   type PublicBanner,
@@ -370,8 +371,8 @@ export default function CustomerHomeScreen() {
                     </View>
                     <Text style={styles.storeMeta} numberOfLines={2}>
                       {t('mobile.ratingOnly', { rating: Number(store.ratingAvg).toFixed(1) })}
-                      {store.distanceM !== null
-                        ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(store.distanceM, locale, t) })}`
+                      {showDistance(store.distanceM, location !== null)
+                        ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(store.distanceM as number, locale, t) })}`
                         : ''}
                     </Text>
                     <Text style={styles.storeMeta} numberOfLines={2}>
@@ -397,6 +398,7 @@ export default function CustomerHomeScreen() {
                 <View key={`${product.storeId}-${product.variantId}`} style={styles.productCell}>
                   <FeedProductCard
                     product={product}
+                    hasLocation={location !== null}
                     onPress={() => router.push(`/(customer)/product/${product.productId}` as Href)}
                     onNotice={(message, isError) => setNotice({ message, isError })}
                   />

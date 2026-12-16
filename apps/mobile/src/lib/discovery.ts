@@ -208,6 +208,16 @@ export function formatCardMoney(amount: string, locale: Locale): string {
   });
 }
 
+/**
+ * Whether a distance may be shown (phone-test 2026-12-16): never
+ * before the user set a location (the fallback Kathmandu pin sits
+ * on a store, which read "0 m away"), and never a sub-50 m figure
+ * that rounds to noise.
+ */
+export function showDistance(distanceM: number | null, hasLocation: boolean): boolean {
+  return hasLocation && distanceM !== null && distanceM >= 50;
+}
+
 /** `850 m` / `1.2 km` without the "away" suffix (tiers, radius). */
 export function formatDistanceValue(distanceM: number, locale: Locale, t: Translator): string {
   if (distanceM < 1000) {
@@ -305,7 +315,9 @@ export function storeCardMeta(
       store.ratingCount > 0
         ? `${localizeDigits(Number(store.ratingAvg).toFixed(1), locale === 'ne')} (${localizeDigits(String(store.ratingCount), locale === 'ne')})`
         : null,
-    distanceLabel: store.distanceM === null ? null : formatDistance(store.distanceM, locale, t),
+    distanceLabel: showDistance(store.distanceM, hasPin)
+      ? formatDistance(store.distanceM as number, locale, t)
+      : null,
   };
 }
 
