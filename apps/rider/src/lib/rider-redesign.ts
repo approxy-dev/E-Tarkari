@@ -182,6 +182,24 @@ export function reservationCountdown(expiresAt: string, nowMs: number): string |
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+/** Packages minus ones just confirm-taken locally (stale-card guard). */
+export function withoutTakenPackages(
+  packages: readonly AvailablePackage[],
+  takenIds: ReadonlySet<string>,
+): AvailablePackage[] {
+  return packages.filter((pkg) => !takenIds.has(pkg.orderId));
+}
+
+/** Packages with just-released reservations cleared locally. */
+export function withReleasedReservations(
+  packages: readonly AvailablePackage[],
+  releasedIds: ReadonlySet<string>,
+): AvailablePackage[] {
+  return packages.map((pkg) =>
+    releasedIds.has(pkg.orderId) && pkg.reservation !== null ? { ...pkg, reservation: null } : pkg,
+  );
+}
+
 /** True when the rider may reserve another package (cap from the API). */
 export function canReserveMore(activePackages: number, maxActivePackages: number): boolean {
   return activePackages < maxActivePackages;

@@ -12,6 +12,8 @@ import {
   reservationCountdown,
   resumeStep,
   sortPackages,
+  withoutTakenPackages,
+  withReleasedReservations,
   weeklyEarnings,
   type AvailablePackage,
   type CodLedger,
@@ -96,6 +98,16 @@ describe('available packages', () => {
       '80.00',
       '50.00',
     ]);
+  });
+
+  it('confirm-taken and released packages leave stale state immediately', () => {
+    const taken = { orderId: 'a', reservation: { expiresAt: 'x' } } as AvailablePackage;
+    const released = { orderId: 'b', reservation: { expiresAt: 'x' } } as AvailablePackage;
+    const other = { orderId: 'c', reservation: null } as AvailablePackage;
+    const items = [taken, released, other];
+    expect(withoutTakenPackages(items, new Set(['a'])).map((p) => p.orderId)).toEqual(['b', 'c']);
+    expect(withReleasedReservations(items, new Set(['b']))[1]?.reservation).toBeNull();
+    expect(withReleasedReservations(items, new Set(['b']))[0]?.reservation).not.toBeNull();
   });
 
   it('reservation countdown and cap', () => {

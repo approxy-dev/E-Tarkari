@@ -10,6 +10,8 @@ import {
   canReserveMore,
   reservationCountdown,
   sortPackages,
+  withoutTakenPackages,
+  withReleasedReservations,
   type AvailablePackage,
   type AvailablePackages,
   type PackageSort,
@@ -39,6 +41,12 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
   const [notice, setNotice] = useState<NoticeState>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Optimistic local state: a confirm-taken card leaves the list
+  // immediately and a released reservation clears at once, instead
+  // of showing stale Reserved/Confirm buttons until refetch lands
+  // (phone-test defect 2026-12-16).
+  const [takenIds, setTakenIds] = useState<ReadonlySet<string>>(new Set());
+  const [releasedIds, setReleasedIds] = useState<ReadonlySet<string>>(new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const online = profile.status === 'online' || profile.status === 'busy';
 
@@ -74,12 +82,20 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
       const client = getApiClient();
       if (action === 'reserve') {
         await client.operations.reservePackage({ path: { orderId: pkg.orderId } });
+        setReleasedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(pkg.orderId);
+          return next;
+        });
       } else if (action === 'confirm') {
         await client.operations.confirmPackage({ path: { orderId: pkg.orderId } });
+        setTakenIds((prev) => new Set(prev).add(pkg.orderId));
+        setExpandedId((prev) => (prev === pkg.orderId ? null : prev));
         setNotice({ message: t('mobile.riderAssignmentAccepted'), isError: false });
         void refreshOps();
       } else {
         await client.operations.releasePackageReservation({ path: { orderId: pkg.orderId } });
+        setReleasedIds((prev) => new Set(prev).add(pkg.orderId));
       }
       packages.refresh();
     } catch (error) {
@@ -125,8 +141,15 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
   }
 
   const data = packages.state.data;
-  const visible = sortPackages(data.items, sort);
-  const mayReserve = canReserveMore(data.activePackages, data.maxActivePackages);
+  const visible = sortPackages(
+    withReleasedReservations(withoutTakenPackages(data.items, takenIds), releasedIds),
+    sort,
+  );
+  // Taken packages still present in the stale list already count
+  // against the cap; once refetch drops them the server figure does.
+  const pendingTaken = data.items.filter((pkg) => takenIds.has(pkg.orderId)).length;
+  const effectiveActive = data.activePackages + pendingTaken;
+  const mayReserve = canReserveMore(effectiveActive, data.maxActivePackages);
 
   return (
     <View style={styles.wrap}>
@@ -136,7 +159,7 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
         </Text>
         <Badge
           label={t('mobile.riderPackageCap', {
-            active: data.activePackages,
+            active: effectiveActive,
             max: data.maxActivePackages,
           })}
           tone={mayReserve ? 'green' : 'orange'}
@@ -244,7 +267,7 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                   label={busy ? t('mobile.riderReserving') : t('mobile.riderReserve')}
                   onPress={() => void act(pkg, 'reserve')}
                   busy={busy}
-                  disabled={!mayReserve}
+                  disabled={!mayReserve || packages.refreshing}
                 />
               ) : (
                 <>
@@ -252,12 +275,12 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                     label={busy ? t('mobile.riderConfirmingTake') : t('mobile.riderConfirmTake')}
                     onPress={() => void act(pkg, 'confirm')}
                     busy={busy}
-                    disabled={countdown === null}
+                    disabled={countdown === null || packages.refreshing}
                   />
                   <SecondaryButton
                     label={t('mobile.riderReleaseReservation')}
                     onPress={() => void act(pkg, 'release')}
-                    disabled={busy}
+                    disabled={busy || packages.refreshing}
                   />
                 </>
               )}
