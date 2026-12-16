@@ -290,9 +290,11 @@ export function AdminStores() {
                     {' · '}
                     {fmt.digits(maskPhone(store.owner.phone))}
                     {' · '}
-                    {t('console.admin.stores.products', {
-                      count: fmt.digits(String(store.productCount)),
-                    })}
+                    {store.productCount === 1
+                      ? t('console.admin.stores.productsOne')
+                      : t('console.admin.stores.products', {
+                          count: fmt.digits(String(store.productCount)),
+                        })}
                     {' · '}
                     {t('console.admin.stores.staff', {
                       count: fmt.digits(String(store.staffCount)),

@@ -249,7 +249,9 @@ export default function CatalogScreen() {
             ))}
           </ScrollView>
           <Text style={styles.count}>
-            {t('web.catalog.resultsCount', { count: visible.length })}
+            {visible.length === 1
+              ? t('web.catalog.resultsCountOne')
+              : t('web.catalog.resultsCount', { count: visible.length })}
           </Text>
           {visible.length === 0 ? (
             <EmptyState

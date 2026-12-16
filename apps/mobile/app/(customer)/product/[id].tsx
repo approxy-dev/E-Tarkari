@@ -306,7 +306,9 @@ function ProductDetail({
       {(cartCounts[product.storeId] ?? 0) > 0 ? (
         <>
           <Text style={styles.cartNote}>
-            {t('mobile.cartAtStore', { count: cartCounts[product.storeId] ?? 0 })}
+            {(cartCounts[product.storeId] ?? 0) === 1
+              ? t('mobile.cartAtStoreOne')
+              : t('mobile.cartAtStore', { count: cartCounts[product.storeId] ?? 0 })}
           </Text>
           <SecondaryButton
             label={t('web.cart.viewCart')}

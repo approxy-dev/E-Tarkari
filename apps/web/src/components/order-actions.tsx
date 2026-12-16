@@ -198,9 +198,11 @@ export function ReorderPanel({ order }: { order: OrderDetail }) {
       await refresh();
       if (response.addedItemCount > 0 && response.skippedItems.length === 0) {
         toast.push(
-          t('web.orders.reorderAdded', {
-            count: formatCount(response.addedItemCount, locale),
-          }),
+          response.addedItemCount === 1
+            ? t('web.orders.reorderAddedOne')
+            : t('web.orders.reorderAdded', {
+                count: formatCount(response.addedItemCount, locale),
+              }),
           'success',
         );
         openDrawer(order.store.id);
@@ -257,9 +259,11 @@ export function ReorderPanel({ order }: { order: OrderDetail }) {
         <div role="status" className="mt-4">
           <p className="text-ink">
             {result.addedItemCount > 0
-              ? t('web.orders.reorderAdded', {
-                  count: formatCount(result.addedItemCount, locale),
-                })
+              ? result.addedItemCount === 1
+                ? t('web.orders.reorderAddedOne')
+                : t('web.orders.reorderAdded', {
+                    count: formatCount(result.addedItemCount, locale),
+                  })
               : t('web.orders.reorderNoneAdded')}
           </p>
           {result.replacedExistingCart ? (
@@ -822,9 +826,11 @@ export function ReturnPanel({
             <p className="mt-1 text-xs text-ink-muted">{t('web.orders.returnPhotosHint')}</p>
             {files.length > 0 ? (
               <p className="mt-1 text-sm text-ink-muted">
-                {t('web.orders.returnPhotosCount', {
-                  count: formatCount(files.length, locale),
-                })}
+                {files.length === 1
+                  ? t('web.orders.returnPhotosCountOne')
+                  : t('web.orders.returnPhotosCount', {
+                      count: formatCount(files.length, locale),
+                    })}
               </p>
             ) : null}
           </div>
@@ -916,9 +922,11 @@ export function ReturnsList({
               </ul>
               {ret.photos.length > 0 ? (
                 <p className="mt-1 text-sm text-ink-muted">
-                  {t('web.orders.returnPhotosCount', {
-                    count: formatCount(ret.photos.length, locale),
-                  })}
+                  {ret.photos.length === 1
+                    ? t('web.orders.returnPhotosCountOne')
+                    : t('web.orders.returnPhotosCount', {
+                        count: formatCount(ret.photos.length, locale),
+                      })}
                 </p>
               ) : null}
               {ret.description !== null ? (

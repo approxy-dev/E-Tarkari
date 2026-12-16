@@ -863,9 +863,11 @@ function TodayCard() {
             </Text>
           </View>
           <Text style={styles.hint}>
-            {t('mobile.riderTodayCodOrders', {
-              count: localizeDigits(String(today.data.codOrders), locale === 'ne'),
-            })}
+            {today.data.codOrders === 1
+              ? t('mobile.riderTodayCodOrdersOne')
+              : t('mobile.riderTodayCodOrders', {
+                  count: localizeDigits(String(today.data.codOrders), locale === 'ne'),
+                })}
           </Text>
           {today.data.truncated ? (
             <Text style={styles.hint}>{t('mobile.riderTodayTruncated')}</Text>

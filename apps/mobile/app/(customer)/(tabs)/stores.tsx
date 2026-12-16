@@ -126,7 +126,9 @@ export default function StoresScreen() {
       ) : null}
       {stores.state.status === 'ready' ? (
         <Text style={styles.count}>
-          {t('web.stores.resultsCount', { count: stores.state.items.length })}
+          {stores.state.items.length === 1
+            ? t('web.stores.resultsCountOne')
+            : t('web.stores.resultsCount', { count: stores.state.items.length })}
         </Text>
       ) : null}
       <Notice

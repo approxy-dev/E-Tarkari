@@ -151,7 +151,9 @@ export default function StoreScreen() {
           {(cartCounts[storeId] ?? 0) > 0 ? (
             <>
               <Text style={styles.cartNote}>
-                {t('mobile.cartAtStore', { count: cartCounts[storeId] ?? 0 })}
+                {(cartCounts[storeId] ?? 0) === 1
+                  ? t('mobile.cartAtStoreOne')
+                  : t('mobile.cartAtStore', { count: cartCounts[storeId] ?? 0 })}
               </Text>
               <SecondaryButton
                 label={t('web.cart.viewCart')}
@@ -192,7 +194,9 @@ export default function StoreScreen() {
       ) : null}
       {catalog.state.status === 'ready' ? (
         <Text style={styles.count}>
-          {t('web.catalog.resultsCount', { count: catalog.state.items.length })}
+          {catalog.state.items.length === 1
+            ? t('web.catalog.resultsCountOne')
+            : t('web.catalog.resultsCount', { count: catalog.state.items.length })}
         </Text>
       ) : null}
       <Notice notice={notice} />

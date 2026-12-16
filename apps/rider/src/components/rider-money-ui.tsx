@@ -138,9 +138,11 @@ export function RiderCodCard({ balance }: { balance: RiderBalance }) {
       <Text style={styles.hint}>
         {t('mobile.riderMoneyCodToday', { amount: money(balance.codToday.codCollected) })}
         {' · '}
-        {t('mobile.riderMoneyCodDayOrders', {
-          count: formatCount(balance.codToday.orders, locale),
-        })}
+        {balance.codToday.orders === 1
+          ? t('mobile.riderMoneyCodDayOrdersOne')
+          : t('mobile.riderMoneyCodDayOrders', {
+              count: formatCount(balance.codToday.orders, locale),
+            })}
       </Text>
       {balance.codRecentDays.length > 0 ? (
         <View style={styles.rows}>
@@ -148,9 +150,13 @@ export function RiderCodCard({ balance }: { balance: RiderBalance }) {
           {balance.codRecentDays.map((day) => (
             <MoneyRow
               key={day.date}
-              label={`${formatDayLabel(day.date, locale)} · ${t('mobile.riderMoneyCodDayOrders', {
-                count: formatCount(day.orders, locale),
-              })}`}
+              label={`${formatDayLabel(day.date, locale)} · ${
+                day.orders === 1
+                  ? t('mobile.riderMoneyCodDayOrdersOne')
+                  : t('mobile.riderMoneyCodDayOrders', {
+                      count: formatCount(day.orders, locale),
+                    })
+              }`}
               value={money(day.codCollected)}
             />
           ))}
@@ -547,9 +553,11 @@ function PayoutRow({ payout }: { payout: RiderPayout }) {
       {!remittance && payout.earningsCount > 0 ? (
         <>
           <Text style={styles.hint}>
-            {t('mobile.riderMoneyEarningsBundled', {
-              count: formatCount(payout.earningsCount, locale),
-            })}
+            {payout.earningsCount === 1
+              ? t('mobile.riderMoneyEarningsBundledOne')
+              : t('mobile.riderMoneyEarningsBundled', {
+                  count: formatCount(payout.earningsCount, locale),
+                })}
           </Text>
           <Pressable
             accessibilityRole="button"

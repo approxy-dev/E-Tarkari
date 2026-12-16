@@ -152,7 +152,9 @@ export default function RiderAccountScreen() {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardLine}>{t('web.account.logoutDescription')}</Text>
+        <Text style={styles.cardLine}>
+          {t('web.account.logoutDescription', { appName: t('mobile.riderAppName') })}
+        </Text>
         <SecondaryButton label={t('common.logout')} onPress={() => void signOut()} />
       </View>
     </ScrollView>

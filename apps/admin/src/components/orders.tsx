@@ -220,7 +220,9 @@ function OrderQueue({ storeId }: { storeId: string }) {
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-ink-muted">
-                      {t('console.orders.itemsCount', { count: order.itemCount })}
+                      {order.itemCount === 1
+                        ? t('console.orders.itemsCountOne')
+                        : t('console.orders.itemsCount', { count: order.itemCount })}
                       {' · '}
                       {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
                       {' · '}

@@ -101,7 +101,9 @@ export function AccountHome() {
       </nav>
 
       <div className={`${accountCardClass} mt-8 flex flex-wrap items-center justify-between gap-3`}>
-        <p className="text-sm text-ink-muted">{t('web.account.logoutDescription')}</p>
+        <p className="text-sm text-ink-muted">
+          {t('web.account.logoutDescription', { appName: t('common.appName') })}
+        </p>
         <button
           type="button"
           onClick={() => {

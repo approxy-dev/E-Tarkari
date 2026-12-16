@@ -77,7 +77,9 @@ export default function OrdersScreen() {
       </ScrollView>
       {list.state.status === 'ready' && items.length > 0 ? (
         <Text style={styles.count}>
-          {t('web.orders.count', { count: formatCount(items.length, locale) })}
+          {items.length === 1
+            ? t('web.orders.countOne')
+            : t('web.orders.count', { count: formatCount(items.length, locale) })}
         </Text>
       ) : null}
       <Notice

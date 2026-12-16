@@ -401,7 +401,9 @@ export function ReorderPanel({
           <InfoBanner
             message={
               result.added > 0
-                ? t('web.orders.reorderAdded', { count: formatCount(result.added, locale) })
+                ? result.added === 1
+                  ? t('web.orders.reorderAddedOne')
+                  : t('web.orders.reorderAdded', { count: formatCount(result.added, locale) })
                 : t('web.orders.reorderNoneAdded')
             }
           />
@@ -663,9 +665,13 @@ export function ReturnsList({
                 date: formatOrderDate(ret.createdAt, locale),
               })}
               {ret.photos.length > 0
-                ? ` · ${t('web.orders.returnPhotosCount', {
-                    count: formatCount(ret.photos.length, locale),
-                  })}`
+                ? ` · ${
+                    ret.photos.length === 1
+                      ? t('web.orders.returnPhotosCountOne')
+                      : t('web.orders.returnPhotosCount', {
+                          count: formatCount(ret.photos.length, locale),
+                        })
+                  }`
                 : ''}
             </Text>
             {ret.reviewNote !== null ? (
@@ -936,9 +942,11 @@ export function ReturnPanel({
             <>
               {photos.length > 0 ? (
                 <Text style={styles.cardLine}>
-                  {t('mobile.returnPhotoAttached', {
-                    count: formatCount(photos.length, locale),
-                  })}
+                  {photos.length === 1
+                    ? t('mobile.returnPhotoAttachedOne')
+                    : t('mobile.returnPhotoAttached', {
+                        count: formatCount(photos.length, locale),
+                      })}
                 </Text>
               ) : null}
               {photos.map((photo, index) => {

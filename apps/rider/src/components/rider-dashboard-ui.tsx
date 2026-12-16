@@ -104,10 +104,15 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
           <StatCard
             label={t('mobile.riderRatingLabel')}
             value={Number(profile.ratingAvg).toFixed(1)}
-            deltaLabel={t('mobile.riderRatingLine', {
-              rating: Number(profile.ratingAvg).toFixed(1),
-              count: profile.totalDeliveries,
-            })}
+            deltaLabel={t(
+              profile.totalDeliveries === 1
+                ? 'mobile.riderRatingLineOne'
+                : 'mobile.riderRatingLine',
+              {
+                rating: Number(profile.ratingAvg).toFixed(1),
+                count: profile.totalDeliveries,
+              },
+            )}
           />
         </View>
       </View>

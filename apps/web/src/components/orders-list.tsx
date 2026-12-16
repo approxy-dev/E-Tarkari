@@ -216,7 +216,9 @@ export function OrdersList() {
 
       <p aria-live="polite" className="mt-4 text-sm text-ink-muted">
         {state === 'ready'
-          ? t('web.orders.count', { count: formatCount(orders.length, locale) })
+          ? orders.length === 1
+            ? t('web.orders.countOne')
+            : t('web.orders.count', { count: formatCount(orders.length, locale) })
           : ''}
       </p>
 

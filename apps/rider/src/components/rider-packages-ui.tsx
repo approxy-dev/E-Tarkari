@@ -192,7 +192,7 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                       distance: formatDistanceValue(pkg.deliveryDistanceM, locale, t),
                     })}`
                   : ''}
-                {` · ${t('mobile.riderItemsCount', { count: pkg.itemCount })}`}
+                {` · ${t(pkg.itemCount === 1 ? 'mobile.riderItemsCountOne' : 'mobile.riderItemsCount', { count: pkg.itemCount })}`}
               </Text>
               <Text style={styles.codLine}>
                 {pkg.paymentMethod === 'cod'

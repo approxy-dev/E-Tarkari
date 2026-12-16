@@ -71,7 +71,9 @@ function SettlementMeta({ settlement }: { settlement: Settlement }) {
             })
           : t('console.settlements.periodUnknown')}
         {' · '}
-        {t('console.settlements.ordersCount', { count: settlement.ordersCount })}
+        {settlement.ordersCount === 1
+          ? t('console.settlements.ordersCountOne')
+          : t('console.settlements.ordersCount', { count: settlement.ordersCount })}
         {' · '}
         {t('console.settlements.createdAt', { time: fmt.timestamp(settlement.createdAt) })}
         {settlement.processedAt !== null

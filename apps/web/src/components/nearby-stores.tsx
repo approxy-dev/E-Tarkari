@@ -74,9 +74,11 @@ export function NearbyStores() {
         ) : (
           <>
             <p role="status" className="sr-only">
-              {t('web.stores.resultsCount', {
-                count: localizeDigits(String(items.length), locale === 'ne'),
-              })}
+              {items.length === 1
+                ? t('web.stores.resultsCountOne')
+                : t('web.stores.resultsCount', {
+                    count: localizeDigits(String(items.length), locale === 'ne'),
+                  })}
             </p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((store) => (

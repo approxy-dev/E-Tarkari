@@ -225,9 +225,11 @@ export function StoreList({
         ) : (
           <>
             <p role="status" className="text-sm text-ink-muted">
-              {t('web.stores.resultsCount', {
-                count: localizeDigits(String(visibleItems.length), locale === 'ne'),
-              })}
+              {visibleItems.length === 1
+                ? t('web.stores.resultsCountOne')
+                : t('web.stores.resultsCount', {
+                    count: localizeDigits(String(visibleItems.length), locale === 'ne'),
+                  })}
             </p>
             <div
               className={`mt-3 grid gap-4 md:grid-cols-2 ${

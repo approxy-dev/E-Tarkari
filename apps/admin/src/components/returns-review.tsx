@@ -226,7 +226,9 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
               <p className="mt-1 text-xs text-ink-muted">
                 {item.customer.fullName}
                 {' · '}
-                {t('console.returns.itemsCount', { count: item.itemCount })}
+                {item.itemCount === 1
+                  ? t('console.returns.itemsCountOne')
+                  : t('console.returns.itemsCount', { count: item.itemCount })}
                 {' · '}
                 {fmt.timestamp(item.createdAt)}
               </p>

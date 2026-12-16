@@ -610,9 +610,11 @@ export function AdminSettlements() {
                         })
                       : t('console.settlements.periodUnknown')}
                     {' · '}
-                    {t('console.settlements.ordersCount', {
-                      count: fmt.digits(String(settlement.ordersCount)),
-                    })}
+                    {settlement.ordersCount === 1
+                      ? t('console.settlements.ordersCountOne')
+                      : t('console.settlements.ordersCount', {
+                          count: fmt.digits(String(settlement.ordersCount)),
+                        })}
                   </p>
                   <p className="mt-1 text-xs text-ink-muted">
                     {t('console.admin.common.createdAt', {

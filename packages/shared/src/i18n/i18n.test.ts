@@ -131,3 +131,36 @@ describe('renderNotification', () => {
     ).toContain('Shop 24');
   });
 });
+
+describe('count pluralisation + per-app logout (phone-test 2026-12-16)', () => {
+  it('singular count strings never say "1 items/orders/products"', () => {
+    const singular: Array<[string, string]> = [
+      ['web.stores.resultsCountOne', '1 store'],
+      ['web.catalog.resultsCountOne', '1 product'],
+      ['web.orders.countOne', '1 order shown'],
+      ['mobile.cartAtStoreOne', 'Cart at this store: 1 item'],
+      ['mobile.riderItemsCountOne', '1 item'],
+      ['mobile.riderTodayCodOrdersOne', '1 cash order'],
+      ['console.orders.itemsCountOne', '1 item'],
+      ['console.settlements.ordersCountOne', '1 order'],
+    ];
+    for (const [key, expected] of singular) {
+      expect(t(key, 'en'), key).toBe(expected);
+      expect(t(key, 'ne'), key).not.toBe(key);
+      expect(t(key, 'ne'), key).toContain('१');
+    }
+    expect(t('web.catalog.subtitleOne', 'en', { area: 'Thamel' })).toBe(
+      '1 product from stores near Thamel',
+    );
+  });
+
+  it('logout description names the app it is shown in', () => {
+    expect(t('web.account.logoutDescription', 'en', { appName: 'E-Rider' })).toBe(
+      'Sign out of E-Rider on this device.',
+    );
+    expect(t('web.account.logoutDescription', 'en', { appName: 'E-Tarkari' })).toBe(
+      'Sign out of E-Tarkari on this device.',
+    );
+    expect(t('web.account.logoutDescription', 'ne', { appName: 'E-Rider' })).toContain('E-Rider');
+  });
+});

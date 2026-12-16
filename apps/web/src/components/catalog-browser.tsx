@@ -268,10 +268,12 @@ export function CatalogBrowser({
                 : t('web.catalog.pageTitle')}
             </h1>
             <p className="mt-0.5 text-sm text-ink-muted">
-              {t('web.catalog.subtitle', {
-                count: localizeDigits(String(filtered.length), locale === 'ne'),
-                area: t('web.location.areas.thamel'),
-              })}
+              {filtered.length === 1
+                ? t('web.catalog.subtitleOne', { area: t('web.location.areas.thamel') })
+                : t('web.catalog.subtitle', {
+                    count: localizeDigits(String(filtered.length), locale === 'ne'),
+                    area: t('web.location.areas.thamel'),
+                  })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

@@ -212,7 +212,9 @@ export default function CustomerAccountScreen() {
       </Text>
 
       <View style={styles.card}>
-        <Text style={styles.cardLine}>{t('web.account.logoutDescription')}</Text>
+        <Text style={styles.cardLine}>
+          {t('web.account.logoutDescription', { appName: t('common.appName') })}
+        </Text>
         <SecondaryButton label={t('common.logout')} onPress={() => void signOut()} />
       </View>
     </ScrollView>
