@@ -1,12 +1,14 @@
 import { Tabs } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
 import { useApp } from '../../../src/lib/app-provider';
+import { AccountIcon, EarningsIcon, HomeIcon, PackageIcon } from '../../../src/components/icons';
 import { tabLabelFontSize } from '../../../src/lib/responsive';
 import { theme } from '../../../src/lib/theme';
 
 /**
  * E-Rider tabs (redesign Phase E): dashboard, packages,
- * earnings/COD, account. Labels are text (no icon dependency),
+ * earnings/COD, account. Icons are View-drawn (components/icons)
+ * — no icon font, so they never render as tofu on device,
  * matching the customer tabs.
  */
 export default function RiderTabsLayout() {
@@ -32,11 +34,33 @@ export default function RiderTabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: t('mobile.riderAppName'), tabBarLabel: t('web.nav.home') }}
+        options={{
+          title: t('mobile.riderAppName'),
+          tabBarLabel: t('web.nav.home'),
+          tabBarIcon: ({ color, size }) => <HomeIcon color={color} size={size} />,
+        }}
       />
-      <Tabs.Screen name="packages" options={{ title: t('mobile.riderPackagesTab') }} />
-      <Tabs.Screen name="earnings" options={{ title: t('mobile.riderEarningsTab') }} />
-      <Tabs.Screen name="account" options={{ title: t('web.nav.account') }} />
+      <Tabs.Screen
+        name="packages"
+        options={{
+          title: t('mobile.riderPackagesTab'),
+          tabBarIcon: ({ color, size }) => <PackageIcon color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="earnings"
+        options={{
+          title: t('mobile.riderEarningsTab'),
+          tabBarIcon: ({ color, size }) => <EarningsIcon color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="account"
+        options={{
+          title: t('web.nav.account'),
+          tabBarIcon: ({ color, size }) => <AccountIcon color={color} size={size} />,
+        }}
+      />
     </Tabs>
   );
 }

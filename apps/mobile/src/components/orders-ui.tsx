@@ -42,6 +42,7 @@ import { uploadReturnPhotoWith } from '../lib/return-photo-upload';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, CheckRow, OptionRow, TextField } from './checkout-ui';
 import { Badge, Chip, Notice } from './discovery-ui';
+import { StarIcon, RatingStars, TimelineMarker } from './icons';
 import { InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
@@ -117,18 +118,9 @@ export function Timeline({ order }: { order: OrderDetail }) {
 
 function TimelineRow({ step, locale }: { step: TimelineStep; locale: 'en' | 'ne' }) {
   const { t } = useApp();
-  const marker =
-    step.state === 'done' || step.state === 'terminal' ? '✓' : step.state === 'current' ? '●' : '○';
   return (
     <View style={styles.timelineRow}>
-      <Text
-        style={[
-          styles.timelineMarker,
-          step.state === 'upcoming' ? styles.timelineUpcoming : styles.timelineReached,
-        ]}
-      >
-        {marker}
-      </Text>
+      <TimelineMarker state={step.state} color={theme.primary} mutedColor={theme.muted} />
       <View style={styles.timelineBody}>
         <Text
           style={[
@@ -486,12 +478,11 @@ function StarRow({
               onPress={() => onChange(stars)}
               style={styles.starButton}
             >
-              <Text
-                maxFontSizeMultiplier={1.2}
-                style={[styles.star, selected && styles.starSelected]}
-              >
-                {selected ? '★' : '☆'}
-              </Text>
+              <StarIcon
+                color={selected ? theme.orangeText : theme.muted}
+                size={32}
+                filled={selected}
+              />
             </Pressable>
           );
         })}
@@ -544,16 +535,24 @@ export function ReviewPanel({
           {t('web.orders.reviewedOn', { date: formatOrderDate(review.createdAt, locale) })}
         </Text>
         {review.storeRating !== null ? (
-          <Text style={styles.cardLine}>
-            {t('web.orders.storeRatingLabel')}: {'★'.repeat(review.storeRating)}
-            {'☆'.repeat(5 - review.storeRating)}
-          </Text>
+          <View style={styles.ratingRow}>
+            <Text style={styles.cardLine}>{t('web.orders.storeRatingLabel')}:</Text>
+            <RatingStars
+              rating={review.storeRating}
+              color={theme.orangeText}
+              mutedColor={theme.muted}
+            />
+          </View>
         ) : null}
         {review.riderRating !== null ? (
-          <Text style={styles.cardLine}>
-            {t('web.orders.riderRatingLabel')}: {'★'.repeat(review.riderRating)}
-            {'☆'.repeat(5 - review.riderRating)}
-          </Text>
+          <View style={styles.ratingRow}>
+            <Text style={styles.cardLine}>{t('web.orders.riderRatingLabel')}:</Text>
+            <RatingStars
+              rating={review.riderRating}
+              color={theme.orangeText}
+              mutedColor={theme.muted}
+            />
+          </View>
         ) : null}
         {review.comment !== null ? <Text style={styles.cardLine}>{review.comment}</Text> : null}
       </Card>
@@ -1112,9 +1111,8 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   timelineRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  timelineMarker: { fontSize: 16, width: 20, textAlign: 'center', flexShrink: 0 },
-  timelineReached: { color: theme.primary },
   timelineUpcoming: { color: theme.muted },
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   timelineBody: { flex: 1, gap: 2 },
   timelineLabel: { fontSize: 15, color: theme.ink },
   timelineCurrent: { fontWeight: '700', color: theme.primary },
@@ -1126,7 +1124,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   star: { fontSize: 32, color: theme.muted },
-  starSelected: { color: theme.orangeText },
   photoRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -31,6 +31,7 @@ import {
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { BADGE_MAX_FONT_SCALE, CHIP_MAX_FONT_SCALE } from '../lib/responsive';
 import { theme, TOUCH_TARGET } from '../lib/theme';
+import { HeartIcon } from './icons';
 import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
@@ -262,12 +263,7 @@ export function FavoriteButton({
       }}
       style={[styles.heart, favorited && styles.heartActive]}
     >
-      <Text
-        maxFontSizeMultiplier={1.2}
-        style={[styles.heartText, favorited && styles.heartTextActive]}
-      >
-        {favorited ? '♥' : '♡'}
-      </Text>
+      <HeartIcon color={favorited ? theme.danger : theme.muted} size={24} filled={favorited} />
     </Pressable>
   );
 }
@@ -500,8 +496,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   heartActive: { borderColor: theme.danger },
-  heartText: { fontSize: 22, color: theme.muted },
-  heartTextActive: { color: theme.danger },
   card: {
     backgroundColor: theme.card,
     borderColor: theme.border,

@@ -10,6 +10,7 @@ import {
   Notice,
   RemoteImage,
 } from '../../../src/components/discovery-ui';
+import { RatingStars } from '../../../src/components/icons';
 import { PrimaryButton, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -412,13 +413,13 @@ function StoreReviews({ storeId }: { storeId: string }) {
       {reviews.state.status === 'ready'
         ? reviews.state.data.items.map((review) => (
             <View key={review.id} style={styles.reviewCard}>
-              <Text
-                style={styles.reviewStars}
-                accessibilityLabel={t('mobile.ratingOnly', { rating: review.storeRating })}
-              >
-                {'★'.repeat(review.storeRating)}
-                {'☆'.repeat(Math.max(0, 5 - review.storeRating))}
-              </Text>
+              <View accessibilityLabel={t('mobile.ratingOnly', { rating: review.storeRating })}>
+                <RatingStars
+                  rating={review.storeRating}
+                  color={theme.orangeText}
+                  mutedColor={theme.muted}
+                />
+              </View>
               {review.comment !== null ? <Text style={styles.line}>{review.comment}</Text> : null}
               <Text style={styles.reviewMeta}>
                 {t('mobile.reviewBy', {
@@ -510,6 +511,5 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 4,
   },
-  reviewStars: { fontSize: 16, color: theme.orange },
   reviewMeta: { fontSize: 13, color: theme.muted },
 });

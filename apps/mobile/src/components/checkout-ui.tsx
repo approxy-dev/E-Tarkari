@@ -22,6 +22,7 @@ import { formatCardMoney, formatQuantityLabel, localizedName } from '../lib/disc
 import { CITY_PRESETS } from '../lib/location';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { Badge, Chip, RemoteImage } from './discovery-ui';
+import { CheckIcon } from './icons';
 import { PrimaryButton, SecondaryButton } from './ui';
 
 /**
@@ -174,7 +175,7 @@ export function CheckRow({
       ]}
     >
       <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-        {checked ? <Text style={styles.checkboxMark}>✓</Text> : null}
+        {checked ? <CheckIcon color={theme.onPrimary} size={14} /> : null}
       </View>
       <View style={styles.optionBody}>
         <Text style={styles.optionLabel}>{label}</Text>
@@ -619,7 +620,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxChecked: { borderColor: theme.primary, backgroundColor: theme.primary },
-  checkboxMark: { color: theme.onPrimary, fontSize: 15, fontWeight: '700' },
   moneyBlock: { gap: 6 },
   moneyRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
   moneyLabel: { fontSize: 15, color: theme.muted, flexShrink: 1 },

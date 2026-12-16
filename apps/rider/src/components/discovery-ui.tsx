@@ -261,8 +261,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   heartActive: { borderColor: theme.danger },
-  heartText: { fontSize: 22, color: theme.muted },
-  heartTextActive: { color: theme.danger },
   card: {
     backgroundColor: theme.card,
     borderColor: theme.border,
