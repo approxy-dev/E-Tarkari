@@ -244,7 +244,8 @@ describe('StoreCatalog markup', () => {
     expect(html).toContain('value="golbheda"');
     expect(html).toContain('aria-label="Filter products by category"');
     expect(html).toContain('Vegetables');
-    expect(html).toContain('1 products');
+    expect(html).toContain('1 product');
+    expect(html).not.toContain('1 products');
     expect(html).toContain('Tomato');
   });
 

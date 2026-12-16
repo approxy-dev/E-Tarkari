@@ -230,6 +230,7 @@ describe('StoreList markup (SSR first page)', () => {
     expect(html).toContain('All categories');
     expect(html).toContain('Vegetables');
     expect(html).toContain('Fresh Tarkari Thamel');
-    expect(html).toContain('1 stores');
+    expect(html).toContain('1 store');
+    expect(html).not.toContain('1 stores');
   });
 });

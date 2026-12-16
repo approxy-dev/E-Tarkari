@@ -136,7 +136,7 @@ describe('danger zone', () => {
 });
 
 describe('address card', () => {
-  it('shows summary, recipient, pin and actions; make-default when not default', () => {
+  it('shows summary, recipient and actions, no raw pin; make-default when not default', () => {
     const html = render(
       'en',
       createElement(AddressCard, {
@@ -150,7 +150,7 @@ describe('address card', () => {
     expect(html).toContain('Home');
     expect(html).toContain('Main road, Kathmandu');
     expect(html).toContain('Make default');
-    expect(html).toContain('28.68700');
+    expect(html).not.toContain('28.68700');
   });
 
   it('default address carries the badge and no make-default (ne)', () => {
