@@ -109,6 +109,15 @@ export class DbService implements OnApplicationShutdown {
     this.pool.on('error', (error: Error) => {
       this.logger.error(`Idle database client error: ${error.message}`);
     });
+    // A checked-out client whose socket dies mid-query (database PANIC,
+    // disk full, network drop) emits 'error' on the client itself; without
+    // a listener Node treats it as uncaught and exits, instead of the
+    // query rejecting and the API degrading to 503 until the DB returns.
+    this.pool.on('connect', (client) => {
+      client.on('error', (error: Error) => {
+        this.logger.error(`Database client connection error: ${error.message}`);
+      });
+    });
   }
 
   /** Runs a single statement. Reads only; writes belong in `withTx`. */
