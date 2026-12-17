@@ -263,7 +263,12 @@ services:
         condition: service_healthy
 
   db:
-    image: postgis/postgis:16-3.4
+    # Built, not pulled: postgis/postgis is amd64-only and cannot run
+    # on the ARM64 Oracle Always Free VM. deploy/postgis/Dockerfile
+    # installs the same PostGIS 3 packages on multi-arch postgres:16.
+    image: etarkari-postgis:16
+    build:
+      context: ./deploy/postgis
     restart: unless-stopped
     logging: *default-logging
     environment:
