@@ -36,6 +36,31 @@ Before the first deploy the owner must supply (none exist yet):
 Host hardening baseline: SSH keys only, firewall allowing 22/80/443
 only, automatic security updates, Docker log rotation is in compose.
 
+### 1.1 Free pilot on Oracle Always Free (chosen 2026-12-16)
+
+The pilot runs this same compose stack on one Oracle Always Free
+ARM VM (`VM.Standard.A1.Flex`) with a DuckDNS name; `admin.`/`api.`
+under it resolve to the same host (DuckDNS wildcard), so the three
+`WEB_DOMAIN`/`ADMIN_DOMAIN`/`API_DOMAIN` values come from that one
+name. Deploy-day order, before §2:
+
+1. `sudo bash deploy/oracle-host-setup.sh` — Docker, swap, security
+   updates, awscli, and opening 80/443 in the VM's own firewall
+   (Oracle's Ubuntu image blocks everything but SSH internally;
+   opening the VCN Security List alone is not enough).
+2. Fill `deploy/.env.prod` + `deploy/.env.api` (§3), including
+   Sparrow SMS and Cloudflare R2 — production refuses to boot
+   without them. The R2 public bucket needs public access enabled
+   and its `pub-….r2.dev` URL configured, or product image URLs
+   come back empty; the private bucket stays fully private.
+3. §2 build/up, then §4.1 first admin + reference seed.
+4. `sudo bash deploy/install-cron.sh` — schedules the nightly
+   database backup to the private R2 bucket
+   (`deploy/backup-to-r2.sh`, 02:30) and monthly partition
+   maintenance, with log rotation. The self-hosted pilot database
+   has no point-in-time recovery (§5), so do not skip this; verify
+   the first backup object lands in R2 before calling it done.
+
 ## 2. Deploy from a tag
 
 ```bash
