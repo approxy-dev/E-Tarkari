@@ -3,9 +3,9 @@
 # (docs/runbooks/deploy.md §5: self-hosted PostgreSQL has no PITR, so
 # the minimum is a nightly pg_dump shipped off-host; RPO ~24 h).
 #
-# Run from the deploy checkout on the VM, e.g. via cron at 02:30 NPT:
-#   30 2 * * * cd /opt/etarkari && bash deploy/backup-to-r2.sh \
-#     >> /var/log/etarkari-backup.log 2>&1
+# Run from the deploy checkout on the VM. Scheduled nightly 02:30 by
+# deploy/install-cron.sh (run that once as root after the env files
+# exist — this script does nothing until something runs it).
 #
 # What it does:
 #   1. pg_dump -Fc from the running `db` container (no DB password on
@@ -21,7 +21,7 @@
 #      this script never deletes remote objects.
 #
 # Requires: docker compose stack up, aws CLI v1/v2 on the host
-# (apt-get install -y awscli). Exits non-zero on any failure so cron
+# (deploy/oracle-host-setup.sh installs it). Exits non-zero on failure so cron
 # mail / monitoring can alert. Restore: docs/runbooks/data-protection.md.
 set -euo pipefail
 

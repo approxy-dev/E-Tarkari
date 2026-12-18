@@ -32,8 +32,9 @@ export DEBIAN_FRONTEND=noninteractive
 echo "==> Timezone + base packages"
 timedatectl set-timezone Asia/Kathmandu || true
 apt-get update -qq
+# awscli: deploy/backup-to-r2.sh uploads the nightly dump with it.
 apt-get install -y -qq curl ca-certificates iptables-persistent \
-  unattended-upgrades >/dev/null
+  unattended-upgrades awscli >/dev/null
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 
 echo "==> Docker"
@@ -68,3 +69,5 @@ free -h | sed -n '1,3p'
 echo "==> Done. Next: fill deploy/.env.prod + deploy/.env.api (chmod 600),"
 echo "    then docker compose --env-file deploy/.env.prod \\"
 echo "      -f docker-compose.prod.yml up -d --build"
+echo "    and sudo bash deploy/install-cron.sh (nightly backup +"
+echo "    monthly partition maintenance — nothing runs them until then)."
