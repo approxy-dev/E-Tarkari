@@ -193,7 +193,9 @@ def pick_image(compute, compartment_id: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default=str(Path.home() / ".oci" / "config"))
-    ap.add_argument("--interval-seconds", type=int, default=120)
+    # Boss's instruction 2026-12-19: keep trying, but after a time gap —
+    # no rapid hammering. Default 10 minutes between attempts.
+    ap.add_argument("--interval-seconds", type=int, default=600)
     ap.add_argument("--max-hours", type=float, default=24.0)
     ap.add_argument(
         "--check-only",
