@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E-Tarkari — one-time host setup for the Oracle Always Free VM
-# (Ubuntu 24.04 ARM64, VM.Standard.A1.Flex). Run once as root:
+# (Ubuntu 24.04/26.04 ARM64, VM.Standard.A1.Flex). Run once as root:
 #
 #   sudo bash deploy/oracle-host-setup.sh
 #
@@ -32,10 +32,49 @@ export DEBIAN_FRONTEND=noninteractive
 echo "==> Timezone + base packages"
 timedatectl set-timezone Asia/Kathmandu || true
 apt-get update -qq
-# awscli: deploy/backup-to-r2.sh uploads the nightly dump with it.
 apt-get install -y -qq curl ca-certificates iptables-persistent \
-  unattended-upgrades awscli >/dev/null
+  unattended-upgrades unzip >/dev/null
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
+
+echo "==> AWS CLI (nightly R2 backup uploads with it)"
+# The apt `awscli` package is release-dependent: no candidate on
+# Ubuntu 24.04, universe-only on 26.04 (and Oracle images may not
+# enable universe). Bundling it with the base packages above would
+# abort the whole host setup on a missing candidate, so install it
+# separately: apt when a candidate exists, otherwise AWS's official
+# v2 installer for this architecture. A failure here must not block
+# Docker/firewall/swap — warn loudly and let setup continue; the
+# backup script itself fails visibly until `aws` exists.
+if ! command -v aws >/dev/null 2>&1; then
+  if apt-cache policy awscli 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+    apt-get install -y -qq awscli >/dev/null || true
+  fi
+  if ! command -v aws >/dev/null 2>&1; then
+    case "$(uname -m)" in
+      aarch64|arm64) aws_arch="aarch64" ;;
+      x86_64) aws_arch="x86_64" ;;
+      *) aws_arch="" ;;
+    esac
+    if [ -n "$aws_arch" ]; then
+      aws_tmp="$(mktemp -d)"
+      if curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${aws_arch}.zip" \
+          -o "$aws_tmp/awscliv2.zip" \
+        && unzip -q "$aws_tmp/awscliv2.zip" -d "$aws_tmp" \
+        && "$aws_tmp/aws/install" --bin-dir /usr/local/bin \
+             --install-dir /usr/local/aws-cli >/dev/null; then
+        :
+      else
+        echo "WARNING: AWS CLI install failed — nightly R2 backup" >&2
+        echo "will not work until 'aws' is installed manually." >&2
+      fi
+      rm -rf "$aws_tmp"
+    else
+      echo "WARNING: unsupported arch $(uname -m) for AWS CLI;" >&2
+      echo "install it manually before relying on R2 backups." >&2
+    fi
+  fi
+fi
+command -v aws >/dev/null 2>&1 && aws --version || true
 
 echo "==> Docker"
 if ! command -v docker >/dev/null 2>&1; then
