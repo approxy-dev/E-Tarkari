@@ -24,11 +24,16 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/rider/package.json apps/rider/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/ui/package.json packages/ui/package.json
 RUN pnpm install --frozen-lockfile --config.node-linker=isolated --filter @etarkari/web...
 
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
+COPY packages/api-client packages/api-client
+COPY packages/ui packages/ui
 COPY apps/web apps/web
 
 ARG NEXT_PUBLIC_API_URL
@@ -45,7 +50,13 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
   NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT} \
   NEXT_PUBLIC_SENTRY_RELEASE=${NEXT_PUBLIC_SENTRY_RELEASE} \
   NEXT_TELEMETRY_DISABLED=1
+# Workspace deps in dependency order: shared -> api-client/ui -> app.
+# (api-client and ui joined the workspace in the redesign; without
+# their manifests+source here the filtered install leaves dangling
+# symlinks and the Next build fails on module-not-found.)
 RUN pnpm --filter @etarkari/shared build \
+  && pnpm --filter @etarkari/api-client build \
+  && pnpm --filter @etarkari/ui build \
   && pnpm --filter @etarkari/web build
 
 # ---------------------------------------------------------------------------

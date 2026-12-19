@@ -25,7 +25,10 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/rider/package.json apps/rider/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/ui/package.json packages/ui/package.json
 # Frozen lockfile, only the api subtree (@etarkari/shared included via
 # the trailing "..."): the mobile/web/admin dependency trees never
 # enter this image's build. node-linker=isolated overrides the repo
@@ -79,7 +82,10 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/admin/package.json apps/admin/package.json
 COPY apps/mobile/package.json apps/mobile/package.json
+COPY apps/rider/package.json apps/rider/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/ui/package.json packages/ui/package.json
 RUN pnpm install --prod --frozen-lockfile --config.node-linker=isolated --filter @etarkari/api...
 
 # ---------------------------------------------------------------------------
