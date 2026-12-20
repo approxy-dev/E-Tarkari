@@ -29,6 +29,17 @@ import {
  */
 export function middleware(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl;
+
+  // Same-origin API proxy (Render pilot): /api/v1/* is rewritten to
+  // the API service by next.config and must never be locale-prefixed
+  // (a 307 to /en/api/v1/... would break every call and the session
+  // cookies with it). The matcher below already excludes it; this
+  // guard is defence in depth so a matcher edit cannot silently
+  // re-break login.
+  if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) {
+    return NextResponse.next();
+  }
+
   const segment = firstSegment(pathname);
 
   if (isLocale(segment)) {
@@ -67,8 +78,10 @@ export function middleware(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  // Everything except Next internals and files with an extension
-  // (favicon.ico, robots.txt, images). API calls go to the API origin,
-  // never through this app, so no /api exclusion is needed.
-  matcher: ['/((?!_next/static|_next/image|.*\\..*).*)'],
+  // Everything except Next internals, files with an extension
+  // (favicon.ico, robots.txt, images), and /api/v1/* — in same-origin
+  // mode those are proxied to the API service by the next.config
+  // rewrite and must not be locale-redirected; in cross-origin mode
+  // they simply 404 on this host.
+  matcher: ['/((?!_next/static|_next/image|api/v1(?:/|$)|.*\\..*).*)'],
 };

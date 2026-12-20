@@ -427,6 +427,16 @@ describe('photo upload', () => {
         'https://api.example.com',
       ).withSession,
     ).toBe(true);
+    // Same-origin mode (empty base): the relative grant stays relative
+    // and session-carrying, proxied by Next; presigned stays bare.
+    expect(uploadPutTarget({ uploadUrl: '/api/v1/me/uploads/x/content' }, '')).toEqual({
+      url: '/api/v1/me/uploads/x/content',
+      withSession: true,
+    });
+    expect(uploadPutTarget({ uploadUrl: 'https://bucket.s3.example.com/key?sig=1' }, '')).toEqual({
+      url: 'https://bucket.s3.example.com/key?sig=1',
+      withSession: false,
+    });
   });
 });
 

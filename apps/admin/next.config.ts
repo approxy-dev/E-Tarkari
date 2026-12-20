@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { apiProxyRewrites } from '@etarkari/api-client/base-url';
 
 /**
  * Dev-only: allow Next internal/HMR requests when the dev server is opened
@@ -28,6 +29,16 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: `${process.cwd()}/../..`,
   transpilePackages: ['@etarkari/shared'],
   poweredByHeader: false,
+  // Same-origin API proxy (Render pilot): only when
+  // NEXT_PUBLIC_API_URL=same-origin, /api/v1/* is proxied server-side
+  // to API_INTERNAL_URL so the console session cookies are
+  // first-party on this host (see packages/api-client/src/base-url.ts).
+  // With a real API origin configured this is [] and nothing changes.
+  // The destination is baked in at build time; changing
+  // API_INTERNAL_URL needs a rebuild.
+  async rewrites() {
+    return apiProxyRewrites(process.env.NEXT_PUBLIC_API_URL, process.env.API_INTERNAL_URL);
+  },
   async headers() {
     return [
       {

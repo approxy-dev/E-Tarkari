@@ -27,6 +27,14 @@ export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from '@etarkari/api-client'
  * from any other origin without adding it there makes every call fail in
  * the browser even though curl works — the classic console smoke trap,
  * recorded in phase9-notes §1.
+ *
+ * Same-origin mode: `NEXT_PUBLIC_API_URL=same-origin` (the Render
+ * pilot, where admin/API are separate `*.onrender.com` sites and
+ * Strict cookies could never cross) makes {@link apiBaseUrl} empty, so
+ * calls are relative `/api/v1/...` on this origin and the Next.js
+ * rewrite proxy forwards them to `API_INTERNAL_URL` — cookies
+ * first-party and host-only, CSRF readable here, no CORS involved.
+ * See `packages/api-client/src/base-url.ts`.
  */
 export function apiBaseUrl(): string {
   return normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);

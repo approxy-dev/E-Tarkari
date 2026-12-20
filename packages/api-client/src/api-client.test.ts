@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  apiProxyRewrites,
   DEFAULT_API_BASE_URL,
   isRefreshExcludedUrl,
+  isSameOriginApiUrl,
   normalizeApiBaseUrl,
+  SAME_ORIGIN_API_URL,
   SessionRefreshCoordinator,
   sessionAwareFetch,
   type SessionFetchHooks,
@@ -31,6 +34,47 @@ describe('normalizeApiBaseUrl', () => {
       'https://example.test/etarkari',
     );
   });
+  it('maps same-origin mode to an empty (relative) base', () => {
+    // Render pilot: browser calls stay on the web/admin host so the
+    // SameSite=Strict session cookies are first-party; the Next.js
+    // rewrite proxy forwards /api/v1/* to the API service.
+    expect(normalizeApiBaseUrl(SAME_ORIGIN_API_URL)).toBe('');
+    expect(normalizeApiBaseUrl(' same-origin ')).toBe('');
+    expect(isSameOriginApiUrl('same-origin')).toBe(true);
+    expect(isSameOriginApiUrl('https://api.etarkari.example')).toBe(false);
+    expect(isSameOriginApiUrl(undefined)).toBe(false);
+  });
+});
+
+describe('apiProxyRewrites', () => {
+  it('is empty for a real API origin, leaving existing deploys unchanged', () => {
+    expect(apiProxyRewrites('https://api.etarkari.example', undefined)).toEqual([]);
+    expect(apiProxyRewrites(undefined, 'https://etarkari-api.onrender.com')).toEqual([]);
+    expect(apiProxyRewrites('http://localhost:4000', 'http://localhost:4000')).toEqual([]);
+  });
+  it('proxies /api/v1/* once-prefixed to the API service in same-origin mode', () => {
+    expect(apiProxyRewrites('same-origin', 'https://etarkari-api.onrender.com')).toEqual([
+      {
+        source: '/api/v1/:path*',
+        destination: 'https://etarkari-api.onrender.com/api/v1/:path*',
+      },
+    ]);
+    // A trailing slash or redundant /api/v1 in the internal URL must
+    // not double the prefix on the destination either.
+    expect(apiProxyRewrites('same-origin', 'https://etarkari-api.onrender.com/api/v1/')).toEqual([
+      {
+        source: '/api/v1/:path*',
+        destination: 'https://etarkari-api.onrender.com/api/v1/:path*',
+      },
+    ]);
+  });
+  it('fails loudly when same-origin mode has no usable API_INTERNAL_URL', () => {
+    expect(() => apiProxyRewrites('same-origin', undefined)).toThrow(/API_INTERNAL_URL/);
+    expect(() => apiProxyRewrites('same-origin', '  ')).toThrow(/API_INTERNAL_URL/);
+    expect(() => apiProxyRewrites('same-origin', 'same-origin')).toThrow(/API_INTERNAL_URL/);
+    expect(() => apiProxyRewrites('same-origin', 'not a url')).toThrow(/API_INTERNAL_URL/);
+    expect(() => apiProxyRewrites('same-origin', 'ftp://example.test')).toThrow(/API_INTERNAL_URL/);
+  });
 });
 
 describe('isRefreshExcludedUrl', () => {
@@ -42,6 +86,12 @@ describe('isRefreshExcludedUrl', () => {
       true,
     );
     expect(isRefreshExcludedUrl('http://localhost:4000/api/v1/me', 'GET')).toBe(true);
+    // Same-origin mode passes relative URLs through the same checks.
+    expect(isRefreshExcludedUrl('/api/v1/auth/web/refresh', 'POST')).toBe(true);
+    expect(isRefreshExcludedUrl('/api/v1/auth/console/login', 'POST')).toBe(true);
+    expect(isRefreshExcludedUrl('/api/v1/me', 'GET')).toBe(true);
+    expect(isRefreshExcludedUrl('/api/v1/me', 'PATCH')).toBe(false);
+    expect(isRefreshExcludedUrl('/api/v1/orders', 'GET')).toBe(false);
     expect(isRefreshExcludedUrl('http://localhost:4000/api/v1/auth/console/login', 'POST')).toBe(
       true,
     );

@@ -12,6 +12,11 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./base-url": {
+      "types": "./dist/base-url.d.ts",
+      "import": "./dist/base-url.js",
+      "require": "./dist/base-url.cjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [

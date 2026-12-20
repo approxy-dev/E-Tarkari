@@ -18,13 +18,21 @@
 # config.PORT and the Next standalone server reads PORT/HOSTNAME
 # (HOSTNAME=0.0.0.0 is already in both web Dockerfiles).
 #
-# Cookie auth caveat: session cookies are SameSite=Strict and the CSRF
-# cookie must be readable on the web/admin origins, which needs all
-# three services on sibling subdomains of one registrable domain with
-# COOKIE_DOMAIN set to that parent domain. Bare *.onrender.com hosts
-# are separate sites (onrender.com is on the Public Suffix List), so
-# login sessions will not stick there; use custom domains before
-# calling the pilot live. See docs/runbooks/deploy.md.
+# Cookie auth on bare *.onrender.com hosts (no custom domain): the
+# three hosts are three different sites (onrender.com is a public
+# suffix), so SameSite=Strict session cookies set by the API host
+# would never be sent from web/admin, and the readable CSRF cookie
+# would be invisible there. Instead web/admin run in same-origin mode
+# (NEXT_PUBLIC_API_URL=same-origin): the browser calls relative
+# /api/v1/* on the web/admin host and the Next.js server proxies to
+# API_INTERNAL_URL (the API service URL). Cookies are then first-party
+# and host-only — COOKIE_DOMAIN deliberately UNSET (setting it to
+# .onrender.com would be rejected by browsers) — and Strict + CSRF
+# double-submit work unchanged. Mobile/rider and webhooks still call
+# the API host directly. When a real domain arrives, switch web/admin
+# NEXT_PUBLIC_API_URL to https://api.<domain>, set COOKIE_DOMAIN to
+# .<domain>, and this proxy turns itself off. See
+# docs/runbooks/deploy.md §1.2.
 services:
   - type: web
     name: etarkari-api
@@ -49,15 +57,30 @@ services:
         value: info
       - key: SWAGGER_ENABLED
         value: "false"
+      # One trusted hop (Render's edge). Web/admin traffic arrives via
+      # the Next.js proxy, so per-IP rate-limit buckets may be shared
+      # across proxied users (the API sees the proxy egress IP).
+      # Raising this to "see through" the proxy would let direct
+      # callers spoof X-Forwarded-For and rotate past per-IP limits,
+      # so it stays 1; OTP_DAILY_CAP_PER_IP below is sized for the
+      # shared bucket instead. Verify the session IP in API logs at
+      # first deploy before changing either.
       - key: TRUST_PROXY_HOPS
         value: "1"
       - key: COOKIE_SECURE
         value: "true"
-      # Public origins, e.g. https://api.<domain>,
-      # CORS_ORIGINS=https://<domain>,https://admin.<domain>,
-      # CONSOLE_ORIGINS=https://admin.<domain>,
-      # WEB_ORIGINS=https://<domain>,
-      # COOKIE_DOMAIN=.<domain> (parent domain of all three hosts).
+      # Public origins on the bare Render hosts, e.g.
+      # APP_URL=https://etarkari-web.onrender.com
+      # CORS_ORIGINS=https://etarkari-web.onrender.com,https://etarkari-admin.onrender.com
+      # CONSOLE_ORIGINS=https://etarkari-admin.onrender.com
+      # WEB_ORIGINS=https://etarkari-web.onrender.com
+      # (Browser API calls are same-origin via the Next.js proxy, so
+      # CORS is not on the login path; these still gate any direct
+      # cross-origin browser use of the API host.)
+      # COOKIE_DOMAIN is deliberately NOT set: host-only cookies on
+      # each web/admin host are what makes login stick here. Never
+      # set it to .onrender.com — browsers reject public-suffix
+      # cookie domains.
       - key: APP_URL
         sync: false
       - key: CORS_ORIGINS
@@ -65,8 +88,6 @@ services:
       - key: CONSOLE_ORIGINS
         sync: false
       - key: WEB_ORIGINS
-        sync: false
-      - key: COOKIE_DOMAIN
         sync: false
       # Neon connection string for the least-privilege app_backend
       # role ONLY (never the owner role; migrations run separately).
@@ -116,6 +137,14 @@ services:
         sync: false
       - key: SMS_DAILY_BUDGET
         value: "500"
+      # Default is 30/day/IP. Proxied web users may share one rate
+      # bucket (see TRUST_PROXY_HOPS above), so 30 would cap ALL web
+      # OTP logins at 30/day. 200 sizes the shared bucket for the
+      # pilot; per-phone daily cap + SMS_DAILY_BUDGET still bound SMS
+      # cost, and direct (mobile) callers keep a per-IP cap, just a
+      # pilot-sized one. Revisit when a domain removes the proxy.
+      - key: OTP_DAILY_CAP_PER_IP
+        value: "200"
       # Optional: confirm the https Sparrow endpoint for the account,
       # then set it here; leave unset for the documented default.
       - key: SPARROW_BASE_URL
@@ -168,10 +197,13 @@ services:
     dockerContext: .
     healthCheckPath: /
     envVars:
-      # Baked in at build time; e.g. https://api.<domain>
+      # Same-origin mode: browser calls relative /api/v1/* on this
+      # host; the Next.js server proxies to API_INTERNAL_URL. Baked in
+      # at build time. Do NOT put the API URL here on *.onrender.com —
+      # Strict session cookies would not stick cross-site.
       - key: NEXT_PUBLIC_API_URL
-        sync: false
-      # Public storefront origin, e.g. https://<domain>
+        value: same-origin
+      # Public storefront origin, e.g. https://etarkari-web.onrender.com
       - key: NEXT_PUBLIC_SITE_URL
         sync: false
       - key: NEXT_PUBLIC_IMAGE_BASE_URL
@@ -180,8 +212,11 @@ services:
         sync: false
       - key: NEXT_PUBLIC_SENTRY_ENVIRONMENT
         value: production
-      # SSR API origin; set to the same value as NEXT_PUBLIC_API_URL
-      # (free services have no private networking to rely on).
+      # API service origin, e.g. https://etarkari-api.onrender.com
+      # (check the actual hostname Render assigned — a taken name gets
+      # a suffix). Used at build time as the /api/v1 rewrite-proxy
+      # target AND at runtime for SSR reads, so changing it needs a
+      # redeploy with rebuild (clear build cache).
       - key: API_INTERNAL_URL
         sync: false
 
@@ -195,10 +230,18 @@ services:
     dockerContext: .
     healthCheckPath: /
     envVars:
-      # Baked in at build time; e.g. https://api.<domain>
+      # Same-origin mode, as on etarkari-web: relative /api/v1/* calls
+      # proxied server-side to API_INTERNAL_URL so the Strict console
+      # session cookies are first-party on this host.
       - key: NEXT_PUBLIC_API_URL
+        value: same-origin
+      # API service origin, e.g. https://etarkari-api.onrender.com
+      # (same value as etarkari-web's; baked in at build time as the
+      # rewrite-proxy target, so changing it needs a rebuild).
+      - key: API_INTERNAL_URL
         sync: false
-      # Storefront origin for legal-page footer links.
+      # Storefront origin for legal-page footer links,
+      # e.g. https://etarkari-web.onrender.com
       - key: NEXT_PUBLIC_WEB_URL
         sync: false
       - key: NEXT_PUBLIC_SENTRY_DSN

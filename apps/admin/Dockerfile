@@ -35,6 +35,12 @@ COPY packages/ui packages/ui
 COPY apps/admin apps/admin
 
 ARG NEXT_PUBLIC_API_URL
+# Same-origin mode (NEXT_PUBLIC_API_URL=same-origin, Render pilot):
+# the API service origin the Next.js rewrite proxy forwards /api/v1/*
+# to. Read by next.config.ts at build time and baked into the routes
+# manifest, so it must be a build arg, not only a runtime env. Empty
+# in the normal cross-origin deploy. Public origin, not a secret.
+ARG API_INTERNAL_URL
 # Web store origin for legal-page footer links (T11.08); empty hides them.
 ARG NEXT_PUBLIC_WEB_URL
 # Optional client error reporting (T11.07); empty disables it.
@@ -42,6 +48,7 @@ ARG NEXT_PUBLIC_SENTRY_DSN
 ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT
 ARG NEXT_PUBLIC_SENTRY_RELEASE
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} \
+  API_INTERNAL_URL=${API_INTERNAL_URL} \
   NEXT_PUBLIC_WEB_URL=${NEXT_PUBLIC_WEB_URL} \
   NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN} \
   NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT} \

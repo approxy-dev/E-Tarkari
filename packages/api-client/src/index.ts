@@ -37,7 +37,14 @@ export {
   type OperationRequestBody,
   type OperationResponse,
 } from '@etarkari/shared/api-types';
-export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './base-url';
+export {
+  apiProxyRewrites,
+  DEFAULT_API_BASE_URL,
+  isSameOriginApiUrl,
+  normalizeApiBaseUrl,
+  SAME_ORIGIN_API_URL,
+  type ApiProxyRewrite,
+} from './base-url';
 export {
   isRefreshExcludedUrl,
   SessionRefreshCoordinator,

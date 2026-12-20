@@ -44,4 +44,23 @@ describe('createWebApiClient', () => {
     expect(calls[0]?.url).toBe('http://localhost:4000/api/v1/app/config');
     expect(calls[0]?.credentials).toBe('include');
   });
+
+  it('same-origin mode calls relative /api/v1 paths on the page origin', async () => {
+    // Render pilot: the Next.js rewrite proxy forwards these to the
+    // API service, so the Strict session cookies stay first-party.
+    const calls: Array<{ url: string; credentials?: string }> = [];
+    const fakeFetch: ApiFetch = async (url, init) => {
+      calls.push({ url, credentials: init.credentials });
+      return {
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({ ok: true }),
+      };
+    };
+    const api = createWebApiClient({ baseUrl: 'same-origin', fetch: fakeFetch });
+    await api.operations.getAppConfig();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('/api/v1/app/config');
+    expect(calls[0]?.credentials).toBe('include');
+  });
 });

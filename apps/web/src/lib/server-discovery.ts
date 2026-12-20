@@ -36,7 +36,10 @@ import { KATHMANDU_PIN, type HomeFeed } from './redesign';
  * `API_INTERNAL_URL` (server-only) overrides the public origin for SSR
  * when the API is reachable at a different address from the web server
  * (container network) than from browsers. Image URLs still resolve
- * against the public origin — browsers fetch those.
+ * against the public origin — browsers fetch those. In same-origin
+ * mode (`NEXT_PUBLIC_API_URL=same-origin`, Render pilot) it is
+ * required, not an override: the public base is relative, which Node
+ * fetch cannot resolve, and it doubles as the rewrite-proxy target.
  */
 export type ServerResult<T> = { ok: true; data: T } | { ok: false; error: RenderedApiError };
 

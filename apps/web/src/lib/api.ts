@@ -29,6 +29,15 @@ export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from '@etarkari/api-client'
  * `X-CSRF-Token` double-submit header without call sites thinking about
  * it. No access token is held in JS for the web store; that stays the
  * mobile pattern.
+ *
+ * Same-origin mode: `NEXT_PUBLIC_API_URL=same-origin` (the Render
+ * pilot, where web/API are separate `*.onrender.com` sites and Strict
+ * cookies could never cross) makes {@link apiBaseUrl} empty, so calls
+ * are relative `/api/v1/...` on this origin and the Next.js rewrite
+ * proxy forwards them to `API_INTERNAL_URL` — cookies first-party and
+ * host-only, CSRF readable here. See `packages/api-client/src/base-url.ts`.
+ * SSR reads must then use `API_INTERNAL_URL` (server-discovery.ts):
+ * Node fetch cannot resolve a relative URL.
  */
 export function apiBaseUrl(): string {
   return normalizeApiBaseUrl(process.env.NEXT_PUBLIC_API_URL);

@@ -39,6 +39,34 @@ describe('console typed client wiring', () => {
     expect(calls[1]?.init.method).toBe('GET');
     expect(calls[1]?.init.headers['X-CSRF-Token']).toBeUndefined();
   });
+
+  it('same-origin mode calls relative /api/v1 paths with credentials + CSRF', async () => {
+    // Render pilot: the Next.js rewrite proxy forwards these to the
+    // API service, so the Strict console cookies stay first-party and
+    // the readable CSRF cookie is on this origin.
+    const calls: Array<{
+      url: string;
+      init: { method: string; headers: Record<string, string>; credentials?: string };
+    }> = [];
+    const fetch = vi.fn(async (url: string, init: (typeof calls)[number]['init']) => {
+      calls.push({ url, init });
+      return {
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({ user: {}, expiresIn: 900 }),
+      };
+    });
+    const api = createConsoleApiClient({
+      baseUrl: 'same-origin',
+      getCsrfToken: () => 'csrf-token-value',
+      fetch: fetch as never,
+    });
+    await api.operations.consoleLogout({ body: {} }).catch(() => undefined);
+
+    expect(calls[0]?.url).toBe('/api/v1/auth/console/logout');
+    expect(calls[0]?.init.credentials).toBe('include');
+    expect(calls[0]?.init.headers['X-CSRF-Token']).toBe('csrf-token-value');
+  });
 });
 
 describe('renderApiError funnel', () => {

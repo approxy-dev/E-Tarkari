@@ -428,6 +428,15 @@ describe('uploads', () => {
       uploadPutTarget({ uploadUrl: 'https://bucket.example.com/k?sig=1' }, 'http://localhost:4000')
         .withSession,
     ).toBe(false);
+    // Same-origin mode (empty base): relative grant stays relative and
+    // session-carrying via the Next.js proxy; presigned stays bare.
+    expect(uploadPutTarget({ uploadUrl: '/api/v1/me/uploads/x/content' }, '')).toEqual({
+      url: '/api/v1/me/uploads/x/content',
+      withSession: true,
+    });
+    expect(
+      uploadPutTarget({ uploadUrl: 'https://bucket.example.com/k?sig=1' }, '').withSession,
+    ).toBe(false);
   });
 });
 

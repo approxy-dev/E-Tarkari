@@ -61,6 +61,47 @@ name. Deploy-day order, before §2:
    has no point-in-time recovery (§5), so do not skip this; verify
    the first backup object lands in R2 before calling it done.
 
+### 1.2 Free pilot on Render + Neon (chosen 2026-12-20)
+
+`render.yaml` is the blueprint: three free Docker web services
+(`etarkari-api`, `etarkari-web`, `etarkari-admin`, Singapore), Neon
+PostgreSQL, Upstash Redis, Cloudflare R2, Sentry. The API runs jobs
+in-process (`RUN_JOBS=true`, exactly one instance). Migrations and
+the reference seed run against Neon separately as the owner role
+(§4); the API service only ever gets the least-privilege
+`app_backend` connection string.
+
+No custom domain is needed for login. Bare `*.onrender.com` hosts
+are separate sites (`onrender.com` is a public suffix), so
+`SameSite=Strict` cookies set by the API host would never be sent
+from web/admin. Web/admin therefore run in **same-origin mode**
+(`NEXT_PUBLIC_API_URL=same-origin`): the browser calls relative
+`/api/v1/*` on the web/admin host, the Next.js server proxies to
+`API_INTERNAL_URL` (the API service URL, e.g.
+`https://etarkari-api.onrender.com` — confirm the hostname Render
+actually assigned; a taken service name gets a suffix), and the
+session/CSRF cookies are first-party, host-only
+(`COOKIE_DOMAIN` unset — never `.onrender.com`, browsers reject
+public-suffix cookie domains), `Secure`, `SameSite=Strict`, CSRF
+double-submit unchanged. Mobile/rider, webhooks and `/health` call
+the API host directly. `API_INTERNAL_URL` is baked into the
+web/admin images at build time (rewrite target) and also read at
+runtime for web SSR, so changing it needs a redeploy with rebuild.
+
+Known pilot caveats: proxied web/admin traffic may share per-IP
+rate-limit buckets at the API (proxy egress IP;
+`TRUST_PROXY_HOPS` stays `1` so direct callers cannot spoof
+`X-Forwarded-For` — verify the session IP in API logs at first
+deploy), `OTP_DAILY_CAP_PER_IP` is sized up in the blueprint for
+that shared bucket, and Next's proxy caps a proxied request at
+~30 s (R2 presigned uploads bypass the proxy; only local-adapter
+uploads would feel it, and production storage is R2).
+
+When a real domain arrives: point `api.`/`admin.`/apex at the three
+services, set web/admin `NEXT_PUBLIC_API_URL=https://api.<domain>`,
+set `COOKIE_DOMAIN=.<domain>` and the origin allowlists to the new
+hosts, rebuild web/admin — same-origin proxying turns itself off.
+
 ## 2. Deploy from a tag
 
 ```bash

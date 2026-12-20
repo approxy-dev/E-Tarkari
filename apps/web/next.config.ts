@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { apiProxyRewrites } from '@etarkari/api-client/base-url';
 
 /**
  * Image hosts (T8.03): API image fields are either relative upload URLs
@@ -61,6 +62,18 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@etarkari/shared'],
   poweredByHeader: false,
   images: { remotePatterns: imageRemotePatterns() },
+  // Same-origin API proxy (Render pilot): only when
+  // NEXT_PUBLIC_API_URL=same-origin, /api/v1/* is proxied server-side
+  // to API_INTERNAL_URL so session cookies are first-party on this
+  // host (see packages/api-client/src/base-url.ts). With a real API
+  // origin configured this is [] and nothing changes. The destination
+  // is baked in at build time; changing API_INTERNAL_URL needs a
+  // rebuild. In same-origin mode API image URLs resolve relative
+  // (/api/v1/uploads/...) and are served through this same proxy, so
+  // no image remote pattern is needed for them.
+  async rewrites() {
+    return apiProxyRewrites(process.env.NEXT_PUBLIC_API_URL, process.env.API_INTERNAL_URL);
+  },
   async headers() {
     return [
       {

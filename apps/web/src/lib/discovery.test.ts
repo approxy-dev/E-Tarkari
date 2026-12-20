@@ -111,6 +111,9 @@ describe('resolveImageUrl', () => {
     expect(resolveImageUrl('/api/v1/uploads/x.jpg', 'https://api.example.com/')).toBe(
       'https://api.example.com/api/v1/uploads/x.jpg',
     );
+    // Same-origin mode (empty base): stays relative, served via the
+    // Next.js /api/v1 proxy on the page origin.
+    expect(resolveImageUrl('/api/v1/uploads/x.jpg', '')).toBe('/api/v1/uploads/x.jpg');
   });
 
   it('keeps absolute http(s) URLs and refuses everything else', () => {
