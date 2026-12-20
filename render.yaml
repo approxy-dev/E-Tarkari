@@ -1,0 +1,207 @@
+# E-Tarkari on Render (pilot) — Blueprint: New -> Blueprint -> this repo.
+#
+# Shape: 3 free Docker web services in Singapore. Neon = PostgreSQL,
+# Upstash = Redis, Cloudflare R2 = object storage, Sentry = errors.
+# The API runs RUN_JOBS=true in the same single instance (pilot only:
+# exactly one instance, never scale etarkari-api past 1 while jobs run
+# in-process — see docs/runbooks/redis-jobs.md).
+#
+# `sync: false` values are prompted for when the Blueprint is created
+# and never stored in git. Fill them BEFORE the first deploy finishes:
+# NEXT_PUBLIC_* values are baked into the Next.js bundles at image
+# build time (Render passes service env vars as Docker build args, and
+# apps/web|admin/Dockerfile declare them as ARG). Changing one later
+# needs a manual redeploy (clear build cache) to take effect.
+#
+# PORT is deliberately NOT set: Render injects PORT (10000) at runtime
+# and it overrides the Dockerfiles' ENV PORT defaults. The API reads
+# config.PORT and the Next standalone server reads PORT/HOSTNAME
+# (HOSTNAME=0.0.0.0 is already in both web Dockerfiles).
+#
+# Cookie auth caveat: session cookies are SameSite=Strict and the CSRF
+# cookie must be readable on the web/admin origins, which needs all
+# three services on sibling subdomains of one registrable domain with
+# COOKIE_DOMAIN set to that parent domain. Bare *.onrender.com hosts
+# are separate sites (onrender.com is on the Public Suffix List), so
+# login sessions will not stick there; use custom domains before
+# calling the pilot live. See docs/runbooks/deploy.md.
+services:
+  - type: web
+    name: etarkari-api
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: main
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Pilot: scheduled jobs run inside the API process. Keep
+      # numInstances at 1; split a worker service before scaling.
+      - key: RUN_JOBS
+        value: "true"
+      - key: TZ
+        value: Asia/Kathmandu
+      - key: LOG_LEVEL
+        value: info
+      - key: SWAGGER_ENABLED
+        value: "false"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      # Public origins, e.g. https://api.<domain>,
+      # CORS_ORIGINS=https://<domain>,https://admin.<domain>,
+      # CONSOLE_ORIGINS=https://admin.<domain>,
+      # WEB_ORIGINS=https://<domain>,
+      # COOKIE_DOMAIN=.<domain> (parent domain of all three hosts).
+      - key: APP_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: CONSOLE_ORIGINS
+        sync: false
+      - key: WEB_ORIGINS
+        sync: false
+      - key: COOKIE_DOMAIN
+        sync: false
+      # Neon connection string for the least-privilege app_backend
+      # role ONLY (never the owner role; migrations run separately).
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: "true"
+      - key: DB_POOL_MAX
+        value: "5"
+      # Upstash Redis URL (rediss://...), noeviction database.
+      # Required in production: rate limits + token deny-list.
+      - key: REDIS_URL
+        sync: false
+      - key: REDIS_KEY_PREFIX
+        value: "etarkari:"
+      # Secrets: generate fresh, each >= 32 chars, all different.
+      # ENCRYPTION_KEY is exactly 32 bytes, base64; losing it makes
+      # TOTP secrets and KYC numbers unreadable — back it up outside
+      # Render. Never reuse the dev values from .env.example.
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: JWT_ACCESS_TTL_SECONDS
+        value: "900"
+      - key: JWT_REFRESH_TTL_DAYS
+        value: "30"
+      - key: JWT_ISSUER
+        value: etarkari-api
+      - key: JWT_AUDIENCE
+        value: etarkari-clients
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: ENCRYPTION_KEY_VERSION
+        value: "1"
+      - key: HMAC_KEY
+        sync: false
+      - key: TOTP_ISSUER
+        value: E-Tarkari
+      # Sparrow SMS: production refuses to boot without a real SMS
+      # provider. SMS_SENDER_ID is the NTA-approved sender (ETARKARI).
+      - key: SMS_PROVIDER
+        value: sparrow
+      - key: SMS_API_KEY
+        sync: false
+      - key: SMS_SENDER_ID
+        sync: false
+      - key: SMS_DAILY_BUDGET
+        value: "500"
+      # Optional: confirm the https Sparrow endpoint for the account,
+      # then set it here; leave unset for the documented default.
+      - key: SPARROW_BASE_URL
+        sync: false
+      - key: PUSH_PROVIDER
+        value: expo
+      # Optional: only if Expo enhanced push security is enabled.
+      - key: EXPO_ACCESS_TOKEN
+        sync: false
+      # Cloudflare R2 (S3-compatible). Keys come from Cloudflare ->
+      # R2 -> Manage R2 API Tokens, scoped to both buckets.
+      - key: STORAGE_PROVIDER
+        value: s3
+      - key: S3_ENDPOINT
+        value: https://e1eae48c396a90edff21b198a47ff542.r2.cloudflarestorage.com
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        value: etarkari-private
+      - key: S3_PUBLIC_BUCKET
+        value: etarkari-public
+      - key: S3_PUBLIC_BASE_URL
+        value: https://pub-401c56ad9b9a45e4b751cf416755f3a9.r2.dev
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: S3_SIGNED_DOWNLOAD_TTL_SECONDS
+        value: "300"
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      # COD-only pilot: enable only with merchant credentials and
+      # sandbox proof (docs/runbooks/providers.md).
+      - key: ESEWA_ENABLED
+        value: "false"
+      - key: KHALTI_ENABLED
+        value: "false"
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: production
+
+  - type: web
+    name: etarkari-web
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: main
+    dockerfilePath: ./apps/web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      # Baked in at build time; e.g. https://api.<domain>
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      # Public storefront origin, e.g. https://<domain>
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: NEXT_PUBLIC_IMAGE_BASE_URL
+        value: https://pub-401c56ad9b9a45e4b751cf416755f3a9.r2.dev
+      - key: NEXT_PUBLIC_SENTRY_DSN
+        sync: false
+      - key: NEXT_PUBLIC_SENTRY_ENVIRONMENT
+        value: production
+      # SSR API origin; set to the same value as NEXT_PUBLIC_API_URL
+      # (free services have no private networking to rely on).
+      - key: API_INTERNAL_URL
+        sync: false
+
+  - type: web
+    name: etarkari-admin
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: main
+    dockerfilePath: ./apps/admin/Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      # Baked in at build time; e.g. https://api.<domain>
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      # Storefront origin for legal-page footer links.
+      - key: NEXT_PUBLIC_WEB_URL
+        sync: false
+      - key: NEXT_PUBLIC_SENTRY_DSN
+        sync: false
+      - key: NEXT_PUBLIC_SENTRY_ENVIRONMENT
+        value: production
