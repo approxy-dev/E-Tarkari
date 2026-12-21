@@ -114,6 +114,11 @@ export function guardRedirect(
 }
 
 /** Normalises a typed phone (Devanagari digits accepted) or returns null. */
+export function normalizeEmailInput(raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
 export function normalizePhoneInput(raw: string): string | null {
   return normalizeNepaliPhone(toAsciiDigits(raw).replace(/[\s-]/g, ''));
 }

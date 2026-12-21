@@ -1,4 +1,3 @@
-import { formatNepaliPhone } from '@etarkari/shared/constants';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -27,10 +26,12 @@ import {
   initialLoginFlow,
   loginFlowReducer,
   normalizeCodeInput,
+  normalizeEmailInput,
   normalizePhoneInput,
   sanitizeCodeInput,
   type AuthMode,
   type AuthRole,
+  type VerificationChannel,
 } from '../../src/lib/auth-flow';
 import { APP_DEVICE_NAME, APP_ROLE } from '../../src/lib/app-identity';
 import { renderApiError } from '../../src/lib/errors';
@@ -62,6 +63,8 @@ export default function LoginScreen() {
   const [fullName, setFullName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [channel, setChannel] = useState<VerificationChannel>('email');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showCodeHint, setShowCodeHint] = useState(false);
@@ -77,7 +80,10 @@ export default function LoginScreen() {
   }, []);
 
   const normalizedPhone = normalizePhoneInput(phone);
+  const normalizedEmail = normalizeEmailInput(email);
   const phoneValid = normalizedPhone !== null;
+  const emailValid = normalizedEmail !== null;
+  const canSend = channel === 'email' && emailValid && (mode === 'login' || phoneValid);
   const nameProblem = mode === 'signup' ? fullNameProblem(fullName) : null;
   const normalizedCode = normalizeCodeInput(code);
 
@@ -90,7 +96,11 @@ export default function LoginScreen() {
   };
 
   const sendCode = async () => {
-    if (!phoneValid || normalizedPhone === null || busy) return;
+    if (channel === 'sms') {
+      setError(t('auth.mobileVerificationUnavailable'));
+      return;
+    }
+    if (!canSend || normalizedEmail === null || busy) return;
     if (nameProblem !== null) {
       setNameTouched(true);
       return;
@@ -101,7 +111,7 @@ export default function LoginScreen() {
     clearSessionExpiredNotice();
     try {
       const result = await getApiClient().operations.requestOtp({
-        body: { phone: normalizedPhone, purpose: mode, language: locale },
+        body: { email: normalizedEmail, channel: 'email', purpose: mode, language: locale },
       });
       setCode('');
       dispatch({ type: 'codeSent', resendAfterSeconds: result.resendAfterSeconds });
@@ -113,7 +123,8 @@ export default function LoginScreen() {
   };
 
   const verify = async () => {
-    if (normalizedCode === null || normalizedPhone === null || busy) return;
+    if (normalizedCode === null || normalizedEmail === null || busy) return;
+    if (mode === 'signup' && normalizedPhone === null) return;
     dispatch({ type: 'verifyStarted' });
     setError(null);
     const deviceInfo = deviceInfoString({
@@ -127,15 +138,23 @@ export default function LoginScreen() {
         body:
           mode === 'signup'
             ? {
-                phone: normalizedPhone,
+                phone: normalizedPhone as string,
+                email: normalizedEmail,
+                channel: 'email' as const,
                 code: normalizedCode,
-                purpose: 'signup',
+                purpose: 'signup' as const,
                 role,
                 fullName: fullName.trim(),
                 preferredLanguage: locale,
                 deviceInfo,
               }
-            : { phone: normalizedPhone, code: normalizedCode, purpose: 'login', deviceInfo },
+            : {
+                email: normalizedEmail,
+                channel: 'email' as const,
+                code: normalizedCode,
+                purpose: 'login' as const,
+                deviceInfo,
+              },
       });
       await signIn(auth, mode === 'signup' ? role : undefined);
       // The root guard routes by role from here. Device registration
@@ -178,11 +197,7 @@ export default function LoginScreen() {
             {step === 'phone' ? t('web.auth.title') : t('web.auth.codeTitle')}
           </Text>
           <Text style={styles.subtitle}>
-            {step === 'phone'
-              ? t('web.auth.subtitle')
-              : t('web.auth.codeSentTo', {
-                  phone: normalizedPhone !== null ? formatNepaliPhone(normalizedPhone) : phone,
-                })}
+            {step === 'phone' ? t('web.auth.subtitle') : t('web.auth.codeSentToEmail', { email })}
           </Text>
 
           {sessionExpiredNotice && step === 'phone' ? (
@@ -208,6 +223,22 @@ export default function LoginScreen() {
                 />
               </View>
 
+              <View style={styles.modeRow}>
+                <ModeButton
+                  label={t('auth.verifyByEmail')}
+                  selected={channel === 'email'}
+                  onPress={() => setChannel('email')}
+                />
+                <ModeButton
+                  label={t('auth.verifyByMobile')}
+                  selected={channel === 'sms'}
+                  onPress={() => setChannel('sms')}
+                />
+              </View>
+              {channel === 'sms' ? (
+                <Text style={styles.hint}>{t('auth.mobileVerificationUnavailable')}</Text>
+              ) : null}
+
               {mode === 'signup' ? (
                 <>
                   <Text style={styles.label}>{t('web.auth.fullName')}</Text>
@@ -226,27 +257,52 @@ export default function LoginScreen() {
                 </>
               ) : null}
 
-              <Text style={styles.label}>{t('auth.phone')}</Text>
-              <TextInput
-                accessibilityLabel={t('auth.phone')}
-                autoComplete="tel"
-                inputMode="tel"
-                keyboardType="phone-pad"
-                onChangeText={setPhone}
-                placeholder={t('auth.phonePlaceholder')}
-                placeholderTextColor={theme.muted}
-                style={styles.input}
-                value={phone}
-              />
-              <Text style={styles.hint}>
-                {phone.length > 0 && !phoneValid
-                  ? t('validation.invalidPhone')
-                  : t('web.auth.phoneHint')}
-              </Text>
+              {channel === 'email' || mode === 'signup' ? (
+                <>
+                  <Text style={styles.label}>{t('auth.email')}</Text>
+                  <TextInput
+                    accessibilityLabel={t('auth.email')}
+                    autoComplete="email"
+                    inputMode="email"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    onChangeText={setEmail}
+                    placeholder={t('auth.emailPlaceholder')}
+                    placeholderTextColor={theme.muted}
+                    style={styles.input}
+                    value={email}
+                  />
+                  {email.length > 0 && !emailValid ? (
+                    <Text style={styles.hint}>{t('validation.invalidEmail')}</Text>
+                  ) : null}
+                </>
+              ) : null}
+              {mode === 'signup' ? <Text style={styles.hint}>{t('auth.bothRequired')}</Text> : null}
+              {mode === 'signup' || channel === 'sms' ? (
+                <>
+                  <Text style={styles.label}>{t('auth.phone')}</Text>
+                  <TextInput
+                    accessibilityLabel={t('auth.phone')}
+                    autoComplete="tel"
+                    inputMode="tel"
+                    keyboardType="phone-pad"
+                    onChangeText={setPhone}
+                    placeholder={t('auth.phonePlaceholder')}
+                    placeholderTextColor={theme.muted}
+                    style={styles.input}
+                    value={phone}
+                  />
+                  <Text style={styles.hint}>
+                    {phone.length > 0 && !phoneValid
+                      ? t('validation.invalidPhone')
+                      : t('web.auth.phoneHint')}
+                  </Text>
+                </>
+              ) : null}
               <PrimaryButton
                 label={busy ? t('web.auth.sending') : t('auth.sendOtp')}
                 onPress={() => void sendCode()}
-                disabled={!phoneValid}
+                disabled={!canSend}
                 busy={busy}
               />
             </>
@@ -283,7 +339,7 @@ export default function LoginScreen() {
                 disabled={resendInSeconds > 0 || busy}
               />
               <SecondaryButton
-                label={t('web.auth.changePhone')}
+                label={t('web.auth.changeIdentifier')}
                 onPress={() => {
                   dispatch({ type: 'changePhone' });
                   setCode('');

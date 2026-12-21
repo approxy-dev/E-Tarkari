@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { getApiClient } from '../lib/api';
-import { fieldErrorKey, normalizeCodeInput, normalizePhoneInput } from '../lib/auth';
+import { fieldErrorKey, normalizeCodeInput, normalizeEmailInput } from '../lib/auth';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
   AuthShell,
@@ -27,7 +27,7 @@ type Step = 'phone' | 'details' | 'done';
 export function ResetForm() {
   const { locale, t } = useI18n();
   const [step, setStep] = useState<Step>('phone');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -44,18 +44,18 @@ export function ResetForm() {
 
   const sendCode = async (event?: FormEvent) => {
     event?.preventDefault();
-    const normalized = normalizePhoneInput(phone);
+    const normalized = normalizeEmailInput(email);
     if (normalized === null) {
-      setError(t('validation.invalidPhone'));
+      setError(t('validation.invalidEmail'));
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const result = await getApiClient().operations.requestOtp({
-        body: { phone: normalized, purpose: 'reset_password' },
+        body: { email: normalized, channel: 'email', purpose: 'reset_password' },
       });
-      setPhone(normalized);
+      setEmail(normalized);
       setResendIn(result.resendAfterSeconds);
       setStep('details');
     } catch (caught) {
@@ -67,7 +67,7 @@ export function ResetForm() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const normalizedPhone = normalizePhoneInput(phone);
+    const normalizedEmail = normalizeEmailInput(email);
     const normalizedCode = normalizeCodeInput(code);
     const errors: Record<string, string> = {};
     if (password.length < 10) errors.newPassword = t('console.validation.passwordTooShort');
@@ -75,13 +75,18 @@ export function ResetForm() {
       errors.confirmPassword = t('console.validation.passwordMismatch');
     if (normalizedCode === null) errors.code = t('console.validation.codeInvalid');
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0 || normalizedPhone === null || normalizedCode === null)
+    if (Object.keys(errors).length > 0 || normalizedEmail === null || normalizedCode === null)
       return;
     setBusy(true);
     setError(null);
     try {
       await getApiClient().operations.consolePasswordReset({
-        body: { phone: normalizedPhone, code: normalizedCode, newPassword: password },
+        body: {
+          email: normalizedEmail,
+          channel: 'email',
+          code: normalizedCode,
+          newPassword: password,
+        },
       });
       setPassword('');
       setConfirmPassword('');
@@ -106,28 +111,27 @@ export function ResetForm() {
         <ErrorBanner error={error} />
         {step === 'phone' ? (
           <form className="space-y-4" onSubmit={(event) => void sendCode(event)} noValidate>
-            <Field
-              id="reset-phone"
-              label={t('console.auth.phone')}
-              hint={t('console.auth.phoneHint')}
-            >
+            <Field id="reset-email" label={t('auth.email')}>
               <input
-                id="reset-phone"
-                inputMode="tel"
-                autoComplete="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder={t('auth.phonePlaceholder')}
+                id="reset-email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder={t('auth.emailPlaceholder')}
                 className={inputClassName}
               />
             </Field>
+            <p role="note" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {t('auth.mobileVerificationUnavailable')}
+            </p>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.sendingCode' : 'console.auth.sendCode')}
             </button>
           </form>
         ) : step === 'details' ? (
           <form className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
-            <p className="text-sm text-ink-muted">{t('console.auth.codeSent', { phone })}</p>
+            <p className="text-sm text-ink-muted">{t('web.auth.codeSentToEmail', { email })}</p>
             <Field id="reset-code" label={t('console.auth.smsCode')} error={fieldErrors.code}>
               <input
                 id="reset-code"

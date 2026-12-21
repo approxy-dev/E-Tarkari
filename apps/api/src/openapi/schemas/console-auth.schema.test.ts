@@ -19,6 +19,7 @@ const register = {
   phone: '09812345678',
   code: '123456',
   fullName: 'New Owner',
+  email: 'owner@shop.example',
   password: 'a-strong-password',
 };
 

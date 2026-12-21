@@ -111,6 +111,7 @@ describe('authorization guards (e2e)', () => {
     // Placeholder: the pool is created, never dialled (see header).
     process.env.DATABASE_URL = 'postgres://app_backend:placeholder@127.0.0.1:1/etarkari_test';
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes-long';
     process.env.HMAC_KEY = 'test-hmac-key-at-least-32-bytes-long-value';

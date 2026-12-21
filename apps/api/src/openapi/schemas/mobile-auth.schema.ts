@@ -1,7 +1,7 @@
 import { PUBLIC_OTP_PURPOSES } from '@etarkari/shared/constants';
 import { USER_ROLES } from '@etarkari/shared/enums';
 import { registry, z } from '../registry.js';
-import { otpCodeSchema, phoneSchema } from '../../auth/phone.schema.js';
+import { emailSchema, otpCodeSchema, phoneSchema } from '../../auth/phone.schema.js';
 
 /**
  * Mobile auth (T2.12) request and response schemas.
@@ -44,12 +44,24 @@ export const OtpRequestBodySchema = registry.register(
   'OtpRequestBody',
   z
     .object({
-      phone: phoneSchema.openapi({
+      phone: phoneSchema.optional().openapi({
         description:
-          'Nepali mobile number. Domestic (`98…`, `098…`) and international ' +
-          '(`+97798…`) spellings are accepted and normalized to E.164.',
+          'Nepali mobile number. Required for channel=sms; registration ' +
+          'requires it alongside email. Normalized to E.164.',
         example: '+9779812345678',
       }),
+      email: emailSchema.optional().openapi({
+        description: 'Email address. Required for channel=email and at registration.',
+        example: 'user@example.com',
+      }),
+      channel: z
+        .enum(['email', 'sms'])
+        .optional()
+        .openapi({
+          description:
+            'Verification channel. Email works now; sms is disabled until ' +
+            'SMS_VERIFICATION_ENABLED=true with a live provider.',
+        }),
       purpose: z.enum(PUBLIC_OTP_PURPOSES).openapi({
         description:
           'Why the code is being issued. `change_phone` is not public: it is ' +
@@ -60,8 +72,17 @@ export const OtpRequestBodySchema = registry.register(
       }),
     })
     .strict()
+    .superRefine((body, ctx) => {
+      const channel = body.channel ?? (body.email ? 'email' : 'sms');
+      if (channel === 'email' && body.email === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
+      }
+      if (channel === 'sms' && body.phone === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+      }
+    })
     .openapi({
-      description: 'Request a one-time code by SMS.',
+      description: 'Request a one-time code by email or SMS.',
       additionalProperties: false,
     }),
 );
@@ -92,9 +113,16 @@ export const OtpVerifyBodySchema = registry.register(
   'OtpVerifyBody',
   z
     .object({
-      phone: phoneSchema.openapi({
-        description: 'The phone the code was sent to, in any accepted spelling.',
+      phone: phoneSchema.optional().openapi({
+        description: 'Mobile number. Required at signup (with email) and for sms login.',
         example: '+9779812345678',
+      }),
+      email: emailSchema.optional().openapi({
+        description: 'Email address. Required at signup (with phone) and for email login.',
+        example: 'user@example.com',
+      }),
+      channel: z.enum(['email', 'sms']).optional().openapi({
+        description: 'Channel the code was sent on. Defaults to email when email is present.',
       }),
       purpose: z.enum(['signup', 'login']).openapi({
         description:
@@ -128,7 +156,22 @@ export const OtpVerifyBodySchema = registry.register(
     })
     .strict()
     .superRefine((body, ctx) => {
+      const channel = body.channel ?? (body.email ? 'email' : 'sms');
+      if (channel === 'email' && body.email === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
+      }
+      if (channel === 'sms' && body.phone === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+      }
       if (body.purpose === 'signup') {
+        // Registration requires BOTH identifiers, whichever channel
+        // proves possession now.
+        if (body.phone === undefined) {
+          ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+        }
+        if (body.email === undefined) {
+          ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
+        }
         if (body.fullName === undefined) {
           ctx.addIssue({
             code: 'custom',

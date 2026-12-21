@@ -68,3 +68,18 @@ const PHONE_MESSAGES: Record<string, string> = {
 export function phoneRuleMessageKey(rule: string): string {
   return PHONE_MESSAGES[rule] ?? 'validation.invalidPhone';
 }
+
+/** An email address, normalized to lowercase (users.email is CITEXT). */
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .superRefine((value, ctx) => {
+    if (value === '') {
+      ctx.addIssue({ code: 'custom', params: { rule: 'email_required' } });
+      return;
+    }
+    if (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      ctx.addIssue({ code: 'custom', params: { rule: 'email_invalid' } });
+    }
+  });

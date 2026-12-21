@@ -1,5 +1,5 @@
 import { registry, z } from '../registry.js';
-import { otpCodeSchema, phoneSchema } from '../../auth/phone.schema.js';
+import { emailSchema, otpCodeSchema, phoneSchema } from '../../auth/phone.schema.js';
 
 /**
  * Customer web auth (T8.02) request and response schemas.
@@ -25,9 +25,16 @@ export const WebOtpVerifyBodySchema = registry.register(
   'WebOtpVerifyBody',
   z
     .object({
-      phone: phoneSchema.openapi({
-        description: 'The phone the code was sent to, in any accepted spelling.',
+      phone: phoneSchema.optional().openapi({
+        description: 'Mobile number. Required at signup (with email) and for sms login.',
         example: '+9779812345678',
+      }),
+      email: emailSchema.optional().openapi({
+        description: 'Email address. Required at signup (with phone) and for email login.',
+        example: 'user@example.com',
+      }),
+      channel: z.enum(['email', 'sms']).optional().openapi({
+        description: 'Channel the code was sent on.',
       }),
       purpose: z.enum(['signup', 'login']).openapi({
         description:
@@ -49,7 +56,20 @@ export const WebOtpVerifyBodySchema = registry.register(
     })
     .strict()
     .superRefine((body, ctx) => {
+      const channel = body.channel ?? (body.email ? 'email' : 'sms');
+      if (channel === 'email' && body.email === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
+      }
+      if (channel === 'sms' && body.phone === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+      }
       if (body.purpose === 'signup') {
+        if (body.phone === undefined) {
+          ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+        }
+        if (body.email === undefined) {
+          ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
+        }
         if (body.fullName === undefined) {
           ctx.addIssue({ code: 'custom', path: ['fullName'], params: { rule: 'required' } });
         }

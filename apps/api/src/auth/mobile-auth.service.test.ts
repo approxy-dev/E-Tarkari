@@ -32,6 +32,7 @@ function userRow(overrides: Partial<MobileUserRow> = {}): MobileUserRow {
   return {
     id: '11111111-1111-4111-8111-111111111111',
     phone: PHONE,
+    email: 'user@example.com',
     full_name: 'Test Customer',
     role: 'customer',
     status: 'active',
@@ -120,6 +121,7 @@ function build(
   const deleteDeviceToken = vi.fn(async () => 1);
   const repo = {
     findByPhone: async () => options.existing ?? null,
+    findByEmail: async () => options.existing ?? null,
     insertUser,
     touchLogin,
     deleteDeviceToken,
@@ -147,6 +149,8 @@ function build(
 
 const signup = {
   phone: PHONE,
+  email: 'user@example.com',
+  channel: 'email' as const,
   purpose: 'signup' as const,
   code: '123456',
   fullName: '  New Rider  ',

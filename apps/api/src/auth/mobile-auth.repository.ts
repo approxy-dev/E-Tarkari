@@ -19,13 +19,14 @@ import { DbService, type Row, type TxClient } from '../db/db.service.js';
 export interface MobileUserRow extends Row {
   id: string;
   phone: string;
+  email: string | null;
   full_name: string;
   role: string;
   status: string;
   preferred_language: string;
 }
 
-const USER_COLUMNS = 'id, phone, full_name, role, status, preferred_language';
+const USER_COLUMNS = 'id, phone, email, full_name, role, status, preferred_language';
 
 @Injectable()
 export class MobileAuthRepository {
@@ -53,6 +54,17 @@ export class MobileAuthRepository {
     );
   }
 
+  /** The live account for an email (CITEXT, case-insensitive), or null. */
+  async findByEmail(email: string): Promise<MobileUserRow | null> {
+    return this.db.queryOne<MobileUserRow>(
+      `SELECT ${USER_COLUMNS}
+         FROM users
+        WHERE email = $1
+          AND deleted_at IS NULL`,
+      [email],
+    );
+  }
+
   /**
    * Inserts a new customer or rider.
    *
@@ -70,6 +82,8 @@ export class MobileAuthRepository {
     input: {
       id: string;
       phone: string;
+      email: string;
+      verifiedChannel: 'email' | 'sms';
       fullName: string;
       role: 'customer' | 'rider';
       preferredLanguage: 'en' | 'ne';
@@ -77,11 +91,22 @@ export class MobileAuthRepository {
   ): Promise<MobileUserRow> {
     const { rows } = await client.query<MobileUserRow>(
       `INSERT INTO users
-              (id, phone, full_name, role, status, preferred_language,
-               phone_verified_at, last_login_at, failed_login_count)
-       VALUES ($1, $2, $3, $4, 'active', $5, now(), now(), 0)
+              (id, phone, email, full_name, role, status, preferred_language,
+               phone_verified_at, email_verified_at, last_login_at, failed_login_count)
+       VALUES ($1, $2, $3, $4, $5, 'active', $6,
+               CASE WHEN $7 = 'sms' THEN now() END,
+               CASE WHEN $7 = 'email' THEN now() END,
+               now(), 0)
        RETURNING ${USER_COLUMNS}`,
-      [input.id, input.phone, input.fullName, input.role, input.preferredLanguage],
+      [
+        input.id,
+        input.phone,
+        input.email,
+        input.fullName,
+        input.role,
+        input.preferredLanguage,
+        input.verifiedChannel,
+      ],
     );
     const row = rows[0];
     if (!row) throw new Error('INSERT into users returned no row');

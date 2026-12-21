@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { normalizeNepaliPhone } from '@etarkari/shared/constants';
 import { AppConfig } from '../config/config.module.js';
 import { CACHE_STORE, type CacheStore } from '../cache/cache-store.js';
@@ -9,7 +9,8 @@ import { hmacSha256Hex, timingSafeEqualHex } from '../crypto/hex.js';
 import { randomDigits } from '../crypto/random.js';
 import { maskPhone } from '../sms/console-sms.provider.js';
 import { SmsService } from '../sms/sms.service.js';
-import type { OtpPurpose } from './otp.repository.js';
+import { MailService, maskEmail } from '../mail/mail.service.js';
+import type { OtpChannel, OtpPurpose } from './otp.repository.js';
 import { OtpRepository } from './otp.repository.js';
 
 /**
@@ -44,9 +45,21 @@ export interface OtpRequestResult {
 
 /** What a verification attempt needs from the caller. */
 export interface OtpVerifyInput {
-  phone: string;
+  phone?: string;
+  email?: string;
+  channel?: OtpChannel;
   purpose: OtpPurpose;
   code: string;
+}
+
+export type { OtpChannel };
+
+/** Normalizes an email identifier, or null when malformed. */
+export function normalizeEmail(raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  if (email.length < 3 || email.length > 254) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return email;
 }
 
 /** Cache key prefix for the resend cooldown. */
@@ -66,7 +79,15 @@ export class OtpService {
     private readonly limiter: RateLimiterService,
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     private readonly config: AppConfig,
+    @Optional() private readonly mail?: MailService,
   ) {}
+
+  /** Channel gate from config (schema defaults: email on, SMS off). */
+  channelEnabled(channel: OtpChannel): boolean {
+    return channel === 'email'
+      ? this.config.EMAIL_VERIFICATION_ENABLED !== false
+      : this.config.SMS_VERIFICATION_ENABLED !== false;
+  }
 
   /**
    * Requests a code.
@@ -87,18 +108,30 @@ export class OtpService {
    * nothing, leaving the user with a dead code and a "we sent it" message.
    */
   async request(input: {
-    phone: string;
+    phone?: string;
+    email?: string;
+    channel?: OtpChannel;
     purpose: OtpPurpose;
     ip: string;
     language: 'en' | 'ne';
   }): Promise<OtpRequestResult> {
-    const phone = normalizeNepaliPhone(input.phone);
-    if (phone === null) {
-      // The only genuinely distinguishable failure: an unparseable number.
-      // Telling the user their number is malformed reveals nothing about
-      // whether an account exists.
-      throw Errors.validation([{ field: 'phone', rule: 'phone_invalid' }]);
+    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
+    if (!this.channelEnabled(channel)) {
+      // Channel availability is public configuration, not account state:
+      // naming it reveals nothing about whether an account exists, and
+      // the UI shows the same "not working yet" state.
+      throw Errors.validation([{ field: 'channel', rule: 'not_available' }]);
     }
+    const identifier =
+      channel === 'email'
+        ? normalizeEmail(input.email ?? '')
+        : normalizeNepaliPhone(input.phone ?? '');
+    if (identifier === null) {
+      throw Errors.validation([
+        { field: channel === 'email' ? 'email' : 'phone', rule: `${channel}_invalid` },
+      ]);
+    }
+    const phone = identifier;
 
     const resendAfterSeconds = this.config.OTP_RESEND_COOLDOWN_SECONDS;
 
@@ -109,7 +142,7 @@ export class OtpService {
     //    suppresses a resend even when Redis is down, so the SMS-cost
     //    bound fails closed without changing the uniform response —
     //    suppressed, sent and unknown-phone answers stay identical.
-    const cooldownKey = `${COOLDOWN_PREFIX}${input.purpose}:${phone}`;
+    const cooldownKey = `${COOLDOWN_PREFIX}${channel}:${input.purpose}:${phone}`;
     const onCooldown = await this.readCooldown(cooldownKey);
     const issuedInCooldown =
       onCooldown === null && resendAfterSeconds > 0
@@ -117,10 +150,13 @@ export class OtpService {
             phone,
             new Date(Date.now() - resendAfterSeconds * 1000),
             input.purpose,
+            channel,
           )
         : 0;
     if (onCooldown !== null || issuedInCooldown > 0) {
-      this.logger.log(`OTP resend inside cooldown for ${redact(phone)} purpose=${input.purpose}`);
+      this.logger.log(
+        `OTP resend inside cooldown for ${redact(phone, channel)} purpose=${input.purpose}`,
+      );
       return { ok: true, resendAfterSeconds };
     }
 
@@ -128,11 +164,15 @@ export class OtpService {
     //    count is the backstop, because the cache fails open and a per-process
     //    memory cache would let a restart reset it.
     const since = startOfLocalDay(new Date(), this.config.TZ);
-    const issuedToday = await this.repo.countSince(phone, since);
-    if (issuedToday >= this.config.OTP_DAILY_CAP_PER_PHONE) {
+    const issuedToday = await this.repo.countSince(phone, since, undefined, channel);
+    const dailyCap =
+      channel === 'email'
+        ? (this.config.OTP_DAILY_CAP_PER_EMAIL ?? this.config.OTP_DAILY_CAP_PER_PHONE)
+        : this.config.OTP_DAILY_CAP_PER_PHONE;
+    if (issuedToday >= dailyCap) {
       this.logger.warn(
-        `OTP phone daily cap reached (${issuedToday}/${this.config.OTP_DAILY_CAP_PER_PHONE}) ` +
-          `for ${maskPhone(phone)} purpose=${input.purpose}`,
+        `OTP ${channel} daily cap reached (${issuedToday}/${dailyCap}) ` +
+          `for ${channel === 'email' ? maskEmail(phone) : maskPhone(phone)} purpose=${input.purpose}`,
       );
       throw Errors.rateLimited(secondsUntilLocalMidnight(new Date(), this.config.TZ));
     }
@@ -153,10 +193,10 @@ export class OtpService {
     }
 
     // 4. Account existence, and the decision not to send.
-    const account = await this.findAccount(phone);
+    const account = await this.findAccount(phone, channel);
     if (!this.shouldSend(input.purpose, account)) {
       this.logger.log(
-        `OTP suppressed for ${redact(phone)} purpose=${input.purpose} ` +
+        `OTP suppressed for ${redact(phone, channel)} purpose=${input.purpose} ` +
           `reason=${suppressionReason(input.purpose, account)}`,
       );
       // Same shape, same timing that a real send would not have — no row, no
@@ -168,9 +208,10 @@ export class OtpService {
 
     // 5. Generate and store.
     const code = this.generateCode();
-    const codeHash = this.hashCode(phone, input.purpose, code);
+    const codeHash = this.hashCode(phone, input.purpose, code, channel);
     const { id } = await this.repo.replaceActive({
-      phone,
+      ...(channel === 'email' ? { email: phone } : { phone }),
+      channel,
       purpose: input.purpose,
       codeHash,
       ttlSeconds: this.config.OTP_TTL_SECONDS,
@@ -183,17 +224,27 @@ export class OtpService {
     // 6. Send, outside the transaction. A delivery failure must not roll back
     //    the row insert — the row is invalidated explicitly instead, so the
     //    state says "issued, not deliverable" rather than disappearing.
-    const outcome = await this.sms.sendOtp({
-      phone,
-      code,
-      purpose: input.purpose,
-      language: input.language,
-    });
+    const outcome =
+      channel === 'email'
+        ? this.mail
+          ? await this.mail.sendOtp({
+              email: phone,
+              code,
+              purpose: input.purpose,
+              language: input.language,
+            })
+          : { sent: false as const, reason: 'provider' as const }
+        : await this.sms.sendOtp({
+            phone,
+            code,
+            purpose: input.purpose,
+            language: input.language,
+          });
 
     if (!outcome.sent) {
       await this.repo.invalidate(id);
       this.logger.error(
-        `OTP ${id} invalidated: ${outcome.reason === 'budget' ? 'SMS budget' : 'provider'} failure`,
+        `OTP ${id} invalidated: ${'reason' in outcome && outcome.reason === 'budget' ? 'SMS budget' : 'provider'} failure`,
       );
     }
 
@@ -209,7 +260,12 @@ export class OtpService {
    * committed on its own — see `takeAttempt`.
    */
   async verify(input: OtpVerifyInput): Promise<{ ok: true }> {
-    const phone = normalizeNepaliPhone(input.phone);
+    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
+    if (!this.channelEnabled(channel)) throw Errors.otpInvalid();
+    const phone =
+      channel === 'email'
+        ? normalizeEmail(input.email ?? '')
+        : normalizeNepaliPhone(input.phone ?? '');
     if (phone === null) {
       // Same code as a wrong digit: an unparseable number must not be a more
       // informative answer than a wrong guess.
@@ -218,7 +274,7 @@ export class OtpService {
 
     // Per-phone verify limiter, through the limiter's namespace. Cheap defence
     // in front of the database, and the spec's 10-per-15-minutes rule.
-    const decision = await this.limiter.hit(`otp:verify:${phone}`, {
+    const decision = await this.limiter.hit(`otp:verify:${channel}:${phone}`, {
       limit: 10,
       windowSeconds: 15 * 60,
       // Credential guessing: fail closed, like TOTP/password limits.
@@ -229,7 +285,8 @@ export class OtpService {
     }
 
     const row = await this.repo.takeAttempt({
-      phone,
+      ...(channel === 'email' ? { email: phone } : { phone }),
+      channel,
       purpose: input.purpose,
       maxAttempts: this.config.OTP_MAX_VERIFY_ATTEMPTS,
     });
@@ -240,9 +297,11 @@ export class OtpService {
       throw Errors.otpInvalid();
     }
 
-    const expected = this.hashCode(phone, input.purpose, input.code);
+    const expected = this.hashCode(phone, input.purpose, input.code, channel);
     if (!timingSafeEqualHex(row.code_hash, expected)) {
-      this.logger.log(`OTP mismatch for ${redact(phone)} purpose=${input.purpose} id=${row.id}`);
+      this.logger.log(
+        `OTP mismatch for ${redact(phone, channel)} purpose=${input.purpose} id=${row.id}`,
+      );
       throw Errors.otpInvalid();
     }
 
@@ -259,7 +318,7 @@ export class OtpService {
     // already consumed, so a cache failure here must not turn a correct
     // verification into a 500 with the code burned (T11.02).
     try {
-      await this.cache.del(`${COOLDOWN_PREFIX}${input.purpose}:${phone}`);
+      await this.cache.del(`${COOLDOWN_PREFIX}${channel}:${input.purpose}:${phone}`);
     } catch (error) {
       this.logger.warn(`Could not clear OTP cooldown: ${(error as Error).message}`);
     }
@@ -282,12 +341,20 @@ export class OtpService {
   }
 
   /** `HMAC(HMAC_KEY, phone|purpose|code)`, as the spec specifies. */
-  private hashCode(phone: string, purpose: OtpPurpose, code: string): string {
+  private hashCode(
+    phone: string,
+    purpose: OtpPurpose,
+    code: string,
+    channel: OtpChannel = 'sms',
+  ): string {
     // `requireSecret`, not the raw getter: HMAC_KEY is optional in the schema so
     // the API can boot before auth is configured, but this feature cannot run
     // without it. The error names the variable instead of hashing with
     // `undefined`, which would silently produce a predictable hash.
-    return hmacSha256Hex(this.config.requireSecret('HMAC_KEY'), `${phone}|${purpose}|${code}`);
+    return hmacSha256Hex(
+      this.config.requireSecret('HMAC_KEY'),
+      channel === 'email' ? `email|${phone}|${purpose}|${code}` : `${phone}|${purpose}|${code}`,
+    );
   }
 
   /**
@@ -309,13 +376,15 @@ export class OtpService {
   }
 
   /** Looks up an account's status without loading anything else about it. */
-  private async findAccount(phone: string): Promise<{ status: string } | null> {
+  private async findAccount(
+    identifier: string,
+    channel: OtpChannel = 'sms',
+  ): Promise<{ status: string } | null> {
     const row = await this.db.queryOne<{ status: string }>(
-      `SELECT status
-         FROM users
-        WHERE phone = $1
-          AND deleted_at IS NULL`,
-      [phone],
+      channel === 'email'
+        ? `SELECT status FROM users WHERE email = $1 AND deleted_at IS NULL`
+        : `SELECT status FROM users WHERE phone = $1 AND deleted_at IS NULL`,
+      [identifier],
     );
     return row ? { status: row.status } : null;
   }
@@ -350,8 +419,8 @@ function suppressionReason(purpose: OtpPurpose, account: { status: string } | nu
 }
 
 /** Masks a phone number for a log line. */
-function redact(phone: string): string {
-  return maskPhone(phone);
+function redact(identifier: string, channel: OtpChannel = 'sms'): string {
+  return channel === 'email' ? maskEmail(identifier) : maskPhone(identifier);
 }
 
 /** `YYYY-MM-DD` for `now` in `timeZone`. */

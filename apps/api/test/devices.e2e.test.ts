@@ -91,7 +91,15 @@ describeDb('device tokens (e2e)', () => {
     expect(requested.status).toBe(200);
     const verified = await http()
       .post(`${BASE}/auth/otp/verify`)
-      .send({ phone, purpose: 'signup', code: CODE, fullName: `Test ${role}`, role });
+      .send({
+        phone,
+        email: `user${phone.replace(/\D/g, '')}@example.com`,
+        channel: 'sms',
+        purpose: 'signup',
+        code: CODE,
+        fullName: `Test ${role}`,
+        role,
+      });
     expect(verified.status).toBe(200);
     const body = verified.body as AuthBody;
     createdUsers.push(body.user.id);
@@ -135,6 +143,7 @@ describeDb('device tokens (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes-long';

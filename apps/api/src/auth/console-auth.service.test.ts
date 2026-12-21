@@ -167,6 +167,9 @@ function build(
   const findAnyByPhone = vi.fn(async () =>
     options.anyUser === undefined ? user : options.anyUser,
   );
+  const findAnyByEmail = vi.fn(async () =>
+    options.anyUser === undefined ? user : options.anyUser,
+  );
   const insertStoreOwner = vi.fn(async (_client: TxClient, input: { id: string }) =>
     userRow({ id: input.id }),
   );
@@ -191,6 +194,7 @@ function build(
     findByEmail,
     findById,
     findAnyByPhone,
+    findAnyByEmail,
     insertStoreOwner,
     recordFailedLogin,
     resetFailedLogins,
@@ -446,6 +450,8 @@ describe('ConsoleAuthService.register', () => {
     const result = await fakes.service.register(input, CTX);
     expect(fakes.otpVerify).toHaveBeenCalledWith({
       phone: PHONE,
+      email: 'new@shop.example',
+      channel: 'email',
       purpose: 'signup',
       code: '123456',
     });
@@ -801,6 +807,8 @@ describe('ConsoleAuthService password reset and change', () => {
     await fakes.service.passwordReset(resetInput, CTX);
     expect(fakes.otpVerify).toHaveBeenCalledWith({
       phone: PHONE,
+      email: undefined,
+      channel: 'sms',
       purpose: 'reset_password',
       code: '123456',
     });

@@ -252,6 +252,7 @@ describeDb('order placement (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes-long';

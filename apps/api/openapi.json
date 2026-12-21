@@ -5693,8 +5693,22 @@
         "properties": {
           "phone": {
             "type": "string",
-            "description": "The console account’s phone, in any accepted spelling.",
+            "description": "The console account’s phone (sms channel).",
             "example": "+9779812345678"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "The console account’s email (email channel, the working one).",
+            "example": "owner@shop.example"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms"
+            ],
+            "description": "Channel the reset code was sent on. Defaults to email when email present."
           },
           "code": {
             "type": "string",
@@ -5707,12 +5721,11 @@
           }
         },
         "required": [
-          "phone",
           "code",
           "newPassword"
         ],
         "additionalProperties": false,
-        "description": "Reset a console password with an SMS code. Revokes every session; sign in again with the new password afterwards."
+        "description": "Reset a console password with an email or SMS code. Revokes every session; sign in again with the new password afterwards."
       },
       "ConsoleRegisterBody": {
         "type": "object",
@@ -5735,8 +5748,16 @@
           "email": {
             "type": "string",
             "maxLength": 254,
-            "description": "Optional login identifier. Stored unverified: nothing has proved ownership of the mailbox yet.",
+            "description": "Required login identifier, with phone. Verified when the signup code is sent by email (the working channel).",
             "example": "owner@shop.example"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms"
+            ],
+            "description": "Channel the signup code was sent on. Defaults to email."
           },
           "password": {
             "type": "string",
@@ -5748,6 +5769,7 @@
           "phone",
           "code",
           "fullName",
+          "email",
           "password"
         ],
         "additionalProperties": false,
@@ -11190,8 +11212,21 @@
         "properties": {
           "phone": {
             "type": "string",
-            "description": "Nepali mobile number. Domestic (`98…`, `098…`) and international (`+97798…`) spellings are accepted and normalized to E.164.",
+            "description": "Nepali mobile number. Required for channel=sms; registration requires it alongside email. Normalized to E.164.",
             "example": "+9779812345678"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address. Required for channel=email and at registration.",
+            "example": "user@example.com"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms"
+            ],
+            "description": "Verification channel. Email works now; sms is disabled until SMS_VERIFICATION_ENABLED=true with a live provider."
           },
           "purpose": {
             "type": "string",
@@ -11212,11 +11247,10 @@
           }
         },
         "required": [
-          "phone",
           "purpose"
         ],
         "additionalProperties": false,
-        "description": "Request a one-time code by SMS."
+        "description": "Request a one-time code by email or SMS."
       },
       "OtpRequestResponse": {
         "type": "object",
@@ -11245,8 +11279,21 @@
         "properties": {
           "phone": {
             "type": "string",
-            "description": "The phone the code was sent to, in any accepted spelling.",
+            "description": "Mobile number. Required at signup (with email) and for sms login.",
             "example": "+9779812345678"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address. Required at signup (with phone) and for email login.",
+            "example": "user@example.com"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms"
+            ],
+            "description": "Channel the code was sent on. Defaults to email when email is present."
           },
           "purpose": {
             "type": "string",
@@ -11289,7 +11336,6 @@
           }
         },
         "required": [
-          "phone",
           "purpose",
           "code"
         ],
@@ -20576,8 +20622,21 @@
         "properties": {
           "phone": {
             "type": "string",
-            "description": "The phone the code was sent to, in any accepted spelling.",
+            "description": "Mobile number. Required at signup (with email) and for sms login.",
             "example": "+9779812345678"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address. Required at signup (with phone) and for email login.",
+            "example": "user@example.com"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms"
+            ],
+            "description": "Channel the code was sent on."
           },
           "purpose": {
             "type": "string",
@@ -20607,7 +20666,6 @@
           }
         },
         "required": [
-          "phone",
           "purpose",
           "code"
         ],
@@ -20861,7 +20919,6 @@
                 "example": {
                   "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
                   "value": {
-                    "phone": "+9779812345678",
                     "purpose": "signup"
                   }
                 }
@@ -21006,7 +21063,6 @@
                 "example": {
                   "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
                   "value": {
-                    "phone": "+9779812345678",
                     "purpose": "signup",
                     "code": "EXAMPLE"
                   }
@@ -21676,6 +21732,7 @@
                     "phone": "+9779812345678",
                     "code": "EXAMPLE",
                     "fullName": "Example",
+                    "email": "owner@shop.example",
                     "password": "example-not-a-real-password"
                   }
                 }
@@ -23009,7 +23066,6 @@
                 "example": {
                   "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
                   "value": {
-                    "phone": "+9779812345678",
                     "code": "EXAMPLE",
                     "newPassword": "example-not-a-real-password"
                   }
@@ -23341,7 +23397,6 @@
                 "example": {
                   "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
                   "value": {
-                    "phone": "+9779812345678",
                     "purpose": "signup",
                     "code": "EXAMPLE"
                   }

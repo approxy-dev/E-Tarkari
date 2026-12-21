@@ -82,7 +82,15 @@ describeDb('mobile auth (e2e)', () => {
     expect(requested.status).toBe(200);
     const verified = await http()
       .post(`${BASE}/otp/verify`)
-      .send({ phone, purpose: 'signup', code: CODE, fullName: `Test ${role}`, role });
+      .send({
+        phone,
+        email: `user${phone.replace(/\D/g, '')}@example.com`,
+        channel: 'sms',
+        purpose: 'signup',
+        code: CODE,
+        fullName: `Test ${role}`,
+        role,
+      });
     expect(verified.status).toBe(200);
     const body = verified.body as AuthBody;
     createdUsers.push(body.user.id);
@@ -108,6 +116,7 @@ describeDb('mobile auth (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes';
@@ -204,7 +213,15 @@ describeDb('mobile auth (e2e)', () => {
 
     const refused = await http()
       .post(`${BASE}/otp/verify`)
-      .send({ phone, purpose: 'signup', code: CODE, fullName: 'Would Be Admin', role: 'admin' });
+      .send({
+        phone,
+        email: `user${phone.replace(/\D/g, '')}@example.com`,
+        channel: 'sms',
+        purpose: 'signup',
+        code: CODE,
+        fullName: 'Would Be Admin',
+        role: 'admin',
+      });
     expect(refused.status).toBe(422);
     expect(refused.body.code).toBe('VALIDATION_ERROR');
 
@@ -218,7 +235,15 @@ describeDb('mobile auth (e2e)', () => {
 
     const accepted = await http()
       .post(`${BASE}/otp/verify`)
-      .send({ phone, purpose: 'signup', code: CODE, fullName: 'Now A Customer', role: 'customer' });
+      .send({
+        phone,
+        email: `user${phone.replace(/\D/g, '')}@example.com`,
+        channel: 'sms',
+        purpose: 'signup',
+        code: CODE,
+        fullName: 'Now A Customer',
+        role: 'customer',
+      });
     expect(accepted.status).toBe(200);
     createdUsers.push((accepted.body as AuthBody).user.id);
   });

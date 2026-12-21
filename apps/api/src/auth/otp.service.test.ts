@@ -19,6 +19,8 @@ class FakeOtpRepository {
   rows: Array<{
     id: string;
     phone: string;
+    email?: string;
+    channel?: string;
     purpose: OtpPurpose;
     code_hash: string;
     attempts: number;
@@ -29,20 +31,30 @@ class FakeOtpRepository {
   private nextId = 1;
 
   async replaceActive(input: {
-    phone: string;
+    phone?: string;
+    email?: string;
+    channel?: string;
+    email?: string;
+    channel?: string;
     purpose: OtpPurpose;
     codeHash: string;
     ttlSeconds: number;
   }): Promise<{ id: string }> {
     for (const row of this.rows) {
-      if (row.phone === input.phone && row.purpose === input.purpose && !row.consumed_at) {
+      if (
+        (row.phone === input.phone || (input.email && row.email === input.email)) &&
+        row.purpose === input.purpose &&
+        !row.consumed_at
+      ) {
         row.consumed_at = new Date();
       }
     }
     const id = `otp-${this.nextId++}`;
     this.rows.push({
       id,
-      phone: input.phone,
+      phone: input.phone ?? '',
+      email: input.email,
+      channel: input.channel,
       purpose: input.purpose,
       code_hash: input.codeHash,
       attempts: 0,
@@ -54,14 +66,18 @@ class FakeOtpRepository {
   }
 
   async takeAttempt(input: {
-    phone: string;
+    phone?: string;
+    email?: string;
+    channel?: string;
+    email?: string;
+    channel?: string;
     purpose: OtpPurpose;
     maxAttempts: number;
   }): Promise<{ id: string; code_hash: string } | null> {
     const candidates = this.rows
       .filter(
         (r) =>
-          r.phone === input.phone &&
+          (r.phone === input.phone || (input.email && r.email === input.email)) &&
           r.purpose === input.purpose &&
           !r.consumed_at &&
           r.expires_at > new Date() &&
@@ -86,10 +102,16 @@ class FakeOtpRepository {
     if (row && !row.consumed_at) row.consumed_at = new Date();
   }
 
-  async countSince(phone: string, since: Date, purpose?: string): Promise<number> {
+  async countSince(
+    phone: string,
+    since: Date,
+    purpose?: string,
+    channel?: string,
+  ): Promise<number> {
     return this.rows.filter(
       (r) =>
-        r.phone === phone &&
+        (r.phone === phone || r.email === phone) &&
+        (channel === undefined || (r.channel ?? 'sms') === channel) &&
         r.created_at >= since &&
         (purpose === undefined || (r.purpose === purpose && !r.consumed_at)),
     ).length;
@@ -146,6 +168,7 @@ interface Harness {
   sms: FakeSms;
   cache: MemoryCacheStore;
   db: { account: { status: string } | null };
+  mail: { sent: Array<{ email: string; code: string }> };
 }
 
 function build(
@@ -164,6 +187,13 @@ function build(
     query: async () => [],
   } as unknown as DbService;
 
+  const mail = {
+    sent: [] as Array<{ email: string; code: string }>,
+    async sendOtp(input: { email: string; code: string }) {
+      this.sent.push(input);
+      return { sent: true as const };
+    },
+  };
   const service = new OtpService(
     repo as unknown as OtpRepository,
     dbStub,
@@ -171,9 +201,10 @@ function build(
     new RateLimiterService(cache),
     cache,
     config,
+    mail as never,
   );
 
-  return { service, repo, sms, cache, db };
+  return { service, repo, sms, cache, db, mail };
 }
 
 describe('OtpService.request', () => {
@@ -306,7 +337,7 @@ describe('OtpService.request', () => {
     // Drop the cooldown the way a clock would: cache entry gone
     // and the issued row older than the cooldown window (the DB
     // check is authoritative since fix 7).
-    await h.cache.del(`otp:cd:login:${PHONE}`);
+    await h.cache.del(`otp:cd:sms:login:${PHONE}`);
     for (const row of h.repo.rows) row.created_at = new Date(Date.now() - 61_000);
 
     await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
@@ -378,7 +409,7 @@ describe('OtpService.request', () => {
         ip: `10.0.0.${i}`,
         language: 'en',
       });
-      await tight.cache.del(`otp:cd:login:${PHONE}`);
+      await tight.cache.del(`otp:cd:sms:login:${PHONE}`);
       for (const row of tight.repo.rows) row.created_at = new Date(Date.now() - 61_000);
     }
 
@@ -590,7 +621,7 @@ describe('OtpService.verify', () => {
   it('clears the cooldown on success, so a new request is not blocked', async () => {
     await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
     await h.service.verify({ phone: PHONE, purpose: 'login', code: '123456' });
-    expect(await h.cache.get(`otp:cd:login:${PHONE}`)).toBeNull();
+    expect(await h.cache.get(`otp:cd:sms:login:${PHONE}`)).toBeNull();
   });
 });
 
@@ -652,5 +683,56 @@ describe('cooldown after successful verify (e2e regression)', () => {
     // check must agree (consumed rows do not count).
     await h.service.request({ phone: PHONE, purpose: 'login', ip: '1.2.3.4', language: 'en' });
     expect(h.sms.sent).toHaveLength(2);
+  });
+});
+
+describe('OtpService email channel', () => {
+  it('sends and verifies an email code for signup', async () => {
+    const h = build();
+    await h.service.request({
+      email: 'User@Example.com',
+      channel: 'email',
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(h.mail.sent).toHaveLength(1);
+    expect(h.mail.sent[0]?.email).toBe('user@example.com');
+    await expect(
+      h.service.verify({
+        email: 'user@example.com',
+        channel: 'email',
+        purpose: 'signup',
+        code: '123456',
+      }),
+    ).resolves.toEqual({ ok: true });
+  });
+
+  it('refuses SMS channel when SMS verification is disabled', async () => {
+    const h = build({ SMS_VERIFICATION_ENABLED: false, EMAIL_VERIFICATION_ENABLED: true });
+    await expect(
+      h.service.request({
+        phone: PHONE,
+        channel: 'sms',
+        purpose: 'login',
+        ip: '1.2.3.4',
+        language: 'en',
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(h.sms.sent).toHaveLength(0);
+  });
+
+  it('rejects a malformed email without sending', async () => {
+    const h = build();
+    await expect(
+      h.service.request({
+        email: 'nope',
+        channel: 'email',
+        purpose: 'login',
+        ip: '1.2.3.4',
+        language: 'en',
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(h.mail.sent).toHaveLength(0);
   });
 });

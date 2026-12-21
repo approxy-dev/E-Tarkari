@@ -107,6 +107,14 @@ export function guardRedirect(
 }
 
 /** Normalises a typed phone (Devanagari digits accepted) or returns null. */
+export type VerificationChannel = 'email' | 'sms';
+
+/** Normalises a typed email or returns null. */
+export function normalizeEmailInput(raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+}
+
 export function normalizePhoneInput(raw: string): string | null {
   return normalizeNepaliPhone(toAsciiDigits(raw).replace(/[\s-]/g, ''));
 }
@@ -188,6 +196,8 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
 export function fieldErrorKey(field: string, rule: string): string | null {
   if (rule === 'required') return 'validation.requiredField';
   if (field === 'phone') return 'validation.invalidPhone';
+  if (field === 'email') return 'validation.invalidEmail';
+  if (field === 'channel') return 'auth.mobileVerificationUnavailable';
   if (field === 'code') return 'validation.invalidOtp';
   if (field === 'fullName') return 'validation.tooShort';
   return null;

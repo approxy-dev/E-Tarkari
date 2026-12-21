@@ -225,6 +225,7 @@ describeDb('stock batches (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-jwt-access-secret-at-least-32-bytes';
     process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret-at-least-32-bytes';

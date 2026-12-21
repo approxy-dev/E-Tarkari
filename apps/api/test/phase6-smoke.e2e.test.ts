@@ -133,6 +133,8 @@ describeDb('phase 6 exit smoke (e2e)', () => {
     expect(requested.status, JSON.stringify(requested.body)).toBe(200);
     const verified = await call('post', `${BASE}/auth/otp/verify`).send({
       phone,
+      email: `user${phone.replace(/\D/g, '')}@example.com`,
+      channel: 'sms',
       purpose: 'signup',
       code: '123456',
       fullName,
@@ -187,6 +189,7 @@ describeDb('phase 6 exit smoke (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = '123456';
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes-long';

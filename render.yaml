@@ -127,8 +127,29 @@ services:
         sync: false
       - key: TOTP_ISSUER
         value: E-Tarkari
-      # Sparrow SMS: production refuses to boot without a real SMS
-      # provider. SMS_SENDER_ID is the NTA-approved sender (ETARKARI).
+      # Verification: email OTP works now (Gmail SMTP); mobile/SMS
+      # verification is disabled until Sparrow sender approval.
+      # Registration still requires BOTH email and mobile number.
+      # SMTP_PASS is the Gmail app password (never the account
+      # password) — enter it only in Render env / secure entry.
+      - key: EMAIL_VERIFICATION_ENABLED
+        value: "true"
+      - key: SMS_VERIFICATION_ENABLED
+        value: "false"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # Sparrow SMS (later): set SMS_VERIFICATION_ENABLED=true and
+      # these values to re-enable mobile verification.
       - key: SMS_PROVIDER
         value: sparrow
       - key: SMS_API_KEY

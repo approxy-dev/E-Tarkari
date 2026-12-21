@@ -74,10 +74,13 @@ export const ConsoleRegisterBodySchema = registry.register(
         description: 'The six-digit `signup` code from `POST /auth/otp/request`.',
       }),
       fullName: fullNameSchema.openapi({ description: 'The store owner’s name.' }),
-      email: emailSchema.optional().openapi({
+      email: emailSchema.openapi({
         description:
-          'Optional login identifier. Stored unverified: nothing has proved ' +
-          'ownership of the mailbox yet.',
+          'Required login identifier, with phone. Verified when the signup ' +
+          'code is sent by email (the working channel).',
+      }),
+      channel: z.enum(['email', 'sms']).optional().openapi({
+        description: 'Channel the signup code was sent on. Defaults to email.',
       }),
       password: newPasswordSchema,
     })
@@ -233,9 +236,15 @@ export const ConsolePasswordResetBodySchema = registry.register(
   'ConsolePasswordResetBody',
   z
     .object({
-      phone: phoneSchema.openapi({
-        description: 'The console account’s phone, in any accepted spelling.',
+      phone: phoneSchema.optional().openapi({
+        description: 'The console account’s phone (sms channel).',
         example: '+9779812345678',
+      }),
+      email: emailSchema.optional().openapi({
+        description: 'The console account’s email (email channel, the working one).',
+      }),
+      channel: z.enum(['email', 'sms']).optional().openapi({
+        description: 'Channel the reset code was sent on. Defaults to email when email present.',
       }),
       code: otpCodeSchema.openapi({
         description: 'The six-digit `reset_password` code from `POST /auth/otp/request`.',
@@ -243,10 +252,19 @@ export const ConsolePasswordResetBodySchema = registry.register(
       newPassword: newPasswordSchema,
     })
     .strict()
-    .superRefine((body, ctx) => checkPolicy(ctx, 'newPassword', body.newPassword, body.phone))
+    .superRefine((body, ctx) => {
+      const channel = body.channel ?? (body.email ? 'email' : 'sms');
+      if (channel === 'email' && body.email === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
+      }
+      if (channel === 'sms' && body.phone === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+      }
+      checkPolicy(ctx, 'newPassword', body.newPassword, body.phone);
+    })
     .openapi({
       description:
-        'Reset a console password with an SMS code. Revokes every session; ' +
+        'Reset a console password with an email or SMS code. Revokes every session; ' +
         'sign in again with the new password afterwards.',
       additionalProperties: false,
     }),

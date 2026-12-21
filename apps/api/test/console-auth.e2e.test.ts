@@ -136,6 +136,7 @@ describeDb('console auth (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-jwt-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret-at-least-32-bytes';
@@ -189,6 +190,7 @@ describeDb('console auth (e2e)', () => {
       code: CODE,
       fullName: 'New Owner',
       email,
+      channel: 'sms',
       password: PASSWORD,
     });
     expect(registered.status).toBe(200);
@@ -540,6 +542,7 @@ describeDb('console auth (e2e)', () => {
       code: CODE,
       fullName: 'Weak Password',
       email,
+      channel: 'sms',
       password: 'password123',
     });
     expect(weak.status).toBe(422);
@@ -550,6 +553,7 @@ describeDb('console auth (e2e)', () => {
       code: CODE,
       fullName: 'Strong Password',
       email,
+      channel: 'sms',
       password: PASSWORD,
     });
     expect(strong.status).toBe(200);
@@ -562,6 +566,7 @@ describeDb('console auth (e2e)', () => {
       code: CODE,
       fullName: 'Duplicate Email',
       email,
+      channel: 'sms',
       password: PASSWORD,
     });
     expect(duplicate.status).toBe(409);

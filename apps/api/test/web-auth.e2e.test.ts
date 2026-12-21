@@ -106,6 +106,8 @@ describeDb('customer web auth (e2e)', () => {
     await requestOtp(phone, 'signup', ip);
     const res = await post(`${BASE}/otp/verify`, ip).send({
       phone,
+      email: `user${phone.replace(/\D/g, '')}@example.com`,
+      channel: 'sms',
       purpose: 'signup',
       code: CODE,
       fullName: 'Web Customer',
@@ -123,6 +125,7 @@ describeDb('customer web auth (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes';
@@ -346,6 +349,8 @@ describeDb('customer web auth (e2e)', () => {
     await requestOtp(phone, 'signup', ip);
     const mobile = await post('/api/v1/auth/otp/verify', ip).send({
       phone,
+      email: `user${phone.replace(/\D/g, '')}@example.com`,
+      channel: 'sms',
       purpose: 'signup',
       code: CODE,
       fullName: 'Mobile Customer',

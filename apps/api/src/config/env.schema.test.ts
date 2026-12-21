@@ -30,6 +30,10 @@ const prodBase: NodeJS.ProcessEnv = {
   CONSOLE_ORIGINS: 'https://console.example.invalid',
   WEB_ORIGINS: 'https://shop.example.invalid',
   SMS_PROVIDER: 'sparrow',
+  SMS_VERIFICATION_ENABLED: 'true',
+  SMTP_USER: 'approxydev@gmail.com',
+  SMTP_PASS: 'example-app-password',
+  SMTP_FROM: 'E-Tarkari <approxydev@gmail.com>',
   // Sparrow boot-requires token + sender id (T11.05).
   SMS_API_KEY: 'example-sparrow-token',
   SMS_SENDER_ID: 'ETARKARI',
@@ -460,6 +464,7 @@ describe('validateEnv never prints a value', () => {
         HMAC_KEY: sentinels.HMAC,
         SMS_API_KEY: sentinels.SMS,
         SMS_PROVIDER: 'log',
+        SMS_VERIFICATION_ENABLED: 'true',
         SWAGGER_ENABLED: 'true',
       });
     } catch (error) {
@@ -698,6 +703,10 @@ describe('validateEnv payment providers (T5.03, live T11.05)', () => {
     expect(message).toContain('SMS_SENDER_ID');
     const env = validateEnv({
       SMS_PROVIDER: 'sparrow',
+      SMS_VERIFICATION_ENABLED: 'true',
+      SMTP_USER: 'approxydev@gmail.com',
+      SMTP_PASS: 'example-app-password',
+      SMTP_FROM: 'E-Tarkari <approxydev@gmail.com>',
       SMS_API_KEY: 'example-token',
       SMS_SENDER_ID: 'ETARKARI',
     });
@@ -759,5 +768,37 @@ describe('observability config (T11.07)', () => {
       ALERT_COOLDOWN_MINUTES: '15',
     });
     expect(env.ALERT_COOLDOWN_MINUTES).toBe(15);
+  });
+});
+
+describe('email-only verification boot', () => {
+  it('accepts production with email OTP and SMS disabled, no Sparrow', () => {
+    const env = validateEnv({
+      ...prodBase,
+      SMS_PROVIDER: 'log',
+      SMS_VERIFICATION_ENABLED: 'false',
+      EMAIL_VERIFICATION_ENABLED: 'true',
+      SMS_API_KEY: '',
+      SMS_SENDER_ID: '',
+    });
+    expect(env.EMAIL_VERIFICATION_ENABLED).toBe(true);
+    expect(env.SMS_VERIFICATION_ENABLED).toBe(false);
+    expect(env.SMTP_HOST).toBe('smtp.gmail.com');
+    expect(env.SMTP_PORT).toBe(587);
+  });
+
+  it('refuses production email verification without SMTP credentials', () => {
+    expect(() => validateEnv({ ...prodBase, SMTP_USER: '', SMTP_PASS: '', SMTP_FROM: '' })).toThrow(
+      /SMTP_USER/,
+    );
+  });
+
+  it('refuses both channels disabled', () => {
+    expect(() =>
+      validateEnv({
+        EMAIL_VERIFICATION_ENABLED: 'false',
+        SMS_VERIFICATION_ENABLED: 'false',
+      }),
+    ).toThrow(/verification channel/);
   });
 });

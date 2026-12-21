@@ -27,6 +27,9 @@ import { DbService, type Row } from '../db/db.service.js';
 
 export type { OtpPurpose };
 
+/** Delivery channel for a code: SMS to a phone, or email to an address. */
+export type OtpChannel = 'sms' | 'email';
+
 /**
  * A candidate row. `Row` is required: `DbService` constrains its generics to it.
  */
@@ -68,26 +71,37 @@ export class OtpRepository {
    * `otp_codes` table has no actor column. Passing null here is honest.
    */
   async replaceActive(input: {
-    phone: string;
+    phone?: string;
+    email?: string;
+    channel?: OtpChannel;
     purpose: OtpPurpose;
     codeHash: string;
     ttlSeconds: number;
   }): Promise<{ id: string }> {
+    const channel = input.channel ?? 'sms';
     return this.db.withTx(null, async (client) => {
       await client.query(
         `UPDATE otp_codes
             SET consumed_at = now()
-          WHERE phone = $1
+          WHERE channel = $1
             AND purpose = $2
-            AND consumed_at IS NULL`,
-        [input.phone, input.purpose],
+            AND consumed_at IS NULL
+            AND (($1 = 'sms' AND phone = $3) OR ($1 = 'email' AND email = $4))`,
+        [channel, input.purpose, input.phone ?? null, input.email ?? null],
       );
 
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO otp_codes (phone, purpose, code_hash, expires_at)
-         VALUES ($1, $2, $3, now() + make_interval(secs => $4))
+        `INSERT INTO otp_codes (phone, email, channel, purpose, code_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))
          RETURNING id`,
-        [input.phone, input.purpose, input.codeHash, input.ttlSeconds],
+        [
+          input.phone ?? null,
+          input.email ?? null,
+          channel,
+          input.purpose,
+          input.codeHash,
+          input.ttlSeconds,
+        ],
       );
 
       const row = rows[0];
@@ -117,24 +131,28 @@ export class OtpRepository {
    * attempt back.
    */
   async takeAttempt(input: {
-    phone: string;
+    phone?: string;
+    email?: string;
+    channel?: OtpChannel;
     purpose: OtpPurpose;
     maxAttempts: number;
   }): Promise<OtpRow | null> {
+    const channel = input.channel ?? 'sms';
     const rows = await this.db.query<OtpRow>(
       `UPDATE otp_codes
           SET attempts = attempts + 1
         WHERE id = (SELECT id
                       FROM otp_codes
-                     WHERE phone = $1
+                     WHERE channel = $1
                        AND purpose = $2
                        AND consumed_at IS NULL
                        AND expires_at > now()
                        AND attempts < $3
+                       AND (($1 = 'sms' AND phone = $4) OR ($1 = 'email' AND email = $5))
                      ORDER BY created_at DESC
                      LIMIT 1)
         RETURNING id, code_hash`,
-      [input.phone, input.purpose, input.maxAttempts],
+      [channel, input.purpose, input.maxAttempts, input.phone ?? null, input.email ?? null],
     );
 
     return rows[0] ?? null;
@@ -199,14 +217,20 @@ export class OtpRepository {
    * per-phone cap gets a database backstop because a phone number is the thing
    * an attacker targets.
    */
-  async countSince(phone: string, since: Date, purpose?: OtpPurpose): Promise<number> {
+  async countSince(
+    identifier: string,
+    since: Date,
+    purpose?: OtpPurpose,
+    channel: OtpChannel = 'sms',
+  ): Promise<number> {
     const rows = await this.db.query<CountRow>(
       `SELECT count(*)::text AS count
          FROM otp_codes
-        WHERE phone = $1
+        WHERE channel = $4
+          AND (($4 = 'sms' AND phone = $1) OR ($4 = 'email' AND email = $1))
           AND created_at >= $2
           AND ($3::text IS NULL OR (purpose = $3 AND consumed_at IS NULL))`,
-      [phone, since, purpose ?? null],
+      [identifier, since, purpose ?? null, channel],
     );
     return Number(rows[0]?.count ?? '0');
   }

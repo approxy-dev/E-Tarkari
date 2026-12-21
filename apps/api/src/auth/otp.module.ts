@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SmsModule } from '../sms/sms.module.js';
+import { MailModule } from '../mail/mail.module.js';
 import { OtpRepository } from './otp.repository.js';
 import { OtpService } from './otp.service.js';
 
@@ -27,7 +28,7 @@ import { OtpService } from './otp.service.js';
  * is not, and it is where `SmsService` comes from.
  */
 @Module({
-  imports: [SmsModule],
+  imports: [SmsModule, MailModule],
   providers: [OtpRepository, OtpService],
   exports: [OtpRepository, OtpService],
 })

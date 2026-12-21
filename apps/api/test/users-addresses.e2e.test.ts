@@ -89,7 +89,15 @@ describeDb('users and addresses (e2e)', () => {
     expect(requested.status).toBe(200);
     const verified = await http()
       .post(`${BASE}/auth/otp/verify`)
-      .send({ phone, purpose: 'signup', code: CODE, fullName: `Test ${role}`, role });
+      .send({
+        phone,
+        email: `user${phone.replace(/\D/g, '')}@example.com`,
+        channel: 'sms',
+        purpose: 'signup',
+        code: CODE,
+        fullName: `Test ${role}`,
+        role,
+      });
     expect(verified.status).toBe(200);
     const body = verified.body as AuthBody;
     createdUsers.push(body.user.id);
@@ -255,6 +263,7 @@ describeDb('users and addresses (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.DEV_FIXED_OTP = CODE;
     process.env.JWT_ACCESS_SECRET = 'test-access-secret-at-least-32-bytes-long';
     process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-at-least-32-bytes-long';
@@ -627,13 +636,17 @@ describeDb('users and addresses (e2e)', () => {
       .post(`${BASE}/auth/otp/request`)
       .send({ phone: customer.phone, purpose: 'signup' });
     expect(requested.status).toBe(200);
-    const verified = await http().post(`${BASE}/auth/otp/verify`).send({
-      phone: customer.phone,
-      purpose: 'signup',
-      code: CODE,
-      fullName: 'Returning Customer',
-      role: 'customer',
-    });
+    const verified = await http()
+      .post(`${BASE}/auth/otp/verify`)
+      .send({
+        phone: customer.phone,
+        email: `returning${customer.phone.replace(/\D/g, '')}@example.com`,
+        channel: 'sms',
+        purpose: 'signup',
+        code: CODE,
+        fullName: 'Returning Customer',
+        role: 'customer',
+      });
     expect(verified.status).toBe(200);
     expect(verified.body.user.id).not.toBe(customer.user.id);
     createdUsers.push(verified.body.user.id as string);

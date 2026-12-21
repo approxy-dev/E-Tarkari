@@ -107,7 +107,7 @@ record(
 );
 for (const name of [
   'REDIS_URL',
-  'SMS_PROVIDER',
+  'SMTP_USER',
   'PUSH_PROVIDER',
   'STORAGE_PROVIDER',
   'SWAGGER_ENABLED',

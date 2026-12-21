@@ -8,7 +8,12 @@ import { AppError, Errors } from '../common/errors/app-error.js';
 import { maskPhone } from '../common/logging/mask.js';
 import { DbService } from '../db/db.service.js';
 import { MobileAuthRepository, type MobileUserRow } from './mobile-auth.repository.js';
-import { OtpService, type OtpRequestResult } from './otp.service.js';
+import {
+  normalizeEmail,
+  OtpService,
+  type OtpChannel,
+  type OtpRequestResult,
+} from './otp.service.js';
 import { SessionService, type TokenPair } from './session.service.js';
 
 /**
@@ -58,13 +63,17 @@ import { SessionService, type TokenPair } from './session.service.js';
  */
 
 export interface MobileOtpRequestInput {
-  phone: string;
+  phone?: string;
+  email?: string;
+  channel?: OtpChannel;
   purpose: 'signup' | 'login' | 'reset_password';
   language?: 'en' | 'ne';
 }
 
 export interface MobileOtpVerifyInput {
-  phone: string;
+  phone?: string;
+  email?: string;
+  channel?: OtpChannel;
   purpose: 'signup' | 'login';
   code: string;
   fullName?: string;
@@ -143,6 +152,8 @@ export class MobileAuthService {
   requestOtp(input: MobileOtpRequestInput, context: MobileAuthContext): Promise<OtpRequestResult> {
     return this.otp.request({
       phone: input.phone,
+      email: input.email,
+      channel: input.channel,
       purpose: input.purpose,
       ip: context.ip,
       language: input.language ?? 'ne',
@@ -168,13 +179,19 @@ export class MobileAuthService {
     // Consumes the code on success, spends an attempt on failure. The phone
     // arrives normalized from the schema; `OtpService` normalizes again, so
     // an internal caller passing a domestic spelling still works.
-    await this.otp.verify({ phone: input.phone, purpose: input.purpose, code: input.code });
+    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
+    await this.otp.verify({
+      phone: input.phone,
+      email: input.email,
+      channel,
+      purpose: input.purpose,
+      code: input.code,
+    });
 
-    const phone = this.normalizedPhone(input.phone);
     const user =
       input.purpose === 'signup'
-        ? await this.signupOrLogin(input, phone, context, surface)
-        : await this.login(phone, context, surface);
+        ? await this.signupOrLogin(input, channel, context, surface)
+        : await this.loginByIdentifier(input, channel, context, surface);
 
     const pair = await this.sessions.issue(user.id, {
       client: surface.client,
@@ -273,6 +290,14 @@ export class MobileAuthService {
 
     if (purpose === 'signup') {
       const fields: Array<{ field: string; rule: string }> = [];
+      // Registration requires BOTH email and mobile, whichever
+      // channel proves possession now.
+      if (!input.phone || normalizeNepaliPhone(input.phone) === null) {
+        fields.push({ field: 'phone', rule: input.phone ? 'phone_invalid' : 'required' });
+      }
+      if (!input.email || normalizeEmail(input.email) === null) {
+        fields.push({ field: 'email', rule: input.email ? 'email_invalid' : 'required' });
+      }
       const fullName = input.fullName?.trim() ?? '';
       if (fullName.length < 2 || fullName.length > 100) {
         fields.push({
@@ -291,9 +316,18 @@ export class MobileAuthService {
       return;
     }
 
-    const fields = (['fullName', 'role', 'preferredLanguage'] as const)
+    const fields: Array<{ field: string; rule: string }> = (
+      ['fullName', 'role', 'preferredLanguage'] as const
+    )
       .filter((field) => input[field] !== undefined)
       .map((field) => ({ field, rule: 'not_allowed' }));
+    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
+    if (channel === 'email' && (!input.email || normalizeEmail(input.email) === null)) {
+      fields.push({ field: 'email', rule: input.email ? 'email_invalid' : 'required' });
+    }
+    if (channel === 'sms' && (!input.phone || normalizeNepaliPhone(input.phone) === null)) {
+      fields.push({ field: 'phone', rule: input.phone ? 'phone_invalid' : 'required' });
+    }
     if (fields.length > 0) throw Errors.validation(fields);
   }
 
@@ -321,10 +355,12 @@ export class MobileAuthService {
    */
   private async signupOrLogin(
     input: MobileOtpVerifyInput,
-    phone: string,
+    channel: OtpChannel,
     context: MobileAuthContext,
     surface: OtpAuthSurface,
   ): Promise<MobileUserRow> {
+    const phone = this.normalizedPhone(input.phone as string);
+    const email = normalizeEmail(input.email as string) as string;
     const id = randomUUID();
     // Shape was asserted before the OTP was spent, so these are present.
     const fullName = (input.fullName as string).trim();
@@ -336,6 +372,8 @@ export class MobileAuthService {
         const user = await this.repo.insertUser(client, {
           id,
           phone,
+          email,
+          verifiedChannel: channel,
           fullName,
           role,
           preferredLanguage,
@@ -345,18 +383,38 @@ export class MobileAuthService {
           action: AUDIT_ACTIONS.login,
           entityType: 'user',
           entityId: user.id,
-          data: { method: 'otp', purpose: 'signup', role: user.role, client: surface.client },
+          data: {
+            method: 'otp',
+            channel,
+            purpose: 'signup',
+            role: user.role,
+            client: surface.client,
+          },
           ip: context.ip,
         });
         return user;
       });
     } catch (error) {
-      if (!(error instanceof AppError) || error.code !== 'PHONE_TAKEN') throw error;
+      if (
+        !(error instanceof AppError) ||
+        (error.code !== 'PHONE_TAKEN' && error.code !== 'EMAIL_TAKEN')
+      ) {
+        throw error;
+      }
       // The account appeared between the OTP request and this verify. The
-      // caller proved possession of the phone, so this is a login — with the
-      // existing account's role, not the requested one.
+      // caller proved possession of the verified identifier, so this is a
+      // login — with the existing account's role, not the requested one.
+      // Only log in when the raced account matches BOTH identifiers;
+      // otherwise the other identifier belongs to someone else.
+      const existing =
+        channel === 'email'
+          ? await this.repo.findByEmail(email)
+          : await this.repo.findByPhone(phone);
+      if (!existing || existing.phone !== phone || existing.email?.toLowerCase() !== email) {
+        throw error;
+      }
       this.logger.log(`Signup for ${maskPhone(phone)} raced an existing account; logging in`);
-      return this.login(phone, context, surface);
+      return this.login(existing, channel, context, surface);
     }
   }
 
@@ -374,13 +432,26 @@ export class MobileAuthService {
    * Rider KYC is deliberately not consulted: a rider must be able to sign
    * in to submit KYC in the first place.
    */
-  private async login(
-    phone: string,
+  private async loginByIdentifier(
+    input: MobileOtpVerifyInput,
+    channel: OtpChannel,
     context: MobileAuthContext,
     surface: OtpAuthSurface,
   ): Promise<MobileUserRow> {
-    const user = await this.repo.findByPhone(phone);
+    const user =
+      channel === 'email'
+        ? await this.repo.findByEmail(normalizeEmail(input.email as string) as string)
+        : await this.repo.findByPhone(this.normalizedPhone(input.phone as string));
     if (user === null) throw Errors.otpInvalid();
+    return this.login(user, channel, context, surface);
+  }
+
+  private async login(
+    user: MobileUserRow,
+    channel: OtpChannel,
+    context: MobileAuthContext,
+    surface: OtpAuthSurface,
+  ): Promise<MobileUserRow> {
     // The OTP was proved, so a refusal on account state is attributable and
     // audited `auth.login_blocked` (T2.18) — the mobile mirror of the
     // console login's blocked rows. The answer to the caller does not
@@ -410,7 +481,7 @@ export class MobileAuthService {
         action: AUDIT_ACTIONS.login,
         entityType: 'user',
         entityId: user.id,
-        data: { method: 'otp', purpose: 'login', role: user.role, client: surface.client },
+        data: { method: 'otp', channel, purpose: 'login', role: user.role, client: surface.client },
         ip: context.ip,
       });
     });

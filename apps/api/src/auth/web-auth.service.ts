@@ -58,6 +58,8 @@ export class WebAuthService {
     const result = await this.otpAuth.verifyOtp(
       {
         phone: body.phone,
+        email: body.email,
+        channel: body.channel,
         purpose: body.purpose,
         code: body.code,
         fullName: body.fullName,

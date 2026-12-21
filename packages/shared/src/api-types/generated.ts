@@ -2909,34 +2909,46 @@ export interface components {
       newPassword: string;
     };
     /**
-     * Reset a console password with an SMS code. Revokes every session; sign in again with the new password afterwards.
+     * Reset a console password with an email or SMS code. Revokes every session; sign in again with the new password afterwards.
      */
     ConsolePasswordResetBody: {
+      /**
+       * Channel the reset code was sent on. Defaults to email when email present.
+       */
+      channel?: "email" | "sms";
       /**
        * The six-digit `reset_password` code from `POST /auth/otp/request`.
        */
       code: string;
       /**
+       * The console account’s email (email channel, the working one).
+       */
+      email?: string;
+      /**
        * The new password. Policy: 10–128 characters, not a common password, not containing the account phone number, no long repeated or sequential runs. Failures are 422 with one rule per problem.
        */
       newPassword: string;
       /**
-       * The console account’s phone, in any accepted spelling.
+       * The console account’s phone (sms channel).
        */
-      phone: string;
+      phone?: string;
     };
     /**
      * Register a store owner with a verified phone and a password.
      */
     ConsoleRegisterBody: {
       /**
+       * Channel the signup code was sent on. Defaults to email.
+       */
+      channel?: "email" | "sms";
+      /**
        * The six-digit `signup` code from `POST /auth/otp/request`.
        */
       code: string;
       /**
-       * Optional login identifier. Stored unverified: nothing has proved ownership of the mailbox yet.
+       * Required login identifier, with phone. Verified when the signup code is sent by email (the working channel).
        */
-      email?: string;
+      email: string;
       /**
        * The store owner’s name.
        */
@@ -5262,17 +5274,25 @@ export interface components {
       nextCursor: string | null;
     };
     /**
-     * Request a one-time code by SMS.
+     * Request a one-time code by email or SMS.
      */
     OtpRequestBody: {
+      /**
+       * Verification channel. Email works now; sms is disabled until SMS_VERIFICATION_ENABLED=true with a live provider.
+       */
+      channel?: "email" | "sms";
+      /**
+       * Email address. Required for channel=email and at registration.
+       */
+      email?: string;
       /**
        * Language for the SMS. Defaults to Nepali (`ne`).
        */
       language?: "en" | "ne";
       /**
-       * Nepali mobile number. Domestic (`98…`, `098…`) and international (`+97798…`) spellings are accepted and normalized to E.164.
+       * Nepali mobile number. Required for channel=sms; registration requires it alongside email. Normalized to E.164.
        */
-      phone: string;
+      phone?: string;
       /**
        * Why the code is being issued. `change_phone` is not public: it is issued to an authenticated user from the profile flow.
        */
@@ -5293,6 +5313,10 @@ export interface components {
      */
     OtpVerifyBody: {
       /**
+       * Channel the code was sent on. Defaults to email when email is present.
+       */
+      channel?: "email" | "sms";
+      /**
        * The six-digit code from the SMS.
        */
       code: string;
@@ -5301,13 +5325,17 @@ export interface components {
        */
       deviceInfo?: string;
       /**
+       * Email address. Required at signup (with phone) and for email login.
+       */
+      email?: string;
+      /**
        * Required for `signup`; rejected for `login`.
        */
       fullName?: string;
       /**
-       * The phone the code was sent to, in any accepted spelling.
+       * Mobile number. Required at signup (with email) and for sms login.
        */
-      phone: string;
+      phone?: string;
       /**
        * Signup only. Defaults to Nepali (`ne`), the database default.
        */
@@ -9276,17 +9304,25 @@ export interface components {
      */
     WebOtpVerifyBody: {
       /**
+       * Channel the code was sent on.
+       */
+      channel?: "email" | "sms";
+      /**
        * The six-digit code from the SMS.
        */
       code: string;
+      /**
+       * Email address. Required at signup (with phone) and for email login.
+       */
+      email?: string;
       /**
        * Required for `signup`; rejected for `login`.
        */
       fullName?: string;
       /**
-       * The phone the code was sent to, in any accepted spelling.
+       * Mobile number. Required at signup (with email) and for sms login.
        */
-      phone: string;
+      phone?: string;
       /**
        * Signup only. Defaults to Nepali (`ne`), the database default.
        */

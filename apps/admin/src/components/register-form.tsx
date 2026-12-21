@@ -7,6 +7,7 @@ import { getApiClient } from '../lib/api';
 import {
   fieldErrorKey,
   normalizeCodeInput,
+  normalizeEmailInput,
   normalizePhoneInput,
   type ConsoleUser,
 } from '../lib/auth';
@@ -58,17 +59,23 @@ export function RegisterForm() {
   const sendCode = async (event?: FormEvent) => {
     event?.preventDefault();
     const normalized = normalizePhoneInput(phone);
+    const normalizedEmail = normalizeEmailInput(email);
     if (normalized === null) {
       setError(t('validation.invalidPhone'));
+      return;
+    }
+    if (normalizedEmail === null) {
+      setError(t('validation.invalidEmail'));
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const result = await getApiClient().operations.requestOtp({
-        body: { phone: normalized, purpose: 'signup' },
+        body: { email: normalizedEmail, channel: 'email', purpose: 'signup' },
       });
       setPhone(normalized);
+      setEmail(normalizedEmail);
       setResendIn(result.resendAfterSeconds);
       setStep('details');
     } catch (caught) {
@@ -84,7 +91,7 @@ export function RegisterForm() {
     const normalizedCode = normalizeCodeInput(code);
     const errors: Record<string, string> = {};
     if (fullName.trim().length < 2) errors.fullName = t('console.validation.nameTooShort');
-    if (email.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (normalizeEmailInput(email) === null) {
       errors.email = t('console.validation.emailInvalid');
     }
     if (password.length < 10) errors.password = t('console.validation.passwordTooShort');
@@ -102,9 +109,10 @@ export function RegisterForm() {
       const session = await getApiClient().operations.registerStoreOwner({
         body: {
           phone: normalizedPhone,
+          email: normalizeEmailInput(email) as string,
+          channel: 'email',
           code: normalizedCode,
           fullName: fullName.trim(),
-          ...(email.trim() === '' ? {} : { email: email.trim() }),
           password,
         },
       });
@@ -155,13 +163,28 @@ export function RegisterForm() {
                 className={inputClassName}
               />
             </Field>
+            <Field id="register-email-first" label={t('auth.email')}>
+              <input
+                id="register-email-first"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder={t('auth.emailPlaceholder')}
+                className={inputClassName}
+              />
+            </Field>
+            <p className="text-sm text-ink-muted">{t('auth.bothRequired')}</p>
+            <p role="note" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {t('auth.mobileVerificationUnavailable')}
+            </p>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.sendingCode' : 'console.auth.sendCode')}
             </button>
           </form>
         ) : step === 'details' ? (
           <form className="space-y-4" onSubmit={(event) => void submitDetails(event)} noValidate>
-            <p className="text-sm text-ink-muted">{t('console.auth.codeSent', { phone })}</p>
+            <p className="text-sm text-ink-muted">{t('web.auth.codeSentToEmail', { email })}</p>
             <Field
               id="register-name"
               label={t('console.auth.fullName')}
@@ -176,11 +199,7 @@ export function RegisterForm() {
                 className={inputClassName}
               />
             </Field>
-            <Field
-              id="register-email"
-              label={t('console.auth.emailOptional')}
-              error={fieldErrors.email}
-            >
+            <Field id="register-email" label={t('auth.email')} error={fieldErrors.email}>
               <input
                 id="register-email"
                 type="email"

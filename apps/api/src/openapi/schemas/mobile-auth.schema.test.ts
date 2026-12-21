@@ -60,6 +60,8 @@ describe('OtpRequestBodySchema', () => {
 describe('OtpVerifyBodySchema', () => {
   const signup = {
     phone: PHONE,
+    email: 'user@example.com',
+    channel: 'email',
     purpose: 'signup',
     code: '123456',
     fullName: '  New Customer ',

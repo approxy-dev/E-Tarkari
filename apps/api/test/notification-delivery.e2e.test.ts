@@ -151,6 +151,7 @@ describeDb('notification delivery + inbox (e2e)', () => {
     process.env.NODE_ENV = 'test';
     process.env.DATABASE_URL = testDatabaseUrl;
     process.env.SMS_PROVIDER = 'log';
+    process.env.SMS_VERIFICATION_ENABLED = 'true';
     process.env.PUSH_PROVIDER = 'log';
     process.env.RUN_JOBS = 'false';
     process.env.DEV_FIXED_OTP = '123456';

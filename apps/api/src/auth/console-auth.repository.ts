@@ -110,6 +110,13 @@ export class ConsoleAuthRepository {
     );
   }
 
+  async findAnyByEmail(email: string): Promise<ConsoleUserRow | null> {
+    return this.db.queryOne<ConsoleUserRow>(
+      `SELECT ${USER_COLUMNS} FROM users WHERE email = $1 AND deleted_at IS NULL`,
+      [email],
+    );
+  }
+
   /**
    * Inserts a self-registered store owner.
    *
@@ -125,7 +132,8 @@ export class ConsoleAuthRepository {
     input: {
       id: string;
       phone: string;
-      email: string | null;
+      email: string;
+      verifiedChannel?: 'email' | 'sms';
       fullName: string;
       passwordHash: string;
     },
@@ -133,11 +141,21 @@ export class ConsoleAuthRepository {
     const { rows } = await client.query<ConsoleUserRow>(
       `INSERT INTO users
               (id, phone, email, password_hash, full_name, role, status,
-               preferred_language, phone_verified_at, last_login_at,
-               failed_login_count)
-       VALUES ($1, $2, $3, $4, $5, 'store_owner', 'active', 'ne', now(), now(), 0)
+               preferred_language, phone_verified_at, email_verified_at,
+               last_login_at, failed_login_count)
+       VALUES ($1, $2, $3, $4, $5, 'store_owner', 'active', 'ne',
+               CASE WHEN $6 = 'sms' THEN now() END,
+               CASE WHEN $6 = 'email' THEN now() END,
+               now(), 0)
        RETURNING ${USER_COLUMNS}`,
-      [input.id, input.phone, input.email, input.passwordHash, input.fullName],
+      [
+        input.id,
+        input.phone,
+        input.email,
+        input.passwordHash,
+        input.fullName,
+        input.verifiedChannel ?? 'email',
+      ],
     );
     const row = rows[0];
     if (!row) throw new Error('INSERT into users returned no row');

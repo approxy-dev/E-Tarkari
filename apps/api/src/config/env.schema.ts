@@ -218,6 +218,21 @@ export const envSchema = z
     /** Global daily send cap, all phones. Warns at 80 %, stops at 100 %. */
     SMS_DAILY_BUDGET: z.coerce.number().int().positive().default(500),
     /**
+     * Verification channels. Email OTP is the working channel while
+     * Sparrow sender-ID approval is pending; mobile OTP stays present
+     * but disabled until SMS_VERIFICATION_ENABLED=true with a live
+     * SMS provider. At least one channel must be enabled (below).
+     */
+    EMAIL_VERIFICATION_ENABLED: bool.default(true),
+    SMS_VERIFICATION_ENABLED: bool.default(false),
+    /** SMTP for email OTP. Gmail: smtp.gmail.com:587 STARTTLS + app password. */
+    SMTP_HOST: z.string().min(1).default('smtp.gmail.com'),
+    SMTP_PORT: port.default(587),
+    SMTP_SECURE: bool.default(false),
+    SMTP_USER: optionalNonEmpty,
+    SMTP_PASS: optionalNonEmpty,
+    SMTP_FROM: optionalNonEmpty,
+    /**
      * Timezone for the day boundaries the API computes itself: the SMS budget
      * counter, and later any daily report.
      *
@@ -239,6 +254,7 @@ export const envSchema = z
     /** The database CHECK allows at most 10; stop before incrementing past it. */
     OTP_MAX_VERIFY_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
     OTP_DAILY_CAP_PER_PHONE: z.coerce.number().int().positive().default(10),
+    OTP_DAILY_CAP_PER_EMAIL: z.coerce.number().int().positive().default(10),
     OTP_DAILY_CAP_PER_IP: z.coerce.number().int().positive().default(30),
 
     /** Console session cookies (admin/store). */
@@ -505,12 +521,32 @@ export const envSchema = z
           message: 'must never be set in production or staging',
         });
       }
-      if (value.SMS_PROVIDER === 'log') {
+      if (value.SMS_VERIFICATION_ENABLED && value.SMS_PROVIDER === 'log') {
         ctx.addIssue({
           code: 'custom',
           path: ['SMS_PROVIDER'],
-          message: 'log is not allowed in production or staging: OTPs would never be delivered',
+          message:
+            'log is not allowed in production or staging while SMS verification ' +
+            'is enabled: OTPs would never be delivered',
         });
+      }
+      if (!value.EMAIL_VERIFICATION_ENABLED && !value.SMS_VERIFICATION_ENABLED) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EMAIL_VERIFICATION_ENABLED'],
+          message: 'at least one verification channel must be enabled',
+        });
+      }
+      if (value.EMAIL_VERIFICATION_ENABLED) {
+        for (const key of ['SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'] as const) {
+          if (!value[key]) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [key],
+              message: 'is required when EMAIL_VERIFICATION_ENABLED=true in production or staging',
+            });
+          }
+        }
       }
       if (value.PUSH_PROVIDER === 'log') {
         ctx.addIssue({
@@ -625,6 +661,31 @@ export const envSchema = z
             path: ['ALERT_WEBHOOK_URL'],
             message: 'must be https (http is allowed only for a loopback bridge)',
           });
+        }
+      }
+    }
+
+    if (!value.EMAIL_VERIFICATION_ENABLED && !value.SMS_VERIFICATION_ENABLED) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SMS_VERIFICATION_ENABLED'],
+        message: 'at least one verification channel must be enabled',
+      });
+    }
+    // Partial SMTP config is a boot error everywhere: a half-set
+    // mailer would fail at the first email OTP instead of at boot.
+    {
+      const smtpKeys = ['SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'] as const;
+      const set = smtpKeys.filter((key) => value[key]);
+      if (set.length > 0 && set.length < smtpKeys.length) {
+        for (const key of smtpKeys) {
+          if (!value[key]) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [key],
+              message: 'is required when any SMTP_* credential is set',
+            });
+          }
         }
       }
     }

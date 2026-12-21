@@ -9,8 +9,10 @@ import {
   initialLoginFlow,
   loginFlowReducer,
   normalizeCodeInput,
+  normalizeEmailInput,
   normalizePhoneInput,
   type LoginMode,
+  type VerificationChannel,
 } from '../lib/auth';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { useI18n } from './i18n-provider';
@@ -38,6 +40,8 @@ export function LoginForm({ next }: { next: string }) {
   const router = useRouter();
   const [flow, dispatch] = useReducer(loginFlowReducer, initialLoginFlow);
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [channel, setChannel] = useState<VerificationChannel>('email');
   const [fullName, setFullName] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState<RenderedApiError | null>(null);
@@ -77,8 +81,19 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   async function requestCode(): Promise<void> {
-    const normalized = normalizePhoneInput(phone);
-    if (normalized === null) {
+    if (channel === 'sms') {
+      // Mobile verification is not working yet (Sparrow pending);
+      // the API refuses this channel too. Email is the working path.
+      localFieldError('channel', 'auth.mobileVerificationUnavailable');
+      return;
+    }
+    const normalizedEmail = normalizeEmailInput(email);
+    if (normalizedEmail === null) {
+      localFieldError('email', 'validation.invalidEmail');
+      return;
+    }
+    const normalizedPhone = normalizePhoneInput(phone);
+    if (flow.mode === 'signup' && normalizedPhone === null) {
       localFieldError('phone', 'validation.invalidPhone');
       return;
     }
@@ -91,7 +106,7 @@ export function LoginForm({ next }: { next: string }) {
     setFieldErrors({});
     try {
       const result = await getApiClient().operations.requestOtp({
-        body: { phone: normalized, purpose: flow.mode, language: locale },
+        body: { email: normalizedEmail, channel: 'email', purpose: flow.mode, language: locale },
       });
       setCode('');
       dispatch({ type: 'codeSent', resendAfterSeconds: result.resendAfterSeconds });
@@ -102,9 +117,15 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   async function verifyCode(): Promise<void> {
+    const normalizedEmail = normalizeEmailInput(email);
     const normalizedPhone = normalizePhoneInput(phone);
     const normalizedCode = normalizeCodeInput(code);
-    if (normalizedPhone === null) {
+    if (normalizedEmail === null) {
+      dispatch({ type: 'changePhone' });
+      localFieldError('email', 'validation.invalidEmail');
+      return;
+    }
+    if (flow.mode === 'signup' && normalizedPhone === null) {
       dispatch({ type: 'changePhone' });
       localFieldError('phone', 'validation.invalidPhone');
       return;
@@ -121,13 +142,20 @@ export function LoginForm({ next }: { next: string }) {
         body:
           flow.mode === 'signup'
             ? {
-                phone: normalizedPhone,
-                purpose: 'signup',
+                phone: normalizedPhone as string,
+                email: normalizedEmail,
+                channel: 'email' as const,
+                purpose: 'signup' as const,
                 code: normalizedCode,
                 fullName: fullName.trim(),
                 preferredLanguage: locale,
               }
-            : { phone: normalizedPhone, purpose: 'login', code: normalizedCode },
+            : {
+                email: normalizedEmail,
+                channel: 'email' as const,
+                purpose: 'login' as const,
+                code: normalizedCode,
+              },
       });
       signIn(session.user, session.expiresIn);
       router.replace(next);
@@ -192,6 +220,39 @@ export function LoginForm({ next }: { next: string }) {
             ))}
           </div>
 
+          <div role="group" aria-label={t('auth.verify')} className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { value: 'email', label: t('auth.verifyByEmail') },
+                { value: 'sms', label: t('auth.verifyByMobile') },
+              ] as Array<{ value: VerificationChannel; label: string }>
+            ).map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={channel === value}
+                onClick={() => {
+                  setError(null);
+                  setFieldErrors({});
+                  setChannel(value);
+                }}
+                className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                  channel === value
+                    ? 'border-brand-700 bg-brand-50 text-brand-900'
+                    : 'border-line bg-surface text-neutral-700 hover:bg-neutral-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {channel === 'sms' && (
+            <p role="note" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {t('auth.mobileVerificationUnavailable')}
+            </p>
+          )}
+          {fieldErrors.channel !== undefined && <p className={errorClass}>{fieldErrors.channel}</p>}
+
           {flow.mode === 'signup' && (
             <div>
               <label htmlFor="login-name" className={labelClass}>
@@ -214,30 +275,55 @@ export function LoginForm({ next }: { next: string }) {
             </div>
           )}
 
-          <div>
-            <label htmlFor="login-phone" className={labelClass}>
-              {t('auth.phone')}
-            </label>
-            <input
-              id="login-phone"
-              name="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder={t('auth.phonePlaceholder')}
-              aria-describedby="login-phone-hint"
-              aria-invalid={fieldErrors.phone !== undefined}
-              className={`${inputClass} mt-1`}
-            />
-            <p id="login-phone-hint" className="mt-1 text-sm text-ink-muted">
-              {t('web.auth.phoneHint')}
-            </p>
-            {fieldErrors.phone !== undefined && <p className={errorClass}>{fieldErrors.phone}</p>}
-          </div>
+          {(channel === 'email' || flow.mode === 'signup') && (
+            <div>
+              <label htmlFor="login-email" className={labelClass}>
+                {t('auth.email')}
+              </label>
+              <input
+                id="login-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder={t('auth.emailPlaceholder')}
+                aria-invalid={fieldErrors.email !== undefined}
+                className={`${inputClass} mt-1`}
+              />
+              {fieldErrors.email !== undefined && <p className={errorClass}>{fieldErrors.email}</p>}
+            </div>
+          )}
 
-          <button type="submit" disabled={flow.busy} className={primaryClass}>
+          {(flow.mode === 'signup' || channel === 'sms') && (
+            <div>
+              <label htmlFor="login-phone" className={labelClass}>
+                {t('auth.phone')}
+              </label>
+              <input
+                id="login-phone"
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder={t('auth.phonePlaceholder')}
+                aria-describedby="login-phone-hint"
+                aria-invalid={fieldErrors.phone !== undefined}
+                className={`${inputClass} mt-1`}
+              />
+              <p id="login-phone-hint" className="mt-1 text-sm text-ink-muted">
+                {t('web.auth.phoneHint')}
+              </p>
+              {fieldErrors.phone !== undefined && <p className={errorClass}>{fieldErrors.phone}</p>}
+            </div>
+          )}
+          {flow.mode === 'signup' && (
+            <p className="text-sm text-ink-muted">{t('auth.bothRequired')}</p>
+          )}
+
+          <button type="submit" disabled={flow.busy || channel === 'sms'} className={primaryClass}>
             {flow.busy ? t('web.auth.sending') : t('auth.sendOtp')}
           </button>
         </>
@@ -246,9 +332,7 @@ export function LoginForm({ next }: { next: string }) {
           <div>
             <h2 className="text-lg font-semibold text-neutral-900">{t('web.auth.codeTitle')}</h2>
             <p className="mt-1 text-sm text-neutral-600">
-              {t('web.auth.codeSentTo', {
-                phone: localizeDigits(normalizePhoneInput(phone) ?? phone, locale === 'ne'),
-              })}
+              {t('web.auth.codeSentToEmail', { email })}
             </p>
           </div>
 
@@ -298,7 +382,7 @@ export function LoginForm({ next }: { next: string }) {
               }}
               className="inline-flex min-h-11 items-center py-2 font-medium text-neutral-600 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
-              {t('web.auth.changePhone')}
+              {t('web.auth.changeIdentifier')}
             </button>
           </div>
         </>

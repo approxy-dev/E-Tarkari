@@ -131,7 +131,14 @@ export class ConsoleAuthService {
     input: ConsoleRegisterBody,
     context: ConsoleAuthContext,
   ): Promise<ConsoleSessionResult> {
-    await this.otp.verify({ phone: input.phone, purpose: 'signup', code: input.code });
+    const channel = input.channel ?? 'email';
+    await this.otp.verify({
+      phone: input.phone,
+      email: input.email,
+      channel,
+      purpose: 'signup',
+      code: input.code,
+    });
 
     const passwordHash = await this.passwords.hash(input.password);
     const id = randomUUID();
@@ -139,7 +146,8 @@ export class ConsoleAuthService {
       const row = await this.repo.insertStoreOwner(client, {
         id,
         phone: input.phone,
-        email: input.email ?? null,
+        email: input.email,
+        verifiedChannel: channel,
         fullName: input.fullName.trim(),
         passwordHash,
       });
@@ -602,10 +610,21 @@ export class ConsoleAuthService {
    * what a user does when they believe the password is compromised.
    */
   async passwordReset(input: ConsolePasswordResetBody, context: ConsoleAuthContext): Promise<void> {
-    await this.hitLimit(`password-reset:${input.phone}`, RATE_LIMITS.passwordReset);
-    await this.otp.verify({ phone: input.phone, purpose: 'reset_password', code: input.code });
+    const channel = input.channel ?? (input.email ? 'email' : 'sms');
+    const identifier = channel === 'email' ? (input.email as string) : (input.phone as string);
+    await this.hitLimit(`password-reset:${channel}:${identifier}`, RATE_LIMITS.passwordReset);
+    await this.otp.verify({
+      phone: input.phone,
+      email: input.email,
+      channel,
+      purpose: 'reset_password',
+      code: input.code,
+    });
 
-    const user = await this.repo.findAnyByPhone(input.phone);
+    const user =
+      channel === 'email'
+        ? await this.repo.findAnyByEmail(identifier)
+        : await this.repo.findAnyByPhone(identifier);
     if (
       user === null ||
       !isConsoleRole(user.role) ||

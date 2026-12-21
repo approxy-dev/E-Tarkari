@@ -125,6 +125,30 @@ export class AppConfig implements Env {
   get SMS_DAILY_BUDGET(): number {
     return this.env.SMS_DAILY_BUDGET;
   }
+  get EMAIL_VERIFICATION_ENABLED(): boolean {
+    return this.env.EMAIL_VERIFICATION_ENABLED;
+  }
+  get SMS_VERIFICATION_ENABLED(): boolean {
+    return this.env.SMS_VERIFICATION_ENABLED;
+  }
+  get SMTP_HOST(): string {
+    return this.env.SMTP_HOST;
+  }
+  get SMTP_PORT(): number {
+    return this.env.SMTP_PORT;
+  }
+  get SMTP_SECURE(): boolean {
+    return this.env.SMTP_SECURE;
+  }
+  get SMTP_USER(): string | undefined {
+    return this.env.SMTP_USER;
+  }
+  get SMTP_PASS(): string | undefined {
+    return this.env.SMTP_PASS;
+  }
+  get SMTP_FROM(): string | undefined {
+    return this.env.SMTP_FROM;
+  }
   get TZ(): string {
     return this.env.TZ;
   }
@@ -143,6 +167,9 @@ export class AppConfig implements Env {
   }
   get OTP_DAILY_CAP_PER_PHONE(): number {
     return this.env.OTP_DAILY_CAP_PER_PHONE;
+  }
+  get OTP_DAILY_CAP_PER_EMAIL(): number {
+    return this.env.OTP_DAILY_CAP_PER_EMAIL;
   }
   get OTP_DAILY_CAP_PER_IP(): number {
     return this.env.OTP_DAILY_CAP_PER_IP;
