@@ -24,7 +24,7 @@ export function AccountShell({
     <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
       <Link
         href={localePath(locale, '/account')}
-        className="text-sm font-medium text-brand-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="inline-flex min-h-11 items-center text-sm font-bold text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.account.backToAccount')}
       </Link>
@@ -38,7 +38,7 @@ export function AccountShell({
 }
 
 export const accountInputClass =
-  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-ink-muted';
-export const accountLabelClass = 'block text-sm font-medium text-ink';
+  'min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-ink-muted';
+export const accountLabelClass = 'block text-sm font-bold text-ink';
 export const accountErrorClass = 'mt-1 text-sm text-danger-700';
-export const accountCardClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5';
+export const accountCardClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6';

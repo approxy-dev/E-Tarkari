@@ -43,7 +43,7 @@ export function ProductCard({
   const [firstOffer, ...moreOffers] = product.offers;
 
   return (
-    <article className="flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-md">
+    <article className="flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-card-hover">
       <div className="relative overflow-hidden bg-brand-50">
         <Link
           href={href}
@@ -70,7 +70,7 @@ export function ProductCard({
           </span>
         </Link>
         {isFlashDeal ? (
-          <span className="absolute left-2 top-2 rounded-md bg-accent-700 px-2 py-0.5 text-xs font-bold text-white">
+          <span className="absolute left-2 top-2 rounded-md bg-accent-100 px-2 py-0.5 text-xs font-bold text-accent-800 ring-1 ring-accent-200">
             {t('web.nav.flashDeals')}
           </span>
         ) : product.isOrganic ? (

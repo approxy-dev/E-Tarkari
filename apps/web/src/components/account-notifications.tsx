@@ -194,7 +194,7 @@ export function AccountNotifications() {
               className={`rounded-full border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                 filter === candidate
                   ? 'border-brand-700 bg-brand-600 text-white'
-                  : 'border-line bg-surface text-ink hover:bg-neutral-100'
+                  : 'border-line bg-surface text-ink hover:bg-brand-50'
               }`}
             >
               {t(

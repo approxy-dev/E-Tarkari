@@ -32,7 +32,7 @@ export function QuantityStepper({
   const { locale, t } = useI18n();
   const state = stepperState(variant, quantity);
   const buttonClass =
-    'flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-lg font-semibold text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+    'flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-lg font-semibold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <div

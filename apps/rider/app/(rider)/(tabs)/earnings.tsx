@@ -1,6 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, CardTitle } from '../../../src/components/checkout-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import {
@@ -10,11 +10,7 @@ import {
   RiderPayoutForm,
   RiderPayoutHistory,
 } from '../../../src/components/rider-money-ui';
-import {
-  RiderCodLedgerCard,
-  RiderDashboardStats,
-} from '../../../src/components/rider-dashboard-ui';
-import { RiderProfileSummary } from '../../../src/components/rider-ui';
+import { RiderCodLedgerCard } from '../../../src/components/rider-dashboard-ui';
 import { PrimaryButton, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -117,10 +113,25 @@ export default function RiderEarningsScreen() {
         />
       }
     >
-      <Text style={styles.title} accessibilityRole="header">
-        {t('mobile.riderEarningsTitle')}
-      </Text>
-      <Text style={styles.subtitle}>{t('mobile.riderEarningsBody')}</Text>
+      <View style={styles.headerCard}>
+        <View style={styles.headerBody}>
+          <Text style={styles.title} accessibilityRole="header">
+            {t('mobile.riderEarningsTitle')}
+          </Text>
+          <Text style={styles.subtitle}>{t('mobile.riderEarningsBody')}</Text>
+        </View>
+        {profile !== null ? (
+          <View style={styles.onlinePill}>
+            <Text style={styles.onlinePillText}>
+              {profile.status === 'busy'
+                ? t('mobile.riderBusyDelivery')
+                : profile.status === 'online'
+                  ? t('rider.online')
+                  : t('rider.offline')}
+            </Text>
+          </View>
+        ) : null}
+      </View>
       <Notice notice={notice} />
 
       {profileState.status === 'loading' ? <LoadingState /> : null}
@@ -138,7 +149,6 @@ export default function RiderEarningsScreen() {
 
       {onboarded ? (
         <>
-          {profile !== null ? <RiderDashboardStats profile={profile} /> : null}
           <RiderCodLedgerCard />
           {balance.state.status === 'loading' ? <LoadingState /> : null}
           {balance.state.status === 'error' ? (
@@ -225,8 +235,6 @@ export default function RiderEarningsScreen() {
               />
             ) : null}
           </Card>
-
-          {profile !== null ? <RiderProfileSummary profile={profile} /> : null}
         </>
       ) : null}
     </ScrollView>
@@ -236,15 +244,39 @@ export default function RiderEarningsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
   body: {
-    padding: 20,
+    padding: 16,
     gap: 14,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
-  subtitle: { fontSize: 15, lineHeight: 21, color: theme.muted },
+  headerCard: {
+    backgroundColor: theme.deep,
+    borderRadius: 20,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerBody: { flex: 1, gap: 4 },
+  title: { fontSize: 22, fontWeight: '800', color: theme.onPrimary },
+  subtitle: { fontSize: 14, lineHeight: 20, color: theme.lime },
+  onlinePill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.lime,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  onlinePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: theme.lime,
+  },
   cardLine: { fontSize: 16, lineHeight: 23, color: theme.muted },
   pageError: { fontSize: 14, lineHeight: 20, color: theme.danger },
 });

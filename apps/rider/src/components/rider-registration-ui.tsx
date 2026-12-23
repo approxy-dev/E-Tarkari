@@ -25,7 +25,7 @@ import { theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, CheckRow, TextField } from './checkout-ui';
 import { Badge, Chip, ErrorState, LoadingState, Notice } from './discovery-ui';
 import { PinPicker } from './rider-ui';
-import { InfoBanner, PrimaryButton, SecondaryButton } from './ui';
+import { AccentButton, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
  * 3-step KYC registration (redesign Phase E, design r1) wired to
@@ -265,14 +265,38 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
         : t('mobile.riderStepDocuments');
   const missing = draft?.missingDocuments ?? [];
 
+  const stepTitles = [
+    t('mobile.riderStepPersonal'),
+    t('mobile.riderStepIdentity'),
+    t('mobile.riderStepDocuments'),
+  ];
   return (
     <Card>
+      <Text style={styles.wizardTitle} accessibilityRole="header">
+        {t('mobile.riderOnboardingTitle')}
+      </Text>
       <View style={styles.stepHeader}>
         <Text style={styles.stepCount}>{t('mobile.riderStepOf', { step, total: 3 })}</Text>
         <Badge label={stepTitle} tone="green" />
       </View>
-      <View style={styles.progressTrack}>
+      <View
+        style={styles.progressTrack}
+        accessibilityRole="progressbar"
+        accessibilityLabel={t('mobile.riderStepOf', { step, total: 3 })}
+        accessibilityValue={{ min: 0, max: 3, now: step }}
+      >
         <View style={[styles.progressFill, { width: `${(step / 3) * 100}%` }]} />
+      </View>
+      <View style={styles.stepLabels}>
+        {stepTitles.map((title, index) => (
+          <Text
+            key={title}
+            style={[styles.stepLabel, index + 1 === step && styles.stepLabelActive]}
+            numberOfLines={2}
+          >
+            {title}
+          </Text>
+        ))}
       </View>
       {status === 'rejected' ? (
         <InfoBanner
@@ -472,13 +496,13 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
           busy={busy}
         />
         {step < 3 ? (
-          <PrimaryButton
+          <AccentButton
             label={t('mobile.riderContinue')}
             onPress={() => void continueStep()}
             busy={busy}
           />
         ) : (
-          <PrimaryButton
+          <AccentButton
             label={
               status === 'rejected' ? t('mobile.riderResubmit') : t('mobile.riderSubmitApplication')
             }
@@ -506,21 +530,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  stepCount: { fontSize: 14, fontWeight: '800', color: theme.orangeText },
+  wizardTitle: { fontSize: 22, fontWeight: '800', color: theme.ink },
+  stepCount: { fontSize: 13, fontWeight: '800', letterSpacing: 0.6, color: theme.orangeText },
+  stepLabels: { flexDirection: 'row', gap: 8 },
+  stepLabel: { flex: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: theme.muted },
+  stepLabelActive: { color: theme.primary, fontWeight: '800' },
   progressTrack: {
     height: 8,
     borderRadius: 999,
     backgroundColor: theme.border,
     overflow: 'hidden',
   },
-  progressFill: { height: '100%', backgroundColor: theme.fresh, borderRadius: 999 },
-  label: { fontSize: 15, fontWeight: '700', color: theme.ink },
+  progressFill: { height: '100%', backgroundColor: theme.orange, borderRadius: 999 },
+  label: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
   line: { fontSize: 14, lineHeight: 20, color: theme.muted },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   docRow: {
     borderWidth: 1,
     borderColor: theme.border,
     borderRadius: 14,
+    backgroundColor: theme.cream,
     padding: 14,
     gap: 8,
   },

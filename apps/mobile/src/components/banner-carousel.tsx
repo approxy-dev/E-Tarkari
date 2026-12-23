@@ -185,7 +185,7 @@ export function BannerCarousel({
 const styles = StyleSheet.create({
   slide: {
     backgroundColor: theme.deep,
-    borderRadius: 16,
+    borderRadius: 20,
     overflow: 'hidden',
   },
   slideTitle: {

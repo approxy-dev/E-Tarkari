@@ -83,12 +83,12 @@ export function AccountHome() {
             <li key={card.href}>
               <Link
                 href={card.href}
-                className={`${accountCardClass} block h-full hover:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700`}
+                className={`${accountCardClass} block h-full hover:border-brand-200 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700`}
               >
-                <span className="flex items-center gap-2 text-lg font-semibold text-brand-900">
+                <span className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-ink">
                   {card.title}
                   {card.badge !== null ? (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white">
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200">
                       {card.badge}
                     </span>
                   ) : null}
@@ -109,7 +109,7 @@ export function AccountHome() {
           onClick={() => {
             void logout().then(() => router.push(localePath(locale, '/')));
           }}
-          className="rounded-lg border border-line bg-surface px-5 py-2.5 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          className="inline-flex min-h-11 items-center rounded-xl border border-line bg-surface px-5 py-2.5 font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
           {t('common.logout')}
         </button>

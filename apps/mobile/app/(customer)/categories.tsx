@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   rowPressed: { opacity: 0.85 },
-  image: { width: 52, height: 52, borderRadius: 26 },
+  image: { width: 56, height: 56, borderRadius: 14 },
   rowBody: { flex: 1, gap: 2 },
   name: { fontSize: 16, fontWeight: '700', color: theme.ink },
   meta: { fontSize: 13, color: theme.muted },

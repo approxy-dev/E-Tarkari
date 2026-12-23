@@ -19,7 +19,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
   return (
     <section
       role="alert"
-      className="mx-auto w-full max-w-xl rounded-[18px] border border-line bg-surface p-6 shadow-card"
+      className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card"
     >
       <Image
         src="/brand/logo-primary.png"
@@ -28,9 +28,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
         height={48}
         className="h-12 w-auto rounded-lg bg-white object-contain"
       />
-      <h1 className="mt-4 text-[26px] font-extrabold tracking-tight">
-        {t('console.boundary.title')}
-      </h1>
+      <h1 className="console-page-title mt-4">{t('console.boundary.title')}</h1>
       <p className="mt-2 max-w-prose text-sm text-ink-muted">{t('console.boundary.help')}</p>
       {digest ? (
         <p className="mt-2 text-xs text-ink-muted">
@@ -41,7 +39,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('common.retry')}
         </button>
@@ -56,7 +54,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
 export function ConsoleNotFoundPanel() {
   const { t } = useI18n();
   return (
-    <section className="mx-auto w-full max-w-xl rounded-[18px] border border-line bg-surface p-6 shadow-card">
+    <section className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card">
       <Image
         src="/brand/logo-primary.png"
         alt={t('console.brand.logoAlt')}
@@ -64,16 +62,14 @@ export function ConsoleNotFoundPanel() {
         height={48}
         className="h-12 w-auto rounded-lg bg-white object-contain"
       />
-      <h1 className="mt-4 text-[26px] font-extrabold tracking-tight">
-        {t('console.boundary.notFoundTitle')}
-      </h1>
+      <h1 className="console-page-title mt-4">{t('console.boundary.notFoundTitle')}</h1>
       <p className="mt-2 max-w-prose text-sm text-ink-muted">
         {t('console.boundary.notFoundHelp')}
       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Link
           href="/dashboard"
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>

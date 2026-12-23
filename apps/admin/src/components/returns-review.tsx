@@ -204,10 +204,7 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
       ) : (
         <ul className="space-y-2">
           {returns.map((item) => (
-            <li
-              key={item.id}
-              className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-            >
+            <li key={item.id} className="console-card p-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-bold">
                   {t('console.returns.orderNumber', { number: fmt.digits(item.orderNumber) })}
@@ -346,7 +343,7 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                               type="button"
                               disabled={busy}
                               onClick={() => setShowReject(true)}
-                              className="rounded-lg border border-danger-600/50 bg-white px-4 py-2 text-sm font-semibold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
+                              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
                             >
                               {t('console.returns.actions.reject')}
                             </button>
@@ -358,8 +355,8 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                               onClick={() => void act(action)}
                               className={
                                 action === 'reject'
-                                  ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-                                  : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+                                  ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
+                                  : 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
                               }
                             >
                               {action === 'reject'

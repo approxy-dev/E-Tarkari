@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   header: { gap: 10 },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
+  title: { fontSize: 26, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
   chipRow: { gap: 8, paddingRight: 8 },
   count: { fontSize: 14, color: theme.muted },
 });

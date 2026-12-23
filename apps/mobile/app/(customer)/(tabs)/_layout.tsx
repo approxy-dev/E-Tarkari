@@ -5,6 +5,7 @@ import { useCustomer } from '../../../src/lib/customer-provider';
 import {
   AccountIcon,
   CartIcon,
+  CategoriesIcon,
   HeartIcon,
   HomeIcon,
   OrdersIcon,
@@ -14,11 +15,13 @@ import { tabLabelFontSize } from '../../../src/lib/responsive';
 import { theme } from '../../../src/lib/theme';
 
 /**
- * Customer tabs: home, store search, favorites, cart, orders,
- * account (T10.03/T10.04). Icons are View-drawn (components/icons)
- * — no icon font, so they never render as tofu on device;
- * the cart line count badges the cart tab and the unread inbox
- * count badges the account tab (T10.05).
+ * Customer tabs (2026-12-23 sheet): Home / Categories / Cart /
+ * Orders / Account in the bottom bar, cart badge on Cart. Stores
+ * and favorites keep their routes (href: null) — reached from
+ * home's see-all and the account hub — so no navigation logic is
+ * lost. Icons are View-drawn (components/icons) — no icon font,
+ * so they never render as tofu on device; the unread inbox count
+ * badges the account tab (T10.05).
  */
 export default function CustomerTabsLayout() {
   const { t } = useApp();
@@ -39,35 +42,24 @@ export default function CustomerTabsLayout() {
         },
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 6), fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 5), fontWeight: '600' },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: t('common.appName'),
+          headerShown: false,
           tabBarLabel: t('web.nav.home'),
           tabBarIcon: ({ color, size }) => <HomeIcon color={color} size={size} />,
         }}
       />
       <Tabs.Screen
-        name="stores"
+        name="categories"
         options={{
-          title: t('web.nav.stores'),
-          tabBarIcon: ({ color, size }) => <StoreIcon color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="favorites"
-        options={{
-          title: t('web.account.favorites.title'),
-          tabBarIcon: ({ color, size, focused }) => (
-            <HeartIcon color={color} size={size} filled={focused} />
-          ),
-          tabBarLabelStyle: {
-            fontSize: Math.max(12, tabLabelFontSize(width, 6) - 1),
-            fontWeight: '600',
-          },
+          title: t('web.nav.categories'),
+          tabBarLabel: t('web.nav.categories'),
+          tabBarIcon: ({ color, size }) => <CategoriesIcon color={color} size={size} />,
         }}
       />
       <Tabs.Screen
@@ -102,6 +94,24 @@ export default function CustomerTabsLayout() {
                 : unreadCount
               : undefined,
           tabBarBadgeStyle: { backgroundColor: theme.orangeSoft, color: theme.orangeText },
+        }}
+      />
+      <Tabs.Screen
+        name="stores"
+        options={{
+          title: t('web.nav.stores'),
+          href: null,
+          tabBarIcon: ({ color, size }) => <StoreIcon color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="favorites"
+        options={{
+          title: t('web.account.favorites.title'),
+          href: null,
+          tabBarIcon: ({ color, size, focused }) => (
+            <HeartIcon color={color} size={size} filled={focused} />
+          ),
         }}
       />
     </Tabs>

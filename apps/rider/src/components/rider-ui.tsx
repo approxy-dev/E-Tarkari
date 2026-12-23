@@ -39,9 +39,9 @@ import {
 import { useRiderOps } from '../lib/rider-ops-provider';
 import { useRider } from '../lib/rider-provider';
 import { theme, TOUCH_TARGET } from '../lib/theme';
-import { Card, CardTitle, OptionRow, TextField } from './checkout-ui';
+import { Card, CardTitle, TextField } from './checkout-ui';
 import { Badge, Chip, Notice } from './discovery-ui';
-import { InfoBanner, PrimaryButton, SecondaryButton } from './ui';
+import { AccentButton, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
  * Rider building blocks (T10.06): the onboarding/edit form, the
@@ -350,14 +350,16 @@ export function RiderOnboardingForm({
         {t('mobile.riderVehicleTitle')}
       </Text>
       <Text style={styles.fieldLabel}>{t('mobile.riderVehicleTypeLabel')}</Text>
-      {RIDER_VEHICLE_TYPES.map((vehicleType) => (
-        <OptionRow
-          key={vehicleType}
-          label={t(`console.admin.kyc.vehicleType.${vehicleType}`)}
-          selected={values.vehicleType === vehicleType}
-          onPress={() => set({ vehicleType })}
-        />
-      ))}
+      <View style={styles.chipRow}>
+        {RIDER_VEHICLE_TYPES.map((vehicleType) => (
+          <Chip
+            key={vehicleType}
+            label={t(`console.admin.kyc.vehicleType.${vehicleType}`)}
+            selected={values.vehicleType === vehicleType}
+            onPress={() => set({ vehicleType })}
+          />
+        ))}
+      </View>
       <TextField
         label={t('mobile.riderVehicleNumberLabel')}
         value={values.vehicleNumber}
@@ -729,7 +731,7 @@ export function RiderProfileSummary({ profile }: { profile: RiderProfile }) {
 // ---- availability toggle ---------------------------------------------------------------------
 
 export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
-  const { t, locale } = useApp();
+  const { t, locale, user } = useApp();
   const { applyAvailabilityResult, locationProvider, refresh } = useRider();
   const { noteOnlinePin } = useRiderOps();
   const [busy, setBusy] = useState<'online' | 'offline' | null>(null);
@@ -845,19 +847,40 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
           : null
       : null;
 
+  const riderName = user?.fullName ?? t('mobile.riderAppName');
   return (
-    <Card>
-      <CardTitle title={t('mobile.riderOnlineTitle')} />
-      <Text style={styles.cardLine}>{t('mobile.riderOnlineBody')}</Text>
-      <Text style={styles.cardLine} accessibilityLiveRegion="polite">
-        {statusLine}
-      </Text>
-      {blockedLine !== null ? <Text style={styles.cardLine}>{blockedLine}</Text> : null}
+    <View style={styles.headerCard}>
+      <View style={styles.headerRow}>
+        <View style={styles.avatar} accessibilityElementsHidden>
+          <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
+            {riderName.slice(0, 1).toUpperCase()}
+          </Text>
+        </View>
+        <View style={styles.headerBody}>
+          <Text style={styles.headerName} accessibilityRole="header" numberOfLines={1}>
+            {riderName}
+          </Text>
+          <Text style={styles.headerStatus} accessibilityLiveRegion="polite">
+            {statusLine}
+          </Text>
+        </View>
+        <View style={[styles.onlinePill, isOnline && styles.onlinePillOn]}>
+          <Text style={[styles.onlinePillText, isOnline && styles.onlinePillTextOn]}>
+            {profile.status === 'busy'
+              ? t('mobile.riderBusyDelivery')
+              : isOnline
+                ? t('rider.online')
+                : t('rider.offline')}
+          </Text>
+        </View>
+      </View>
+      <Text style={styles.headerHint}>{t('mobile.riderOnlineBody')}</Text>
+      {blockedLine !== null ? <Text style={styles.headerHint}>{blockedLine}</Text> : null}
       <Notice notice={notice} />
 
       {profile.status !== 'busy' ? (
         <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>
+          <Text style={styles.switchLabelDark}>
             {isOnline ? t('rider.online') : t('rider.offline')}
           </Text>
           <Switch
@@ -874,7 +897,7 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
       ) : null}
 
       {action.kind === 'go-online' && !showManualPin ? (
-        <PrimaryButton
+        <AccentButton
           label={busy === 'online' ? t('mobile.riderGoingOnline') : t('rider.goOnline')}
           onPress={() => void requestOnline()}
           busy={busy === 'online'}
@@ -891,7 +914,7 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
       ) : null}
 
       {showManualPin && action.kind === 'go-online' ? (
-        <View style={styles.block}>
+        <View style={styles.pinCard}>
           <Text style={styles.sectionTitle} accessibilityRole="header">
             {t('mobile.riderOnlineLocationTitle')}
           </Text>
@@ -914,7 +937,7 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
           />
         </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
@@ -960,4 +983,47 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   switchLabel: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.ink },
+  headerCard: {
+    backgroundColor: theme.deep,
+    borderRadius: 20,
+    padding: 18,
+    gap: 12,
+  },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: theme.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 22, fontWeight: '800', color: theme.ink },
+  headerBody: { flex: 1, gap: 2 },
+  headerName: { fontSize: 19, fontWeight: '800', color: theme.onPrimary },
+  headerStatus: { fontSize: 14, lineHeight: 19, color: theme.lime },
+  headerHint: { fontSize: 14, lineHeight: 20, color: theme.onPrimary },
+  onlinePill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.lime,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  onlinePillOn: { backgroundColor: theme.fresh, borderColor: theme.fresh },
+  onlinePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: theme.lime,
+  },
+  onlinePillTextOn: { color: theme.onPrimary },
+  switchLabelDark: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.onPrimary },
+  pinCard: {
+    backgroundColor: theme.card,
+    borderRadius: 16,
+    padding: 16,
+    gap: 10,
+  },
 });

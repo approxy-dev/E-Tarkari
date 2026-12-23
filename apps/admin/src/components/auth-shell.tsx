@@ -16,11 +16,14 @@ import { useI18n } from './i18n-provider';
 import { LanguageSwitcher } from './language-switcher';
 
 /**
- * Auth page frame (T9.01): brand header with the primary lockup on a
- * white card over the cream background, language switcher, and the
- * form card. Shared by login / register / reset / enrollment so the
- * pre-session screens look like one product. The footer links the
- * web store's legal pages (T11.08) when NEXT_PUBLIC_WEB_URL is
+ * Auth page frame (T9.01, Boss sheet 2026-12-23): split screen —
+ * dark-green brand panel (logo, scope, who the console is for, the
+ * three console roles) beside the form card on cream, language
+ * switcher top-right of the form side. Shared by login / register /
+ * reset / enrollment so the pre-session screens look like one
+ * product. On small screens the brand panel compacts to a header
+ * band above the form; nothing overflows at 320px. The footer links
+ * the web store's legal pages (T11.08) when NEXT_PUBLIC_WEB_URL is
  * configured; unconfigured renders no footer links.
  */
 export function AuthShell({
@@ -38,42 +41,94 @@ export function AuthShell({
     url: legalUrl(document, locale),
   })).filter((link): link is { document: typeof link.document; url: string } => link.url !== null);
   return (
-    <div className="min-h-screen bg-gradient-to-b from-brand-900 via-brand-600 to-brand-50 px-4 py-8">
-      <div className="mx-auto flex w-full max-w-md flex-col">
-        <header className="mb-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-surface-muted lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <aside className="relative overflow-hidden bg-brand-900 px-5 py-6 text-white sm:px-8 lg:flex lg:min-h-screen lg:flex-col lg:px-10 lg:py-10">
+        {/* Contour rings echo the sheet's map lines; decoration only. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full border border-white/10"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-40 -left-24 h-[28rem] w-[28rem] rounded-full border border-white/10"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -left-8 h-72 w-72 rounded-full border border-white/10"
+        />
+        <header className="relative flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1">
             <Image
-              src="/brand/logo-primary.png"
+              src="/brand/logo-mark.png"
               alt={t('console.brand.logoAlt')}
-              width={168}
-              height={48}
+              width={256}
+              height={256}
               priority
-              className="h-12 w-auto rounded-xl bg-white object-contain p-1"
+              className="h-full w-full object-contain"
             />
-            <span className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-brand-900">
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-lg font-extrabold leading-tight">
+              {t('common.appName')}
+            </span>
+            <span className="block truncate text-xs font-semibold uppercase tracking-widest text-brand-200">
               {t('console.brand.console')}
             </span>
-          </div>
-          <LanguageSwitcher />
+          </span>
         </header>
-        <main className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-          <h1 className="text-[26px] font-extrabold tracking-tight">{title}</h1>
-          {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
-          <div className="mt-6">{children}</div>
-        </main>
-        {legalLinks.length > 0 ? (
-          <footer className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
-            {legalLinks.map((link) => (
-              <a
-                key={link.document}
-                href={link.url}
-                className="inline-flex min-h-11 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        <div className="relative mt-8 hidden max-w-md lg:mt-auto lg:block">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brand-200">
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-300" />
+            {t('console.shell.platformScope')}
+          </p>
+          <p className="mt-3 text-3xl font-extrabold leading-tight tracking-tight">
+            {t('console.auth.loginSubtitle')}
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-brand-100">
+            {t('console.dashboard.subtitleAdmin')}
+            {' · '}
+            {t('console.dashboard.subtitleStore')}
+          </p>
+          <ul className="mt-6 flex flex-wrap gap-2">
+            {(['admin', 'store_owner', 'store_staff'] as const).map((role) => (
+              <li
+                key={role}
+                className="rounded-full border border-white/25 px-3 py-1.5 text-xs font-bold text-brand-50"
               >
-                {t(`web.legal.${link.document}.title`)}
-              </a>
+                {t(`console.roles.${role}`)}
+              </li>
             ))}
-          </footer>
-        ) : null}
+          </ul>
+        </div>
+        <p className="relative mt-8 hidden text-xs leading-relaxed text-brand-200 lg:block">
+          {t('console.admin.common.auditNote')}
+        </p>
+      </aside>
+      <div className="flex min-w-0 flex-col px-4 py-6 sm:px-8 lg:min-h-screen lg:px-12 lg:py-8">
+        <div className="flex items-center justify-end">
+          <LanguageSwitcher />
+        </div>
+        <main className="mx-auto my-auto w-full max-w-md py-6">
+          <div className="console-card p-6 sm:p-8">
+            <p className="console-eyebrow">{t('console.brand.console')}</p>
+            <h1 className="console-page-title mt-1">{title}</h1>
+            {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
+            <div className="mt-6">{children}</div>
+          </div>
+          {legalLinks.length > 0 ? (
+            <footer className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
+              {legalLinks.map((link) => (
+                <a
+                  key={link.document}
+                  href={link.url}
+                  className="inline-flex min-h-11 items-center py-2 font-medium text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                >
+                  {t(`web.legal.${link.document}.title`)}
+                </a>
+              ))}
+            </footer>
+          ) : null}
+        </main>
       </div>
     </div>
   );
@@ -139,7 +194,10 @@ export function Field({
       : children;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-ink">
+      <label
+        htmlFor={id}
+        className="block text-xs font-bold uppercase tracking-wide text-ink-muted"
+      >
         {label}
       </label>
       {control}

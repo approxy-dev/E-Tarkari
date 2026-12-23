@@ -151,7 +151,7 @@ services:
       # Sparrow SMS (later): set SMS_VERIFICATION_ENABLED=true and
       # these values to re-enable mobile verification.
       - key: SMS_PROVIDER
-        value: sparrow
+        value: log
       - key: SMS_API_KEY
         sync: false
       - key: SMS_SENDER_ID

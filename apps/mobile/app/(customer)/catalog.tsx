@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 24, fontWeight: '800', color: theme.ink },
+  title: { fontSize: 24, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
   subtitle: { fontSize: 14, color: theme.muted },
   searchInput: {
     minHeight: TOUCH_TARGET + 4,
@@ -312,5 +312,12 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   gridItem: { width: '48%', flexGrow: 1 },
   count: { fontSize: 14, fontWeight: '600', color: theme.muted },
-  storeLine: { fontSize: 13, fontWeight: '700', color: theme.primary, marginBottom: 6 },
+  storeLine: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: theme.muted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 6,
+  },
 });

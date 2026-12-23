@@ -193,164 +193,166 @@ export default function LoginScreen() {
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <BrandHeader />
-          <Text style={styles.title} accessibilityRole="header">
-            {step === 'phone' ? t('web.auth.title') : t('web.auth.codeTitle')}
-          </Text>
-          <Text style={styles.subtitle}>
-            {step === 'phone' ? t('web.auth.subtitle') : t('web.auth.codeSentToEmail', { email })}
-          </Text>
+          <View style={styles.card}>
+            <Text style={styles.title} accessibilityRole="header">
+              {step === 'phone' ? t('web.auth.title') : t('web.auth.codeTitle')}
+            </Text>
+            <Text style={styles.subtitle}>
+              {step === 'phone' ? t('web.auth.subtitle') : t('web.auth.codeSentToEmail', { email })}
+            </Text>
 
-          {sessionExpiredNotice && step === 'phone' ? (
-            <ErrorBanner message={t('auth.sessionExpired')} />
-          ) : null}
-          {error !== null ? <ErrorBanner message={error} /> : null}
-          {showCodeHint && step === 'code' ? (
-            <Text style={styles.hint}>{t('mobile.codeHint')}</Text>
-          ) : null}
+            {sessionExpiredNotice && step === 'phone' ? (
+              <ErrorBanner message={t('auth.sessionExpired')} />
+            ) : null}
+            {error !== null ? <ErrorBanner message={error} /> : null}
+            {showCodeHint && step === 'code' ? (
+              <Text style={styles.hint}>{t('mobile.codeHint')}</Text>
+            ) : null}
 
-          {step === 'phone' ? (
-            <>
-              <View style={styles.modeRow}>
-                <ModeButton
-                  label={t('web.auth.modeLogin')}
-                  selected={mode === 'login'}
-                  onPress={() => setMode('login')}
-                />
-                <ModeButton
-                  label={t('web.auth.modeSignup')}
-                  selected={mode === 'signup'}
-                  onPress={() => setMode('signup')}
-                />
-              </View>
-
-              <View style={styles.modeRow}>
-                <ModeButton
-                  label={t('auth.verifyByEmail')}
-                  selected={channel === 'email'}
-                  onPress={() => setChannel('email')}
-                />
-                <ModeButton
-                  label={t('auth.verifyByMobile')}
-                  selected={channel === 'sms'}
-                  onPress={() => setChannel('sms')}
-                />
-              </View>
-              {channel === 'sms' ? (
-                <Text style={styles.hint}>{t('auth.mobileVerificationUnavailable')}</Text>
-              ) : null}
-
-              {mode === 'signup' ? (
-                <>
-                  <Text style={styles.label}>{t('web.auth.fullName')}</Text>
-                  <TextInput
-                    accessibilityLabel={t('web.auth.fullName')}
-                    autoComplete="name"
-                    maxLength={100}
-                    onBlur={() => setNameTouched(true)}
-                    onChangeText={setFullName}
-                    placeholder={t('web.auth.fullNamePlaceholder')}
-                    placeholderTextColor={theme.muted}
-                    style={styles.input}
-                    value={fullName}
+            {step === 'phone' ? (
+              <>
+                <View style={styles.modeRow}>
+                  <ModeButton
+                    label={t('auth.verifyByEmail')}
+                    selected={channel === 'email'}
+                    onPress={() => setChannel('email')}
                   />
-                  {nameError !== null ? <Text style={styles.fieldError}>{nameError}</Text> : null}
-                </>
-              ) : null}
+                  <ModeButton
+                    label={t('auth.verifyByMobile')}
+                    selected={channel === 'sms'}
+                    onPress={() => setChannel('sms')}
+                  />
+                </View>
+                <View style={styles.noticeBox} accessibilityRole="alert">
+                  <Text style={styles.noticeText}>{t('auth.mobileVerificationUnavailable')}</Text>
+                </View>
 
-              {channel === 'email' || mode === 'signup' ? (
-                <>
-                  <Text style={styles.label}>{t('auth.email')}</Text>
-                  <TextInput
-                    accessibilityLabel={t('auth.email')}
-                    autoComplete="email"
-                    inputMode="email"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    onChangeText={setEmail}
-                    placeholder={t('auth.emailPlaceholder')}
-                    placeholderTextColor={theme.muted}
-                    style={styles.input}
-                    value={email}
-                  />
-                  {email.length > 0 && !emailValid ? (
-                    <Text style={styles.hint}>{t('validation.invalidEmail')}</Text>
-                  ) : null}
-                </>
-              ) : null}
-              {mode === 'signup' ? <Text style={styles.hint}>{t('auth.bothRequired')}</Text> : null}
-              {mode === 'signup' || channel === 'sms' ? (
-                <>
-                  <Text style={styles.label}>{t('auth.phone')}</Text>
-                  <TextInput
-                    accessibilityLabel={t('auth.phone')}
-                    autoComplete="tel"
-                    inputMode="tel"
-                    keyboardType="phone-pad"
-                    onChangeText={setPhone}
-                    placeholder={t('auth.phonePlaceholder')}
-                    placeholderTextColor={theme.muted}
-                    style={styles.input}
-                    value={phone}
-                  />
-                  <Text style={styles.hint}>
-                    {phone.length > 0 && !phoneValid
-                      ? t('validation.invalidPhone')
-                      : t('web.auth.phoneHint')}
+                {mode === 'signup' ? (
+                  <>
+                    <Text style={styles.label}>{t('web.auth.fullName')}</Text>
+                    <TextInput
+                      accessibilityLabel={t('web.auth.fullName')}
+                      autoComplete="name"
+                      maxLength={100}
+                      onBlur={() => setNameTouched(true)}
+                      onChangeText={setFullName}
+                      placeholder={t('web.auth.fullNamePlaceholder')}
+                      placeholderTextColor={theme.muted}
+                      style={styles.input}
+                      value={fullName}
+                    />
+                    {nameError !== null ? <Text style={styles.fieldError}>{nameError}</Text> : null}
+                  </>
+                ) : null}
+
+                {channel === 'email' || mode === 'signup' ? (
+                  <>
+                    <Text style={styles.label}>{t('auth.email')}</Text>
+                    <TextInput
+                      accessibilityLabel={t('auth.email')}
+                      autoComplete="email"
+                      inputMode="email"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      onChangeText={setEmail}
+                      placeholder={t('auth.emailPlaceholder')}
+                      placeholderTextColor={theme.muted}
+                      style={styles.input}
+                      value={email}
+                    />
+                    {email.length > 0 && !emailValid ? (
+                      <Text style={styles.hint}>{t('validation.invalidEmail')}</Text>
+                    ) : null}
+                  </>
+                ) : null}
+                {mode === 'signup' ? (
+                  <Text style={styles.hint}>{t('auth.bothRequired')}</Text>
+                ) : null}
+                {mode === 'signup' || channel === 'sms' ? (
+                  <>
+                    <Text style={styles.label}>{t('auth.phone')}</Text>
+                    <TextInput
+                      accessibilityLabel={t('auth.phone')}
+                      autoComplete="tel"
+                      inputMode="tel"
+                      keyboardType="phone-pad"
+                      onChangeText={setPhone}
+                      placeholder={t('auth.phonePlaceholder')}
+                      placeholderTextColor={theme.muted}
+                      style={styles.input}
+                      value={phone}
+                    />
+                    <Text style={styles.hint}>
+                      {phone.length > 0 && !phoneValid
+                        ? t('validation.invalidPhone')
+                        : t('web.auth.phoneHint')}
+                    </Text>
+                  </>
+                ) : null}
+                <PrimaryButton
+                  label={busy ? t('web.auth.sending') : t('auth.sendOtp')}
+                  onPress={() => void sendCode()}
+                  disabled={!canSend}
+                  busy={busy}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    mode === 'login' ? t('web.auth.modeSignup') : t('web.auth.modeLogin')
+                  }
+                  onPress={() => setMode(mode === 'login' ? 'signup' : 'login')}
+                  style={styles.registerLink}
+                >
+                  <Text style={styles.registerLinkText}>
+                    {mode === 'login' ? t('web.auth.modeSignup') : t('web.auth.modeLogin')}
                   </Text>
-                </>
-              ) : null}
-              <PrimaryButton
-                label={busy ? t('web.auth.sending') : t('auth.sendOtp')}
-                onPress={() => void sendCode()}
-                disabled={!canSend}
-                busy={busy}
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.label}>{t('auth.otp')}</Text>
-              <TextInput
-                accessibilityLabel={t('auth.otp')}
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                keyboardType="number-pad"
-                maxLength={6}
-                maxFontSizeMultiplier={1.3}
-                onChangeText={(value) => setCode(sanitizeCodeInput(value))}
-                placeholder="••••••"
-                placeholderTextColor={theme.muted}
-                style={[styles.input, styles.codeInput]}
-                textContentType="oneTimeCode"
-                value={code}
-              />
-              <PrimaryButton
-                label={busy ? t('web.auth.verifying') : t('auth.verify')}
-                onPress={() => void verify()}
-                disabled={normalizedCode === null}
-                busy={busy}
-              />
-              <SecondaryButton
-                label={
-                  resendInSeconds > 0
-                    ? t('auth.resendIn', { seconds: resendInSeconds })
-                    : t('auth.resend')
-                }
-                onPress={() => void sendCode()}
-                disabled={resendInSeconds > 0 || busy}
-              />
-              <SecondaryButton
-                label={t('web.auth.changeIdentifier')}
-                onPress={() => {
-                  dispatch({ type: 'changePhone' });
-                  setCode('');
-                  setError(null);
-                  setShowCodeHint(false);
-                }}
-                disabled={busy}
-              />
-            </>
-          )}
-
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>{t('auth.otp')}</Text>
+                <TextInput
+                  accessibilityLabel={t('auth.otp')}
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  maxFontSizeMultiplier={1.3}
+                  onChangeText={(value) => setCode(sanitizeCodeInput(value))}
+                  placeholder="••••••"
+                  placeholderTextColor={theme.muted}
+                  style={[styles.input, styles.codeInput]}
+                  textContentType="oneTimeCode"
+                  value={code}
+                />
+                <PrimaryButton
+                  label={busy ? t('web.auth.verifying') : t('auth.verify')}
+                  onPress={() => void verify()}
+                  disabled={normalizedCode === null}
+                  busy={busy}
+                />
+                <SecondaryButton
+                  label={
+                    resendInSeconds > 0
+                      ? t('auth.resendIn', { seconds: resendInSeconds })
+                      : t('auth.resend')
+                  }
+                  onPress={() => void sendCode()}
+                  disabled={resendInSeconds > 0 || busy}
+                />
+                <SecondaryButton
+                  label={t('web.auth.changeIdentifier')}
+                  onPress={() => {
+                    dispatch({ type: 'changePhone' });
+                    setCode('');
+                    setError(null);
+                    setShowCodeHint(false);
+                  }}
+                  disabled={busy}
+                />
+              </>
+            )}
+          </View>
           <LanguageToggle />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -388,18 +390,46 @@ function ModeButton({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { gap: 14, paddingBottom: 24 },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
-  subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
-  label: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  content: { gap: 16, paddingBottom: 24 },
+  card: {
+    backgroundColor: theme.card,
+    borderColor: theme.border,
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 20,
+    gap: 14,
+  },
+  title: { fontSize: 24, fontWeight: '800', color: theme.ink },
+  subtitle: { fontSize: 15, lineHeight: 22, color: theme.muted },
+  label: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
+  noticeBox: {
+    backgroundColor: theme.orangeSoft,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  noticeText: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: theme.orangeText },
+  registerLink: {
+    minHeight: TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  registerLinkText: { fontSize: 15, fontWeight: '700', color: theme.primary },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   fieldError: { fontSize: 14, color: theme.danger },
   input: {
     minHeight: TOUCH_TARGET,
     borderWidth: 1.5,
     borderColor: theme.border,
-    borderRadius: 12,
-    backgroundColor: theme.card,
+    borderRadius: 14,
+    backgroundColor: theme.cream,
     color: theme.ink,
     fontSize: 17,
     paddingHorizontal: 14,
@@ -408,9 +438,10 @@ const styles = StyleSheet.create({
   modeRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   modeButton: {
     minHeight: TOUCH_TARGET,
+    flexGrow: 1,
     borderWidth: 1.5,
     borderColor: theme.border,
-    borderRadius: 12,
+    borderRadius: 999,
     backgroundColor: theme.card,
     justifyContent: 'center',
     paddingHorizontal: 14,

@@ -344,7 +344,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
     );
   }
 
-  const sectionClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5';
+  const sectionClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6';
   const headingClass = 'text-lg font-extrabold tracking-tight text-ink';
   const walletShort =
     quote?.total != null && walletBalance !== null
@@ -452,7 +452,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                         className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                           addressId === address.id
                             ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
-                            : 'border-line bg-surface hover:bg-neutral-100'
+                            : 'border-line bg-surface hover:bg-brand-50'
                         }`}
                       >
                         <input
@@ -678,7 +678,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                   : 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
                     (paymentMethod === 'cod'
                       ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
-                      : 'border-line hover:bg-neutral-100')
+                      : 'border-line hover:bg-brand-50')
               }`}
             >
               <input
@@ -705,7 +705,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
               className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                 paymentMethod === 'wallet'
                   ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
-                  : 'border-line hover:bg-neutral-100'
+                  : 'border-line hover:bg-brand-50'
               }`}
             >
               <input
@@ -749,7 +749,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                       ? 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
                         (paymentMethod === method
                           ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
-                          : 'border-line hover:bg-neutral-100')
+                          : 'border-line hover:bg-brand-50')
                       : 'cursor-not-allowed border-line opacity-60'
                   }`}
                 >
@@ -765,7 +765,14 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
                   />
                   <span>
-                    <span className="font-bold text-ink">{t(`order.${method}`)}</span>
+                    <span className="flex flex-wrap items-center gap-2 font-bold text-ink">
+                      {t(`order.${method}`)}
+                      {!enabled ? (
+                        <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold text-ink-muted">
+                          {t('web.checkout.comingSoon')}
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="block text-sm text-ink-muted">
                       {enabled
                         ? t('web.checkout.onlineHint', { method: t(`order.${method}`) })
@@ -857,9 +864,11 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     <dd>{formatCardMoney(quote.taxTotal, locale)}</dd>
                   </div>
                 ) : null}
-                <div className="flex justify-between border-t border-line pt-2 text-lg font-bold">
+                <div className="flex justify-between border-t border-line pt-3 text-lg font-extrabold">
                   <dt>{t('order.total')}</dt>
-                  <dd>{quote.total === null ? '—' : formatCardMoney(quote.total, locale)}</dd>
+                  <dd className="tabular-nums text-accent-700">
+                    {quote.total === null ? '—' : formatCardMoney(quote.total, locale)}
+                  </dd>
                 </div>
               </dl>
               <div className="mt-3 space-y-1 text-sm text-ink-muted">
@@ -932,7 +941,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
             disabled={placing || blockers.length > 0}
             aria-describedby={blockers.length > 0 ? 'checkout-blockers' : undefined}
             onClick={() => void place()}
-            className={`${primaryButtonClass} mt-5 w-full sm:w-auto`}
+            className={`${primaryButtonClass} mt-5 min-h-12 w-full text-[15px]`}
           >
             {placing
               ? t('web.checkout.placing')

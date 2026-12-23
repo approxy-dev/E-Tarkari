@@ -110,16 +110,14 @@ export function Notifications() {
   const role: ConsoleRole = user.role;
   if (!allowed) {
     return (
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.shell.forbiddenTitle')}
-        </h1>
+      <section className="console-card p-6">
+        <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -286,7 +284,7 @@ export function Notifications() {
                         <Link
                           href={href}
                           aria-label={`${t('console.notifications.open')}: ${title}`}
-                          className="inline-flex min-h-11 items-center rounded-lg border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                          className="inline-flex min-h-11 items-center rounded-xl border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                         >
                           {t('console.notifications.open')}
                         </Link>

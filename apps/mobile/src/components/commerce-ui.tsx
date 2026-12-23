@@ -17,8 +17,8 @@ import {
   type FlashDeal,
 } from '../lib/redesign';
 import { theme, TOUCH_TARGET } from '../lib/theme';
+import { ActivityIndicator } from 'react-native';
 import { Badge, RemoteImage } from './discovery-ui';
-import { PrimaryButton } from './ui';
 
 /**
  * Daraz-style commerce building blocks (redesign Phase E, designs
@@ -54,6 +54,42 @@ function useAddToCart(onNotice: (message: string, isError: boolean) => void) {
     }
   };
   return { add, addingId };
+}
+
+/** Compact sheet-style add button; full label stays in a11y. */
+function CompactAddButton({
+  name,
+  busy,
+  disabled = false,
+  onPress,
+}: {
+  name: string;
+  busy: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useApp();
+  const label = busy ? t('web.catalog.adding') : t('web.catalog.addToCart');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${name}`}
+      accessibilityState={{ disabled: disabled || busy, busy }}
+      disabled={disabled || busy}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.addButton,
+        (disabled || busy) && styles.addButtonDisabled,
+        pressed && !disabled && !busy && styles.addButtonPressed,
+      ]}
+    >
+      {busy ? (
+        <ActivityIndicator color={theme.onPrimary} />
+      ) : (
+        <Text style={styles.addButtonText}>{t('common.add')}</Text>
+      )}
+    </Pressable>
+  );
 }
 
 export function FeedProductCard({
@@ -102,10 +138,8 @@ export function FeedProductCard({
         </View>
       </Pressable>
       <View style={styles.cardFooter}>
-        <PrimaryButton
-          label={
-            addingId === product.variantId ? t('web.catalog.adding') : t('web.catalog.addToCart')
-          }
+        <CompactAddButton
+          name={name}
           onPress={() => void add({ storeId: product.storeId, variantId: product.variantId, name })}
           busy={addingId === product.variantId}
         />
@@ -163,8 +197,8 @@ export function FlashDealCard({
         </View>
       </Pressable>
       <View style={styles.cardFooter}>
-        <PrimaryButton
-          label={addingId === deal.variantId ? t('web.catalog.adding') : t('web.catalog.addToCart')}
+        <CompactAddButton
+          name={name}
           onPress={() => void add({ storeId: deal.storeId, variantId: deal.variantId, name })}
           busy={addingId === deal.variantId}
           disabled={deal.stockRemaining !== null && deal.stockRemaining <= 0}
@@ -277,7 +311,19 @@ const styles = StyleSheet.create({
   cardName: { fontSize: 15, fontWeight: '700', color: theme.ink, minHeight: 36 },
   cardMeta: { fontSize: 12.5, color: theme.muted },
   stockLeft: { fontSize: 12.5, fontWeight: '700', color: theme.orangeText },
-  cardFooter: { padding: 12, paddingTop: 0 },
+  cardFooter: { padding: 12, paddingTop: 0, alignItems: 'flex-end' },
+  addButton: {
+    minHeight: TOUCH_TARGET,
+    minWidth: 84,
+    borderRadius: 12,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  addButtonPressed: { backgroundColor: theme.deep },
+  addButtonDisabled: { opacity: 0.5 },
+  addButtonText: { color: theme.onPrimary, fontSize: 15, fontWeight: '800' },
   skeletonWrap: { gap: 12 },
   skeletonRow: { flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
   freeWrap: { gap: 8 },

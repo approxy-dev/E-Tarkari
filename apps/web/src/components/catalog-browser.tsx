@@ -152,9 +152,7 @@ export function CatalogBrowser({
         <label htmlFor="catalog-max-price" className="text-base font-extrabold text-ink">
           {t('web.catalog.priceTitle')}
         </label>
-        <p className="mt-1 text-sm text-ink-muted">
-          {formatCardMoney('20.00', locale)}
-          {' – '}
+        <p className="mt-1 text-sm font-semibold text-ink">
           {formatCardMoney(`${maxPriceRs}.00`, locale)}
         </p>
         <input
@@ -169,7 +167,7 @@ export function CatalogBrowser({
             setMaxPriceRs(value);
             update({ maxPricePaisa: value >= MAX_PRICE_RS ? null : BigInt(value) * 100n });
           }}
-          className="mt-1 h-11 w-full accent-[#1E9E4A]"
+          className="mt-1 h-11 w-full accent-[#0B5D2E]"
         />
       </div>
 
@@ -255,12 +253,12 @@ export function CatalogBrowser({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-      <aside className="hidden h-fit rounded-2xl border border-line bg-surface p-4 shadow-card lg:block">
+      <aside className="sticky top-40 hidden h-fit rounded-2xl border border-line bg-surface p-5 shadow-card lg:block">
         {filterPanel}
       </aside>
 
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5">
           <div className="min-w-0">
             <h1 className="text-[22px] font-extrabold tracking-tight text-ink sm:text-2xl">
               {initial.query.trim() !== ''
@@ -269,10 +267,9 @@ export function CatalogBrowser({
             </h1>
             <p className="mt-0.5 text-sm text-ink-muted">
               {filtered.length === 1
-                ? t('web.catalog.subtitleOne', { area: t('web.location.areas.thamel') })
-                : t('web.catalog.subtitle', {
+                ? t('web.catalog.resultsCountOne')
+                : t('web.catalog.resultsCount', {
                     count: localizeDigits(String(filtered.length), locale === 'ne'),
-                    area: t('web.location.areas.thamel'),
                   })}
             </p>
           </div>

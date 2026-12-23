@@ -119,6 +119,7 @@ export function AdminReports() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.platform')}
         title={t('console.platform.reports.title')}
         subtitle={t('console.platform.reports.subtitle')}
       />
@@ -133,7 +134,7 @@ export function AdminReports() {
             onClick={() => setTab(candidate)}
             className={
               tab === candidate
-                ? 'rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700'
+                ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700'
                 : secondaryButtonClassName
             }
           >
@@ -164,7 +165,7 @@ export function AdminReports() {
           </Field>
           <button
             type="submit"
-            className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.platform.reports.apply')}
           </button>
@@ -238,10 +239,7 @@ function ReportCard({
   children: ReactNode;
 }) {
   return (
-    <section
-      aria-label={title}
-      className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
-    >
+    <section aria-label={title} className="console-card p-5">
       <h2 className="text-base font-bold">{title}</h2>
       {help !== undefined ? (
         <p className="mt-1 max-w-prose text-sm text-ink-muted">{help}</p>

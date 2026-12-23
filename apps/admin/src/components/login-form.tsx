@@ -46,6 +46,7 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<RenderedApiError | string | null>(null);
   const [next, setNext] = useState('/dashboard');
@@ -158,6 +159,30 @@ export function LoginForm() {
         ) : null}
         {wrongRole ? <ErrorBanner error={t('console.auth.wrongRole')} /> : null}
         <ErrorBanner error={error} />
+        <ol
+          className="flex items-center gap-2 text-xs font-bold"
+          aria-label={t('console.auth.loginTitle')}
+        >
+          <li
+            aria-current={step.kind === 'credentials' ? 'step' : undefined}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 ${
+              step.kind === 'credentials' ? 'bg-brand-900 text-white' : 'bg-brand-50 text-brand-800'
+            }`}
+          >
+            <span aria-hidden="true">{1}</span>
+            {t('console.auth.signIn')}
+          </li>
+          <li aria-hidden="true" className="h-px flex-1 bg-line" />
+          <li
+            aria-current={step.kind === 'totp' ? 'step' : undefined}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 ${
+              step.kind === 'totp' ? 'bg-brand-900 text-white' : 'bg-surface-muted text-ink-muted'
+            }`}
+          >
+            <span aria-hidden="true">{2}</span>
+            {t('console.auth.verify')}
+          </li>
+        </ol>
         {step.kind === 'credentials' ? (
           <form
             className="space-y-4"
@@ -175,14 +200,26 @@ export function LoginForm() {
               />
             </Field>
             <Field id="login-password" label={t('console.auth.password')}>
-              <input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className={inputClassName}
-              />
+              <span className="relative block">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className={`${inputClassName} pr-20`}
+                />
+                <button
+                  type="button"
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((current) => !current)}
+                  className="absolute right-1 top-1/2 inline-flex min-h-11 -translate-y-1/2 items-center rounded-lg px-3 text-sm font-bold text-brand-800 hover:bg-brand-50"
+                >
+                  {t(
+                    showPassword ? 'mobile.riderMoneyAccountHide' : 'mobile.riderMoneyAccountShow',
+                  )}
+                </button>
+              </span>
             </Field>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.signingIn' : 'console.auth.signIn')}

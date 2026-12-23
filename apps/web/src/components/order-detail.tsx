@@ -346,7 +346,7 @@ export function TrackingCard({
           {'⌂'}
         </span>
         {tracking.status === 'picked_up' ? (
-          <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-accent-700 text-sm font-bold text-white shadow">
+          <span className="absolute left-[48%] top-[38%] flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white shadow">
             {'●'}
           </span>
         ) : null}

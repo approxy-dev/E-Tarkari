@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
-  title: { fontSize: 24, fontWeight: '700', color: theme.ink },
+  title: { fontSize: 24, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: theme.ink },
   note: { fontSize: 15, lineHeight: 21, color: theme.muted },
   block: { gap: 4 },

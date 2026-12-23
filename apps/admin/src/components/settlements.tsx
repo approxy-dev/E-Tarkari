@@ -139,9 +139,8 @@ function SettlementsList({
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.settlements.title')}
-        </h1>
+        <p className="console-eyebrow">{t('console.navGroups.money')}</p>
+        <h1 className="console-page-title mt-0.5">{t('console.settlements.title')}</h1>
         <p className="mt-1 max-w-prose text-sm text-ink-muted">
           {t('console.settlements.subtitle', { name: storeName })}
         </p>
@@ -195,7 +194,7 @@ function SettlementsList({
           {settlements.map((settlement) => (
             <li
               key={settlement.id}
-              className="space-y-3 rounded-[18px] border border-line bg-surface p-4 shadow-card"
+              className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-card"
             >
               <div className="flex flex-wrap items-center gap-3">
                 <SettlementStatusBadge status={settlement.status} />
@@ -274,9 +273,7 @@ function SettlementDetailView({
         >
           {t('console.settlements.backToList')}
         </Link>
-        <h1 className="mt-2 text-[26px] font-extrabold tracking-tight">
-          {t('console.settlements.detailTitle')}
-        </h1>
+        <h1 className="console-page-title mt-2">{t('console.settlements.detailTitle')}</h1>
       </header>
       <ErrorState error={error} onRetry={() => void loadDetail()} />
       {detail === null ? (
@@ -285,7 +282,7 @@ function SettlementDetailView({
         ) : null
       ) : (
         <>
-          <section className="space-y-3 rounded-[18px] border border-line bg-surface p-4 shadow-card">
+          <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
             <div className="flex flex-wrap items-center gap-3">
               <SettlementStatusBadge status={detail.status} />
               <span className="ml-auto font-bold text-brand-900">
@@ -304,17 +301,14 @@ function SettlementDetailView({
           <section aria-label={t('console.settlements.itemsTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.settlements.itemsTitle')}</h2>
             {detail.items.length === 0 ? (
-              <p className="rounded-[18px] border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+              <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
                 {t('console.settlements.itemsEmpty')}
               </p>
             ) : (
               <>
                 <ul className="space-y-2">
                   {detail.items.map((item) => (
-                    <li
-                      key={item.id}
-                      className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-                    >
+                    <li key={item.id} className="console-card p-4">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="font-bold">
                           {t('console.settlements.itemOrder', {

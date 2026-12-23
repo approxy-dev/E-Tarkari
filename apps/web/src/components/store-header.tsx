@@ -37,14 +37,14 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
   return (
     <header>
       {bannerUrl !== null ? (
-        <div className="relative mb-6 aspect-[21/9] overflow-hidden rounded-2xl bg-gradient-to-r from-brand-deep via-brand-600 to-brand-500 shadow-card">
+        <div className="relative mb-6 aspect-[21/9] overflow-hidden rounded-2xl border border-line bg-brand-50 shadow-card">
           <Image src={bannerUrl} alt="" fill sizes="100vw" className="object-cover" priority />
         </div>
       ) : null}
-      <div className="flex flex-wrap items-start gap-4">
+      <div className="flex flex-wrap items-start gap-4 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6">
         <div
           aria-hidden="true"
-          className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-brand-50"
+          className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-line bg-brand-50"
         >
           {logoUrl !== null ? (
             <Image src={logoUrl} alt="" fill sizes="80px" className="object-cover" />
@@ -61,7 +61,9 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
             </h1>
             <span
               className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
-                store.openNow ? 'bg-brand-100 text-brand-900' : 'bg-neutral-200 text-neutral-800'
+                store.openNow
+                  ? 'bg-brand-100 text-brand-900'
+                  : 'bg-surface-muted text-ink-muted ring-1 ring-line'
               }`}
             >
               {store.openNow ? t('web.stores.openNow') : t('web.stores.closedNow')}
@@ -127,9 +129,9 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <section
           aria-labelledby="store-hours"
-          className="rounded-2xl border border-line bg-surface p-4 shadow-card"
+          className="rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
-          <h2 id="store-hours" className="font-semibold text-ink">
+          <h2 id="store-hours" className="text-lg font-extrabold tracking-tight text-ink">
             {t('web.store.hoursTitle')}
           </h2>
           {store.hours.configured ? (
@@ -140,7 +142,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
                   : t('web.store.closedToday')}
               </p>
               <details className="mt-2">
-                <summary className="cursor-pointer text-sm font-medium text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-brand-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
                   {t('web.store.allWeekHours')}
                 </summary>
                 <ul className="mt-2 space-y-1 text-sm text-ink-muted">
@@ -160,9 +162,9 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
 
         <section
           aria-labelledby="store-delivery"
-          className="rounded-2xl border border-line bg-surface p-4 shadow-card"
+          className="rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
-          <h2 id="store-delivery" className="font-semibold text-ink">
+          <h2 id="store-delivery" className="text-lg font-extrabold tracking-tight text-ink">
             {t('web.store.deliveryTitle')}
           </h2>
           <div className="mt-2">

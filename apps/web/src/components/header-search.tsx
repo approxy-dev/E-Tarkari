@@ -79,7 +79,7 @@ export function HeaderSearch() {
       <label htmlFor="header-search" className="sr-only">
         {t('web.header.searchLabel')}
       </label>
-      <div className="flex overflow-hidden rounded-xl bg-surface shadow-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-lime">
+      <div className="flex overflow-hidden rounded-lg bg-surface shadow-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-lime">
         <span className="flex items-center pl-3 text-ink-muted">
           <SearchIcon className="h-4.5 w-4.5" />
         </span>
@@ -103,7 +103,7 @@ export function HeaderSearch() {
         />
         <button
           type="submit"
-          className="min-h-11 shrink-0 bg-accent-700 px-4 text-[15px] font-bold text-white hover:bg-accent-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 sm:px-6"
+          className="min-h-11 shrink-0 bg-brand-600 px-4 text-[15px] font-bold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-lime sm:px-6"
         >
           {t('common.search')}
         </button>

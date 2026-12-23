@@ -226,7 +226,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
         {t('console.orders.detail.backToQueue')}
       </Link>
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
+        <h1 className="console-page-title">
           {t('console.orders.detail.title', { number: fmt.digits(detail.orderNumber) })}
         </h1>
         <OrderStatusBadge status={detail.status} />
@@ -235,305 +235,320 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
           {' · '}
           {t(`console.orders.paymentStatus.${detail.paymentStatus}`)}
         </span>
-        <span className="ml-auto text-xl font-bold text-brand-900">{fmt.money(detail.total)}</span>
+        <span
+          className={`ml-auto text-xl font-extrabold ${
+            detail.paymentMethod === 'cod' ? 'text-accent-700' : 'text-brand-900'
+          }`}
+        >
+          {fmt.money(detail.total)}
+        </span>
       </header>
       <ErrorBanner error={error} />
       <SavedNote show={saved} message={t('console.orders.detail.saved')} />
 
-      <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
-        <h2 className="font-bold">{t('console.orders.detail.customer')}</h2>
-        <p className="mt-1 text-sm">
-          {detail.customerName}
-          {' · '}
-          <a href={`tel:${detail.customerPhone}`} className="text-brand-900 underline">
-            {detail.customerPhone}
-          </a>
-        </p>
-        <p className="mt-2 text-sm text-ink-muted">
-          {t('console.orders.detail.deliveryTo')}: {detail.delivery.recipientName},{' '}
-          {detail.delivery.addressText}
-          {detail.delivery.distanceM !== null
-            ? ` · ${t('console.orders.detail.distance', { metres: fmt.digits(String(detail.delivery.distanceM)) })}`
-            : ''}
-        </p>
-        {detail.delivery.instructions !== null ? (
-          <p className="mt-1 text-sm text-ink-muted">
-            {t('console.orders.detail.instructions')}: {detail.delivery.instructions}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="console-card p-5 xl:col-start-2 xl:row-start-1">
+          <h2 className="console-section-title">{t('console.orders.detail.customer')}</h2>
+          <p className="mt-1 text-sm">
+            {detail.customerName}
+            {' · '}
+            <a
+              href={`tel:${detail.customerPhone}`}
+              className="inline-flex min-h-11 items-center font-bold text-brand-800 underline-offset-2 hover:underline"
+            >
+              {detail.customerPhone}
+            </a>
           </p>
-        ) : null}
-        <p className="mt-1 text-xs text-ink-muted">
-          {t('console.orders.placedAt', { time: fmt.timestamp(detail.placedAt) })}
-          {detail.scheduledFor !== null
-            ? ` · ${t('console.orders.scheduledFor', { time: fmt.timestamp(detail.scheduledFor) })}`
-            : ''}
-        </p>
-        {detail.cancellationReason !== null ? (
-          <p className="mt-2 text-sm text-danger-700">
-            {t('console.orders.detail.cancellationReason')}: {detail.cancellationReason}
+          <p className="mt-2 text-sm text-ink-muted">
+            {t('console.orders.detail.deliveryTo')}: {detail.delivery.recipientName},{' '}
+            {detail.delivery.addressText}
+            {detail.delivery.distanceM !== null
+              ? ` · ${t('console.orders.detail.distance', { metres: fmt.digits(String(detail.delivery.distanceM)) })}`
+              : ''}
           </p>
-        ) : null}
-      </section>
-
-      {actions.length > 0 ? (
-        <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
-          <div className="flex flex-wrap gap-2">
-            {actions
-              .filter((action) => action !== 'reject')
-              .map((action) => (
-                <button
-                  key={action}
-                  type="button"
-                  disabled={
-                    busy ||
-                    !canPerformAction(action, detail.status, membership) ||
-                    (action === 'ready' && readyBlocked)
-                  }
-                  onClick={() => void act(action)}
-                  className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {busy
-                    ? t('console.orders.actions.working')
-                    : t(`console.orders.actions.${action}`)}
-                </button>
-              ))}
-            {actions.includes('reject') && canDecideOrders(membership) && !showReject ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setShowReject(true)}
-                className="rounded-lg border border-danger-600/50 bg-white px-4 py-2.5 font-semibold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
-              >
-                {t('console.orders.actions.reject')}
-              </button>
-            ) : null}
-          </div>
-          {readyBlocked ? (
-            <p className="mt-2 text-sm text-accent-700">
-              {t('console.orders.actions.readyBlocked', { count: unweighedCount(detail.items) })}
+          {detail.delivery.instructions !== null ? (
+            <p className="mt-1 text-sm text-ink-muted">
+              {t('console.orders.detail.instructions')}: {detail.delivery.instructions}
             </p>
           ) : null}
-          {actions.includes('reject') && !canDecideOrders(membership) ? (
-            <p className="mt-2 text-sm text-ink-muted">
-              {t('console.orders.actions.rejectStaffNote')}
+          <p className="mt-1 text-xs text-ink-muted">
+            {t('console.orders.placedAt', { time: fmt.timestamp(detail.placedAt) })}
+            {detail.scheduledFor !== null
+              ? ` · ${t('console.orders.scheduledFor', { time: fmt.timestamp(detail.scheduledFor) })}`
+              : ''}
+          </p>
+          {detail.cancellationReason !== null ? (
+            <p className="mt-2 text-sm text-danger-700">
+              {t('console.orders.detail.cancellationReason')}: {detail.cancellationReason}
             </p>
-          ) : null}
-          {!actions.includes('reject') && !isTerminalOrderStatus(detail.status) ? (
-            <p className="mt-2 text-sm text-ink-muted">
-              {t('console.orders.detail.noCancelAfterAccept')}
-            </p>
-          ) : null}
-          {showReject ? (
-            <form onSubmit={(event) => void reject(event)} className="mt-4 space-y-3">
-              <h2 className="font-bold">{t('console.orders.actions.rejectTitle')}</h2>
-              <p className="text-sm text-ink-muted">{t('console.orders.actions.rejectHelp')}</p>
-              <Field
-                id="reject-reason"
-                label={t('console.orders.actions.rejectReason')}
-                hint={t('console.orders.actions.rejectReasonHint')}
-                error={rejectError}
-              >
-                <textarea
-                  id="reject-reason"
-                  value={rejectReason}
-                  onChange={(event) => setRejectReason(event.target.value)}
-                  className={inputClassName}
-                  rows={3}
-                  maxLength={600}
-                  autoFocus
-                />
-              </Field>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-lg bg-danger-600 px-4 py-2.5 font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60"
-                >
-                  {t('console.orders.actions.confirmReject')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setShowReject(false)}
-                  className={secondaryButtonClassName}
-                >
-                  {t('console.orders.actions.cancel')}
-                </button>
-              </div>
-            </form>
           ) : null}
         </section>
-      ) : null}
 
-      <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
-        <h2 className="font-bold">
-          {preparing ? t('console.orders.weigh.title') : t('console.orders.detail.items')}
-        </h2>
-        {preparing ? (
-          <>
-            <p className="mt-1 text-sm text-ink-muted">{t('console.orders.weigh.help')}</p>
-            <p className="mt-1 text-sm text-ink-muted">
-              {detail.paymentMethod === 'cod'
-                ? t('console.orders.weigh.toleranceCodShort', {
-                    pct: fmt.digits(String(tolerancePct)),
-                  })
-                : t('console.orders.weigh.tolerancePrepaidShort')}{' '}
-              {t('console.orders.weigh.underNote')}
-            </p>
-          </>
-        ) : null}
-        <ul className="mt-4 divide-y divide-line">
-          {detail.items.map((item) => {
-            const name = `${pickLocalized(locale, item.productNameEn, item.productNameNe)} — ${pickLocalized(locale, item.variantNameEn, item.variantNameNe)}`;
-            const draft =
-              drafts[item.id] ?? formatQuantity(item.quantityFulfilled ?? item.quantity);
-            const lineError = weighErrors[item.id];
-            return (
-              <li key={item.id} className="py-3">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-medium">{name}</span>
-                  <span className="text-sm text-ink-muted">
-                    {t('console.orders.detail.ordered')}:{' '}
-                    {fmt.quantityWithBase(item.quantity, item.unit)}
-                  </span>
-                  <span className="text-sm text-ink-muted">
-                    {t('console.orders.detail.unitPrice')}: {fmt.money(item.unitPrice)}
-                  </span>
-                  <span className="ml-auto font-semibold">{fmt.money(item.lineTotal)}</span>
-                </div>
-                {preparing ? (
-                  <form
-                    className="mt-2 flex flex-wrap items-end gap-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void weigh(item);
-                    }}
+        {actions.length > 0 ? (
+          <section className="console-card p-5 xl:col-start-1 xl:row-start-1">
+            <div className="flex flex-wrap gap-2">
+              {actions
+                .filter((action) => action !== 'reject')
+                .map((action) => (
+                  <button
+                    key={action}
+                    type="button"
+                    disabled={
+                      busy ||
+                      !canPerformAction(action, detail.status, membership) ||
+                      (action === 'ready' && readyBlocked)
+                    }
+                    onClick={() => void act(action)}
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <div className="min-w-48 flex-1">
-                      <Field
-                        id={`weigh-${item.id}`}
-                        label={t('console.orders.weigh.inputLabel', {
-                          name,
-                          unit: t(`console.orders.units.${item.unit}`),
-                        })}
-                        hint={
-                          detail.paymentMethod === 'cod'
-                            ? t('console.orders.weigh.toleranceCod', {
-                                pct: fmt.digits(String(tolerancePct)),
-                                max: fmt.digits(
-                                  formatQuantity(
-                                    maxFulfilledQuantity(item.quantity, detail.paymentMethod),
-                                  ),
-                                ),
-                                unit: t(`console.orders.units.${item.unit}`),
-                              })
-                            : t('console.orders.weigh.tolerancePrepaid', {
-                                max: fmt.digits(formatQuantity(item.quantity)),
-                                unit: t(`console.orders.units.${item.unit}`),
-                              })
-                        }
-                        error={lineError !== undefined && lineError !== '' ? lineError : null}
-                      >
-                        <input
-                          id={`weigh-${item.id}`}
-                          ref={(node) => {
-                            if (node !== null) inputRefs.current.set(item.id, node);
-                            else inputRefs.current.delete(item.id);
-                          }}
-                          value={draft}
-                          onChange={(event) =>
-                            setDrafts((prev) => ({ ...prev, [item.id]: event.target.value }))
-                          }
-                          inputMode="decimal"
-                          autoComplete="off"
-                          aria-invalid={lineError !== undefined && lineError !== ''}
-                          className={inputClassName}
-                        />
-                      </Field>
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-                    >
-                      {t('console.orders.weigh.save')}
-                    </button>
+                    {busy
+                      ? t('console.orders.actions.working')
+                      : t(`console.orders.actions.${action}`)}
+                  </button>
+                ))}
+              {actions.includes('reject') && canDecideOrders(membership) && !showReject ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setShowReject(true)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2.5 font-bold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
+                >
+                  {t('console.orders.actions.reject')}
+                </button>
+              ) : null}
+            </div>
+            {readyBlocked ? (
+              <p className="mt-2 text-sm text-accent-700">
+                {t('console.orders.actions.readyBlocked', { count: unweighedCount(detail.items) })}
+              </p>
+            ) : null}
+            {actions.includes('reject') && !canDecideOrders(membership) ? (
+              <p className="mt-2 text-sm text-ink-muted">
+                {t('console.orders.actions.rejectStaffNote')}
+              </p>
+            ) : null}
+            {!actions.includes('reject') && !isTerminalOrderStatus(detail.status) ? (
+              <p className="mt-2 text-sm text-ink-muted">
+                {t('console.orders.detail.noCancelAfterAccept')}
+              </p>
+            ) : null}
+            {showReject ? (
+              <form onSubmit={(event) => void reject(event)} className="mt-4 space-y-3">
+                <h2 className="font-bold">{t('console.orders.actions.rejectTitle')}</h2>
+                <p className="text-sm text-ink-muted">{t('console.orders.actions.rejectHelp')}</p>
+                <Field
+                  id="reject-reason"
+                  label={t('console.orders.actions.rejectReason')}
+                  hint={t('console.orders.actions.rejectReasonHint')}
+                  error={rejectError}
+                >
+                  <textarea
+                    id="reject-reason"
+                    value={rejectReason}
+                    onChange={(event) => setRejectReason(event.target.value)}
+                    className={inputClassName}
+                    rows={3}
+                    maxLength={600}
+                    autoFocus
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-4 py-2.5 font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
+                  >
+                    {t('console.orders.actions.confirmReject')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setShowReject(false)}
+                    className={secondaryButtonClassName}
+                  >
+                    {t('console.orders.actions.cancel')}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </section>
+        ) : null}
+
+        <section className="console-card p-5 xl:col-start-1">
+          <h2 className="console-section-title">
+            {preparing ? t('console.orders.weigh.title') : t('console.orders.detail.items')}
+          </h2>
+          {preparing ? (
+            <>
+              <p className="mt-1 text-sm text-ink-muted">{t('console.orders.weigh.help')}</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                {detail.paymentMethod === 'cod'
+                  ? t('console.orders.weigh.toleranceCodShort', {
+                      pct: fmt.digits(String(tolerancePct)),
+                    })
+                  : t('console.orders.weigh.tolerancePrepaidShort')}{' '}
+                {t('console.orders.weigh.underNote')}
+              </p>
+            </>
+          ) : null}
+          <ul className="mt-4 divide-y divide-line">
+            {detail.items.map((item) => {
+              const name = `${pickLocalized(locale, item.productNameEn, item.productNameNe)} — ${pickLocalized(locale, item.variantNameEn, item.variantNameNe)}`;
+              const draft =
+                drafts[item.id] ?? formatQuantity(item.quantityFulfilled ?? item.quantity);
+              const lineError = weighErrors[item.id];
+              return (
+                <li key={item.id} className="py-3">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="font-medium">{name}</span>
                     <span className="text-sm text-ink-muted">
+                      {t('console.orders.detail.ordered')}:{' '}
+                      {fmt.quantityWithBase(item.quantity, item.unit)}
+                    </span>
+                    <span className="text-sm text-ink-muted">
+                      {t('console.orders.detail.unitPrice')}: {fmt.money(item.unitPrice)}
+                    </span>
+                    <span className="ml-auto font-semibold">{fmt.money(item.lineTotal)}</span>
+                  </div>
+                  {preparing ? (
+                    <form
+                      className="mt-2 flex flex-wrap items-end gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void weigh(item);
+                      }}
+                    >
+                      <div className="min-w-48 flex-1">
+                        <Field
+                          id={`weigh-${item.id}`}
+                          label={t('console.orders.weigh.inputLabel', {
+                            name,
+                            unit: t(`console.orders.units.${item.unit}`),
+                          })}
+                          hint={
+                            detail.paymentMethod === 'cod'
+                              ? t('console.orders.weigh.toleranceCod', {
+                                  pct: fmt.digits(String(tolerancePct)),
+                                  max: fmt.digits(
+                                    formatQuantity(
+                                      maxFulfilledQuantity(item.quantity, detail.paymentMethod),
+                                    ),
+                                  ),
+                                  unit: t(`console.orders.units.${item.unit}`),
+                                })
+                              : t('console.orders.weigh.tolerancePrepaid', {
+                                  max: fmt.digits(formatQuantity(item.quantity)),
+                                  unit: t(`console.orders.units.${item.unit}`),
+                                })
+                          }
+                          error={lineError !== undefined && lineError !== '' ? lineError : null}
+                        >
+                          <input
+                            id={`weigh-${item.id}`}
+                            ref={(node) => {
+                              if (node !== null) inputRefs.current.set(item.id, node);
+                              else inputRefs.current.delete(item.id);
+                            }}
+                            value={draft}
+                            onChange={(event) =>
+                              setDrafts((prev) => ({ ...prev, [item.id]: event.target.value }))
+                            }
+                            inputMode="decimal"
+                            autoComplete="off"
+                            aria-invalid={lineError !== undefined && lineError !== ''}
+                            className={inputClassName}
+                          />
+                        </Field>
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
+                      >
+                        {t('console.orders.weigh.save')}
+                      </button>
+                      <span className="text-sm text-ink-muted">
+                        {item.quantityFulfilled !== null
+                          ? `${t('console.orders.detail.packed')}: ${fmt.quantityWithBase(item.quantityFulfilled, item.unit)}`
+                          : t('console.orders.detail.notWeighed')}
+                      </span>
+                    </form>
+                  ) : (
+                    <p className="mt-1 text-sm text-ink-muted">
                       {item.quantityFulfilled !== null
                         ? `${t('console.orders.detail.packed')}: ${fmt.quantityWithBase(item.quantityFulfilled, item.unit)}`
                         : t('console.orders.detail.notWeighed')}
-                    </span>
-                  </form>
-                ) : (
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {item.quantityFulfilled !== null
-                      ? `${t('console.orders.detail.packed')}: ${fmt.quantityWithBase(item.quantityFulfilled, item.unit)}`
-                      : t('console.orders.detail.notWeighed')}
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-      <div className="grid gap-5 md:grid-cols-2">
-        <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
-          <h2 className="mb-2 font-bold">{t('console.orders.detail.money')}</h2>
-          {moneyRow(t('console.orders.detail.subtotal'), detail.subtotal)}
-          {moneyRow(t('console.orders.detail.discount'), detail.discount)}
-          {moneyRow(t('console.orders.detail.deliveryFee'), detail.deliveryFee)}
-          {moneyRow(t('console.orders.detail.deliveryDiscount'), detail.deliveryDiscount)}
-          {moneyRow(t('console.orders.detail.tax'), detail.taxTotal)}
-          {moneyRow(t('console.orders.detail.packaging'), detail.packagingFee)}
-          {moneyRow(t('console.orders.total'), detail.total, true)}
-          {moneyRow(t('console.orders.detail.paidAmount'), detail.paymentSummary.paidAmount)}
-          {moneyRow(
-            t('console.orders.detail.refundedAmount'),
-            detail.paymentSummary.refundedAmount,
-          )}
-          {moneyRow(
-            t('console.orders.detail.pendingRefund'),
-            detail.paymentSummary.pendingRefundAmount,
-          )}
-          {moneyRow(t('console.orders.detail.amountDue'), detail.paymentSummary.amountDue)}
-          {detail.offerCode !== null ? (
-            <p className="mt-1 text-xs text-ink-muted">
-              {t('console.orders.detail.offer', { code: detail.offerCode })}
-            </p>
-          ) : null}
-          {detail.refunds.length > 0 ? (
-            <>
-              <h3 className="mt-3 font-semibold">{t('console.orders.detail.refunds')}</h3>
-              <ul className="text-sm text-ink-muted">
-                {detail.refunds.map((refund) => (
-                  <li key={refund.id}>
-                    {t('console.orders.detail.refundLine', {
-                      amount: fmt.money(refund.amount),
-                      method: t(`console.orders.paymentMethod.${refund.method}`),
-                      status: t(`console.orders.refundStatus.${refund.status}`),
-                    })}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-        </section>
-        <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
-          <h2 className="mb-2 font-bold">{t('console.orders.detail.history')}</h2>
-          <ol className="space-y-1 text-sm text-ink-muted">
-            {detail.statusHistory.map((entry, index) => (
-              <li key={`${entry.at}-${index}`}>
-                {entry.fromStatus === null
-                  ? t('console.orders.detail.historyPlaced', { time: fmt.timestamp(entry.at) })
-                  : t('console.orders.detail.historyLine', {
-                      from: t(`console.orders.status.${entry.fromStatus}`),
-                      to: t(`console.orders.status.${entry.toStatus}`),
-                      time: fmt.timestamp(entry.at),
-                    })}
-              </li>
-            ))}
-          </ol>
-        </section>
+        <div className="grid gap-4 xl:col-start-2">
+          <section className="console-card p-5">
+            <h2 className="console-section-title mb-2">{t('console.orders.detail.money')}</h2>
+            {moneyRow(t('console.orders.detail.subtotal'), detail.subtotal)}
+            {moneyRow(t('console.orders.detail.discount'), detail.discount)}
+            {moneyRow(t('console.orders.detail.deliveryFee'), detail.deliveryFee)}
+            {moneyRow(t('console.orders.detail.deliveryDiscount'), detail.deliveryDiscount)}
+            {moneyRow(t('console.orders.detail.tax'), detail.taxTotal)}
+            {moneyRow(t('console.orders.detail.packaging'), detail.packagingFee)}
+            {moneyRow(t('console.orders.total'), detail.total, true)}
+            {moneyRow(t('console.orders.detail.paidAmount'), detail.paymentSummary.paidAmount)}
+            {moneyRow(
+              t('console.orders.detail.refundedAmount'),
+              detail.paymentSummary.refundedAmount,
+            )}
+            {moneyRow(
+              t('console.orders.detail.pendingRefund'),
+              detail.paymentSummary.pendingRefundAmount,
+            )}
+            {moneyRow(t('console.orders.detail.amountDue'), detail.paymentSummary.amountDue)}
+            {detail.offerCode !== null ? (
+              <p className="mt-1 text-xs text-ink-muted">
+                {t('console.orders.detail.offer', { code: detail.offerCode })}
+              </p>
+            ) : null}
+            {detail.refunds.length > 0 ? (
+              <>
+                <h3 className="mt-3 font-semibold">{t('console.orders.detail.refunds')}</h3>
+                <ul className="text-sm text-ink-muted">
+                  {detail.refunds.map((refund) => (
+                    <li key={refund.id}>
+                      {t('console.orders.detail.refundLine', {
+                        amount: fmt.money(refund.amount),
+                        method: t(`console.orders.paymentMethod.${refund.method}`),
+                        status: t(`console.orders.refundStatus.${refund.status}`),
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </section>
+          <section className="console-card p-5">
+            <h2 className="console-section-title mb-2">{t('console.orders.detail.history')}</h2>
+            <ol className="space-y-2 border-l border-line pl-4 text-sm text-ink-muted">
+              {detail.statusHistory.map((entry, index) => (
+                <li key={`${entry.at}-${index}`} className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-brand-500 ring-2 ring-white"
+                  />
+                  {entry.fromStatus === null
+                    ? t('console.orders.detail.historyPlaced', { time: fmt.timestamp(entry.at) })
+                    : t('console.orders.detail.historyLine', {
+                        from: t(`console.orders.status.${entry.fromStatus}`),
+                        to: t(`console.orders.status.${entry.toStatus}`),
+                        time: fmt.timestamp(entry.at),
+                      })}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
       </div>
     </div>
   );

@@ -46,7 +46,7 @@ export function AdminOpsSummarySection() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">{t('console.dashboard.ops.title')}</h2>
+          <h2 className="console-section-title text-lg">{t('console.dashboard.ops.title')}</h2>
           <p className="mt-1 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.ops.help')}
           </p>
@@ -78,7 +78,7 @@ export function AdminOpsSummarySection() {
             {opsSignalCards(summary).map((card) => (
               <section
                 key={card.key}
-                className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
+                className={`console-card p-5 ${card.count > 0 ? 'border-accent-600/40' : ''}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="font-bold">
@@ -92,7 +92,7 @@ export function AdminOpsSummarySection() {
               </section>
             ))}
           </div>
-          <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
+          <section className="console-card p-5">
             <h3 className="font-bold">{t('console.dashboard.ops.alertsTitle')}</h3>
             <ul className="mt-2 space-y-1 text-sm text-ink-muted">
               <li>

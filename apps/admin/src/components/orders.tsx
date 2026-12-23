@@ -58,6 +58,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
   >('all');
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [view, setView] = useState<'board' | 'table'>('board');
   const inFlight = useRef(false);
 
   const load = useCallback(async () => {
@@ -121,12 +122,53 @@ function OrderQueue({ storeId }: { storeId: string }) {
         <button type="button" onClick={() => void load()} className={secondaryButtonClassName}>
           {t('console.orders.refresh')}
         </button>
-        <label className="flex items-center gap-2 text-sm font-medium">
+        <div
+          className="flex items-center gap-0.5 rounded-full border border-line bg-white p-0.5"
+          role="group"
+          aria-label={t('console.orders.tabs.queue')}
+        >
+          {(['board', 'table'] as const).map((candidate) => (
+            <button
+              key={candidate}
+              type="button"
+              aria-pressed={view === candidate}
+              aria-label={t(
+                candidate === 'board' ? 'console.orders.tabs.queue' : 'console.orders.tableOrder',
+              )}
+              title={t(
+                candidate === 'board' ? 'console.orders.tabs.queue' : 'console.orders.tableOrder',
+              )}
+              onClick={() => setView(candidate)}
+              className={`flex min-h-10 min-w-11 items-center justify-center rounded-full px-3 transition ${
+                view === candidate ? 'bg-brand-900 text-white' : 'text-ink-muted hover:bg-brand-50'
+              }`}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path
+                  d={
+                    candidate === 'board'
+                      ? 'M4 4h5v16H4zM10 4h5v10h-5zM16 4h4v13h-4z'
+                      : 'M4 6h16M4 12h16M4 18h16'
+                  }
+                />
+              </svg>
+            </button>
+          ))}
+        </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
           <input
             type="checkbox"
             checked={soundEnabled}
             onChange={(event) => setSoundEnabled(event.target.checked)}
-            className="h-4 w-4 accent-brand-600"
+            className="h-5 w-5 accent-brand-600"
           />
           {t(soundEnabled ? 'console.orders.soundOn' : 'console.orders.soundOff')}
         </label>
@@ -141,7 +183,6 @@ function OrderQueue({ storeId }: { storeId: string }) {
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
-              tone="dark"
               label={t('console.orders.statsNew')}
               value={fmt.digits(String(count(['pending'])))}
               deltaLabel={t('console.orders.statsNewHelp')}
@@ -190,55 +231,138 @@ function OrderQueue({ storeId }: { storeId: string }) {
         <EmptyState>{t('console.orders.empty')}</EmptyState>
       ) : groups.length === 0 ? (
         <EmptyState>{t('console.admin.common.emptyFiltered')}</EmptyState>
+      ) : view === 'table' ? (
+        <div className="console-card overflow-x-auto">
+          <table className="min-w-[720px]">
+            <thead>
+              <tr>
+                <th scope="col">{t('console.orders.tableOrder')}</th>
+                <th scope="col">{t('console.orders.tableCustomer')}</th>
+                <th scope="col">{t('console.orders.tableItems')}</th>
+                <th scope="col">{t('console.orders.tablePayment')}</th>
+                <th scope="col">{t('console.orders.tableStatus')}</th>
+                <th scope="col" className="text-right">
+                  {t('console.orders.tableTotal')}
+                </th>
+                <th scope="col">{t('console.admin.common.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((order) => (
+                <tr key={order.id}>
+                  <td className="whitespace-nowrap font-bold">
+                    {t('console.orders.orderNumber', { number: fmt.digits(order.orderNumber) })}
+                    <span className="block text-xs font-medium text-ink-muted">
+                      {t('console.orders.placedAt', { time: fmt.timestamp(order.placedAt) })}
+                    </span>
+                  </td>
+                  <td>{order.recipientName}</td>
+                  <td>
+                    {order.itemCount === 1
+                      ? t('console.orders.itemsCountOne')
+                      : t('console.orders.itemsCount', { count: order.itemCount })}
+                  </td>
+                  <td>
+                    <span
+                      className={
+                        order.paymentMethod === 'cod'
+                          ? 'font-bold text-accent-700'
+                          : 'text-ink-muted'
+                      }
+                    >
+                      {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
+                    </span>
+                    <span className="block text-xs text-ink-muted">
+                      {t(`console.orders.paymentStatus.${order.paymentStatus}`)}
+                    </span>
+                  </td>
+                  <td>
+                    <OrderStatusBadge status={order.status} />
+                  </td>
+                  <td className="whitespace-nowrap text-right font-bold text-brand-900">
+                    {fmt.money(order.total)}
+                  </td>
+                  <td>
+                    <Link
+                      href={`/orders/${order.id}`}
+                      aria-label={t('console.orders.openOrder', {
+                        number: order.orderNumber,
+                      })}
+                      className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold text-brand-800 transition hover:bg-brand-50"
+                    >
+                      {t('console.admin.common.details')}
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
-        groups.map((group) => (
-          <section key={group.status} aria-label={t(`console.orders.groups.${group.status}`)}>
-            <h2 className="mb-2 flex items-center gap-2 text-base font-bold">
-              {t(`console.orders.groups.${group.status}`)}
-              <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink-muted">
-                {group.orders.length}
-              </span>
-            </h2>
-            <ul className="space-y-2">
-              {group.orders.map((order) => (
-                <li key={order.id}>
-                  <Link
-                    href={`/orders/${order.id}`}
-                    aria-label={t('console.orders.openOrder', { number: order.orderNumber })}
-                    className="block rounded-[18px] border border-line bg-surface p-4 shadow-card transition hover:border-brand-600/50 focus:outline-none focus:ring-2 focus:ring-brand-600/50"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="font-bold">
-                        {t('console.orders.orderNumber', { number: fmt.digits(order.orderNumber) })}
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {groups.map((group) => (
+            <section
+              key={group.status}
+              aria-label={t(`console.orders.groups.${group.status}`)}
+              className="rounded-2xl border border-line bg-surface-muted/60 p-3"
+            >
+              <h2 className="flex items-center gap-2 px-1 pb-2 text-sm font-extrabold uppercase tracking-wide text-brand-900">
+                {t(`console.orders.groups.${group.status}`)}
+                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-ink-muted ring-1 ring-inset ring-line">
+                  {fmt.digits(String(group.orders.length))}
+                </span>
+              </h2>
+              <ul className="space-y-2">
+                {group.orders.map((order) => (
+                  <li key={order.id}>
+                    <Link
+                      href={`/orders/${order.id}`}
+                      aria-label={t('console.orders.openOrder', {
+                        number: order.orderNumber,
+                      })}
+                      className="block rounded-2xl border border-line bg-surface p-4 shadow-card transition hover:border-brand-600/50"
+                    >
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-bold">
+                          {t('console.orders.orderNumber', {
+                            number: fmt.digits(order.orderNumber),
+                          })}
+                        </span>
+                        <span
+                          className={`ml-auto font-extrabold ${
+                            order.paymentMethod === 'cod' ? 'text-accent-700' : 'text-brand-900'
+                          }`}
+                        >
+                          {fmt.money(order.total)}
+                        </span>
                       </span>
-                      <OrderStatusBadge status={order.status} />
-                      <span className="text-sm text-ink-muted">
+                      <span className="mt-1 block truncate text-sm text-ink-muted">
                         {t('console.orders.recipient', { name: order.recipientName })}
                       </span>
-                      <span className="ml-auto font-bold text-brand-900">
-                        {fmt.money(order.total)}
+                      <span className="mt-2 flex flex-wrap items-center gap-2">
+                        <OrderStatusBadge status={order.status} />
+                        <span className="text-xs text-ink-muted">
+                          {order.itemCount === 1
+                            ? t('console.orders.itemsCountOne')
+                            : t('console.orders.itemsCount', { count: order.itemCount })}
+                          {' · '}
+                          {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
+                          {' · '}
+                          {t('console.orders.placedAt', {
+                            time: fmt.timestamp(order.placedAt),
+                          })}
+                          {order.scheduledFor !== null
+                            ? ` · ${t('console.orders.scheduledFor', { time: fmt.timestamp(order.scheduledFor) })}`
+                            : ''}
+                        </span>
                       </span>
-                    </div>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      {order.itemCount === 1
-                        ? t('console.orders.itemsCountOne')
-                        : t('console.orders.itemsCount', { count: order.itemCount })}
-                      {' · '}
-                      {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
-                      {' · '}
-                      {t(`console.orders.paymentStatus.${order.paymentStatus}`)}
-                      {' · '}
-                      {t('console.orders.placedAt', { time: fmt.timestamp(order.placedAt) })}
-                      {order.scheduledFor !== null
-                        ? ` · ${t('console.orders.scheduledFor', { time: fmt.timestamp(order.scheduledFor) })}`
-                        : ''}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -253,14 +377,15 @@ export function Orders() {
   if (panel !== null || store === null) return panel;
 
   const tabClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-semibold transition ${
-      active ? 'bg-brand-600 text-white' : 'border border-line bg-white text-ink hover:bg-brand-50'
+    `inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-semibold transition ${
+      active ? 'bg-brand-900 text-white' : 'border border-line bg-white text-ink hover:bg-brand-50'
     }`;
 
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.orders.title')}</h1>
+        <p className="console-eyebrow">{t('console.navGroups.operations')}</p>
+        <h1 className="console-page-title mt-0.5">{t('console.orders.title')}</h1>
         <p className="mt-1 text-sm text-ink-muted">
           {t('console.orders.subtitle', {
             name: pickLocalized(locale, store.nameEn, store.nameNe),

@@ -112,6 +112,17 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        document.getElementById('console-search')?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     if (status !== 'authenticated') return;
     let cancelled = false;
     void getApiClient()
@@ -137,12 +148,27 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
 
   const isAdmin = user.role === 'admin';
   const nav = visibleNav(user.role, membership);
-  const groups: Array<{ group: NavGroup; sections: typeof nav }> = [];
-  for (const section of nav) {
-    const bucket = groups.find((entry) => entry.group === section.group);
-    if (bucket) bucket.sections.push(section);
-    else groups.push({ group: section.group, sections: [section] });
-  }
+  // Design grouping (sheet 2026-12-23): admin Operations / People /
+  // Money / Platform; store Operations / People / Money / Store.
+  // The registry keeps its own groups for access logic; only the
+  // sidebar presentation remaps account/store sections.
+  const displayGroup = (section: (typeof nav)[number]): NavGroup => {
+    if (isAdmin) return section.group === 'account' ? 'platform' : section.group;
+    if (section.group === 'account') return 'store';
+    if (section.group === 'store') {
+      return section.id === 'store-settings' ? 'store' : 'operations';
+    }
+    return section.group;
+  };
+  const groupOrder: NavGroup[] = isAdmin
+    ? ['operations', 'people', 'money', 'platform']
+    : ['operations', 'people', 'money', 'store'];
+  const groups: Array<{ group: NavGroup; sections: typeof nav }> = groupOrder
+    .map((group) => ({
+      group,
+      sections: nav.filter((section) => displayGroup(section) === group),
+    }))
+    .filter((entry) => entry.sections.length > 0);
   const storeName = (store: (typeof stores)[number]) =>
     pickLocalized(locale, store.nameEn, store.nameNe);
   const todayLabel = new Intl.DateTimeFormat(locale === 'ne' ? 'ne-NP' : 'en-NP', {
@@ -204,12 +230,18 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                     <Link
                       href={path}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                      className={`relative flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition ${
                         active
-                          ? 'bg-white/15 text-white shadow-inner'
+                          ? 'bg-white/15 text-white ring-1 ring-inset ring-white/15'
                           : 'text-brand-50/90 hover:bg-white/10 hover:text-white'
                       }`}
                     >
+                      {active ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-brand-300"
+                        />
+                      ) : null}
                       <NavIcon id={section.id} />
                       <span className="min-w-0 flex-1 truncate">
                         {t(`console.nav.${section.id}`)}
@@ -217,7 +249,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                       {section.id === 'orders' && pendingCount > 0 ? (
                         <span
                           aria-label={t('console.orders.pendingBadge', { count: pendingCount })}
-                          className="rounded-full bg-accent-700 px-2 py-0.5 text-xs font-bold text-white"
+                          className="rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-accent-800 ring-1 ring-inset ring-accent-600/30"
                         >
                           {pendingCount}
                         </span>
@@ -225,7 +257,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                       {section.id === 'notifications' && unread !== null && unread > 0 ? (
                         <span
                           aria-label={t('console.shell.unreadNotifications', { count: unread })}
-                          className="rounded-full bg-accent-700 px-2 py-0.5 text-xs font-bold text-white"
+                          className="rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-accent-800 ring-1 ring-inset ring-accent-600/30"
                         >
                           {unread}
                         </span>
@@ -240,11 +272,11 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
       </nav>
       <Link
         href="/profile"
-        className="mt-4 flex min-h-11 items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-white/10"
+        className="mt-4 flex min-h-11 items-center gap-3 rounded-2xl border border-white/15 bg-white/5 px-3 py-2.5 transition hover:bg-white/10"
       >
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-extrabold text-white"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-100 text-sm font-extrabold text-accent-800"
         >
           {riderInitials(user.fullName)}
         </span>
@@ -269,7 +301,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
       >
         {t('console.a11y.skipToContent')}
       </a>
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 bg-brand-900 px-3 py-4 lg:block xl:w-72">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 bg-brand-900 px-3 py-4 lg:block xl:w-64">
         {sidebar}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -284,12 +316,15 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
             >
               <span aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
             </button>
-            <span className="hidden text-sm font-semibold text-ink-muted md:block">
-              {isAdmin
-                ? t('console.shell.platformScope')
-                : selectedStore
-                  ? storeName(selectedStore)
-                  : t('console.shell.noStore')}
+            <span className="hidden items-center gap-2 rounded-full border border-line bg-white px-3 py-2 text-xs font-bold text-brand-900 md:inline-flex">
+              <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-brand-500" />
+              <span className="max-w-56 truncate">
+                {isAdmin
+                  ? t('console.shell.platformScope')
+                  : selectedStore
+                    ? storeName(selectedStore)
+                    : t('console.shell.noStore')}
+              </span>
             </span>
             <form
               onSubmit={submitSearch}
@@ -302,6 +337,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
               <input
                 id="console-search"
                 type="search"
+                aria-keyshortcuts="Control+k"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t('console.shell.searchPlaceholder')}
@@ -330,12 +366,12 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                 <path d={NAV_ICON_PATHS.notifications} />
               </svg>
               {unread !== null && unread > 0 ? (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-inset ring-accent-600/40">
                   {unread}
                 </span>
               ) : null}
             </Link>
-            <span className="hidden rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-semibold text-ink xl:block">
+            <span className="hidden rounded-full border border-line bg-white px-3 py-2.5 text-xs font-bold text-ink-muted xl:block">
               {todayLabel}
             </span>
             {!isAdmin ? (
@@ -379,7 +415,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1600px] flex-1 px-3 py-5 focus:outline-none sm:px-5 sm:py-6"
+          className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 focus:outline-none sm:px-5 sm:py-6 lg:px-8"
         >
           {storesLoadFailed ? (
             <div

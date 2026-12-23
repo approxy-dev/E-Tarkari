@@ -34,15 +34,13 @@ export function StoreCard({
 
   return (
     <article
-      className={`relative flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-md focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+      className={`relative flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-card-hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
         muted ? 'opacity-90' : ''
       }`}
     >
       <div
         aria-hidden="true"
-        className={`relative h-24 bg-gradient-to-r from-brand-deep via-brand-600 to-brand-500 sm:h-28 ${
-          muted ? 'grayscale' : ''
-        }`}
+        className={`relative h-24 bg-brand-50 sm:h-28 ${muted ? 'grayscale' : ''}`}
       >
         {bannerUrl !== null ? (
           <Image
@@ -54,7 +52,7 @@ export function StoreCard({
           />
         ) : null}
         {meta.freeAboveLabel !== null ? (
-          <span className="absolute bottom-2.5 left-3 rounded-full bg-accent-700 px-2.5 py-1 text-xs font-bold text-white">
+          <span className="absolute bottom-2.5 left-3 rounded-full bg-accent-100 px-2.5 py-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200">
             {meta.freeAboveLabel}
           </span>
         ) : null}

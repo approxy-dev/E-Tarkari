@@ -189,10 +189,7 @@ function RiderTable({
       {/* Mobile: stacked cards — the 820px table clipped at 390px. */}
       <ul className="space-y-3 md:hidden">
         {riders.map((rider) => (
-          <li
-            key={rider.riderId}
-            className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-          >
+          <li key={rider.riderId} className="console-card p-4">
             <button
               type="button"
               onClick={() => onOpen(rider)}
@@ -245,7 +242,7 @@ function RiderTable({
           </li>
         ))}
       </ul>
-      <div className="hidden overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card md:block">
+      <div className="console-card hidden overflow-x-auto md:block">
         <table className="min-w-[820px]">
           <thead>
             <tr>
@@ -359,18 +356,69 @@ function RiderDetail({
   }, [loadDetail]);
 
   return (
-    <section className="space-y-4 rounded-[18px] border border-brand-600/30 bg-surface p-5 shadow-card">
+    <section className="console-card space-y-4 border-brand-600/30 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-extrabold">
-            {t('console.riderAdmin.detailTitle')}: {rider.fullName}
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">{t('console.riderAdmin.maskedNote')}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-900 text-base font-extrabold text-white"
+          >
+            {riderInitials(rider.fullName)}
+          </span>
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-extrabold text-brand-900">
+              {t('console.riderAdmin.detailTitle')}: {rider.fullName}
+            </h2>
+            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+              <StatusBadge tone={riderStatusTone(rider)}>
+                {rider.kycStatus !== 'approved'
+                  ? t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)
+                  : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
+              </StatusBadge>
+              <span>
+                {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}
+                {' · '}
+                {rider.vehicleNumber}
+              </span>
+            </p>
+          </div>
         </div>
         <button type="button" onClick={onClose} className={secondaryButtonClassName}>
           {t('console.riderAdmin.closeDetail')}
         </button>
       </div>
+      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          {
+            label: t('console.riderAdmin.deliveries'),
+            value: fmt.digits(String(rider.totalDeliveries)),
+          },
+          {
+            label: t('console.riderAdmin.col.codHeld'),
+            value: fmt.money(rider.codHeld),
+            warn: rider.codOverdue,
+          },
+          { label: t('console.riderAdmin.col.earnings'), value: fmt.money(rider.earningsTotal) },
+          {
+            label: t('console.riderAdmin.earningsTodayLabel'),
+            value: fmt.money(rider.earningsToday),
+          },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-2xl border border-line bg-surface-muted/60 p-4">
+            <dt className="text-xs font-bold uppercase tracking-wide text-ink-muted">
+              {stat.label}
+            </dt>
+            <dd
+              className={`mt-1 text-xl font-extrabold ${
+                stat.warn ? 'text-accent-700' : 'text-brand-900'
+              }`}
+            >
+              {stat.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-ink-muted">{t('console.riderAdmin.maskedNote')}</p>
       <DetailRows
         rows={[
           { label: t('console.riderAdmin.phone'), value: maskPhone(rider.phone) },
@@ -603,10 +651,7 @@ function CodDepositsTab() {
       ) : (
         <ul className="space-y-3">
           {items.map((deposit) => (
-            <li
-              key={deposit.id}
-              className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-            >
+            <li key={deposit.id} className="console-card p-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-extrabold">{deposit.riderName}</span>
                 <span className="font-bold text-accent-700">{fmt.money(deposit.amount)}</span>
@@ -819,10 +864,7 @@ function CommissionTab() {
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {rules.map((rule) => (
-            <li
-              key={rule.id}
-              className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-            >
+            <li key={rule.id} className="console-card p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold">
                   {pickLocalized(locale, rule.nameEn, rule.nameNe)}
@@ -890,7 +932,7 @@ function CommissionTab() {
       )}
       <form
         onSubmit={(event) => void submit(event)}
-        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
       >
         <h3 className="font-extrabold">
           {t(editingId === null ? 'console.riderAdmin.ruleCreate' : 'console.riderAdmin.ruleEdit')}
@@ -955,7 +997,7 @@ function ZonesTab({ zones }: { zones: RiderAdminList['zones'] }) {
       {zones.length === 0 ? (
         <EmptyState>{t('console.riderAdmin.zonesEmpty')}</EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
+        <div className="console-card overflow-x-auto">
           <table className="min-w-[560px]">
             <thead>
               <tr>
@@ -1048,13 +1090,13 @@ export function AdminRiderAdmin() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.people')}
         title={t('console.riderAdmin.title')}
         subtitle={t('console.riderAdmin.subtitle')}
       />
       {summary ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
-            tone="dark"
             label={t('console.riderAdmin.stats.online')}
             value={`${fmt.digits(String(summary.online))} / ${fmt.digits(String(summary.riders))}`}
             deltaLabel={t('console.riderAdmin.stats.onlineHelp', {
@@ -1096,7 +1138,7 @@ export function AdminRiderAdmin() {
           >
             {t(`console.riderAdmin.tabs.${candidate}`)}
             {candidate === 'kyc' && summary && summary.kycPending > 0 ? (
-              <span className="ml-2 rounded-full bg-accent-700 px-2 py-0.5 text-xs font-bold text-white">
+              <span className="ml-2 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-accent-800 ring-1 ring-inset ring-accent-600/30">
                 {fmt.digits(String(summary.kycPending))}
               </span>
             ) : null}

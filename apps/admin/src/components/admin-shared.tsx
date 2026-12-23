@@ -40,16 +40,14 @@ export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
   return {
     allowed: false,
     panel: (
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.shell.forbiddenTitle')}
-        </h1>
+      <section className="console-card p-6">
+        <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -58,10 +56,19 @@ export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
   };
 }
 
-export function AdminPageHeader({ title, subtitle }: { title: string; subtitle: string }) {
+export function AdminPageHeader({
+  title,
+  subtitle,
+  eyebrow,
+}: {
+  title: string;
+  subtitle: string;
+  eyebrow?: string;
+}) {
   return (
     <header>
-      <h1 className="text-[26px] font-extrabold tracking-tight">{title}</h1>
+      {eyebrow ? <p className="console-eyebrow">{eyebrow}</p> : null}
+      <h1 className="console-page-title mt-0.5">{title}</h1>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">{subtitle}</p>
     </header>
   );
@@ -127,10 +134,13 @@ export function LoadMoreButton({
 /** Label/value rows for detail panels. */
 export function DetailRows({ rows }: { rows: Array<{ label: string; value: ReactNode }> }) {
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+    <dl className="grid gap-x-8 gap-y-0 text-sm sm:grid-cols-2">
       {rows.map((row) => (
-        <div key={row.label} className="flex flex-wrap gap-x-2">
-          <dt className="font-medium text-ink-muted">{row.label}</dt>
+        <div
+          key={row.label}
+          className="flex flex-wrap gap-x-2 border-b border-line/70 py-2 last:border-0"
+        >
+          <dt className="min-w-28 font-medium text-ink-muted">{row.label}</dt>
           <dd className="text-ink">{row.value}</dd>
         </div>
       ))}
@@ -228,7 +238,7 @@ export function DecisionConfirm({
       role="alertdialog"
       aria-label={title}
       onKeyDown={onKeyDown}
-      className="mt-3 space-y-3 rounded-lg border border-line bg-surface-muted p-4"
+      className="mt-3 space-y-3 rounded-2xl border border-line bg-surface-muted p-4"
     >
       <div>
         <p className="text-sm font-semibold">{title}</p>

@@ -42,16 +42,14 @@ export function useStoreSection(sectionId: string): {
     return {
       store: null,
       panel: (
-        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-          <h1 className="text-[26px] font-extrabold tracking-tight">
-            {t('console.shell.forbiddenTitle')}
-          </h1>
+        <section className="console-card p-6">
+          <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.shell.forbiddenHelp')}
           </p>
           <Link
             href="/dashboard"
-            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.shell.backToDashboard')}
           </Link>
@@ -65,17 +63,15 @@ export function useStoreSection(sectionId: string): {
     return {
       store: null,
       panel: (
-        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-          <h1 className="text-[26px] font-extrabold tracking-tight">
-            {t('console.store.noStoreTitle')}
-          </h1>
+        <section className="console-card p-6">
+          <h1 className="console-page-title">{t('console.store.noStoreTitle')}</h1>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t(isOwner ? 'console.store.noStoreHelp' : 'console.store.noStoreStaffHelp')}
           </p>
           {isOwner ? (
             <Link
               href="/new-store"
-              className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
             >
               {t('console.dashboard.createStore')}
             </Link>
@@ -102,10 +98,17 @@ export function SavedNote({ show, message }: { show: boolean; message: string })
 }
 
 const BADGE_TONES = {
-  ok: 'bg-brand-100 text-brand-900 ring-1 ring-inset ring-brand-600/20',
-  warn: 'bg-accent-100 text-accent-700 ring-1 ring-inset ring-accent-600/25',
+  ok: 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-600/25',
+  warn: 'bg-accent-50 text-accent-700 ring-1 ring-inset ring-accent-600/30',
   danger: 'bg-danger-50 text-danger-700 ring-1 ring-inset ring-danger-600/25',
   muted: 'bg-surface-muted text-ink-muted ring-1 ring-inset ring-line',
+} as const;
+
+const BADGE_DOTS = {
+  ok: 'bg-brand-500',
+  warn: 'bg-accent-500',
+  danger: 'bg-danger-600',
+  muted: 'bg-ink-muted',
 } as const;
 
 /**
@@ -121,8 +124,12 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${BADGE_TONES[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${BADGE_TONES[tone]}`}
     >
+      <span
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${BADGE_DOTS[tone]}`}
+      />
       {children}
     </span>
   );

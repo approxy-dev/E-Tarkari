@@ -73,10 +73,13 @@
   --color-ink-muted: var(--et-color-muted);
   --color-line: var(--et-color-border);
 
-  /* Fresh-market shape: 12px controls, 16px cards, soft green shadow. */
+  /* Fresh-market shape: 12px controls, 16px cards. Airy direction
+   * (Boss design sheets 2026-12-23): hairline borders carry the
+   * separation, so the card shadow is barely-there, not a lift. */
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
-  --shadow-card: 0 1px 3px rgb(11 93 46 / 0.08), 0 4px 14px rgb(11 93 46 / 0.06);
+  --shadow-card: 0 1px 2px rgb(7 63 31 / 0.05);
+  --shadow-card-hover: 0 2px 6px rgb(7 63 31 / 0.07), 0 10px 24px rgb(7 63 31 / 0.07);
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
   /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
@@ -112,6 +115,18 @@ body {
   h1,
   h2,
   h3 {
+    color: var(--brand-deep);
+    letter-spacing: -0.01em;
+  }
+
+  /* Money and counts align in columns (design sheets: tabular money). */
+  output,
+  dd {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: var(--color-brand-100);
     color: var(--brand-deep);
   }
 }

@@ -61,16 +61,14 @@ export function StoreOnboarding() {
 
   if (!canCreateStore(user.role)) {
     return (
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.store.createForbiddenTitle')}
-        </h1>
+      <section className="console-card p-6">
+        <h1 className="console-page-title">{t('console.store.createForbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.store.createForbiddenHelp')}
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-block rounded-lg border border-line px-4 py-2.5 font-semibold transition hover:bg-brand-50"
+          className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2.5 font-semibold transition hover:bg-brand-50"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -91,14 +89,12 @@ export function StoreOnboarding() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.store.createTitle')}
-        </h1>
+        <h1 className="console-page-title">{t('console.store.createTitle')}</h1>
         <p className="mt-1 max-w-prose text-sm text-ink-muted">
           {t('console.store.createSubtitle')}
         </p>
       </header>
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+      <section className="console-card p-6">
         <StoreForm
           mode="create"
           initial={initial}
@@ -163,9 +159,7 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight">
-            {t('console.store.settingsTitle')}
-          </h1>
+          <h1 className="console-page-title">{t('console.store.settingsTitle')}</h1>
           <p className="mt-1 text-sm text-ink-muted">
             {t('console.store.settingsSubtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -196,7 +190,7 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
         </p>
       ) : null}
 
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+      <section className="console-card p-6">
         <StoreForm
           key={store.id}
           mode="edit"
@@ -208,14 +202,14 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
       </section>
 
       {loadError !== null ? (
-        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <section className="console-card p-6">
           <ErrorState error={loadError} onRetry={() => void load()} />
         </section>
       ) : config === null ? (
         <LoadingState message={t('console.store.loading')} />
       ) : (
         <>
-          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+          <section className="console-card p-6">
             <HoursEditor
               storeId={store.id}
               initial={config.hours}
@@ -225,10 +219,10 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
               }
             />
           </section>
-          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+          <section className="console-card p-6">
             <TiersEditor storeId={store.id} initial={config.tiers} readOnly={configReadOnly} />
           </section>
-          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+          <section className="console-card p-6">
             <ZonesEditor storeId={store.id} initial={config.zones} readOnly={configReadOnly} />
           </section>
         </>
@@ -245,16 +239,14 @@ export function StoreSettings() {
   const section = sectionById('store-settings');
   if (section === null || !canAccessSection(section, user.role, membership)) {
     return (
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.shell.forbiddenTitle')}
-        </h1>
+      <section className="console-card p-6">
+        <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -265,17 +257,15 @@ export function StoreSettings() {
   if (selectedStore === null) {
     const isOwner = canCreateStore(user.role);
     return (
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.store.noStoreTitle')}
-        </h1>
+      <section className="console-card p-6">
+        <h1 className="console-page-title">{t('console.store.noStoreTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t(isOwner ? 'console.store.noStoreHelp' : 'console.store.noStoreStaffHelp')}
         </p>
         {isOwner ? (
           <Link
             href="/new-store"
-            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.dashboard.createStore')}
           </Link>

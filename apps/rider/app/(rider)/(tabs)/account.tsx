@@ -76,19 +76,65 @@ export default function RiderAccountScreen() {
         />
       }
     >
-      <Text style={styles.title} accessibilityRole="header">
-        {user !== null
-          ? t('web.account.welcome', { name: user.fullName })
-          : t('mobile.riderAccountTitle')}
-      </Text>
-      {user !== null ? (
-        <Text style={styles.subtitle}>
-          {t('web.account.phoneLabel')}
-          {': '}
-          {localizeDigits(maskPhone(user.phone), locale === 'ne')}
-        </Text>
-      ) : null}
-      <Text style={styles.subtitle}>{t('mobile.riderAccountBody')}</Text>
+      <View style={styles.profileCard}>
+        <View style={styles.profileRow}>
+          <View style={styles.avatar} accessibilityElementsHidden>
+            <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
+              {(user?.fullName ?? t('mobile.riderAppName')).slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.profileBody}>
+            <Text style={styles.profileName} accessibilityRole="header" numberOfLines={1}>
+              {user !== null ? user.fullName : t('mobile.riderAccountTitle')}
+            </Text>
+            {user !== null ? (
+              <Text style={styles.profileLine}>
+                {t('web.account.phoneLabel')}
+                {': '}
+                {localizeDigits(maskPhone(user.phone), locale === 'ne')}
+              </Text>
+            ) : null}
+            <Text style={styles.profileLine}>{t('mobile.riderAccountBody')}</Text>
+          </View>
+          {profile !== null ? (
+            <View style={styles.onlinePill}>
+              <Text style={styles.onlinePillText}>
+                {profile.status === 'busy'
+                  ? t('mobile.riderBusyDelivery')
+                  : profile.status === 'online'
+                    ? t('rider.online')
+                    : t('rider.offline')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {profile !== null ? (
+          <View style={styles.pillRow}>
+            <View style={styles.statPill}>
+              <Text style={styles.statPillText}>
+                {t('mobile.riderRatingLine', {
+                  rating: Number(profile.ratingAvg).toFixed(1),
+                  count: profile.totalDeliveries,
+                })}
+              </Text>
+            </View>
+            <View style={styles.statPill}>
+              <Text style={styles.statPillText}>
+                {t('mobile.riderDeliveriesLabel')}
+                {': '}
+                {localizeDigits(String(profile.totalDeliveries), locale === 'ne')}
+              </Text>
+            </View>
+            <View style={styles.statPill}>
+              <Text style={styles.statPillText}>
+                {t('mobile.riderKycStatusLabel')}
+                {': '}
+                {t(`console.admin.kyc.kycStatus.${profile.kycStatus}`)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
       <Notice notice={notice} />
 
       <AccountNavRow
@@ -151,7 +197,7 @@ export default function RiderAccountScreen() {
         {t('mobile.versionLabel', { version: localizeDigits(appVersion(), locale === 'ne') })}
       </Text>
 
-      <View style={styles.card}>
+      <View style={[styles.card, styles.signOutCard]}>
         <Text style={styles.cardLine}>
           {t('web.account.logoutDescription', { appName: t('mobile.riderAppName') })}
         </Text>
@@ -164,15 +210,50 @@ export default function RiderAccountScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
   body: {
-    padding: 20,
+    padding: 16,
     gap: 14,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
-  subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
+  profileCard: { backgroundColor: theme.deep, borderRadius: 20, padding: 18, gap: 14 },
+  profileRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 999,
+    backgroundColor: theme.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 24, fontWeight: '800', color: theme.ink },
+  profileBody: { flex: 1, gap: 2 },
+  profileName: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
+  profileLine: { fontSize: 14, lineHeight: 20, color: theme.lime },
+  onlinePill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: theme.lime,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  onlinePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: theme.lime,
+  },
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  statPill: {
+    borderRadius: 999,
+    backgroundColor: theme.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  statPillText: { fontSize: 13, fontWeight: '700', color: theme.onPrimary },
+  signOutCard: { borderColor: theme.orange },
   card: {
     backgroundColor: theme.card,
     borderColor: theme.border,

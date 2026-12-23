@@ -21,7 +21,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../lib/theme';
 import { useResource } from '../lib/use-resource';
 import { Card, CardTitle, MoneyRow } from './checkout-ui';
 import { Badge, Chip, EmptyState, ErrorState, LoadingState, Notice } from './discovery-ui';
-import { InfoBanner, PrimaryButton, SecondaryButton } from './ui';
+import { AccentButton, InfoBanner, SecondaryButton } from './ui';
 
 /**
  * Available packages (redesign Phase E, designs r3–r4): sort by
@@ -200,12 +200,21 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                   tone="orange"
                 />
               </View>
-              <Text style={styles.line}>
-                {t('mobile.riderPickupFrom', { store: pkg.storeAddressText })}
-              </Text>
-              <Text style={styles.line}>
-                {t('mobile.riderDropArea', { area: pkg.dropAreaText })}
-              </Text>
+              <View style={styles.routeRow}>
+                <View
+                  style={[styles.routeDot, styles.routeDotPickup]}
+                  accessibilityElementsHidden
+                />
+                <Text style={[styles.line, styles.routeText]}>
+                  {t('mobile.riderPickupFrom', { store: pkg.storeAddressText })}
+                </Text>
+              </View>
+              <View style={styles.routeRow}>
+                <View style={[styles.routeDot, styles.routeDotDrop]} accessibilityElementsHidden />
+                <Text style={[styles.line, styles.routeText]}>
+                  {t('mobile.riderDropArea', { area: pkg.dropAreaText })}
+                </Text>
+              </View>
               <Text style={styles.line}>
                 {t('mobile.riderPickupDistance', {
                   distance: formatDistanceValue(pkg.distanceToStoreM, locale, t),
@@ -252,37 +261,47 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                     value={formatCardMoney(pkg.earning.totalAmount, locale)}
                     emphasis
                   />
+                </View>
+              ) : null}
+              <View style={styles.buttonRow}>
+                <View style={styles.buttonCell}>
                   <SecondaryButton
                     label={t('mobile.riderNavigateStore')}
                     onPress={() => void Linking.openURL(pkg.mapDeepLink).catch(() => undefined)}
                   />
                 </View>
-              ) : null}
-              <SecondaryButton
-                label={expanded ? t('common.close') : t('mobile.riderPackageDetail')}
-                onPress={() => setExpandedId(expanded ? null : pkg.orderId)}
-              />
+                <View style={styles.buttonCell}>
+                  <SecondaryButton
+                    label={expanded ? t('common.close') : t('mobile.riderPackageDetail')}
+                    onPress={() => setExpandedId(expanded ? null : pkg.orderId)}
+                  />
+                </View>
+              </View>
               {pkg.reservation === null ? (
-                <PrimaryButton
+                <AccentButton
                   label={busy ? t('mobile.riderReserving') : t('mobile.riderReserve')}
                   onPress={() => void act(pkg, 'reserve')}
                   busy={busy}
                   disabled={!mayReserve || packages.refreshing}
                 />
               ) : (
-                <>
-                  <PrimaryButton
-                    label={busy ? t('mobile.riderConfirmingTake') : t('mobile.riderConfirmTake')}
-                    onPress={() => void act(pkg, 'confirm')}
-                    busy={busy}
-                    disabled={countdown === null || packages.refreshing}
-                  />
-                  <SecondaryButton
-                    label={t('mobile.riderReleaseReservation')}
-                    onPress={() => void act(pkg, 'release')}
-                    disabled={busy || packages.refreshing}
-                  />
-                </>
+                <View style={styles.buttonRow}>
+                  <View style={styles.buttonCell}>
+                    <SecondaryButton
+                      label={t('mobile.riderReleaseReservation')}
+                      onPress={() => void act(pkg, 'release')}
+                      disabled={busy || packages.refreshing}
+                    />
+                  </View>
+                  <View style={styles.buttonCell}>
+                    <AccentButton
+                      label={busy ? t('mobile.riderConfirmingTake') : t('mobile.riderConfirmTake')}
+                      onPress={() => void act(pkg, 'confirm')}
+                      busy={busy}
+                      disabled={countdown === null || packages.refreshing}
+                    />
+                  </View>
+                </View>
               )}
             </Card>
           );
@@ -309,4 +328,11 @@ const styles = StyleSheet.create({
   countdown: { fontSize: 16, fontWeight: '800', color: theme.primary },
   breakdown: { gap: 8, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 12 },
   breakdownTitle: { fontSize: 15, fontWeight: '700', color: theme.ink },
+  routeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  routeDot: { width: 12, height: 12, borderRadius: 999, marginTop: 4 },
+  routeDotPickup: { backgroundColor: theme.fresh },
+  routeDotDrop: { backgroundColor: theme.orange },
+  routeText: { flex: 1 },
+  buttonRow: { flexDirection: 'row', gap: 10 },
+  buttonCell: { flex: 1 },
 });

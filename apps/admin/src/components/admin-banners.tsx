@@ -161,6 +161,7 @@ export function AdminBanners() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.platform')}
         title={t('console.platform.banners.title')}
         subtitle={t('console.platform.banners.subtitle')}
       />
@@ -170,7 +171,7 @@ export function AdminBanners() {
       <div className="flex flex-wrap items-end gap-3">
         <button
           type="button"
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           onClick={() => {
             setSavedMessage(null);
             setDecision(null);
@@ -236,10 +237,7 @@ export function AdminBanners() {
           {banners.map((banner) => {
             const name = titleOf(banner);
             return (
-              <li
-                key={banner.id}
-                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-              >
+              <li key={banner.id} className="console-card p-4">
                 <div className="flex flex-wrap items-center gap-3">
                   {banner.imageUrl !== null ? (
                     // Plain img: uploaded image on an unknown host.
@@ -453,7 +451,7 @@ function BannerForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+      className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
     >
       <h2 className="text-base font-bold">
         {form.mode === 'create'
@@ -630,7 +628,7 @@ function BannerForm({
         <button
           type="submit"
           disabled={busy || uploading}
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
         >
           {t(busy ? 'console.admin.common.working' : 'common.save')}
         </button>

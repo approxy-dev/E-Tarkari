@@ -32,6 +32,7 @@ import {
 } from './admin-shared';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
+import { riderInitials } from '../lib/rider-admin';
 import { SavedNote, StatusBadge } from './store-section';
 
 /**
@@ -163,6 +164,7 @@ export function AdminKyc() {
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
   const [detailErrorFor, setDetailErrorFor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const load = useCallback(
     async (cursor?: string) => {
@@ -194,6 +196,7 @@ export function AdminKyc() {
     setRiders(null);
     setDecision(null);
     setDetail(null);
+    setSelectedId(null);
     void reload();
   }, [reload]);
 
@@ -247,9 +250,12 @@ export function AdminKyc() {
     await reload();
   };
 
+  const selectedRider = riders?.find((rider) => rider.id === selectedId) ?? riders?.[0] ?? null;
+
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.people')}
         title={t('console.admin.kyc.title')}
         subtitle={t('console.admin.kyc.subtitle')}
       />
@@ -277,320 +283,381 @@ export function AdminKyc() {
         </p>
       ) : null}
       {riders !== null && riders.length === 0 ? (
-        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
-          {t('console.admin.kyc.empty')}
-        </p>
+        <p className="console-card p-5 text-sm text-ink-muted">{t('console.admin.kyc.empty')}</p>
       ) : null}
-      <ul className="space-y-3">
-        {(riders ?? []).map((rider) => {
-          const isDetail = detail !== null && detail.id === rider.id;
-          const blockers = kycApprovalBlockers(
-            rider,
-            isDetail && detail !== null ? detail.documents : null,
-          );
-          return (
-            <li
-              key={rider.id}
-              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold">{rider.user.fullName}</p>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {t('console.admin.kyc.phone')}
-                    {': '}
-                    {fmt.digits(maskPhone(rider.user.phone))}
-                    {' · '}
-                    {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}
-                    {' · '}
-                    {t('console.admin.kyc.documentsCount', {
-                      count: fmt.digits(String(rider.documentCount)),
-                    })}
-                    {' · '}
-                    {t('console.admin.kyc.deliveries', {
-                      count: fmt.digits(String(rider.totalDeliveries)),
-                    })}
-                  </p>
-                  {rider.missingRequiredDocuments.length > 0 ? (
-                    <p className="mt-1 text-sm font-medium text-accent-700">
-                      {t('console.admin.kyc.missingDocs', {
-                        docs: rider.missingRequiredDocuments
-                          .map((doc) => t(`console.admin.kyc.docType.${doc}`))
-                          .join(', '),
-                      })}
-                    </p>
-                  ) : null}
-                  {rider.kycRejectionReason !== null ? (
-                    <p className="mt-1 max-w-prose text-sm text-danger-700">
-                      {t('console.admin.kyc.rejectionReason', {
-                        reason: rider.kycRejectionReason,
-                      })}
-                    </p>
-                  ) : null}
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t('console.admin.common.createdAt', {
-                      time: fmt.timestamp(rider.createdAt),
-                    })}
-                    {rider.kycReviewedAt !== null
-                      ? ` · ${t('console.admin.kyc.reviewedAt', { time: fmt.timestamp(rider.kycReviewedAt) })}`
-                      : ''}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={KYC_TONES[rider.kycStatus]}>
-                    {t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)}
-                  </StatusBadge>
-                  <StatusBadge tone={rider.status === 'offline' ? 'muted' : 'ok'}>
-                    {t(`console.admin.kyc.availability.${rider.status}`)}
-                  </StatusBadge>
-                </div>
-              </div>
-
-              <div className="mt-3">
-                <DetailRows
-                  rows={[
-                    {
-                      label: t('console.admin.kyc.citizenship'),
-                      value: rider.citizenshipNumberMasked ?? t('common.none'),
-                    },
-                    {
-                      label: t('console.admin.kyc.license'),
-                      value: rider.licenseNumberMasked ?? t('common.none'),
-                    },
-                    {
-                      label: t('console.admin.kyc.licenseExpiry'),
-                      value: fmt.day(rider.licenseExpiry),
-                    },
-                    { label: t('console.admin.kyc.vehicle'), value: rider.vehicleNumber },
-                    {
-                      label: t('console.admin.kyc.address'),
-                      value: rider.addressText,
-                    },
-                    {
-                      label: t('console.admin.common.status'),
-                      value: t('console.admin.kyc.rating', {
-                        rating: fmt.digits(rider.ratingAvg),
-                        count: fmt.digits(String(rider.ratingCount)),
-                      }),
-                    },
-                  ]}
-                />
-                <p className="mt-1 text-xs text-ink-muted">
-                  {t('console.admin.common.maskedNote')}
-                </p>
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                <ActionButton
-                  label={t(
-                    isDetail ? 'console.admin.common.hideDetails' : 'console.admin.common.details',
-                  )}
-                  onClick={() => {
-                    if (isDetail) setDetail(null);
-                    else void openDetail(rider.id);
-                  }}
-                />
-                {kycActions(rider.kycStatus).map((action) => (
-                  <ActionButton
-                    key={action}
-                    danger={action === 'reject'}
-                    disabled={action === 'approve' && blockers.length > 0}
-                    title={
-                      action === 'approve' && blockers.length > 0
-                        ? t('console.admin.kyc.approveBlocked')
-                        : undefined
-                    }
-                    label={t(
-                      action === 'approve'
-                        ? 'console.admin.kyc.approve'
-                        : 'console.admin.kyc.reject',
-                    )}
-                    onClick={() => setDecision({ kind: 'kyc', action, rider })}
-                  />
-                ))}
-              </div>
-              {blockers.length > 0 && kycActions(rider.kycStatus).includes('approve') ? (
-                <p className="mt-2 text-sm font-medium text-accent-700">
-                  {t('console.admin.kyc.approveBlocked')}
-                </p>
-              ) : null}
-
-              {decision !== null && decision.kind === 'kyc' && decision.rider.id === rider.id ? (
-                <>
-                  {decision.action === 'approve' && blockers.length > 0 ? (
-                    <div
-                      role="alert"
-                      className="mt-3 rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-accent-700"
+      {riders !== null && riders.length > 0 ? (
+        <div className="grid items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
+          <nav
+            aria-label={t('console.admin.kyc.title')}
+            className="console-card max-h-[70vh] overflow-y-auto p-2"
+          >
+            <ul className="divide-y divide-line">
+              {riders.map((rider) => {
+                const selected = selectedRider?.id === rider.id;
+                return (
+                  <li key={rider.id}>
+                    <button
+                      type="button"
+                      aria-current={selected ? 'true' : undefined}
+                      onClick={() => {
+                        setSelectedId(rider.id);
+                        setDecision(null);
+                        if (detail?.id !== rider.id) setDetail(null);
+                      }}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                        selected
+                          ? 'bg-brand-50 ring-1 ring-inset ring-brand-600/30'
+                          : 'hover:bg-brand-50/60'
+                      }`}
                     >
-                      <p className="font-semibold">{t('console.admin.kyc.blockersTitle')}</p>
-                      <ul className="mt-1 list-disc pl-5">
-                        {blockers.map((blocker) => (
-                          <li key={blocker}>
-                            {blocker === 'license_expired'
-                              ? t('console.admin.kyc.blockerLicenseExpired')
-                              : t(
-                                  rider.missingRequiredDocuments.includes(
-                                    blocker as AdminRiderDocument['docType'],
-                                  )
-                                    ? 'console.admin.kyc.blockerMissing'
-                                    : 'console.admin.kyc.blockerRejected',
-                                  { doc: t(`console.admin.kyc.docType.${blocker}`) },
+                      <span
+                        aria-hidden="true"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-extrabold text-brand-900"
+                      >
+                        {riderInitials(rider.user.fullName)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-bold">
+                          {rider.user.fullName}
+                        </span>
+                        <span className="block truncate text-xs text-ink-muted">
+                          {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}
+                          {' · '}
+                          {fmt.digits(maskPhone(rider.user.phone))}
+                        </span>
+                      </span>
+                      {rider.missingRequiredDocuments.length > 0 ? (
+                        <StatusBadge tone="warn">
+                          {fmt.digits(String(rider.missingRequiredDocuments.length))}
+                        </StatusBadge>
+                      ) : (
+                        <StatusBadge tone={KYC_TONES[rider.kycStatus]}>
+                          {t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)}
+                        </StatusBadge>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <div className="min-w-0 space-y-3">
+            {(selectedRider === null ? [] : [selectedRider]).map((rider) => {
+              const isDetail = detail !== null && detail.id === rider.id;
+              const blockers = kycApprovalBlockers(
+                rider,
+                isDetail && detail !== null ? detail.documents : null,
+              );
+              return (
+                <article key={rider.id} className="console-card p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-bold">{rider.user.fullName}</p>
+                      <p className="mt-1 text-sm text-ink-muted">
+                        {t('console.admin.kyc.phone')}
+                        {': '}
+                        {fmt.digits(maskPhone(rider.user.phone))}
+                        {' · '}
+                        {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}
+                        {' · '}
+                        {t('console.admin.kyc.documentsCount', {
+                          count: fmt.digits(String(rider.documentCount)),
+                        })}
+                        {' · '}
+                        {t('console.admin.kyc.deliveries', {
+                          count: fmt.digits(String(rider.totalDeliveries)),
+                        })}
+                      </p>
+                      {rider.missingRequiredDocuments.length > 0 ? (
+                        <p className="mt-1 text-sm font-medium text-accent-700">
+                          {t('console.admin.kyc.missingDocs', {
+                            docs: rider.missingRequiredDocuments
+                              .map((doc) => t(`console.admin.kyc.docType.${doc}`))
+                              .join(', '),
+                          })}
+                        </p>
+                      ) : null}
+                      {rider.kycRejectionReason !== null ? (
+                        <p className="mt-1 max-w-prose text-sm text-danger-700">
+                          {t('console.admin.kyc.rejectionReason', {
+                            reason: rider.kycRejectionReason,
+                          })}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {t('console.admin.common.createdAt', {
+                          time: fmt.timestamp(rider.createdAt),
+                        })}
+                        {rider.kycReviewedAt !== null
+                          ? ` · ${t('console.admin.kyc.reviewedAt', { time: fmt.timestamp(rider.kycReviewedAt) })}`
+                          : ''}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone={KYC_TONES[rider.kycStatus]}>
+                        {t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)}
+                      </StatusBadge>
+                      <StatusBadge tone={rider.status === 'offline' ? 'muted' : 'ok'}>
+                        {t(`console.admin.kyc.availability.${rider.status}`)}
+                      </StatusBadge>
+                    </div>
+                  </div>
+
+                  <div className="mt-3">
+                    <DetailRows
+                      rows={[
+                        {
+                          label: t('console.admin.kyc.citizenship'),
+                          value: rider.citizenshipNumberMasked ?? t('common.none'),
+                        },
+                        {
+                          label: t('console.admin.kyc.license'),
+                          value: rider.licenseNumberMasked ?? t('common.none'),
+                        },
+                        {
+                          label: t('console.admin.kyc.licenseExpiry'),
+                          value: fmt.day(rider.licenseExpiry),
+                        },
+                        { label: t('console.admin.kyc.vehicle'), value: rider.vehicleNumber },
+                        {
+                          label: t('console.admin.kyc.address'),
+                          value: rider.addressText,
+                        },
+                        {
+                          label: t('console.admin.common.status'),
+                          value: t('console.admin.kyc.rating', {
+                            rating: fmt.digits(rider.ratingAvg),
+                            count: fmt.digits(String(rider.ratingCount)),
+                          }),
+                        },
+                      ]}
+                    />
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {t('console.admin.common.maskedNote')}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <ActionButton
+                      label={t(
+                        isDetail
+                          ? 'console.admin.common.hideDetails'
+                          : 'console.admin.common.details',
+                      )}
+                      onClick={() => {
+                        if (isDetail) setDetail(null);
+                        else void openDetail(rider.id);
+                      }}
+                    />
+                    {kycActions(rider.kycStatus).map((action) => (
+                      <ActionButton
+                        key={action}
+                        danger={action === 'reject'}
+                        disabled={action === 'approve' && blockers.length > 0}
+                        title={
+                          action === 'approve' && blockers.length > 0
+                            ? t('console.admin.kyc.approveBlocked')
+                            : undefined
+                        }
+                        label={t(
+                          action === 'approve'
+                            ? 'console.admin.kyc.approve'
+                            : 'console.admin.kyc.reject',
+                        )}
+                        onClick={() => setDecision({ kind: 'kyc', action, rider })}
+                      />
+                    ))}
+                  </div>
+                  {blockers.length > 0 && kycActions(rider.kycStatus).includes('approve') ? (
+                    <p className="mt-2 text-sm font-medium text-accent-700">
+                      {t('console.admin.kyc.approveBlocked')}
+                    </p>
+                  ) : null}
+
+                  {decision !== null &&
+                  decision.kind === 'kyc' &&
+                  decision.rider.id === rider.id ? (
+                    <>
+                      {decision.action === 'approve' && blockers.length > 0 ? (
+                        <div
+                          role="alert"
+                          className="mt-3 rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-accent-700"
+                        >
+                          <p className="font-semibold">{t('console.admin.kyc.blockersTitle')}</p>
+                          <ul className="mt-1 list-disc pl-5">
+                            {blockers.map((blocker) => (
+                              <li key={blocker}>
+                                {blocker === 'license_expired'
+                                  ? t('console.admin.kyc.blockerLicenseExpired')
+                                  : t(
+                                      rider.missingRequiredDocuments.includes(
+                                        blocker as AdminRiderDocument['docType'],
+                                      )
+                                        ? 'console.admin.kyc.blockerMissing'
+                                        : 'console.admin.kyc.blockerRejected',
+                                      { doc: t(`console.admin.kyc.docType.${blocker}`) },
+                                    )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                      <DecisionConfirm
+                        title={t(
+                          decision.action === 'approve'
+                            ? 'console.admin.kyc.confirmApproveTitle'
+                            : 'console.admin.kyc.confirmRejectTitle',
+                          { name: rider.user.fullName },
+                        )}
+                        help={t(
+                          decision.action === 'approve'
+                            ? 'console.admin.kyc.confirmApproveHelp'
+                            : 'console.admin.kyc.confirmRejectHelp',
+                        )}
+                        confirmLabel={t(
+                          decision.action === 'approve'
+                            ? 'console.admin.kyc.approve'
+                            : 'console.admin.kyc.reject',
+                        )}
+                        danger={decision.action === 'reject'}
+                        confirmDisabled={decision.action === 'approve' && blockers.length > 0}
+                        reason={decision.action === 'reject' ? 'required' : 'optional'}
+                        onConfirm={decide}
+                        onCancel={() => setDecision(null)}
+                      />
+                    </>
+                  ) : null}
+
+                  {detailErrorFor === rider.id && !isDetail ? (
+                    <div className="mt-4">
+                      <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
+                    </div>
+                  ) : null}
+                  {isDetail && detail !== null ? (
+                    <div className="mt-4 space-y-3 border-t border-line pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h3 className="font-bold">{t('console.admin.kyc.documentsTitle')}</h3>
+                        <button
+                          type="button"
+                          className={secondaryButtonClassName}
+                          onClick={() => void openDetail(rider.id)}
+                        >
+                          {t('console.admin.kyc.refreshDocuments')}
+                        </button>
+                      </div>
+                      <p className="max-w-prose text-sm text-ink-muted">
+                        {t('console.admin.kyc.documentsHelp')}
+                      </p>
+                      <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
+                      {detail.documents.length === 0 ? (
+                        <p className="text-sm text-ink-muted">
+                          {t('console.admin.kyc.noDocuments')}
+                        </p>
+                      ) : null}
+                      <ul className="grid gap-3 sm:grid-cols-2">
+                        {detail.documents.map((doc) => (
+                          <li
+                            key={doc.docType}
+                            className="rounded-2xl border border-line bg-surface-muted/60 p-4"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <p className="font-semibold">
+                                {t(`console.admin.kyc.docType.${doc.docType}`)}
+                              </p>
+                              <StatusBadge
+                                tone={
+                                  doc.status === 'approved'
+                                    ? 'ok'
+                                    : doc.status === 'rejected'
+                                      ? 'danger'
+                                      : 'warn'
+                                }
+                              >
+                                {t(`console.admin.kyc.docStatus.${doc.status}`)}
+                              </StatusBadge>
+                            </div>
+                            <div className="mt-2 flex flex-wrap items-center gap-3">
+                              {signedUrlUsable(doc) && doc.signedUrl !== null ? (
+                                <a
+                                  href={doc.signedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-brand-700 underline"
+                                >
+                                  {t('console.admin.kyc.viewDocument')}
+                                </a>
+                              ) : (
+                                <span className="text-sm text-ink-muted">
+                                  {t('console.admin.kyc.documentUnavailable')}
+                                </span>
+                              )}
+                              {doc.signedUrlExpiresAt !== null ? (
+                                <span className="text-xs text-ink-muted">
+                                  {t('console.admin.kyc.documentExpires', {
+                                    time: fmt.timestamp(doc.signedUrlExpiresAt),
+                                  })}
+                                </span>
+                              ) : null}
+                              {documentReviewActions(doc.status).map((status) => (
+                                <ActionButton
+                                  key={status}
+                                  danger={status === 'rejected'}
+                                  label={t(
+                                    status === 'approved'
+                                      ? 'console.admin.kyc.approveDoc'
+                                      : 'console.admin.kyc.rejectDoc',
+                                  )}
+                                  onClick={() =>
+                                    setDecision({ kind: 'document', status, rider, doc })
+                                  }
+                                />
+                              ))}
+                            </div>
+                            {decision !== null &&
+                            decision.kind === 'document' &&
+                            decision.rider.id === rider.id &&
+                            decision.doc.docType === doc.docType ? (
+                              <DecisionConfirm
+                                title={t(
+                                  decision.status === 'approved'
+                                    ? 'console.admin.kyc.confirmDocApproveTitle'
+                                    : 'console.admin.kyc.confirmDocRejectTitle',
                                 )}
+                                help={t(
+                                  decision.status === 'approved'
+                                    ? 'console.admin.kyc.confirmDocApproveHelp'
+                                    : 'console.admin.kyc.confirmDocRejectHelp',
+                                )}
+                                confirmLabel={t(
+                                  decision.status === 'approved'
+                                    ? 'console.admin.kyc.approveDoc'
+                                    : 'console.admin.kyc.rejectDoc',
+                                )}
+                                danger={decision.status === 'rejected'}
+                                reason="optional"
+                                onConfirm={decide}
+                                onCancel={() => setDecision(null)}
+                              />
+                            ) : null}
                           </li>
                         ))}
                       </ul>
+                      <RiderCommissionEditor
+                        key={`${rider.id}-${rider.riderCommissionRate}-${rider.perDeliveryBonus}`}
+                        rider={rider}
+                        onSaved={async (message) => {
+                          setSavedMessage(message);
+                          await reload();
+                        }}
+                      />
                     </div>
                   ) : null}
-                  <DecisionConfirm
-                    title={t(
-                      decision.action === 'approve'
-                        ? 'console.admin.kyc.confirmApproveTitle'
-                        : 'console.admin.kyc.confirmRejectTitle',
-                      { name: rider.user.fullName },
-                    )}
-                    help={t(
-                      decision.action === 'approve'
-                        ? 'console.admin.kyc.confirmApproveHelp'
-                        : 'console.admin.kyc.confirmRejectHelp',
-                    )}
-                    confirmLabel={t(
-                      decision.action === 'approve'
-                        ? 'console.admin.kyc.approve'
-                        : 'console.admin.kyc.reject',
-                    )}
-                    danger={decision.action === 'reject'}
-                    confirmDisabled={decision.action === 'approve' && blockers.length > 0}
-                    reason={decision.action === 'reject' ? 'required' : 'optional'}
-                    onConfirm={decide}
-                    onCancel={() => setDecision(null)}
-                  />
-                </>
-              ) : null}
-
-              {detailErrorFor === rider.id && !isDetail ? (
-                <div className="mt-4">
-                  <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
-                </div>
-              ) : null}
-              {isDetail && detail !== null ? (
-                <div className="mt-4 space-y-3 border-t border-line pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="font-bold">{t('console.admin.kyc.documentsTitle')}</h3>
-                    <button
-                      type="button"
-                      className={secondaryButtonClassName}
-                      onClick={() => void openDetail(rider.id)}
-                    >
-                      {t('console.admin.kyc.refreshDocuments')}
-                    </button>
-                  </div>
-                  <p className="max-w-prose text-sm text-ink-muted">
-                    {t('console.admin.kyc.documentsHelp')}
-                  </p>
-                  <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
-                  {detail.documents.length === 0 ? (
-                    <p className="text-sm text-ink-muted">{t('console.admin.kyc.noDocuments')}</p>
-                  ) : null}
-                  <ul className="space-y-2">
-                    {detail.documents.map((doc) => (
-                      <li
-                        key={doc.docType}
-                        className="rounded-lg border border-line bg-surface-muted p-4"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <p className="font-semibold">
-                            {t(`console.admin.kyc.docType.${doc.docType}`)}
-                          </p>
-                          <StatusBadge
-                            tone={
-                              doc.status === 'approved'
-                                ? 'ok'
-                                : doc.status === 'rejected'
-                                  ? 'danger'
-                                  : 'warn'
-                            }
-                          >
-                            {t(`console.admin.kyc.docStatus.${doc.status}`)}
-                          </StatusBadge>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-3">
-                          {signedUrlUsable(doc) && doc.signedUrl !== null ? (
-                            <a
-                              href={doc.signedUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-brand-700 underline"
-                            >
-                              {t('console.admin.kyc.viewDocument')}
-                            </a>
-                          ) : (
-                            <span className="text-sm text-ink-muted">
-                              {t('console.admin.kyc.documentUnavailable')}
-                            </span>
-                          )}
-                          {doc.signedUrlExpiresAt !== null ? (
-                            <span className="text-xs text-ink-muted">
-                              {t('console.admin.kyc.documentExpires', {
-                                time: fmt.timestamp(doc.signedUrlExpiresAt),
-                              })}
-                            </span>
-                          ) : null}
-                          {documentReviewActions(doc.status).map((status) => (
-                            <ActionButton
-                              key={status}
-                              danger={status === 'rejected'}
-                              label={t(
-                                status === 'approved'
-                                  ? 'console.admin.kyc.approveDoc'
-                                  : 'console.admin.kyc.rejectDoc',
-                              )}
-                              onClick={() => setDecision({ kind: 'document', status, rider, doc })}
-                            />
-                          ))}
-                        </div>
-                        {decision !== null &&
-                        decision.kind === 'document' &&
-                        decision.rider.id === rider.id &&
-                        decision.doc.docType === doc.docType ? (
-                          <DecisionConfirm
-                            title={t(
-                              decision.status === 'approved'
-                                ? 'console.admin.kyc.confirmDocApproveTitle'
-                                : 'console.admin.kyc.confirmDocRejectTitle',
-                            )}
-                            help={t(
-                              decision.status === 'approved'
-                                ? 'console.admin.kyc.confirmDocApproveHelp'
-                                : 'console.admin.kyc.confirmDocRejectHelp',
-                            )}
-                            confirmLabel={t(
-                              decision.status === 'approved'
-                                ? 'console.admin.kyc.approveDoc'
-                                : 'console.admin.kyc.rejectDoc',
-                            )}
-                            danger={decision.status === 'rejected'}
-                            reason="optional"
-                            onConfirm={decide}
-                            onCancel={() => setDecision(null)}
-                          />
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                  <RiderCommissionEditor
-                    key={`${rider.id}-${rider.riderCommissionRate}-${rider.perDeliveryBonus}`}
-                    rider={rider}
-                    onSaved={async (message) => {
-                      setSavedMessage(message);
-                      await reload();
-                    }}
-                  />
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
       <LoadMoreButton
         nextCursor={nextCursor}
         loading={loadingMore}

@@ -588,7 +588,7 @@
       "soldOut": "Sold out",
       "stockLeft": "Only {count} left at this price",
       "storesNearYou": "Stores Near You",
-      "trustCod": "Cash on Delivery · eSewa · Khalti",
+      "trustCod": "Cash on Delivery available",
       "trustFresh": "Freshness promise — replaced if wilted",
       "trustSameDay": "Same-day delivery windows",
       "trustStores": "Stores across Kathmandu valley",
@@ -967,7 +967,7 @@
       "harvestedBadge": "Harvested fresh",
       "noReviewsYet": "No reviews for this store yet.",
       "ordersLabel": "Orders",
-      "paymentBody": "Cash on Delivery · eSewa · Khalti",
+      "paymentBody": "Cash on Delivery available",
       "ratingsReviews": "Ratings & Reviews",
       "relatedTitle": "You May Also Like",
       "storeRating": "Store rating",
@@ -1604,7 +1604,7 @@
       "sendCode": "Send code",
       "sendingCode": "Sending…",
       "codeSent": "We sent a 6-digit code to {phone}.",
-      "smsCode": "SMS code",
+      "smsCode": "Email code",
       "resendCode": "Resend code",
       "resendIn": "Resend in {seconds}s",
       "changePhone": "Use a different number",
@@ -1621,7 +1621,7 @@
       "wrongRole": "This account is not a console account. Customer and rider accounts cannot use the console.",
       "alreadySignedIn": "You are already signed in.",
       "goToDashboard": "Go to dashboard",
-      "firstTimeStaff": "New staff member? Your account has no password yet — choose “Forgot password?” above, enter the mobile number your store owner added, and set your password with the SMS code."
+      "firstTimeStaff": "New staff member? Your account has no password yet — choose “Forgot password?” above, enter the email your store owner added, and set your password with the email code."
     },
     "enroll": {
       "title": "Set up two-factor authentication",
