@@ -1,4 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import {
   Pressable,
@@ -7,7 +8,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { BannerCarousel } from '../../../src/components/banner-carousel';
@@ -22,7 +22,7 @@ import {
 } from '../../../src/components/discovery-ui';
 import { LocationBar } from '../../../src/components/location-bar';
 import { SavedDataNote } from '../../../src/components/offline-banner';
-import { SecondaryButton } from '../../../src/components/ui';
+import { BrandLogo, SecondaryButton, TrustStrip } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
@@ -40,12 +40,6 @@ import {
   liveFlashDeals,
   type SearchSuggestions,
 } from '../../../src/lib/redesign';
-import {
-  categoryColumns,
-  contentInnerWidth,
-  gridTileWidth,
-  CATEGORY_GRID_GAP,
-} from '../../../src/lib/responsive';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
 
@@ -61,13 +55,7 @@ export default function CustomerHomeScreen() {
   const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
   const { location } = useCustomer();
   const router = useRouter();
-  const { width: windowWidth } = useWindowDimensions();
-  const categoryInner = contentInnerWidth(windowWidth);
-  const categoryTileWidth = gridTileWidth(
-    categoryInner,
-    categoryColumns(categoryInner),
-    CATEGORY_GRID_GAP,
-  );
+  const insets = useSafeAreaInsets();
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<SearchSuggestions | null>(null);
@@ -179,15 +167,20 @@ export default function CustomerHomeScreen() {
         />
       }
     >
-      <View style={styles.headerCard}>
+      <View style={[styles.headerCard, { paddingTop: 18 + insets.top }]}>
+        <View style={styles.brandRow}>
+          <BrandLogo size={42} />
+          <View style={styles.brandText}>
+            <Text style={styles.brandName} accessibilityRole="header">
+              {t('common.appName')}
+            </Text>
+            <Text style={styles.brandTagline}>{t('mobile.tagline')}</Text>
+          </View>
+        </View>
         {user !== null ? (
           <Text style={styles.greeting}>{t('web.account.welcome', { name: user.fullName })}</Text>
         ) : null}
-        <Text style={styles.hero} accessibilityRole="header">
-          {t('web.home.heroHeadline')}
-        </Text>
-        <Text style={styles.heroSub}>{t('web.home.heroBody')}</Text>
-        <LocationBar onPress={() => router.push('/(customer)/location' as Href)} />
+        <LocationBar onDark onPress={() => router.push('/(customer)/location' as Href)} />
         <TextInput
           accessibilityLabel={t('web.catalog.searchLabel')}
           autoCapitalize="none"
@@ -225,6 +218,24 @@ export default function CustomerHomeScreen() {
             })}
           </View>
         ) : null}
+      </View>
+
+      <View style={styles.heroCard}>
+        <View style={styles.heroBadge}>
+          <Text style={styles.heroBadgeText}>{t('web.home.heroBadge')}</Text>
+        </View>
+        <Text style={styles.hero} accessibilityRole="header">
+          {t('web.home.heroHeadline')}
+        </Text>
+        <Text style={styles.heroSub}>{t('web.home.heroBody')}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('web.home.shopFreshDeals')}
+          onPress={() => router.push('/(customer)/catalog?flash=1' as Href)}
+          style={({ pressed }) => [styles.heroCta, pressed && styles.tilePressed]}
+        >
+          <Text style={styles.heroCtaText}>{t('web.home.shopFreshDeals')}</Text>
+        </Pressable>
       </View>
 
       {existingAccountNotice ? (
@@ -269,7 +280,11 @@ export default function CustomerHomeScreen() {
           {data.categories.length === 0 ? (
             <EmptyState title={t('web.home.categoriesEmpty')} />
           ) : (
-            <View style={styles.categoryGrid}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryRow}
+            >
               {data.categories.map((category) => {
                 const name = localizedName(category.nameEn, category.nameNe, locale);
                 return (
@@ -280,11 +295,7 @@ export default function CustomerHomeScreen() {
                     onPress={() =>
                       router.push(`/(customer)/catalog?category=${category.id}` as Href)
                     }
-                    style={({ pressed }) => [
-                      styles.categoryTile,
-                      { width: categoryTileWidth },
-                      pressed && styles.tilePressed,
-                    ]}
+                    style={({ pressed }) => [styles.categoryTile, pressed && styles.tilePressed]}
                   >
                     <RemoteImage
                       url={category.imageUrl}
@@ -297,7 +308,7 @@ export default function CustomerHomeScreen() {
                   </Pressable>
                 );
               })}
-            </View>
+            </ScrollView>
           )}
 
           {deals.length > 0 ? (
@@ -309,6 +320,14 @@ export default function CustomerHomeScreen() {
                 {countdown !== null ? (
                   <Badge label={t('mobile.flashEndsIn', { time: countdown })} tone="orange" />
                 ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('web.home.shopAllDeals')}
+                  onPress={() => router.push('/(customer)/catalog?flash=1' as Href)}
+                  style={styles.seeAll}
+                >
+                  <Text style={styles.seeAllText}>{t('web.home.seeAll')}</Text>
+                </Pressable>
               </View>
               <ScrollView
                 horizontal
@@ -407,11 +426,7 @@ export default function CustomerHomeScreen() {
             </View>
           )}
 
-          <View style={styles.trustCard}>
-            <Text style={styles.trustText}>{t('web.home.trustCod')}</Text>
-            <Text style={styles.trustText}>{t('web.home.trustSameDay')}</Text>
-            <Text style={styles.trustText}>{t('web.home.trustFresh')}</Text>
-          </View>
+          <TrustStrip />
         </>
       ) : null}
     </ScrollView>
@@ -430,13 +445,44 @@ const styles = StyleSheet.create({
   },
   headerCard: {
     backgroundColor: theme.primary,
-    borderRadius: 20,
-    padding: 18,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    marginHorizontal: -16,
+    marginTop: -16,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    paddingBottom: 18,
     gap: 12,
   },
-  greeting: { fontSize: 15, fontWeight: '600', color: theme.lime },
-  hero: { fontSize: 25, lineHeight: 31, fontWeight: '800', color: theme.onPrimary },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  brandText: { flex: 1, gap: 1 },
+  brandName: { fontSize: 21, fontWeight: '800', color: theme.onPrimary },
+  brandTagline: { fontSize: 13, color: theme.onPrimary },
+  greeting: { fontSize: 15, fontWeight: '600', color: theme.onPrimary },
+  heroCard: {
+    backgroundColor: theme.deep,
+    borderRadius: 20,
+    padding: 20,
+    gap: 10,
+    alignItems: 'flex-start',
+  },
+  heroBadge: {
+    backgroundColor: theme.orangeSoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  heroBadgeText: { color: theme.orangeText, fontSize: 13, fontWeight: '800' },
+  hero: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: theme.onPrimary },
   heroSub: { fontSize: 15, lineHeight: 21, color: theme.onPrimary },
+  heroCta: {
+    minHeight: TOUCH_TARGET,
+    backgroundColor: theme.card,
+    borderRadius: 999,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+  },
+  heroCtaText: { color: theme.primary, fontSize: 15, fontWeight: '800' },
   searchInput: {
     minHeight: TOUCH_TARGET + 4,
     borderRadius: 13,
@@ -472,9 +518,10 @@ const styles = StyleSheet.create({
   noticeText: { fontSize: 15, lineHeight: 21, color: theme.ink },
   seeAll: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 8 },
   seeAllText: { fontSize: 15, fontWeight: '700', color: theme.primary },
-  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: CATEGORY_GRID_GAP },
+  categoryRow: { gap: 10, paddingRight: 4 },
   categoryTile: {
-    minHeight: 104,
+    width: 96,
+    minHeight: 112,
     backgroundColor: theme.card,
     borderColor: theme.border,
     borderWidth: 1,
@@ -489,14 +536,10 @@ const styles = StyleSheet.create({
   flashHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    backgroundColor: theme.orangeSoft,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    flexWrap: 'wrap',
+    gap: 10,
   },
-  flashTitle: { fontSize: 19, fontWeight: '800', color: theme.orangeText },
+  flashTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: theme.ink },
   flashRow: { gap: 12, paddingRight: 4 },
   storeCard: {
     flexDirection: 'row',
@@ -520,13 +563,4 @@ const styles = StyleSheet.create({
   storeMeta: { fontSize: 13, color: theme.muted },
   productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   productCell: { flexBasis: '47%', flexGrow: 1, maxWidth: 320 },
-  trustCard: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
-    padding: 16,
-    gap: 6,
-  },
-  trustText: { fontSize: 14, fontWeight: '600', color: theme.primary },
 });

@@ -281,6 +281,35 @@ export function AccountIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+/** Four-tile grid for the Categories tab (2026-12-23 sheet). */
+export function CategoriesIcon({ color, size = 24 }: IconProps) {
+  const tile = (left: number, top: number) => (
+    <View
+      key={`${left}-${top}`}
+      style={[
+        abs.a,
+        {
+          left,
+          top,
+          width: 8,
+          height: 8,
+          borderRadius: 2.5,
+          borderWidth: 2.2,
+          borderColor: color,
+        },
+      ]}
+    />
+  );
+  return (
+    <Box size={size}>
+      {tile(3, 3)}
+      {tile(13, 3)}
+      {tile(3, 13)}
+      {tile(13, 13)}
+    </Box>
+  );
+}
+
 export function PackageIcon({ color, size = 24 }: IconProps) {
   return (
     <Box size={size}>

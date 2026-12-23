@@ -5,7 +5,7 @@ import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'rea
 import { AccountNavRow } from '../../../src/components/account-ui';
 import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice, SectionTitle } from '../../../src/components/discovery-ui';
-import { LanguageToggle, SecondaryButton } from '../../../src/components/ui';
+import { BrandLogo, LanguageToggle, SecondaryButton } from '../../../src/components/ui';
 import { badgeLabel, maskPhone } from '../../../src/lib/account';
 import { appVersion, getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -104,17 +104,24 @@ export default function CustomerAccountScreen() {
         />
       }
     >
-      <Text style={styles.title} accessibilityRole="header">
-        {user !== null ? t('web.account.welcome', { name: user.fullName }) : t('web.account.title')}
-      </Text>
-      {user !== null ? (
-        <Text style={styles.subtitle}>
-          {t('web.account.phoneLabel')}
-          {': '}
-          {localizeDigits(maskPhone(user.phone), locale === 'ne')}
-        </Text>
-      ) : null}
-      <Text style={styles.subtitle}>{t('web.account.hubDescription')}</Text>
+      <View style={styles.profileCard}>
+        <BrandLogo size={52} />
+        <View style={styles.profileBody}>
+          <Text style={styles.title} accessibilityRole="header">
+            {user !== null
+              ? t('web.account.welcome', { name: user.fullName })
+              : t('web.account.title')}
+          </Text>
+          {user !== null ? (
+            <Text style={styles.subtitle}>
+              {t('web.account.phoneLabel')}
+              {': '}
+              {localizeDigits(maskPhone(user.phone), locale === 'ne')}
+            </Text>
+          ) : null}
+          <Text style={styles.subtitle}>{t('web.account.hubDescription')}</Text>
+        </View>
+      </View>
 
       {existingAccountNotice ? (
         <>
@@ -231,8 +238,18 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
-  subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    flexWrap: 'wrap',
+    backgroundColor: theme.primary,
+    borderRadius: 20,
+    padding: 18,
+  },
+  profileBody: { flex: 1, minWidth: 200, gap: 3 },
+  title: { fontSize: 23, fontWeight: '800', color: theme.onPrimary, letterSpacing: -0.3 },
+  subtitle: { fontSize: 15, lineHeight: 21, color: theme.onPrimary },
   card: {
     backgroundColor: theme.card,
     borderColor: theme.border,

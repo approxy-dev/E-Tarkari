@@ -170,6 +170,7 @@ export function Badge({ label, tone }: { label: string; tone: 'green' | 'orange'
         maxFontSizeMultiplier={BADGE_MAX_FONT_SCALE}
         style={[
           styles.badgeText,
+          tone === 'green' && styles.badgeTextGreen,
           tone === 'orange' && styles.badgeTextOrange,
           tone === 'muted' && styles.badgeTextMuted,
         ]}
@@ -435,7 +436,16 @@ export function Notice({ notice }: { notice: { message: string; isError: boolean
 }
 
 const styles = StyleSheet.create({
-  stateBox: { alignItems: 'center', gap: 12, paddingVertical: 32, paddingHorizontal: 16 },
+  stateBox: {
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+  },
   stateTitle: { fontSize: 19, fontWeight: '700', color: theme.ink, textAlign: 'center' },
   stateText: { fontSize: 16, lineHeight: 23, color: theme.muted, textAlign: 'center' },
   sectionRow: {
@@ -444,7 +454,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  sectionTitle: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.ink },
+  sectionTitle: { flex: 1, fontSize: 19, fontWeight: '800', color: theme.ink, letterSpacing: -0.3 },
   image: { backgroundColor: theme.border },
   imageFallback: {
     backgroundColor: theme.primary,
@@ -453,10 +463,11 @@ const styles = StyleSheet.create({
   },
   imageFallbackText: { color: theme.onPrimary, fontSize: 24, fontWeight: '700' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  badgeGreen: { backgroundColor: theme.primary },
+  badgeGreen: { backgroundColor: theme.soft, borderWidth: 1, borderColor: theme.border },
   badgeOrange: { backgroundColor: theme.orangeSoft },
   badgeMuted: { backgroundColor: theme.border },
   badgeText: { color: theme.onPrimary, fontSize: 13, fontWeight: '700' },
+  badgeTextGreen: { color: theme.primary },
   badgeTextOrange: { color: theme.orangeText },
   badgeTextMuted: { color: theme.muted },
   chip: {
@@ -475,8 +486,8 @@ const styles = StyleSheet.create({
   chipText: { color: theme.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   chipTextSelected: { color: theme.onPrimary },
   searchInput: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 12,
+    minHeight: TOUCH_TARGET + 4,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderColor: theme.border,
     backgroundColor: theme.card,
@@ -514,8 +525,8 @@ const styles = StyleSheet.create({
   productMain: { flexDirection: 'row', gap: 12 },
   productImage: { width: 88, height: 88, borderRadius: 12 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  price: { fontSize: 17, fontWeight: '700', color: theme.primary },
-  stockIn: { fontSize: 15, fontWeight: '600', color: theme.primary },
+  price: { fontSize: 17, fontWeight: '800', color: theme.orangeText },
+  stockIn: { fontSize: 14, fontWeight: '700', color: theme.freshText },
   stockOut: { fontSize: 15, fontWeight: '600', color: theme.danger },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

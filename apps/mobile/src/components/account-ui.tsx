@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   navRowPressed: { backgroundColor: theme.cream },
   navBody: { flex: 1, gap: 2 },
   navTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  navTitle: { fontSize: 17, fontWeight: '700', color: theme.ink },
+  navTitle: { fontSize: 16.5, fontWeight: '700', color: theme.ink },
   navDescription: { fontSize: 15, lineHeight: 21, color: theme.muted },
   chevron: { fontSize: 24, color: theme.muted, flexShrink: 0 },
   countBadge: {
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 8,
   },
-  cardUnread: { borderColor: theme.fresh, backgroundColor: '#F2F8F0' },
+  cardUnread: { borderColor: theme.fresh, backgroundColor: theme.soft },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   cardTitle: { fontSize: 18, fontWeight: '700', color: theme.ink },
   cardLine: { fontSize: 16, lineHeight: 23, color: theme.ink },

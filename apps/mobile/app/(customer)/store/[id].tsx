@@ -13,7 +13,7 @@ import {
   SearchField,
 } from '../../../src/components/discovery-ui';
 import { SavedDataNote } from '../../../src/components/offline-banner';
-import { SecondaryButton } from '../../../src/components/ui';
+import { ReplacementCallout, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
@@ -164,6 +164,7 @@ export default function StoreScreen() {
         </View>
       ) : null}
 
+      {store.state.status === 'ready' ? <ReplacementCallout /> : null}
       <SearchField
         value={searchText}
         onChangeText={setSearchText}
@@ -287,8 +288,15 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   header: { gap: 14 },
-  storeHeader: { gap: 8 },
-  banner: { width: '100%', aspectRatio: 2.2, maxHeight: 240, borderRadius: 16 },
+  storeHeader: {
+    gap: 8,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 20,
+    padding: 16,
+  },
+  banner: { width: '100%', aspectRatio: 2.2, maxHeight: 240, borderRadius: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, fontSize: 26, fontWeight: '700', color: theme.ink },
   line: { fontSize: 15, lineHeight: 22, color: theme.muted },

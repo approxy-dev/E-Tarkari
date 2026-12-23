@@ -14,6 +14,8 @@ export const theme = {
   primary: colors.primary,
   deep: colors.deep,
   fresh: colors.fresh,
+  freshText: colors.freshText,
+  soft: colors.soft,
   lime: colors.lime,
   orange: colors.orange,
   orangeSoft: colors.orangeSoft,

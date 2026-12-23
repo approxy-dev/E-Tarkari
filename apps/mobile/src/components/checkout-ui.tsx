@@ -592,7 +592,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  optionSelected: { borderColor: theme.primary, backgroundColor: theme.cream },
+  optionSelected: { borderColor: theme.primary, backgroundColor: theme.soft },
   optionDisabled: { opacity: 0.55 },
   optionPressed: { backgroundColor: theme.cream },
   optionBody: { flex: 1, gap: 2 },
@@ -644,7 +644,7 @@ const styles = StyleSheet.create({
   lineBody: { flex: 1, gap: 3 },
   lineName: { fontSize: 16, fontWeight: '700', color: theme.ink },
   lineDetail: { fontSize: 14, lineHeight: 20, color: theme.muted },
-  lineTotal: { fontSize: 16, fontWeight: '700', color: theme.primary },
+  lineTotal: { fontSize: 16, fontWeight: '800', color: theme.orangeText },
   warning: { fontSize: 14, lineHeight: 20, color: theme.danger },
   lineActions: {
     flexDirection: 'row',

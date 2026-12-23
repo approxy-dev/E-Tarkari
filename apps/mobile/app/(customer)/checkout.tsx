@@ -19,7 +19,14 @@ import {
   Notice,
 } from '../../src/components/discovery-ui';
 import { SavedDataNote } from '../../src/components/offline-banner';
-import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from '../../src/components/ui';
+import {
+  ErrorBanner,
+  InfoBanner,
+  PrimaryButton,
+  ReplacementCallout,
+  SecondaryButton,
+  StickyActionBar,
+} from '../../src/components/ui';
 import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import {
@@ -553,365 +560,377 @@ export default function CheckoutScreen() {
       : null;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.body}
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled"
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void refresh()}
-          tintColor={theme.primary}
-        />
-      }
-    >
-      <Text style={styles.title} accessibilityRole="header">
-        {t('web.checkout.title')}
-      </Text>
-      <Notice notice={notice} />
-      {cartsFromCache ? <SavedDataNote /> : null}
-      {placeError !== null ? <ErrorBanner message={placeError.message} /> : null}
-      {checkoutDraft !== null ? (
-        <Card>
-          <CardTitle
-            title={t(offline ? 'mobile.checkoutQueuedTitle' : 'mobile.checkoutConfirmTitle')}
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.body}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={theme.primary}
           />
-          <Text style={styles.note}>
-            {t(offline ? 'mobile.checkoutQueuedBody' : 'mobile.checkoutConfirmBody')}
-          </Text>
-          {draftJudgement?.kind === 'confirm' && draftJudgement.totalsChanged ? (
-            <Text style={styles.warning} accessibilityRole="alert">
-              {t('mobile.checkoutTotalsChanged', {
-                was: formatCardMoney(checkoutDraft.quotedTotal ?? '0.00', locale),
-                now: formatCardMoney(freshQuote?.total ?? '0.00', locale),
-              })}
-            </Text>
-          ) : null}
-          {pendingForStore > 0 ? (
-            <Text style={styles.note}>{t('mobile.checkoutPendingCartSync')}</Text>
-          ) : null}
-          {!offline ? (
-            <PrimaryButton
-              label={placing ? t('web.checkout.placing') : t('mobile.checkoutConfirmPlace')}
-              onPress={() => void place()}
-              disabled={blockers.length > 0 || pendingForStore > 0}
-              busy={placing}
-            />
-          ) : null}
-          <SecondaryButton
-            label={t('mobile.checkoutDiscardDraft')}
-            onPress={() => {
-              setCheckoutDraft(null);
-              restoredDraftRef.current = null;
-            }}
-          />
-        </Card>
-      ) : null}
-      {config !== null && config.maintenance ? (
-        <Card>
-          <CardTitle title={t('web.checkout.maintenanceTitle')} />
-          <Text style={styles.note}>{t('web.checkout.maintenanceDescription')}</Text>
-        </Card>
-      ) : null}
-      {configError !== null ? (
-        <Card>
-          <Text style={styles.note}>{t('web.checkout.configError')}</Text>
-          <SecondaryButton label={t('common.retry')} onPress={() => void loadConfig()} />
-        </Card>
-      ) : null}
-
-      {usable.length > 1 ? (
-        <Card>
-          <CardTitle title={t('web.checkout.storeTitle')} />
-          <Text style={styles.note}>{t('web.checkout.chooseStore')}</Text>
-          {usable.map((candidate) => (
-            <OptionRow
-              key={candidate.storeId}
-              label={localizedName(candidate.store.nameEn, candidate.store.nameNe, locale)}
-              detail={formatCardMoney(candidate.subtotal, locale)}
-              selected={candidate.storeId === cart.storeId}
-              onPress={() => setSelectedStoreId(candidate.storeId)}
-            />
-          ))}
-        </Card>
-      ) : (
-        <Card>
-          <CardTitle title={t('web.checkout.storeTitle')} />
-          <Text style={styles.note}>{t('web.orders.fromStore', { store: storeName })}</Text>
-        </Card>
-      )}
-
-      <Card>
-        <CardTitle title={t('web.checkout.addressTitle')} />
-        {addressesError !== null ? (
-          <>
-            <Text style={styles.note}>{t('web.checkout.addressesError')}</Text>
-            <SecondaryButton label={t('common.retry')} onPress={() => void loadAddresses()} />
-          </>
-        ) : addresses === null ? (
-          <Text style={styles.note}>{t('common.loading')}</Text>
-        ) : (
-          <>
-            {addresses.length > 0 ? (
-              <Text style={styles.note}>{t('web.checkout.chooseAddress')}</Text>
-            ) : null}
-            {addresses.map((address) => (
-              <AddressOption
-                key={address.id}
-                address={address}
-                selected={address.id === addressId}
-                onSelect={() => setAddressId(address.id)}
-                onEdit={() =>
-                  setAddressForm({ editingId: address.id, values: addressFormValues(address) })
-                }
-              />
-            ))}
-            {addressForm === null ? (
-              <SecondaryButton
-                label={t('web.checkout.addAddress')}
-                onPress={() => setAddressForm({ editingId: null, values: emptyAddressForm })}
-              />
-            ) : (
-              <>
-                <Text style={styles.blockTitle}>
-                  {addressForm.editingId === null
-                    ? t('web.checkout.newAddressTitle')
-                    : t('web.account.addresses.edit')}
-                </Text>
-                <AddressForm
-                  values={addressForm.values}
-                  onChange={(values) => setAddressForm({ ...addressForm, values })}
-                  errors={addressFormErrors}
-                  deliveryPin={
-                    location === null
-                      ? null
-                      : { latitude: location.latitude, longitude: location.longitude }
-                  }
-                  saving={savingAddress}
-                  saveLabel={t('web.checkout.saveAddress')}
-                  onSave={() => void saveAddress()}
-                  onCancel={() => setAddressForm(null)}
-                />
-              </>
-            )}
-          </>
-        )}
-      </Card>
-
-      <Card>
-        <CardTitle title={t('web.checkout.offerTitle')} />
-        {appliedCode !== null ? (
-          <>
-            <Text style={styles.note}>
-              {quote?.offer?.applied
-                ? t('web.checkout.offerApplied', { code: appliedCode })
-                : appliedCode}
-            </Text>
-            <SecondaryButton
-              label={t('web.checkout.removeOffer')}
-              onPress={() => {
-                setAppliedCode(null);
-                setOfferInput('');
-              }}
-            />
-          </>
-        ) : (
-          <>
-            <TextField
-              label={t('web.checkout.offerCodeLabel')}
-              value={offerInput}
-              onChangeText={setOfferInput}
-              placeholder={t('web.checkout.offerCodePlaceholder')}
-              autoCapitalize="characters"
-            />
-            <SecondaryButton
-              label={t('web.checkout.applyOffer')}
-              onPress={() => setAppliedCode(normalizeOfferCode(offerInput))}
-              disabled={normalizeOfferCode(offerInput) === null}
-            />
-          </>
-        )}
-        {quote?.offer !== null && quote?.offer !== undefined && !quote.offer.applied ? (
-          <Text style={styles.warning} accessibilityRole="alert">
-            {t('web.checkout.offerRejected', {
-              reason:
-                quote.offer.rejectionCode !== null
-                  ? translateError(quote.offer.rejectionCode, locale)
-                  : '',
-            })}
-          </Text>
-        ) : null}
-        {quote?.offer?.applied && quote.offer.code === null ? (
-          <Text style={styles.note}>{t('web.checkout.offerAutoApplied')}</Text>
-        ) : null}
-      </Card>
-
-      <Card>
-        <TextField
-          label={t('web.checkout.instructions')}
-          value={instructions}
-          onChangeText={setInstructions}
-          placeholder={t('web.checkout.instructionsPlaceholder')}
-          multiline
-          maxLength={500}
-        />
-        <Text style={styles.note}>
-          {t('web.checkout.instructionsCount', { count: instructions.length })}
+        }
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          {t('web.checkout.title')}
         </Text>
-      </Card>
-
-      <Card>
-        <CardTitle title={t('web.checkout.paymentTitle')} />
-        <OptionRow
-          label={t('order.cod')}
-          detail={
-            config !== null && !config.codEnabled
-              ? t('web.checkout.codUnavailable')
-              : t('web.checkout.codHint')
-          }
-          selected={paymentMethod === 'cod'}
-          disabled={config !== null && !config.codEnabled}
-          onPress={() => {
-            setPaymentMethod('cod');
-            setPaymentTouched(true);
-          }}
-        />
-        <OptionRow
-          label={t('order.wallet')}
-          detail={
-            walletError !== null
-              ? t('web.checkout.walletError')
-              : walletBalance !== null
-                ? `${t('web.checkout.walletBalance', { amount: formatCardMoney(walletBalance, locale) })} · ${t('web.checkout.walletHint')}`
-                : t('web.checkout.walletHint')
-          }
-          selected={paymentMethod === 'wallet'}
-          onPress={() => {
-            setPaymentMethod('wallet');
-            setPaymentTouched(true);
-          }}
-        />
-        {walletError !== null ? (
-          <SecondaryButton label={t('common.retry')} onPress={() => void loadWallet()} />
-        ) : null}
-        {walletShortfall !== null && walletShortfall !== '0.00' ? (
-          <Text style={styles.warning} accessibilityRole="alert">
-            {t('web.checkout.walletInsufficient', {
-              amount: formatCardMoney(walletShortfall, locale),
-            })}
-          </Text>
-        ) : null}
-        {(['esewa', 'khalti'] as const).map((method) => {
-          const enabled = onlineMethodEnabled(config, method);
-          return enabled ? (
-            <OptionRow
-              key={method}
-              label={t(`order.${method}`)}
-              detail={t('web.checkout.onlineHint', { method: t(`order.${method}`) })}
-              selected={paymentMethod === method}
-              onPress={() => {
-                setPaymentMethod(method);
-                setPaymentTouched(true);
-              }}
+        <Notice notice={notice} />
+        {cartsFromCache ? <SavedDataNote /> : null}
+        {placeError !== null ? <ErrorBanner message={placeError.message} /> : null}
+        {checkoutDraft !== null ? (
+          <Card>
+            <CardTitle
+              title={t(offline ? 'mobile.checkoutQueuedTitle' : 'mobile.checkoutConfirmTitle')}
             />
-          ) : (
-            <View key={method} style={styles.comingSoonBlock}>
-              <OptionRow
-                label={t(`order.${method}`)}
-                detail={t('mobile.paymentComingSoon', { method: t(`order.${method}`) })}
-                selected={false}
-                disabled
-                onPress={() => undefined}
-              />
-              <Badge label={t('web.checkout.comingSoon')} tone="muted" />
-            </View>
-          );
-        })}
-        {blockers.includes('online-unavailable') ? (
-          <Text style={styles.warning} accessibilityRole="alert">
-            {t('web.checkout.onlineUnavailable', { method: t(`order.${paymentMethod}`) })}
-          </Text>
-        ) : null}
-      </Card>
-
-      <Card>
-        <CardTitle title={t('web.checkout.summaryTitle')} />
-        {addressId === null ? (
-          <InfoBanner message={t('mobile.chooseAddressFirst')} />
-        ) : quoteState.status === 'error' && quote === null ? (
-          <>
-            <Text style={styles.note}>{t('web.checkout.quoteError')}</Text>
-            <SecondaryButton
-              label={t('common.retry')}
-              onPress={() => setQuoteState({ status: 'idle' })}
-            />
-          </>
-        ) : quote === null ? (
-          <Text style={styles.note}>{t('web.checkout.quoteLoading')}</Text>
-        ) : (
-          <>
-            {quoteState.status === 'loading' ? (
-              <Text style={styles.note}>{t('web.checkout.quoteLoading')}</Text>
-            ) : null}
-            <QuoteSummary quote={quote} />
-            {quote.distanceM !== null ? (
-              <Text style={styles.note}>
-                {t('web.checkout.distance', {
-                  value: formatDistanceValue(quote.distanceM, locale, t),
+            <Text style={styles.note}>
+              {t(offline ? 'mobile.checkoutQueuedBody' : 'mobile.checkoutConfirmBody')}
+            </Text>
+            {draftJudgement?.kind === 'confirm' && draftJudgement.totalsChanged ? (
+              <Text style={styles.warning} accessibilityRole="alert">
+                {t('mobile.checkoutTotalsChanged', {
+                  was: formatCardMoney(checkoutDraft.quotedTotal ?? '0.00', locale),
+                  now: formatCardMoney(freshQuote?.total ?? '0.00', locale),
                 })}
               </Text>
             ) : null}
-            {quote.minOrderAmount !== null ? (
-              <Text style={styles.note}>
-                {quote.minOrderMet
-                  ? t('web.checkout.minOrderMet')
-                  : t('web.checkout.minOrder', {
-                      amount: formatCardMoney(quote.minOrderAmount, locale),
-                    })}
-              </Text>
+            {pendingForStore > 0 ? (
+              <Text style={styles.note}>{t('mobile.checkoutPendingCartSync')}</Text>
             ) : null}
-            {(() => {
-              const gap = minOrderShortfall(quote);
-              return gap !== null ? (
-                <Text style={styles.warning}>
-                  {t('web.checkout.minOrderShort', { amount: formatCardMoney(gap, locale) })}
-                </Text>
-              ) : null;
-            })()}
-            {(() => {
-              const gap = freeDeliveryShortfall(quote);
-              return gap !== null ? (
-                <Text style={styles.note}>
-                  {t('web.checkout.freeAboveHint', { amount: formatCardMoney(gap, locale) })}
-                </Text>
-              ) : null;
-            })()}
-            {quote.verdicts.length > 0 ? (
-              <View style={styles.block}>
-                <Text style={styles.blockTitle}>{t('web.checkout.verdictsTitle')}</Text>
-                {quote.verdicts.map((verdict) => (
-                  <Text key={verdict} style={styles.warning} accessibilityRole="alert">
-                    {translateError(verdict, locale)}
-                  </Text>
-                ))}
-              </View>
+            {!offline ? (
+              <PrimaryButton
+                label={placing ? t('web.checkout.placing') : t('mobile.checkoutConfirmPlace')}
+                onPress={() => void place()}
+                disabled={blockers.length > 0 || pendingForStore > 0}
+                busy={placing}
+              />
             ) : null}
-          </>
-        )}
-
-        {pricePending ? (
-          <View style={styles.block}>
-            <Text style={styles.blockTitle}>{t('web.cart.priceChangedTitle')}</Text>
-            <Text style={styles.note}>{t('web.cart.priceChangedDescription')}</Text>
             <SecondaryButton
-              label={t('web.cart.acceptPrices')}
-              onPress={() => acknowledgePrices(cart)}
+              label={t('mobile.checkoutDiscardDraft')}
+              onPress={() => {
+                setCheckoutDraft(null);
+                restoredDraftRef.current = null;
+              }}
             />
-          </View>
+          </Card>
+        ) : null}
+        {config !== null && config.maintenance ? (
+          <Card>
+            <CardTitle title={t('web.checkout.maintenanceTitle')} />
+            <Text style={styles.note}>{t('web.checkout.maintenanceDescription')}</Text>
+          </Card>
+        ) : null}
+        {configError !== null ? (
+          <Card>
+            <Text style={styles.note}>{t('web.checkout.configError')}</Text>
+            <SecondaryButton label={t('common.retry')} onPress={() => void loadConfig()} />
+          </Card>
         ) : null}
 
-        {checkoutDraft === null ? (
+        {usable.length > 1 ? (
+          <Card>
+            <CardTitle title={t('web.checkout.storeTitle')} />
+            <Text style={styles.note}>{t('web.checkout.chooseStore')}</Text>
+            {usable.map((candidate) => (
+              <OptionRow
+                key={candidate.storeId}
+                label={localizedName(candidate.store.nameEn, candidate.store.nameNe, locale)}
+                detail={formatCardMoney(candidate.subtotal, locale)}
+                selected={candidate.storeId === cart.storeId}
+                onPress={() => setSelectedStoreId(candidate.storeId)}
+              />
+            ))}
+          </Card>
+        ) : (
+          <Card>
+            <CardTitle title={t('web.checkout.storeTitle')} />
+            <Text style={styles.note}>{t('web.orders.fromStore', { store: storeName })}</Text>
+          </Card>
+        )}
+
+        <Card>
+          <CardTitle title={t('web.checkout.addressTitle')} />
+          {addressesError !== null ? (
+            <>
+              <Text style={styles.note}>{t('web.checkout.addressesError')}</Text>
+              <SecondaryButton label={t('common.retry')} onPress={() => void loadAddresses()} />
+            </>
+          ) : addresses === null ? (
+            <Text style={styles.note}>{t('common.loading')}</Text>
+          ) : (
+            <>
+              {addresses.length > 0 ? (
+                <Text style={styles.note}>{t('web.checkout.chooseAddress')}</Text>
+              ) : null}
+              {addresses.map((address) => (
+                <AddressOption
+                  key={address.id}
+                  address={address}
+                  selected={address.id === addressId}
+                  onSelect={() => setAddressId(address.id)}
+                  onEdit={() =>
+                    setAddressForm({ editingId: address.id, values: addressFormValues(address) })
+                  }
+                />
+              ))}
+              {addressForm === null ? (
+                <SecondaryButton
+                  label={t('web.checkout.addAddress')}
+                  onPress={() => setAddressForm({ editingId: null, values: emptyAddressForm })}
+                />
+              ) : (
+                <>
+                  <Text style={styles.blockTitle}>
+                    {addressForm.editingId === null
+                      ? t('web.checkout.newAddressTitle')
+                      : t('web.account.addresses.edit')}
+                  </Text>
+                  <AddressForm
+                    values={addressForm.values}
+                    onChange={(values) => setAddressForm({ ...addressForm, values })}
+                    errors={addressFormErrors}
+                    deliveryPin={
+                      location === null
+                        ? null
+                        : { latitude: location.latitude, longitude: location.longitude }
+                    }
+                    saving={savingAddress}
+                    saveLabel={t('web.checkout.saveAddress')}
+                    onSave={() => void saveAddress()}
+                    onCancel={() => setAddressForm(null)}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </Card>
+
+        <Card>
+          <CardTitle title={t('web.checkout.offerTitle')} />
+          {appliedCode !== null ? (
+            <>
+              <Text style={styles.note}>
+                {quote?.offer?.applied
+                  ? t('web.checkout.offerApplied', { code: appliedCode })
+                  : appliedCode}
+              </Text>
+              <SecondaryButton
+                label={t('web.checkout.removeOffer')}
+                onPress={() => {
+                  setAppliedCode(null);
+                  setOfferInput('');
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <TextField
+                label={t('web.checkout.offerCodeLabel')}
+                value={offerInput}
+                onChangeText={setOfferInput}
+                placeholder={t('web.checkout.offerCodePlaceholder')}
+                autoCapitalize="characters"
+              />
+              <SecondaryButton
+                label={t('web.checkout.applyOffer')}
+                onPress={() => setAppliedCode(normalizeOfferCode(offerInput))}
+                disabled={normalizeOfferCode(offerInput) === null}
+              />
+            </>
+          )}
+          {quote?.offer !== null && quote?.offer !== undefined && !quote.offer.applied ? (
+            <Text style={styles.warning} accessibilityRole="alert">
+              {t('web.checkout.offerRejected', {
+                reason:
+                  quote.offer.rejectionCode !== null
+                    ? translateError(quote.offer.rejectionCode, locale)
+                    : '',
+              })}
+            </Text>
+          ) : null}
+          {quote?.offer?.applied && quote.offer.code === null ? (
+            <Text style={styles.note}>{t('web.checkout.offerAutoApplied')}</Text>
+          ) : null}
+        </Card>
+
+        <Card>
+          <TextField
+            label={t('web.checkout.instructions')}
+            value={instructions}
+            onChangeText={setInstructions}
+            placeholder={t('web.checkout.instructionsPlaceholder')}
+            multiline
+            maxLength={500}
+          />
+          <Text style={styles.note}>
+            {t('web.checkout.instructionsCount', { count: instructions.length })}
+          </Text>
+        </Card>
+
+        <Card>
+          <CardTitle title={t('web.checkout.paymentTitle')} />
+          <OptionRow
+            label={t('order.cod')}
+            detail={
+              config !== null && !config.codEnabled
+                ? t('web.checkout.codUnavailable')
+                : t('web.checkout.codHint')
+            }
+            selected={paymentMethod === 'cod'}
+            disabled={config !== null && !config.codEnabled}
+            onPress={() => {
+              setPaymentMethod('cod');
+              setPaymentTouched(true);
+            }}
+          />
+          <OptionRow
+            label={t('order.wallet')}
+            detail={
+              walletError !== null
+                ? t('web.checkout.walletError')
+                : walletBalance !== null
+                  ? `${t('web.checkout.walletBalance', { amount: formatCardMoney(walletBalance, locale) })} · ${t('web.checkout.walletHint')}`
+                  : t('web.checkout.walletHint')
+            }
+            selected={paymentMethod === 'wallet'}
+            onPress={() => {
+              setPaymentMethod('wallet');
+              setPaymentTouched(true);
+            }}
+          />
+          {walletError !== null ? (
+            <SecondaryButton label={t('common.retry')} onPress={() => void loadWallet()} />
+          ) : null}
+          {walletShortfall !== null && walletShortfall !== '0.00' ? (
+            <Text style={styles.warning} accessibilityRole="alert">
+              {t('web.checkout.walletInsufficient', {
+                amount: formatCardMoney(walletShortfall, locale),
+              })}
+            </Text>
+          ) : null}
+          {(['esewa', 'khalti'] as const).map((method) => {
+            const enabled = onlineMethodEnabled(config, method);
+            return enabled ? (
+              <OptionRow
+                key={method}
+                label={t(`order.${method}`)}
+                detail={t('web.checkout.onlineHint', { method: t(`order.${method}`) })}
+                selected={paymentMethod === method}
+                onPress={() => {
+                  setPaymentMethod(method);
+                  setPaymentTouched(true);
+                }}
+              />
+            ) : (
+              <View key={method} style={styles.comingSoonBlock}>
+                <OptionRow
+                  label={t(`order.${method}`)}
+                  detail={t('mobile.paymentComingSoon', { method: t(`order.${method}`) })}
+                  selected={false}
+                  disabled
+                  onPress={() => undefined}
+                />
+                <Badge label={t('web.catalog.unavailable')} tone="muted" />
+              </View>
+            );
+          })}
+          {blockers.includes('online-unavailable') ? (
+            <Text style={styles.warning} accessibilityRole="alert">
+              {t('web.checkout.onlineUnavailable', { method: t(`order.${paymentMethod}`) })}
+            </Text>
+          ) : null}
+        </Card>
+
+        <ReplacementCallout />
+        <Card>
+          <CardTitle title={t('web.checkout.summaryTitle')} />
+          {addressId === null ? (
+            <InfoBanner message={t('mobile.chooseAddressFirst')} />
+          ) : quoteState.status === 'error' && quote === null ? (
+            <>
+              <Text style={styles.note}>{t('web.checkout.quoteError')}</Text>
+              <SecondaryButton
+                label={t('common.retry')}
+                onPress={() => setQuoteState({ status: 'idle' })}
+              />
+            </>
+          ) : quote === null ? (
+            <Text style={styles.note}>{t('web.checkout.quoteLoading')}</Text>
+          ) : (
+            <>
+              {quoteState.status === 'loading' ? (
+                <Text style={styles.note}>{t('web.checkout.quoteLoading')}</Text>
+              ) : null}
+              <QuoteSummary quote={quote} />
+              {quote.distanceM !== null ? (
+                <Text style={styles.note}>
+                  {t('web.checkout.distance', {
+                    value: formatDistanceValue(quote.distanceM, locale, t),
+                  })}
+                </Text>
+              ) : null}
+              {quote.minOrderAmount !== null ? (
+                <Text style={styles.note}>
+                  {quote.minOrderMet
+                    ? t('web.checkout.minOrderMet')
+                    : t('web.checkout.minOrder', {
+                        amount: formatCardMoney(quote.minOrderAmount, locale),
+                      })}
+                </Text>
+              ) : null}
+              {(() => {
+                const gap = minOrderShortfall(quote);
+                return gap !== null ? (
+                  <Text style={styles.warning}>
+                    {t('web.checkout.minOrderShort', { amount: formatCardMoney(gap, locale) })}
+                  </Text>
+                ) : null;
+              })()}
+              {(() => {
+                const gap = freeDeliveryShortfall(quote);
+                return gap !== null ? (
+                  <Text style={styles.note}>
+                    {t('web.checkout.freeAboveHint', { amount: formatCardMoney(gap, locale) })}
+                  </Text>
+                ) : null;
+              })()}
+              {quote.verdicts.length > 0 ? (
+                <View style={styles.block}>
+                  <Text style={styles.blockTitle}>{t('web.checkout.verdictsTitle')}</Text>
+                  {quote.verdicts.map((verdict) => (
+                    <Text key={verdict} style={styles.warning} accessibilityRole="alert">
+                      {translateError(verdict, locale)}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          )}
+
+          {pricePending ? (
+            <View style={styles.block}>
+              <Text style={styles.blockTitle}>{t('web.cart.priceChangedTitle')}</Text>
+              <Text style={styles.note}>{t('web.cart.priceChangedDescription')}</Text>
+              <SecondaryButton
+                label={t('web.cart.acceptPrices')}
+                onPress={() => acknowledgePrices(cart)}
+              />
+            </View>
+          ) : null}
+
+          {pendingForStore > 0 && checkoutDraft === null ? (
+            <Text style={styles.note}>{t('mobile.checkoutPendingCartSync')}</Text>
+          ) : null}
+          <SecondaryButton
+            label={t('web.checkout.backToCart')}
+            onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
+          />
+        </Card>
+      </ScrollView>
+      {checkoutDraft === null ? (
+        <StickyActionBar>
           <PrimaryButton
             label={
               placing
@@ -930,16 +949,9 @@ export default function CheckoutScreen() {
             }
             busy={placing}
           />
-        ) : null}
-        {pendingForStore > 0 && checkoutDraft === null ? (
-          <Text style={styles.note}>{t('mobile.checkoutPendingCartSync')}</Text>
-        ) : null}
-        <SecondaryButton
-          label={t('web.checkout.backToCart')}
-          onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
-        />
-      </Card>
-    </ScrollView>
+        </StickyActionBar>
+      ) : null}
+    </View>
   );
 }
 
@@ -953,7 +965,7 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
+  title: { fontSize: 26, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
   note: { fontSize: 14, lineHeight: 20, color: theme.muted },
   warning: { fontSize: 14, lineHeight: 20, color: theme.danger },
   block: { gap: 8 },
