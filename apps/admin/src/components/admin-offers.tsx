@@ -123,6 +123,7 @@ export function AdminOffers() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.operations')}
         title={t('console.admin.offers.title')}
         subtitle={t('console.admin.offers.subtitle')}
       />
@@ -161,7 +162,7 @@ export function AdminOffers() {
         </p>
       ) : null}
       {offers !== null && offers.length === 0 ? (
-        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.offers.empty')}
         </p>
       ) : null}
@@ -170,10 +171,7 @@ export function AdminOffers() {
           const title = pickLocalized(locale, offer.titleEn, offer.titleNe);
           const description = pickLocalized(locale, offer.descriptionEn, offer.descriptionNe);
           return (
-            <li
-              key={offer.id}
-              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
-            >
+            <li key={offer.id} className="console-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-bold">{title}</p>

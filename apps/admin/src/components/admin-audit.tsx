@@ -108,6 +108,7 @@ export function AdminAudit() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.platform')}
         title={t('console.platform.audit.title')}
         subtitle={t('console.platform.audit.subtitle')}
       />
@@ -116,7 +117,7 @@ export function AdminAudit() {
       <form
         onSubmit={apply}
         noValidate
-        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="audit-action" label={t('console.platform.audit.filterAction')}>
@@ -206,7 +207,7 @@ export function AdminAudit() {
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.platform.audit.apply')}
           </button>
@@ -231,10 +232,7 @@ export function AdminAudit() {
           {entries.map((entry) => {
             const isOpen = expanded.has(entry.id);
             return (
-              <li
-                key={entry.id}
-                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-              >
+              <li key={entry.id} className="console-card p-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{entry.action}</p>

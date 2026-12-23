@@ -149,6 +149,7 @@ export function AdminFlashDeals() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.operations')}
         title={t('console.flashDeals.title')}
         subtitle={t('console.flashDeals.subtitle')}
       />
@@ -165,10 +166,7 @@ export function AdminFlashDeals() {
           {deals.map((deal) => {
             const state = flashDealState(deal);
             return (
-              <li
-                key={deal.id}
-                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-              >
+              <li key={deal.id} className="console-card p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-extrabold">
                     {pickLocalized(locale, deal.titleEn, deal.titleNe)}
@@ -205,7 +203,7 @@ export function AdminFlashDeals() {
       <p className="text-xs text-ink-muted">{t('console.flashDeals.noEndApi')}</p>
       <form
         onSubmit={(event) => void submit(event)}
-        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
       >
         <h2 className="text-lg font-extrabold">{t('console.flashDeals.create')}</h2>
         <ErrorBanner error={formError} />

@@ -78,7 +78,7 @@
   /* Fresh-market shape: 12px controls, 16px cards, soft green shadow. */
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
-  --shadow-card: 0 1px 3px rgb(11 93 46 / 0.08), 0 4px 14px rgb(11 93 46 / 0.06);
+  --shadow-card: 0 1px 2px rgb(7 63 31 / 0.05), 0 6px 18px rgb(7 63 31 / 0.05);
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
   /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
@@ -107,6 +107,8 @@ html,
 body {
   @apply bg-surface-muted text-ink antialiased;
   font-family: var(--font-sans);
+  /* Money/counts align in columns without per-component classes. */
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
@@ -158,6 +160,7 @@ body {
 @layer base {
   table {
     border-collapse: collapse;
+    font-size: 0.875rem;
     width: 100%;
   }
   thead th {
@@ -167,12 +170,12 @@ body {
     letter-spacing: 0.06em;
     text-align: left;
     text-transform: uppercase;
-    padding: 0.65rem 0.75rem;
+    padding: 0.55rem 0.75rem;
     border-bottom: 1px solid var(--brand-border);
     white-space: nowrap;
   }
   tbody td {
-    padding: 0.8rem 0.75rem;
+    padding: 0.65rem 0.75rem;
     border-bottom: 1px solid var(--brand-border);
     vertical-align: middle;
   }
@@ -187,5 +190,27 @@ body {
   }
   ::selection {
     background: var(--color-brand-200);
+  }
+}
+
+/*
+ * Console design system (Boss sheets 2026-12-23): cream page, white
+ * cards, hairline borders, small-caps eyebrows, dark green only for
+ * sidebar/primary CTA, harvest orange only for alerts/COD. Shared
+ * shapes live here so every section reads as one desk; components
+ * still own their layout.
+ */
+@layer components {
+  .console-card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+  .console-eyebrow {
+    @apply text-xs font-bold uppercase tracking-widest text-brand-700;
+  }
+  .console-page-title {
+    @apply text-2xl font-extrabold tracking-tight text-brand-900 sm:text-[28px];
+  }
+  .console-section-title {
+    @apply text-base font-extrabold tracking-tight text-brand-900;
   }
 }

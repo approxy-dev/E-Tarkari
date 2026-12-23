@@ -241,6 +241,7 @@ export function AdminStores() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.operations')}
         title={t('console.admin.stores.title')}
         subtitle={t('console.admin.stores.subtitle')}
       />
@@ -268,7 +269,7 @@ export function AdminStores() {
         </p>
       ) : null}
       {stores !== null && stores.length === 0 ? (
-        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.stores.empty')}
         </p>
       ) : null}
@@ -276,10 +277,7 @@ export function AdminStores() {
         {(stores ?? []).map((store) => {
           const name = pickLocalized(locale, store.nameEn, store.nameNe);
           return (
-            <li
-              key={store.id}
-              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
-            >
+            <li key={store.id} className="console-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-bold">{name}</p>

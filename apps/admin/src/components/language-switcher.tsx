@@ -29,7 +29,7 @@ export function LanguageSwitcher() {
   return (
     <nav
       aria-label={t('console.a11y.languageSwitcher')}
-      className="flex items-center gap-1 text-sm"
+      className="flex items-center gap-0.5 rounded-full border border-line bg-white p-0.5 text-sm"
     >
       {LOCALES.map((target) => {
         const active = target === locale;
@@ -41,8 +41,8 @@ export function LanguageSwitcher() {
             aria-pressed={active}
             aria-label={t(`web.languageNames.${target}`)}
             onClick={() => choose(target)}
-            className={`inline-flex min-h-11 items-center rounded-md px-1.5 py-1 font-medium sm:px-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
-              active ? 'bg-brand-100 text-brand-900' : 'text-ink-muted hover:bg-brand-50'
+            className={`inline-flex min-h-10 items-center rounded-full px-2 py-1 font-bold sm:px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              active ? 'bg-brand-900 text-white' : 'text-ink-muted hover:bg-brand-50'
             }`}
           >
             <span aria-hidden="true" className="sm:hidden">

@@ -5,6 +5,7 @@ import { formatQuantity } from '@etarkari/shared/quantity';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
+import { chartBarPercents } from '../lib/rider-admin';
 import {
   defaultSalesRange,
   salesPresetRange,
@@ -103,7 +104,8 @@ export function Sales() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.sales.title')}</h1>
+        <p className="console-eyebrow">{t('console.navGroups.money')}</p>
+        <h1 className="console-page-title mt-0.5">{t('console.sales.title')}</h1>
         <p className="mt-1 max-w-prose text-sm text-ink-muted">
           {t('console.sales.subtitle', {
             name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -133,7 +135,7 @@ export function Sales() {
           </Field>
           <button
             type="submit"
-            className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.sales.apply')}
           </button>
@@ -177,7 +179,7 @@ export function Sales() {
               from: fmt.day(report.from),
               to: fmt.day(report.to),
             })}
-            className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
+            className="console-card p-5"
           >
             <h2 className="text-base font-bold">
               {t('console.sales.totalsTitle', {
@@ -185,7 +187,7 @@ export function Sales() {
                 to: fmt.day(report.to),
               })}
             </h2>
-            <dl className="mt-3 grid grid-cols-3 gap-4">
+            <dl className="mt-3 grid gap-4 sm:grid-cols-3">
               <div>
                 <dt className="text-xs text-ink-muted">{t('console.sales.revenue')}</dt>
                 <dd className="text-xl font-bold text-brand-900">{fmt.money(totals.revenue)}</dd>
@@ -201,14 +203,55 @@ export function Sales() {
             </dl>
           </section>
 
+          {report.daily.length > 1 ? (
+            <section aria-label={t('console.sales.dailyTitle')} className="console-card p-5">
+              <h2 className="console-section-title">{t('console.sales.dailyTitle')}</h2>
+              <div
+                className="mt-5 flex h-40 items-end gap-2"
+                role="img"
+                aria-label={t('console.sales.dailyTitle')}
+              >
+                {report.daily.map((day, index) => {
+                  const percents = chartBarPercents(report.daily.map((row) => row.revenue));
+                  return (
+                    <div
+                      key={day.date}
+                      className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
+                    >
+                      <span className="max-w-full truncate text-[11px] font-semibold text-ink-muted">
+                        {fmt.money(day.revenue)}
+                      </span>
+                      <div
+                        title={t('console.dashboard.chartBar', {
+                          day: fmt.day(day.date),
+                          amount: fmt.money(day.revenue),
+                        })}
+                        className={`w-full max-w-14 rounded-t-lg ${
+                          index === report.daily.length - 1 ? 'bg-brand-900' : 'bg-brand-200'
+                        }`}
+                        style={{
+                          height: `${Math.max(percents[index] ?? 0, 2)}%`,
+                          minHeight: 4,
+                        }}
+                      />
+                      <span className="max-w-full truncate text-[11px] font-medium text-ink-muted">
+                        {fmt.day(day.date)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
           <section aria-label={t('console.sales.topProductsTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.sales.topProductsTitle')}</h2>
             {report.topProducts.length === 0 ? (
-              <p className="rounded-[18px] border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+              <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
                 {t('console.sales.topEmpty')}
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
+              <div className="console-card overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-ink-muted">
@@ -258,7 +301,7 @@ export function Sales() {
             {dailyNewestFirst.length === 0 ? (
               <EmptyState>{t('console.sales.dailyEmpty')}</EmptyState>
             ) : (
-              <div className="overflow-x-auto rounded-[18px] border border-line bg-surface shadow-card">
+              <div className="console-card overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-ink-muted">

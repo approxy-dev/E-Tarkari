@@ -65,6 +65,7 @@ export function AdminSettings() {
   return (
     <div className="space-y-6">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.platform')}
         title={t('console.platform.settings.title')}
         subtitle={t('console.platform.settings.subtitle')}
       />
@@ -78,7 +79,7 @@ export function AdminSettings() {
           </p>
         ) : null
       ) : (
-        <>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
           {SETTING_GROUPS.map((group) => {
             const groupSettings = settings.filter(
               (setting) => settingDefinition(setting.key)?.group === group,
@@ -88,9 +89,9 @@ export function AdminSettings() {
               <section
                 key={group}
                 aria-label={t(`console.platform.settings.groups.${group}`)}
-                className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
+                className="console-card p-5"
               >
-                <h2 className="text-base font-bold">
+                <h2 className="console-section-title">
                   {t(`console.platform.settings.groups.${group}`)}
                 </h2>
                 <div className="mt-2 divide-y divide-line">
@@ -114,11 +115,8 @@ export function AdminSettings() {
             );
           })}
           {unknown.map((setting) => (
-            <section
-              key={setting.key}
-              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
-            >
-              <h2 className="text-base font-bold">
+            <section key={setting.key} className="console-card p-5">
+              <h2 className="console-section-title">
                 {t('console.platform.settings.unknownTitle', { key: setting.key })}
               </h2>
               <p className="mt-1 max-w-prose text-sm text-ink-muted">
@@ -134,7 +132,7 @@ export function AdminSettings() {
           {byKey.size === 0 ? (
             <p className="text-sm text-ink-muted">{t('console.platform.common.empty')}</p>
           ) : null}
-        </>
+        </div>
       )}
     </div>
   );
@@ -369,7 +367,7 @@ function SettingEditor({
           type="button"
           disabled={busy}
           onClick={() => void submit()}
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
         >
           {t(busy ? 'console.admin.common.working' : 'console.platform.settings.save')}
         </button>

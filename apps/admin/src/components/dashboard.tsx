@@ -60,41 +60,63 @@ export function Dashboard() {
   const ownerWithoutStore = user.role === 'store_owner' && stores.length === 0;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.dashboard.title')}
-        </h1>
-        <p className="mt-1 text-sm text-ink-muted">
-          {t(isAdmin ? 'console.dashboard.subtitleAdmin' : 'console.dashboard.subtitleStore')}
-        </p>
-        <p className="mt-1 text-sm text-ink-muted">
-          {t('console.dashboard.welcome', { name: user.fullName })}
-          {' · '}
-          {t('console.dashboard.yourRole', {
-            role: membership
-              ? `${t(`console.roles.${user.role}`)} (${t(`console.roles.${membership}`)})`
-              : t(`console.roles.${user.role}`),
-          })}
-        </p>
-        {store ? (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="console-eyebrow">
+            {t(isAdmin ? 'console.shell.adminConsole' : 'console.shell.storeConsole')}
+          </p>
+          <h1 className="console-page-title mt-0.5 truncate">
+            {store && !isAdmin
+              ? pickLocalized(locale, store.nameEn, store.nameNe)
+              : t('console.dashboard.title')}
+          </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            {t('console.dashboard.activeStore', {
-              name: pickLocalized(locale, store.nameEn, store.nameNe),
+            {t(isAdmin ? 'console.dashboard.subtitleAdmin' : 'console.dashboard.subtitleStore')}
+            {' · '}
+            {t('console.dashboard.welcome', { name: user.fullName })}
+            {' · '}
+            {t('console.dashboard.yourRole', {
+              role: membership
+                ? `${t(`console.roles.${user.role}`)} (${t(`console.roles.${membership}`)})`
+                : t(`console.roles.${user.role}`),
             })}
           </p>
+        </div>
+        {isAdmin ? (
+          <Link
+            href="/queues"
+            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-700"
+          >
+            {t('console.dashboard.viewAllOrders')}
+          </Link>
+        ) : store ? (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/catalog"
+              className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold transition hover:bg-brand-50"
+            >
+              {t('console.catalog.addProduct')}
+            </Link>
+            <Link
+              href="/orders"
+              className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-700"
+            >
+              {t('console.dashboard.openOrders')}
+            </Link>
+          </div>
         ) : null}
       </header>
 
       {ownerWithoutStore ? (
-        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <section className="console-card p-6">
           <h2 className="text-lg font-bold">{t('console.dashboard.ownerEmptyTitle')}</h2>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.ownerEmptyHelp')}
           </p>
           <Link
             href="/new-store"
-            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.dashboard.createStore')}
           </Link>
@@ -110,13 +132,12 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => void loadHours()}
-                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+                className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
               >
                 {t('common.retry')}
               </button>
             </div>
           ) : null}
-          <StoreQueueStats storeId={store.id} />
           <StoreStatusBanner
             store={store}
             hours={hours}
@@ -126,21 +147,7 @@ export function Dashboard() {
               void reloadStores();
             }}
           />
-          <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-            <p className="max-w-prose text-sm text-ink-muted">
-              {t(
-                membership === 'staff'
-                  ? 'console.dashboard.staffHelp'
-                  : 'console.dashboard.storeHelp',
-              )}
-            </p>
-            <Link
-              href="/store-settings"
-              className="mt-4 inline-block rounded-lg border border-line px-4 py-2.5 font-semibold transition hover:bg-brand-50"
-            >
-              {t('console.dashboard.storeSettings')}
-            </Link>
-          </section>
+          <StoreQueueStats storeId={store.id} membership={membership} />
         </>
       ) : isAdmin ? (
         <>
@@ -149,20 +156,20 @@ export function Dashboard() {
           <AdminQueueCards heading="dashboard" />
         </>
       ) : (
-        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <section className="console-card p-6">
           <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.staffHelp')}</p>
         </section>
       )}
 
       {user.role === 'store_staff' && store !== null ? (
-        <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <section className="console-card p-6">
           <h2 className="text-lg font-bold">{t('console.dashboard.staffStartTitle')}</h2>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.staffStartHelp')}
           </p>
           <Link
             href="/orders"
-            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.dashboard.staffStartOrders')}
           </Link>
@@ -170,7 +177,7 @@ export function Dashboard() {
       ) : null}
 
       {!isAdmin ? (
-        <section className="rounded-2xl border border-brand-600/30 bg-brand-50 p-6">
+        <section className="rounded-2xl border border-brand-600/30 bg-brand-50 p-5">
           <h2 className="text-lg font-bold">{t('console.dashboard.secureAccount')}</h2>
           <p className="mt-2 max-w-prose text-sm text-ink-muted">
             {t('console.dashboard.secureAccountHelp')}
@@ -179,7 +186,7 @@ export function Dashboard() {
               the rotation proof form, which /enroll cannot collect. */}
           <Link
             href="/profile"
-            className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.enroll.title')}
           </Link>

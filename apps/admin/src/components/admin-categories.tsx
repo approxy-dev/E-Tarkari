@@ -98,6 +98,7 @@ export function AdminCategories() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.platform')}
         title={t('console.platform.categories.title')}
         subtitle={t('console.platform.categories.subtitle')}
       />
@@ -107,7 +108,7 @@ export function AdminCategories() {
       <div>
         <button
           type="button"
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           onClick={() => {
             setSavedMessage(null);
             setDecision(null);
@@ -144,7 +145,7 @@ export function AdminCategories() {
             return (
               <li
                 key={category.id}
-                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
+                className="console-card p-4"
                 style={{ marginLeft: `${(node.depth - 1) * 1.5}rem` }}
               >
                 <div className="flex flex-wrap items-center gap-3">
@@ -362,7 +363,7 @@ function CategoryForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+      className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
     >
       <h2 className="text-base font-bold">
         {form.mode === 'create'
@@ -516,7 +517,7 @@ function CategoryForm({
         <button
           type="submit"
           disabled={busy || uploading}
-          className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
         >
           {t(busy ? 'console.admin.common.working' : 'common.save')}
         </button>

@@ -364,7 +364,7 @@ function OfferForm({
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
-            className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {t(mode === 'create' ? 'console.offers.createOffer' : 'console.offers.saveOffer')}
           </button>
@@ -569,7 +569,8 @@ export function Offers() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-extrabold tracking-tight">{t('console.offers.title')}</h1>
+          <p className="console-eyebrow">{t('console.navGroups.operations')}</p>
+          <h1 className="console-page-title">{t('console.offers.title')}</h1>
           <p className="mt-1 max-w-prose text-sm text-ink-muted">
             {t('console.offers.subtitle', {
               name: pickLocalized(locale, store.nameEn, store.nameNe),
@@ -579,7 +580,7 @@ export function Offers() {
         {canWrite && editing === null ? (
           <button
             type="button"
-            className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
             onClick={() => {
               setSavedMessage(null);
               setEditing('new');
@@ -664,10 +665,7 @@ export function Offers() {
           {offers.map((offer) => {
             const windowState = offerWindowState(offer);
             return (
-              <li
-                key={offer.id}
-                className="rounded-[18px] border border-line bg-surface p-4 shadow-card"
-              >
+              <li key={offer.id} className="console-card p-4">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <span className="font-bold">
                     {pickLocalized(locale, offer.titleEn, offer.titleNe)}
@@ -746,7 +744,7 @@ export function Offers() {
                           </span>
                           <button
                             type="button"
-                            className="rounded-lg bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60"
+                            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
                             disabled={busy}
                             onClick={() => void toggleActive(offer)}
                           >

@@ -1,5 +1,7 @@
 'use client';
 
+import { StatCard } from '@etarkari/ui/web';
+import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   PAYOUT_STATUSES,
@@ -18,6 +20,7 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
+import type { RiderAdminList } from '../lib/rider-admin';
 import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { ErrorState } from './states';
 import {
@@ -42,9 +45,8 @@ import { SavedNote, StatusBadge } from './store-section';
  * Account references are masked for every role and there is no
  * reveal endpoint (phase6-notes §8.3), so the screen displays the
  * mask and tells the admin to pay from the reference operations
- * already holds. There is likewise no admin rider-balance read,
- * so COD outstanding cannot be shown — the form says to confirm it
- * with the rider; over-remittance is refused server-side.
+ * already holds. COD outstanding comes from the Rider Admin read
+ * (CodSummary above); over-remittance is refused server-side.
  */
 
 const PAGE_SIZE = 20;
@@ -94,7 +96,7 @@ function CodRemittanceForm({
   const normalizedAmount = normalizeAdminMoneyInput(amount);
 
   return (
-    <section className="rounded-[18px] border border-line bg-surface p-5 shadow-card">
+    <section className="console-card p-5">
       <h2 className="text-lg font-bold">{t('console.admin.payouts.codTitle')}</h2>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">
         {t('console.admin.payouts.codHelp')}
@@ -187,6 +189,128 @@ function CodRemittanceForm({
         />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * COD headline + riders holding cash (sheet: Payouts & COD
+ * settlement), from the Rider Admin read. Bars are relative to the
+ * largest amount held — the API publishes no per-rider cap, so no
+ * cap is invented. Failure degrades to nothing; the payout queue
+ * below is the decision surface and must not block on this read.
+ */
+function CodSummary() {
+  const { t } = useI18n();
+  const fmt = useMoneyFormatters();
+  const [list, setList] = useState<RiderAdminList | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getApiClient()
+      .operations.listRiderAdminRiders({ query: { limit: 100 } })
+      .then((result) => {
+        if (!cancelled) setList(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (list === null) return null;
+  const holding = list.items
+    .filter((rider) => Number(rider.codHeld) > 0)
+    .sort((a, b) => Number(b.codHeld) - Number(a.codHeld));
+  const maxHeld = Math.max(...holding.map((rider) => Number(rider.codHeld) || 0), 1);
+  const { summary } = list;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label={t('console.dashboard.codOutstanding')}
+          value={fmt.money(summary.codHeldTotal)}
+          deltaLabel={t('console.platform.reports.riders.ridersWithCod')}
+        />
+        <StatCard
+          tone={summary.codOverdue > 0 ? 'warn' : 'default'}
+          label={t('console.riderAdmin.filterCodOverdue')}
+          value={fmt.digits(String(summary.codOverdue))}
+          deltaLabel={t('console.dashboard.codOverdueRiders', {
+            count: fmt.digits(String(summary.codOverdue)),
+          })}
+        />
+        <StatCard
+          label={t('console.riderAdmin.stats.earningsToday')}
+          value={fmt.money(summary.earningsTodayTotal)}
+          deltaLabel={t('console.riderAdmin.stats.earningsHelp')}
+        />
+      </div>
+      {holding.length > 0 ? (
+        <section className="console-card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
+            <h2 className="console-section-title">
+              {t('console.platform.reports.riders.ridersWithCod')}
+            </h2>
+            <Link
+              href="/rider-admin?tab=cod"
+              className="inline-flex min-h-11 items-center px-1 text-sm font-bold text-brand-800 underline-offset-2 hover:underline"
+            >
+              {t('console.riderAdmin.codTitle')}
+            </Link>
+          </div>
+          <div className="overflow-x-auto px-2 pb-2">
+            <table className="min-w-[560px]">
+              <thead>
+                <tr>
+                  <th scope="col">{t('console.riderAdmin.col.rider')}</th>
+                  <th scope="col">{t('console.riderAdmin.col.codHeld')}</th>
+                  <th scope="col">{t('console.admin.common.status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {holding.slice(0, 10).map((rider) => (
+                  <tr key={rider.riderId}>
+                    <td>
+                      <span className="block font-bold">{rider.fullName}</span>
+                      <span className="block text-xs text-ink-muted">
+                        {fmt.digits(maskPhone(rider.phone))}
+                        {' · '}
+                        {rider.vehicleNumber}
+                      </span>
+                    </td>
+                    <td className="min-w-44">
+                      <span
+                        className={`font-bold ${rider.codOverdue ? 'text-accent-700' : 'text-ink'}`}
+                      >
+                        {fmt.money(rider.codHeld)}
+                      </span>
+                      <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-brand-50">
+                        <span
+                          className={`block h-full rounded-full ${
+                            rider.codOverdue ? 'bg-accent-500' : 'bg-brand-600'
+                          }`}
+                          style={{
+                            width: `${Math.round(((Number(rider.codHeld) || 0) / maxHeld) * 100)}%`,
+                          }}
+                        />
+                      </span>
+                    </td>
+                    <td>
+                      <StatusBadge tone={rider.codOverdue ? 'warn' : 'muted'}>
+                        {rider.codOverdue
+                          ? t('console.riderAdmin.filterCodOverdue')
+                          : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
+                      </StatusBadge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+    </div>
   );
 }
 
@@ -313,9 +437,11 @@ export function AdminPayouts() {
   return (
     <div className="space-y-5">
       <AdminPageHeader
+        eyebrow={t('console.navGroups.money')}
         title={t('console.admin.payouts.title')}
         subtitle={t('console.admin.payouts.subtitle')}
       />
+      <CodSummary />
       <CodRemittanceForm
         riders={riders}
         onSaved={async (message) => {
@@ -347,7 +473,7 @@ export function AdminPayouts() {
         </p>
       ) : null}
       {payouts !== null && payouts.length === 0 ? (
-        <p className="rounded-[18px] border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="console-card p-5 text-sm text-ink-muted">
           {t('console.admin.payouts.empty')}
         </p>
       ) : null}
@@ -355,10 +481,7 @@ export function AdminPayouts() {
         {(payouts ?? []).map((payout) => {
           const isDetail = detail !== null && detail.id === payout.id;
           return (
-            <li
-              key={payout.id}
-              className="rounded-[18px] border border-line bg-surface p-5 shadow-card"
-            >
+            <li key={payout.id} className="console-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-bold">

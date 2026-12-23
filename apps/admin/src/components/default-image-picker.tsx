@@ -77,7 +77,7 @@ export function DefaultImagePicker({
       {open ? (
         <div
           id={panelId}
-          className="mt-3 rounded-[18px] border border-line bg-surface p-4 shadow-card"
+          className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-card"
         >
           <p className="text-sm text-ink-muted">{t('console.defaultImages.hint')}</p>
           <label className="mt-3 block">

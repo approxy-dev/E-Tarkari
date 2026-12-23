@@ -44,7 +44,7 @@ import { SavedNote, StatusBadge } from './store-section';
 
 type MfaMode = 'idle' | 'proof' | 'enroll-first' | 'enroll-rotate' | 'done';
 
-const cardClassName = 'space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card';
+const cardClassName = 'space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card';
 
 export function ProfileSection() {
   const { locale, t, setLocale } = useI18n();
@@ -104,16 +104,14 @@ export function ProfileSection() {
   if (user === null || !isConsoleRole(user.role)) return null;
   if (!allowed) {
     return (
-      <section className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
-        <h1 className="text-[26px] font-extrabold tracking-tight">
-          {t('console.shell.forbiddenTitle')}
-        </h1>
+      <section className="console-card p-6">
+        <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
         <p className="mt-2 max-w-prose text-sm text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
