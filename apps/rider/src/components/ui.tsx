@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
+import { APP_DEVICE_NAME, APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
 import { useApp } from '../lib/app-provider';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
@@ -45,8 +45,16 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
 
 export function BrandHeader() {
   const { t } = useApp();
+  // Design sheet: dark-green rounded tile with the orange "R" mark.
+  // The letter is derived from the binary identity, never typed copy.
+  const mark = APP_DEVICE_NAME.split('-')[1]?.slice(0, 1) ?? '';
   return (
     <View style={styles.brand}>
+      <View style={styles.brandMark} accessibilityElementsHidden>
+        <Text style={styles.brandMarkText} maxFontSizeMultiplier={1.2}>
+          {mark}
+        </Text>
+      </View>
       <Text style={styles.brandName} accessibilityRole="header">
         {t(APP_NAME_KEY)}
       </Text>
@@ -81,6 +89,35 @@ export function PrimaryButton({ label, onPress, disabled, busy }: ButtonProps) {
         <ActivityIndicator color={theme.onPrimary} />
       ) : (
         <Text style={styles.primaryText}>{label}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * Harvest-orange CTA (design sheets: register Continue, deposit
+ * submit, package accept). Text is ink, never white — ink on
+ * #D97A16 is ~5.3:1, white is ~3.1:1.
+ */
+export function AccentButton({ label, onPress, disabled, busy }: ButtonProps) {
+  const inactive = disabled === true || busy === true;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: inactive, busy: busy === true }}
+      disabled={inactive}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.accent,
+        inactive && styles.disabled,
+        pressed && !inactive && styles.accentPressed,
+      ]}
+    >
+      {busy === true ? (
+        <ActivityIndicator color={theme.ink} />
+      ) : (
+        <Text style={styles.accentText}>{label}</Text>
       )}
     </Pressable>
   );
@@ -159,12 +196,22 @@ export function LanguageToggle({ onSelect }: { onSelect?: (locale: 'en' | 'ne') 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream, gap: 16 },
-  brand: { gap: 2, marginTop: 8 },
-  brandName: { fontSize: 34, fontWeight: '700', color: theme.primary },
-  brandTagline: { fontSize: 16, color: theme.muted },
+  brand: { gap: 4, marginTop: 8, alignItems: 'center' },
+  brandMark: {
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    backgroundColor: theme.deep,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  brandMarkText: { fontSize: 40, fontWeight: '800', color: theme.orange },
+  brandName: { fontSize: 32, fontWeight: '800', color: theme.ink, textAlign: 'center' },
+  brandTagline: { fontSize: 15, color: theme.muted, textAlign: 'center' },
   primary: {
     minHeight: TOUCH_TARGET,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -173,9 +220,20 @@ const styles = StyleSheet.create({
   },
   primaryPressed: { backgroundColor: theme.deep },
   primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  accent: {
+    minHeight: TOUCH_TARGET,
+    borderRadius: 14,
+    backgroundColor: theme.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  accentPressed: { opacity: 0.88 },
+  accentText: { color: theme.ink, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   secondary: {
     minHeight: TOUCH_TARGET,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderColor: theme.primary,
     backgroundColor: theme.card,

@@ -49,11 +49,15 @@ export default function RiderHomeScreen() {
         />
       }
     >
-      <Text style={styles.title} accessibilityRole="header">
-        {t('mobile.riderDashboardTitle')}
-      </Text>
-      {user !== null ? (
-        <Text style={styles.subtitle}>{t('mobile.signedInAs', { name: user.fullName })}</Text>
+      {gate !== 'approved' ? (
+        <>
+          <Text style={styles.title} accessibilityRole="header">
+            {t('mobile.riderDashboardTitle')}
+          </Text>
+          {user !== null ? (
+            <Text style={styles.subtitle}>{t('mobile.signedInAs', { name: user.fullName })}</Text>
+          ) : null}
+        </>
       ) : null}
       {existingAccountNotice ? (
         <>
@@ -84,6 +88,9 @@ export default function RiderHomeScreen() {
             <>
               <RiderAvailabilityCard profile={profile} />
               <RiderDashboardStats profile={profile} />
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                {t('mobile.riderPackagesTab')}
+              </Text>
               <RiderOpsPanel profile={profile} />
             </>
           ) : (
@@ -93,7 +100,7 @@ export default function RiderHomeScreen() {
               <RiderDocumentsCard profile={profile} />
             </>
           )}
-          <RiderProfileSummary profile={profile} />
+          {gate !== 'approved' ? <RiderProfileSummary profile={profile} /> : null}
         </>
       ) : null}
     </ScrollView>
@@ -103,7 +110,7 @@ export default function RiderHomeScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
   body: {
-    padding: 20,
+    padding: 16,
     gap: 14,
     paddingBottom: 32,
     width: '100%',
@@ -112,4 +119,5 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
+  sectionTitle: { fontSize: 19, fontWeight: '800', color: theme.ink, marginTop: 4 },
 });

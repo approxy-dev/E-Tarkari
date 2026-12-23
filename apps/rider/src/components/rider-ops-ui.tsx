@@ -62,7 +62,7 @@ function BigButton({
 }: {
   label: string;
   onPress: () => void;
-  tone: 'primary' | 'secondary' | 'danger';
+  tone: 'primary' | 'secondary' | 'danger' | 'accent';
   busy?: boolean;
   disabled?: boolean;
 }) {
@@ -77,6 +77,7 @@ function BigButton({
       style={({ pressed }) => [
         styles.bigButton,
         tone === 'primary' && styles.bigPrimary,
+        tone === 'accent' && styles.bigAccent,
         tone === 'secondary' && styles.bigSecondary,
         tone === 'danger' && styles.bigDanger,
         inactive && styles.bigDisabled,
@@ -86,6 +87,7 @@ function BigButton({
       <Text
         style={[
           styles.bigButtonText,
+          tone === 'accent' && styles.bigAccentText,
           tone === 'secondary' && styles.bigSecondaryText,
           tone === 'danger' && styles.bigDangerText,
         ]}
@@ -321,20 +323,26 @@ function OfferCard({ offer, nowMs }: { offer: RiderAssignmentOffer; nowMs: numbe
         readyLabel={readyAgeLabel(offer.readyAt, null, nowMs + serverOffsetMs, t, locale)}
       />
       <Notice notice={notice} />
-      <BigButton
-        label={accepting ? t('mobile.riderOfferAccepting') : t('mobile.riderOfferAccept')}
-        tone="primary"
-        busy={accepting}
-        disabled={busyAction !== null}
-        onPress={() => void act('accept')}
-      />
-      <BigButton
-        label={rejecting ? t('mobile.riderOfferRejecting') : t('mobile.riderOfferReject')}
-        tone="secondary"
-        busy={rejecting}
-        disabled={busyAction !== null}
-        onPress={() => void act('reject')}
-      />
+      <View style={styles.buttonRow}>
+        <View style={styles.buttonCell}>
+          <BigButton
+            label={rejecting ? t('mobile.riderOfferRejecting') : t('mobile.riderOfferReject')}
+            tone="secondary"
+            busy={rejecting}
+            disabled={busyAction !== null}
+            onPress={() => void act('reject')}
+          />
+        </View>
+        <View style={styles.buttonCell}>
+          <BigButton
+            label={accepting ? t('mobile.riderOfferAccepting') : t('mobile.riderOfferAccept')}
+            tone="accent"
+            busy={accepting}
+            disabled={busyAction !== null}
+            onPress={() => void act('accept')}
+          />
+        </View>
+      </View>
     </Card>
   );
 }
@@ -586,9 +594,12 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
       </View>
       <Notice notice={notice} />
 
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {t('mobile.riderPickupTitle')}
-      </Text>
+      <View style={styles.routeRow}>
+        <View style={[styles.routeDot, styles.routeDotPickup]} accessibilityElementsHidden />
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {t('mobile.riderPickupTitle')}
+        </Text>
+      </View>
       <Text style={styles.jobStore}>
         {localizedName(order.store.nameEn, order.store.nameNe, locale)}
       </Text>
@@ -621,9 +632,12 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
         </Text>
       ))}
 
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {t('mobile.riderDropTitle')}
-      </Text>
+      <View style={styles.routeRow}>
+        <View style={[styles.routeDot, styles.routeDotDrop]} accessibilityElementsHidden />
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {t('mobile.riderDeliveringTitle')}
+        </Text>
+      </View>
       <Text style={styles.cardLine}>
         {t('mobile.riderCustomerLabel')}: {order.dropOff.customerFirstName}
       </Text>
@@ -828,6 +842,17 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
   );
 }
 
+/**
+ * Active delivery alone (Packages tab, design sheet): the same
+ * current-delivery card the dashboard ops panel shows, with its
+ * navigate (maps deep-link) and mark-delivered flow intact.
+ */
+export function RiderActiveDelivery() {
+  const { current } = useRiderOps();
+  if (current.status !== 'ready' || current.data === null) return null;
+  return <CurrentDeliveryCard order={current.data} />;
+}
+
 // ---- today's summary ------------------------------------------------------------------------
 
 function TodayCard() {
@@ -995,8 +1020,12 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   jobStore: { fontSize: 18, fontWeight: '700', color: theme.ink },
-  feeLine: { fontSize: 17, fontWeight: '700', color: theme.primary },
-  countdown: { fontSize: 28, fontWeight: '800', color: theme.primary },
+  routeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  routeDot: { width: 14, height: 14, borderRadius: 999 },
+  routeDotPickup: { backgroundColor: theme.fresh },
+  routeDotDrop: { backgroundColor: theme.orange },
+  feeLine: { fontSize: 17, fontWeight: '800', color: theme.orangeText },
+  countdown: { fontSize: 24, fontWeight: '800', color: theme.orangeText },
   countdownUrgent: { color: theme.danger },
   jobRow: {
     borderTopWidth: 1,
@@ -1015,6 +1044,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   bigPrimary: { backgroundColor: theme.primary },
+  bigAccent: { backgroundColor: theme.orange },
+  bigAccentText: { color: theme.ink },
   bigSecondary: { borderWidth: 1.5, borderColor: theme.primary, backgroundColor: theme.card },
   bigDanger: { borderWidth: 1.5, borderColor: theme.danger, backgroundColor: theme.card },
   bigPressed: { opacity: 0.85 },

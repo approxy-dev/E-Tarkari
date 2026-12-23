@@ -17,7 +17,7 @@ export default function RiderTabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: theme.primary },
+        headerStyle: { backgroundColor: theme.deep },
         headerTintColor: theme.onPrimary,
         headerTitleStyle: { fontWeight: '600' },
         tabBarStyle: {
@@ -27,7 +27,7 @@ export default function RiderTabsLayout() {
           paddingTop: 6,
           paddingBottom: 14,
         },
-        tabBarActiveTintColor: theme.primary,
+        tabBarActiveTintColor: theme.orangeText,
         tabBarInactiveTintColor: theme.muted,
         tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 4), fontWeight: '600' },
       }}

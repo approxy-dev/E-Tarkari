@@ -1,6 +1,5 @@
-import { StatCard } from '@etarkari/ui/native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { mintIdempotencyKey, randomUuid } from '../lib/checkout';
@@ -20,9 +19,9 @@ import {
 import { useRider } from '../lib/rider-provider';
 import { theme } from '../lib/theme';
 import { useResource } from '../lib/use-resource';
-import { Card, CardTitle, MoneyRow, OptionRow, TextField } from './checkout-ui';
-import { Badge, ErrorState, LoadingState, Notice } from './discovery-ui';
-import { InfoBanner, PrimaryButton, SecondaryButton } from './ui';
+import { Card, CardTitle, MoneyRow, TextField } from './checkout-ui';
+import { Badge, Chip, ErrorState, LoadingState, Notice } from './discovery-ui';
+import { AccentButton, InfoBanner, SecondaryButton } from './ui';
 
 /**
  * Money-first dashboard + COD ledger (redesign Phase E, designs
@@ -69,59 +68,46 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
       : null;
   const cod = ledger.state.status === 'ready' ? codView(ledger.state.data) : null;
 
+  const ratingLine = t(
+    profile.totalDeliveries === 1 ? 'mobile.riderRatingLineOne' : 'mobile.riderRatingLine',
+    { rating: Number(profile.ratingAvg).toFixed(1), count: profile.totalDeliveries },
+  );
   return (
     <View style={styles.wrap}>
       {cod?.overdue ? <InfoBanner message={t('mobile.riderCodOverdue')} /> : null}
-      <View style={styles.statRow}>
-        <View style={styles.statCell}>
-          <StatCard
-            label={t('mobile.riderTodayEarnings')}
-            value={todayEarnings === null ? '—' : formatCardMoney(todayEarnings, locale)}
-            tone="dark"
-          />
-        </View>
-        <View style={styles.statCell}>
-          <StatCard
-            label={t('mobile.riderTotalEarnings')}
-            value={totalEarnings === null ? '—' : formatCardMoney(totalEarnings, locale)}
-          />
-        </View>
+      {/* Orange earnings hero (design sheet); all text ink on orange. */}
+      <View style={styles.hero}>
+        <Text style={styles.heroEyebrow}>{t('mobile.riderTodayEarnings')}</Text>
+        <Text style={styles.heroAmount} accessibilityRole="header">
+          {todayEarnings === null ? '—' : formatCardMoney(todayEarnings, locale)}
+        </Text>
+        <Text style={styles.heroLine}>
+          {t('mobile.riderCommissionLine', {
+            pct: profile.riderCommissionRate,
+            bonus: formatCardMoney(profile.perDeliveryBonus, locale),
+          })}
+        </Text>
+        <Text style={styles.heroLine}>{ratingLine}</Text>
       </View>
       <View style={styles.statRow}>
-        <View style={styles.statCell}>
-          <StatCard
-            label={t('mobile.riderCodToDeposit')}
-            value={cod === null ? '—' : formatCardMoney(cod.held, locale)}
-            deltaLabel={
-              cod === null
-                ? undefined
-                : t('mobile.riderCodDeadline', { time: deadlineLabel(cod.deadlineHour) })
-            }
-            tone={cod?.overdue ? 'warn' : 'default'}
-          />
+        <View style={styles.statCard}>
+          <Text style={styles.statLabel}>{t('mobile.riderTotalEarnings')}</Text>
+          <Text style={styles.statValue}>
+            {totalEarnings === null ? '—' : formatCardMoney(totalEarnings, locale)}
+          </Text>
         </View>
-        <View style={styles.statCell}>
-          <StatCard
-            label={t('mobile.riderRatingLabel')}
-            value={Number(profile.ratingAvg).toFixed(1)}
-            deltaLabel={t(
-              profile.totalDeliveries === 1
-                ? 'mobile.riderRatingLineOne'
-                : 'mobile.riderRatingLine',
-              {
-                rating: Number(profile.ratingAvg).toFixed(1),
-                count: profile.totalDeliveries,
-              },
-            )}
-          />
+        <View style={[styles.statCard, cod?.overdue && styles.statCardWarn]}>
+          <Text style={styles.statLabel}>{t('mobile.riderCodToDeposit')}</Text>
+          <Text style={styles.statValue}>
+            {cod === null ? '—' : formatCardMoney(cod.held, locale)}
+          </Text>
+          {cod !== null ? (
+            <Text style={styles.statHint}>
+              {t('mobile.riderCodDeadline', { time: deadlineLabel(cod.deadlineHour) })}
+            </Text>
+          ) : null}
         </View>
       </View>
-      <Text style={styles.line}>
-        {t('mobile.riderCommissionLine', {
-          pct: profile.riderCommissionRate,
-          bonus: formatCardMoney(profile.perDeliveryBonus, locale),
-        })}
-      </Text>
       {earnings.state.status === 'ready' ? (
         <WeeklyBars earnings={earnings.state.data.items} today={today} />
       ) : null}
@@ -155,7 +141,15 @@ function WeeklyBars({
                 ]}
                 accessibilityLabel={`${day.day}: ${formatCardMoney(day.total, locale)}`}
               />
-              <Text style={styles.barLabel}>{day.day.slice(8)}</Text>
+              <Text style={styles.barAmount} numberOfLines={1}>
+                {formatCardMoney(day.total, locale)}
+              </Text>
+              <Text style={styles.barLabel}>
+                {new Date(`${day.day}T00:00:00Z`).toLocaleDateString(
+                  locale === 'ne' ? 'ne-NP' : 'en-US',
+                  { weekday: 'short', timeZone: 'UTC' },
+                )}
+              </Text>
             </View>
           );
         })}
@@ -165,7 +159,7 @@ function WeeklyBars({
 }
 
 export function RiderCodLedgerCard() {
-  const { t, locale } = useApp();
+  const { t, locale, config } = useApp();
   const { photoPicker } = useRider();
   const ledger = useResource(
     'rider-cod-ledger',
@@ -191,6 +185,18 @@ export function RiderCodLedgerCard() {
   }
   const view = codView(ledger.state.data);
   const money = (value: string) => formatExactMoney(value, locale);
+  // Cash/bank deposits are manual reconciliation (always possible);
+  // eSewa/Khalti only when the provider is enabled in app config,
+  // otherwise dimmed — never presented as live when it is not.
+  const methodEnabled = (option: DepositMethod): boolean =>
+    option === 'esewa'
+      ? config?.esewaEnabled === true
+      : option === 'khalti'
+        ? config?.khaltiEnabled === true
+        : true;
+  const quickAmounts = ['500.00', '1000.00', '2000.00'].filter(
+    (value) => judgeDepositAmount(value, view.depositable) !== null,
+  );
 
   const pickProof = async () => {
     const outcome = await photoPicker.pickFromLibrary(1);
@@ -270,18 +276,18 @@ export function RiderCodLedgerCard() {
     <View style={styles.wrap}>
       <Card>
         <View style={styles.headerRow}>
-          <CardTitle title={t('mobile.riderCodLedgerTitle')} />
+          <Text style={styles.eyebrow}>{t('mobile.riderCodHeld')}</Text>
           {view.overdue ? <Badge label={t('mobile.riderCodOverdue')} tone="orange" /> : null}
         </View>
-        <MoneyRow label={t('mobile.riderCodCollected')} value={money(view.collected)} />
-        <MoneyRow label={t('mobile.riderCodDeposited')} value={money(view.deposited)} />
-        <MoneyRow label={t('mobile.riderCodHeld')} value={money(view.held)} emphasis />
-        <MoneyRow label={t('mobile.riderCodPendingDeposit')} value={money(view.pendingDeposit)} />
-        <Text style={styles.line}>
-          {t('mobile.riderCodDeadline', { time: deadlineLabel(view.deadlineHour) })} ·{' '}
-          {t('mobile.riderCodCap', { amount: money(view.capAmount) })}
+        <Text style={styles.cashAmount} accessibilityRole="header">
+          {money(view.held)}
         </Text>
-        <View style={styles.capTrack}>
+        <View
+          style={styles.capTrack}
+          accessibilityRole="progressbar"
+          accessibilityLabel={t('mobile.riderCodCap', { amount: money(view.capAmount) })}
+          accessibilityValue={{ min: 0, max: 100, now: view.capPercent }}
+        >
           <View
             style={[
               styles.capFill,
@@ -289,6 +295,17 @@ export function RiderCodLedgerCard() {
               view.overdue && styles.capFillOverdue,
             ]}
           />
+        </View>
+        <Text style={styles.line}>
+          {t('mobile.riderCodDeadline', { time: deadlineLabel(view.deadlineHour) })} ·{' '}
+          {t('mobile.riderCodCap', { amount: money(view.capAmount) })}
+        </Text>
+        <View style={styles.ledgerBlock}>
+          <CardTitle title={t('mobile.riderCodLedgerTitle')} />
+          <MoneyRow label={t('mobile.riderCodCollected')} value={money(view.collected)} />
+          <MoneyRow label={t('mobile.riderCodDeposited')} value={money(view.deposited)} />
+          <MoneyRow label={t('mobile.riderCodHeld')} value={money(view.held)} emphasis />
+          <MoneyRow label={t('mobile.riderCodPendingDeposit')} value={money(view.pendingDeposit)} />
         </View>
       </Card>
 
@@ -302,15 +319,55 @@ export function RiderCodLedgerCard() {
           keyboardType="decimal-pad"
           autoCapitalize="none"
         />
+        {view.depositable !== '0.00' ? (
+          <View style={styles.chipRow}>
+            {quickAmounts.map((value) => (
+              <Chip
+                key={value}
+                label={formatCardMoney(value, locale)}
+                selected={amount === value}
+                onPress={() => setAmount(value)}
+              />
+            ))}
+            <Chip
+              label={formatCardMoney(view.depositable, locale)}
+              selected={amount === view.depositable}
+              onPress={() => setAmount(view.depositable)}
+            />
+          </View>
+        ) : null}
         <Text style={styles.label}>{t('mobile.riderDepositMethod')}</Text>
-        {(['cash', 'bank', 'esewa', 'khalti'] as const).map((option) => (
-          <OptionRow
-            key={option}
-            label={t(`console.riderAdmin.codMethod.${option}`)}
-            selected={method === option}
-            onPress={() => setMethod(option)}
-          />
-        ))}
+        <View style={styles.methodGrid}>
+          {(['cash', 'bank', 'esewa', 'khalti'] as const).map((option) => {
+            const enabled = methodEnabled(option);
+            const label = t(`console.riderAdmin.codMethod.${option}`);
+            return (
+              <Pressable
+                key={option}
+                accessibilityRole="radio"
+                accessibilityLabel={
+                  enabled ? label : `${label}. ${t('errors.PAYMENT_METHOD_UNAVAILABLE')}`
+                }
+                accessibilityState={{ selected: method === option, disabled: !enabled }}
+                disabled={!enabled}
+                onPress={() => setMethod(option)}
+                style={({ pressed }) => [
+                  styles.methodCell,
+                  method === option && styles.methodCellSelected,
+                  !enabled && styles.methodCellDisabled,
+                  pressed && enabled && styles.methodCellPressed,
+                ]}
+              >
+                <Text style={[styles.methodLabel, method === option && styles.methodLabelSelected]}>
+                  {label}
+                </Text>
+                {!enabled ? (
+                  <Text style={styles.methodHint}>{t('mobile.notificationsUnavailable')}</Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
         <TextField
           label={t('mobile.riderDepositReference')}
           value={reference}
@@ -323,7 +380,7 @@ export function RiderCodLedgerCard() {
         ) : photoPicker.available ? (
           <SecondaryButton label={t('mobile.riderDepositProof')} onPress={() => void pickProof()} />
         ) : null}
-        <PrimaryButton
+        <AccentButton
           label={t('mobile.riderDepositSubmit')}
           onPress={() => void submit()}
           busy={busy}
@@ -365,10 +422,58 @@ export function RiderCodLedgerCard() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 14 },
+  hero: {
+    backgroundColor: theme.orange,
+    borderRadius: 20,
+    padding: 20,
+    gap: 6,
+  },
+  heroEyebrow: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: theme.ink,
+  },
+  heroAmount: { fontSize: 36, fontWeight: '800', color: theme.ink },
+  heroLine: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: theme.ink },
   statRow: { flexDirection: 'row', gap: 12 },
-  statCell: { flex: 1 },
+  statCard: {
+    flex: 1,
+    backgroundColor: theme.card,
+    borderColor: theme.border,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    gap: 4,
+  },
+  statCardWarn: { borderColor: theme.orange, backgroundColor: theme.orangeSoft },
+  statLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
+  statValue: { fontSize: 22, fontWeight: '800', color: theme.ink },
+  statHint: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: theme.orangeText },
+  eyebrow: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
+  cashAmount: { fontSize: 34, fontWeight: '800', color: theme.ink },
+  ledgerBlock: { gap: 8, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 12 },
   line: { fontSize: 14, lineHeight: 20, color: theme.muted },
-  label: { fontSize: 15, fontWeight: '700', color: theme.ink },
+  label: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -376,18 +481,41 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, minHeight: 96 },
-  barCell: { flex: 1, alignItems: 'center', gap: 6 },
-  bar: { width: '70%', borderRadius: 6, backgroundColor: theme.lime },
-  barToday: { backgroundColor: theme.fresh },
-  barLabel: { fontSize: 12, color: theme.muted },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, minHeight: 110 },
+  barCell: { flex: 1, alignItems: 'center', gap: 5 },
+  bar: { width: '72%', borderRadius: 6, backgroundColor: theme.primary },
+  barToday: { backgroundColor: theme.orange },
+  barAmount: { fontSize: 10, fontWeight: '700', color: theme.muted },
+  barLabel: { fontSize: 12, fontWeight: '600', color: theme.muted },
   capTrack: {
     height: 10,
     borderRadius: 999,
     backgroundColor: theme.border,
     overflow: 'hidden',
   },
-  capFill: { height: '100%', backgroundColor: theme.fresh, borderRadius: 999 },
-  capFillOverdue: { backgroundColor: theme.orange },
+  capFill: { height: '100%', backgroundColor: theme.orange, borderRadius: 999 },
+  capFillOverdue: { backgroundColor: theme.danger },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  methodGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  methodCell: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 64,
+    borderWidth: 1.5,
+    borderColor: theme.border,
+    borderRadius: 14,
+    backgroundColor: theme.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 2,
+  },
+  methodCellSelected: { borderColor: theme.primary, backgroundColor: theme.cream },
+  methodCellDisabled: { opacity: 0.45 },
+  methodCellPressed: { opacity: 0.85 },
+  methodLabel: { fontSize: 16, fontWeight: '700', color: theme.ink, textAlign: 'center' },
+  methodLabelSelected: { color: theme.primary },
+  methodHint: { fontSize: 12, lineHeight: 16, color: theme.muted, textAlign: 'center' },
   depositRow: { gap: 6, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 10 },
 });
