@@ -72,7 +72,7 @@ export default async function StoresPage({
           categories={categories.ok ? categories.data : []}
         />
       </div>
-      <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-brand-deep to-brand-600 p-6 text-white shadow-card sm:p-8">
+      <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-brand-deep p-6 text-white shadow-card sm:p-8">
         <div className="min-w-0">
           <h2 className="text-[22px] font-extrabold tracking-tight text-white">
             {t('web.stores.ownStoreTitle')}
@@ -83,7 +83,7 @@ export default async function StoresPage({
         </div>
         <a
           href={localePath(locale, '/help')}
-          className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-accent-700 px-6 font-bold text-white shadow-sm hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+          className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-surface px-6 font-bold text-brand-800 shadow-sm hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
         >
           {t('web.stores.registerStore')}
         </a>

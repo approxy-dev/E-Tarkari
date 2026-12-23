@@ -172,11 +172,11 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   const inputClass =
-    'w-full rounded-lg border border-line bg-surface px-4 py-3 text-base shadow-sm placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
-  const labelClass = 'block text-sm font-medium text-neutral-700';
+    'min-h-12 w-full rounded-xl border border-line bg-surface px-4 py-3 text-base placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+  const labelClass = 'block text-sm font-bold text-ink';
   const errorClass = 'mt-1 text-sm text-danger-700';
   const primaryClass =
-    'w-full rounded-lg bg-brand-600 px-5 py-3 font-medium text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+    'min-h-12 w-full rounded-xl bg-brand-600 px-5 py-3 text-[15px] font-bold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
   const modes: Array<{ mode: LoginMode; label: string }> = [
     { mode: 'login', label: t('web.auth.modeLogin') },
@@ -184,7 +184,7 @@ export function LoginForm({ next }: { next: string }) {
   ];
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-8 space-y-5">
+    <form onSubmit={onSubmit} noValidate className="mt-7 space-y-5">
       {error !== null && (
         <div role="alert" className="rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700">
           <p>{error.message}</p>
@@ -212,7 +212,7 @@ export function LoginForm({ next }: { next: string }) {
                 className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                   flow.mode === mode
                     ? 'border-brand-700 bg-brand-50 text-brand-900'
-                    : 'border-line bg-surface text-neutral-700 hover:bg-neutral-100'
+                    : 'border-line bg-surface text-ink-muted hover:bg-brand-50'
                 }`}
               >
                 {label}
@@ -220,7 +220,11 @@ export function LoginForm({ next }: { next: string }) {
             ))}
           </div>
 
-          <div role="group" aria-label={t('auth.verify')} className="grid grid-cols-2 gap-2">
+          <div
+            role="group"
+            aria-label={t('auth.verify')}
+            className="grid grid-cols-2 border-b border-line"
+          >
             {(
               [
                 { value: 'email', label: t('auth.verifyByEmail') },
@@ -236,18 +240,27 @@ export function LoginForm({ next }: { next: string }) {
                   setFieldErrors({});
                   setChannel(value);
                 }}
-                className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                className={`relative min-h-11 px-4 py-2 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 ${
                   channel === value
-                    ? 'border-brand-700 bg-brand-50 text-brand-900'
-                    : 'border-line bg-surface text-neutral-700 hover:bg-neutral-100'
+                    ? 'font-bold text-brand-800'
+                    : 'font-medium text-ink-muted hover:text-brand-800'
                 }`}
               >
                 {label}
+                {channel === value ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-brand-600"
+                  />
+                ) : null}
               </button>
             ))}
           </div>
           {channel === 'sms' && (
-            <p role="note" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p
+              role="note"
+              className="rounded-xl border border-accent-200 bg-accent-50 px-4 py-3 text-sm font-medium text-accent-800"
+            >
               {t('auth.mobileVerificationUnavailable')}
             </p>
           )}
@@ -330,8 +343,8 @@ export function LoginForm({ next }: { next: string }) {
       ) : (
         <>
           <div>
-            <h2 className="text-lg font-semibold text-neutral-900">{t('web.auth.codeTitle')}</h2>
-            <p className="mt-1 text-sm text-neutral-600">
+            <h2 className="text-lg font-extrabold text-ink">{t('web.auth.codeTitle')}</h2>
+            <p className="mt-1 text-sm text-ink-muted">
               {t('web.auth.codeSentToEmail', { email })}
             </p>
           </div>
@@ -380,7 +393,7 @@ export function LoginForm({ next }: { next: string }) {
                 setFieldErrors({});
                 dispatch({ type: 'changePhone' });
               }}
-              className="inline-flex min-h-11 items-center py-2 font-medium text-neutral-600 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="inline-flex min-h-11 items-center py-2 font-medium text-ink-muted underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t('web.auth.changeIdentifier')}
             </button>

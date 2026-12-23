@@ -42,7 +42,7 @@ export function FlashCountdown({ endsAt }: { endsAt: string }) {
           <span
             key={index}
             aria-hidden="true"
-            className="rounded-md bg-accent-700 px-1.5 py-0.5 font-mono text-[13px] font-bold tabular-nums text-white"
+            className="rounded-md bg-accent-100 px-1.5 py-0.5 font-mono text-[13px] font-bold tabular-nums text-accent-800 ring-1 ring-accent-200"
           >
             {localizeDigits(part, locale === 'ne')}
           </span>

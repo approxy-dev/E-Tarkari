@@ -68,7 +68,7 @@ export function CartNav() {
         {badgeCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white"
+            className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200"
           >
             {localizedCount(badgeCount, locale)}
           </span>
@@ -104,7 +104,7 @@ export function CartStoreSwitcher({
             className={`inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
               selected
                 ? 'border-brand-700 bg-brand-50 font-semibold text-brand-900'
-                : 'border-line bg-surface text-ink hover:bg-neutral-100'
+                : 'border-line bg-surface text-ink hover:bg-brand-50'
             }`}
           >
             {localizedName(cart.store.nameEn, cart.store.nameNe, locale)}
@@ -169,7 +169,7 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
         type="button"
         disabled={busy}
         onClick={() => setConfirming(false)}
-        className="inline-flex min-h-11 items-center rounded-md px-2 py-1 font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="inline-flex min-h-11 items-center rounded-md px-2 py-1 font-medium text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('common.cancel')}
       </button>
@@ -242,7 +242,7 @@ export function CartDrawer() {
             type="button"
             onClick={closeDrawer}
             aria-label={t('common.close')}
-            className="rounded-md px-3 py-2 text-sm font-medium text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+            className="rounded-md px-3 py-2 text-sm font-medium text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
           >
             <span aria-hidden="true">×</span>
           </button>

@@ -11,47 +11,23 @@ import { NotificationsNav } from './notifications-nav';
 import { CategoryNav } from './site-nav';
 
 /**
- * Site header (redesign Phase C, w1/w2): deep-green utility bar,
- * green main bar (Boss's mark in a white tile + wordmark, deliver-to
- * Kathmandu area, pill search with suggestions, wishlist / cart /
- * account), then the category nav row. On mobile the search drops to
- * its own full-width row and the bottom tab bar (layout) takes over
- * primary navigation. Server component; search, location, account,
- * cart and nav-active state are client islands.
+ * Site header (Boss design sheets 2026-12-23): one dark-green bar —
+ * logo + tagline, wide search, nav links (xl+), wishlist /
+ * notifications / cart / account — over a light sub-strip with the
+ * delivering-to location, the same-day note, language and help.
+ * Below xl the nav drops to its own light scroll row under the
+ * sub-strip; on mobile search takes a full-width row and the bottom
+ * tab bar (layout) carries primary navigation. Server component;
+ * search, location, account, cart and nav-active state are islands.
  */
 export function Header({ locale }: { locale: Locale }) {
   const t = translatorFor(locale);
+  const subLinkClass =
+    'hidden min-h-11 items-center px-2 font-medium text-ink-muted hover:text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 sm:inline-flex';
 
   return (
-    <header className="sticky top-0 z-40 shadow-[0_2px_12px_rgb(7_63_31/0.18)]">
-      <div className="bg-brand-deep text-brand-100">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-1 text-xs sm:px-4 sm:text-[13px]">
-          <p className="min-w-0 truncate">{t('web.header.utility')}</p>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <LanguageSwitcher />
-            <Link
-              href={localePath(locale, '/help')}
-              className="hidden min-h-11 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:inline-flex"
-            >
-              {t('web.nav.help')}
-            </Link>
-            <Link
-              href={localePath(locale, '/stores')}
-              className="hidden min-h-11 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime lg:inline-flex"
-            >
-              {t('web.nav.sellOn')}
-            </Link>
-            <Link
-              href={localePath(locale, '/orders')}
-              className="hidden min-h-11 items-center px-2 font-medium hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime md:inline-flex"
-            >
-              {t('web.nav.trackOrder')}
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="bg-gradient-to-r from-brand-deep via-brand-600 to-brand-600 text-white">
+    <header className="sticky top-0 z-40 shadow-[0_1px_0_rgb(7_63_31/0.08),0_4px_16px_rgb(7_63_31/0.10)]">
+      <div className="bg-brand-deep text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4 lg:flex-nowrap lg:gap-x-5">
           <Link
             href={localePath(locale, '/')}
@@ -78,22 +54,19 @@ export function Header({ locale }: { locale: Locale }) {
             </span>
           </Link>
 
-          <div className="order-3 hidden shrink-0 md:block lg:order-none">
-            <LocationIndicator />
-          </div>
-
-          <div className="order-4 w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+          <div className="order-4 w-full min-w-0 lg:order-none lg:w-auto lg:min-w-64 lg:flex-1">
             <HeaderSearch />
           </div>
+
+          <CategoryNav variant="inline" />
 
           <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 lg:ml-0">
             <Link
               href={localePath(locale, '/account/favorites')}
               aria-label={t('web.nav.wishlist')}
-              className="hidden min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-xs font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:flex"
+              className="hidden min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime sm:flex"
             >
               <HeartIcon />
-              <span aria-hidden="true">{t('web.nav.wishlist')}</span>
             </Link>
             <NotificationsNav />
             <CartNav />
@@ -102,7 +75,26 @@ export function Header({ locale }: { locale: Locale }) {
         </div>
       </div>
 
-      <CategoryNav />
+      {/* Light sub-strip: delivering-to, same-day note, language/help */}
+      <div className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 text-[13px] sm:px-4">
+          <LocationIndicator />
+          <p className="hidden min-w-0 truncate text-ink-muted lg:block">
+            {t('web.header.utility')}
+          </p>
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <LanguageSwitcher />
+            <Link href={localePath(locale, '/help')} className={subLinkClass}>
+              {t('web.nav.help')}
+            </Link>
+            <Link href={localePath(locale, '/stores')} className={`${subLinkClass} lg:inline-flex`}>
+              {t('web.nav.sellOn')}
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <CategoryNav variant="strip" />
     </header>
   );
 }

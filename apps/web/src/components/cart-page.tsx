@@ -13,6 +13,7 @@ import { CartLines, PriceChangeBanner, localizedCount } from './cart-lines';
 import { ClearCartButton } from './cart-drawer';
 import { EmptyState, SectionError, primaryButtonClass } from './discovery-states';
 import { CheckoutSteps } from './checkout-steps';
+import { ShieldIcon } from './icons';
 import { useI18n } from './i18n-provider';
 
 /**
@@ -56,7 +57,7 @@ function FreeDeliveryBar({ cart }: { cart: CartListItem }) {
         className="mt-2 h-2 overflow-hidden rounded-full bg-brand-100"
       >
         <div
-          className="h-full rounded-full bg-brand-500 transition-[width] motion-reduce:transition-none"
+          className="h-full rounded-full bg-brand-600 transition-[width] motion-reduce:transition-none"
           style={{ width: `${progress.percent}%` }}
         />
       </div>
@@ -121,7 +122,7 @@ export function CartPage() {
             <section
               key={cart.storeId}
               aria-label={localizedName(cart.store.nameEn, cart.store.nameNe, locale)}
-              className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5"
+              className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6"
             >
               <p className="text-sm font-bold text-ink-muted">
                 {t('web.cart.packageOf', {
@@ -158,26 +159,95 @@ export function CartPage() {
                   {t('web.cart.storeUnavailable')}
                 </p>
               ) : null}
-              <FreeDeliveryBar cart={cart} />
-              <div className="mt-3">
-                <PriceChangeBanner cart={cart} />
-              </div>
-              <CartLines cart={cart} />
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                <div>
-                  <p className="text-sm text-ink-muted">{t('order.subtotal')}</p>
-                  <p className="text-xl font-extrabold text-accent-700">
-                    {formatCardMoney(cart.subtotal, locale)}
+              <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0">
+                  <FreeDeliveryBar cart={cart} />
+                  <div className="mt-3">
+                    <PriceChangeBanner cart={cart} />
+                  </div>
+                  <CartLines cart={cart} />
+                  {cart.store.status === 'approved' ? (
+                    <Link
+                      href={localePath(locale, `/stores/${cart.store.slug}`)}
+                      className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-xl border border-dashed border-brand-200 bg-brand-50/50 px-4 py-2 font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                    >
+                      <span className="min-w-0 truncate">
+                        {t('web.cart.continueShopping')}
+                        {' · '}
+                        {localizedName(cart.store.nameEn, cart.store.nameNe, locale)}
+                      </span>
+                      <span aria-hidden="true">{'→'}</span>
+                    </Link>
+                  ) : null}
+                  <p className="mt-3 flex items-start gap-2.5 rounded-xl bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900">
+                    <ShieldIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                    {t('web.home.trustFresh')}
                   </p>
-                  <p className="text-xs text-ink-muted">{t('web.cart.subtotalNote')}</p>
-                  <p className="mt-1 text-xs text-ink-muted">{t('web.cart.promoHint')}</p>
                 </div>
-                <Link
-                  href={`${localePath(locale, '/checkout')}?store=${cart.storeId}`}
-                  className={primaryButtonClass}
+
+                <aside
+                  aria-label={t('web.checkout.summaryTitle')}
+                  className="rounded-2xl border border-line bg-surface-muted/50 p-5 lg:sticky lg:top-40"
                 >
-                  {t('web.cart.checkout')}
-                </Link>
+                  <h3 className="text-lg font-extrabold tracking-tight text-ink">
+                    {t('web.checkout.summaryTitle')}
+                  </h3>
+                  <dl className="mt-3 space-y-2 text-[15px]">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-ink-muted">
+                        {cart.itemCount === 1
+                          ? t('web.cart.itemCountOne')
+                          : t('web.cart.itemsCount', {
+                              count: localizedCount(cart.itemCount, locale),
+                            })}
+                      </dt>
+                      <dd className="font-semibold text-ink">
+                        {formatCardMoney(cart.subtotal, locale)}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+                      <dt className="font-bold text-ink">{t('order.subtotal')}</dt>
+                      <dd className="text-xl font-extrabold text-accent-700">
+                        {formatCardMoney(cart.subtotal, locale)}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+                    {t('web.cart.subtotalNote')}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                    {t('web.cart.promoHint')}
+                  </p>
+                  <p className="mt-4 flex items-start gap-2.5 text-sm font-medium text-ink">
+                    <ShieldIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                    {t('web.checkout.codHint')}
+                  </p>
+                  <ul
+                    aria-label={t('web.footer.paymentLabel')}
+                    className="mt-3 flex flex-wrap gap-2"
+                  >
+                    <li className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-[13px] font-bold text-brand-800">
+                      {t('order.cod')}
+                    </li>
+                    {(['order.esewa', 'order.khalti'] as const).map((key) => (
+                      <li
+                        key={key}
+                        className="rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink-muted opacity-60"
+                      >
+                        {t(key)}
+                        {' · '}
+                        {t('web.checkout.comingSoon')}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href={`${localePath(locale, '/checkout')}?store=${cart.storeId}`}
+                    className={`${primaryButtonClass} mt-5 w-full min-h-12 text-[15px]`}
+                  >
+                    {t('web.cart.checkout')}
+                    {' →'}
+                  </Link>
+                </aside>
               </div>
             </section>
           ))}

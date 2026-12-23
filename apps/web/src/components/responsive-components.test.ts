@@ -22,7 +22,10 @@ describe('tap targets (2026-12-15 audit)', () => {
   });
 
   it('cart steppers are 44px and delete/clear are at least 44px', () => {
-    expect(read('cart-lines.tsx')).toContain('flex h-10 w-10 items-center');
+    // Design pass 2026-12-23: stepper buttons grew 40px -> 44px.
+    expect(read('cart-lines.tsx')).toContain('flex h-11 w-11 items-center');
+    expect(read('quantity-stepper.tsx')).toContain('flex h-11 w-11 items-center');
+    expect(read('cart-lines.tsx')).not.toContain('h-10 w-10');
     expect(read('cart-lines.tsx')).not.toContain('h-9 w-9');
     expect(read('cart-drawer.tsx')).toContain(
       'inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700',
@@ -50,11 +53,12 @@ describe('compact small-screen header (2026-12-15 audit)', () => {
 });
 
 describe('home nearby-stores overflow (Phase G visual QA)', () => {
-  it('grid declares a base column and cards can shrink below content', () => {
+  it('stores rail can shrink below content at 320px', () => {
     const home = read('../app/[locale]/page.tsx');
-    // Implicit grid column sized to max-content overflowed 320px by
-    // 105px; explicit grid-cols-1 + min-w-0 keeps cards in-viewport.
-    expect(home).toContain('mt-3 grid grid-cols-1 gap-3 md:grid-cols-2');
-    expect(home).toContain('flex min-w-0 items-center gap-3.5 rounded-2xl');
+    // Design pass 2026-12-23: stores moved into a rail beside flash
+    // deals. The flash+rail grid keeps a minmax(0,1fr) column and
+    // rail rows keep min-w-0 so nothing sizes to max-content.
+    expect(home).toContain('xl:grid-cols-[minmax(0,1fr)_360px]');
+    expect(home).toContain('flex min-w-0 items-center gap-3.5 py-3.5');
   });
 });

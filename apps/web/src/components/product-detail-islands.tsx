@@ -28,7 +28,7 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
 
   return (
     <div>
-      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-brand-50">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-brand-50">
         {current !== undefined ? (
           <Image
             src={current}
@@ -69,7 +69,7 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
               })}
               aria-current={imageIndex === index}
               onClick={() => setIndex(imageIndex)}
-              className={`relative h-16 w-16 overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              className={`relative h-16 w-16 overflow-hidden rounded-xl border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
                 imageIndex === index ? 'ring-2 ring-brand-700' : 'opacity-80 hover:opacity-100'
               }`}
             >

@@ -59,7 +59,7 @@ export function OrderCard({ order }: { order: CustomerOrderSummary }) {
   const logo = resolveImageUrl(order.store.logoUrl, apiBaseUrl());
   const orderNumber = formatCount(Number(order.orderNumber), locale);
   return (
-    <li className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+    <li className="rounded-2xl border border-line bg-surface p-4 shadow-card transition hover:border-brand-200 hover:shadow-card-hover sm:p-5">
       <div className="flex items-start gap-3">
         {logo !== null ? (
           <Image
@@ -100,14 +100,14 @@ export function OrderCard({ order }: { order: CustomerOrderSummary }) {
               : ''}
           </p>
         </div>
-        <p className="shrink-0 text-lg font-bold text-ink">
+        <p className="shrink-0 text-lg font-extrabold tabular-nums text-ink">
           {formatCardMoney(order.total, locale)}
         </p>
       </div>
       <Link
         href={localePath(locale, `/orders/${order.id}`)}
         aria-label={`${t('web.orders.viewOrder')}: ${t('web.orders.orderNumber', { orderNumber })}`}
-        className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-brand-600 px-4 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-brand-600 px-4 py-2 text-sm font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
       >
         {t('web.orders.viewOrder')}
       </Link>
@@ -248,7 +248,7 @@ export function OrdersList() {
           >
             <Link
               href={localePath(locale, '/stores')}
-              className="mt-4 inline-block rounded-lg bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-5 py-2 font-bold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t('web.cart.continueShopping')}
             </Link>

@@ -67,7 +67,7 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
   };
 
   const stepButtonClass =
-    'flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+    'flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <ul className="divide-y divide-line">
@@ -78,25 +78,25 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
         const step = cartLineStep(line);
         const busy = busyItemId === line.id;
         return (
-          <li key={line.id} className="flex gap-3 py-3">
+          <li key={line.id} className="flex gap-3.5 py-4">
             {image !== null ? (
               <Image
                 src={image}
                 alt={t('web.product.imageAlt', { name })}
                 width={56}
                 height={56}
-                className="h-14 w-14 shrink-0 rounded-lg object-cover"
+                className="h-16 w-16 shrink-0 rounded-xl border border-line object-cover"
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-lg font-bold text-brand-800"
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-line bg-brand-50 text-lg font-bold text-brand-800"
               >
                 {name.slice(0, 1)}
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <p className="font-medium text-ink">{name}</p>
+              <p className="font-bold text-ink">{name}</p>
               <p className="text-sm text-ink-muted">
                 {variantName}
                 {' · '}
@@ -181,7 +181,7 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                 </p>
               )}
             </div>
-            <p className="shrink-0 font-semibold text-ink">
+            <p className="shrink-0 pt-0.5 font-extrabold tabular-nums text-ink">
               {formatCardMoney(line.lineTotal, locale)}
             </p>
           </li>

@@ -118,11 +118,7 @@ export function ProductPurchase({
 
   return (
     <div className={layout === 'full' ? 'space-y-4' : 'space-y-3'}>
-      <div
-        className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 ${
-          layout === 'full' ? 'rounded-2xl border border-accent-200 bg-accent-50 p-4' : ''
-        }`}
-      >
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span
           className={
             layout === 'full'
@@ -187,7 +183,7 @@ export function ProductPurchase({
                     className={`inline-flex min-h-11 cursor-pointer items-center rounded-xl border px-4 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                       selected
                         ? 'border-brand-600 bg-brand-50 font-semibold text-brand-900 ring-1 ring-brand-600'
-                        : 'border-line bg-surface text-ink hover:bg-neutral-100'
+                        : 'border-line bg-surface text-ink hover:bg-brand-50'
                     }`}
                   >
                     <input
@@ -281,7 +277,7 @@ export function ProductPurchase({
                 onClick={() => void addToCart(true)}
                 disabled={adding || gate === 'wait'}
                 title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl bg-accent-700 px-6 text-[15px] font-bold text-white shadow-sm hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-10"
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border border-brand-600 bg-surface px-6 text-[15px] font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
               >
                 {t('web.product.buyNow')}
               </button>
@@ -291,9 +287,13 @@ export function ProductPurchase({
               onClick={() => void addToCart()}
               disabled={adding || gate === 'wait'}
               title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
-              className={`${primaryButtonClass} ${layout === 'full' ? 'min-h-12 flex-1 px-10 text-[15px] sm:flex-none' : 'w-full'}`}
+              className={`${primaryButtonClass} ${layout === 'full' ? 'min-h-12 flex-1 px-8 text-[15px]' : 'w-full'}`}
             >
-              {adding ? t('web.catalog.adding') : t('web.catalog.addToCart')}
+              {adding
+                ? t('web.catalog.adding')
+                : layout === 'full' && total !== null
+                  ? `${t('web.catalog.addToCart')} · ${formatCardMoney(total, locale)}`
+                  : t('web.catalog.addToCart')}
             </button>
           </div>
         </>

@@ -9,7 +9,8 @@ import { CartIcon, GridIcon, HomeIcon, MenuIcon, PackageIcon, UserIcon } from '.
 import { useI18n } from './i18n-provider';
 
 /**
- * Category nav row + mobile bottom tabs (redesign Phase C, w1/w2).
+ * Category nav (inline in the dark bar on xl, light scroll strip
+ * below it — design sheets 2026-12-23) + mobile bottom tabs.
  * One client island so the active tab follows the route; the links
  * themselves are plain anchors and work before hydration.
  */
@@ -47,24 +48,36 @@ function isActive(pathname: string, locale: string, match: string): boolean {
   return rest === match || rest.startsWith(`${match}/`);
 }
 
-export function CategoryNav() {
+export function CategoryNav({ variant = 'strip' }: { variant?: 'inline' | 'strip' }) {
   const { locale, t } = useI18n();
   const pathname = usePathname() ?? `/${locale}`;
   const items = useNavItems();
   // Flash/offers share /catalog with Categories; only the first
   // matching item gets the active underline to avoid triple-highlight.
   let activeClaimed = false;
+  const inline = variant === 'inline';
 
   return (
-    <nav aria-label={t('web.a11y.primaryNavigation')} className="bg-brand-600">
-      <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <Link
-          href={localePath(locale, '/catalog')}
-          className="my-1.5 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-white/15 px-3 text-sm font-semibold text-white hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
-        >
-          <MenuIcon className="h-4.5 w-4.5" />
-          {t('web.nav.allCategories')}
-        </Link>
+    <nav
+      aria-label={t('web.a11y.primaryNavigation')}
+      className={inline ? 'hidden shrink-0 2xl:block' : 'border-b border-line bg-surface 2xl:hidden'}
+    >
+      <div
+        className={
+          inline
+            ? 'flex items-center'
+            : 'mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+        }
+      >
+        {!inline ? (
+          <Link
+            href={localePath(locale, '/catalog')}
+            className="my-1.5 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-brand-50 px-3 text-sm font-bold text-brand-800 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+          >
+            <MenuIcon className="h-4.5 w-4.5" />
+            {t('web.nav.allCategories')}
+          </Link>
+        ) : null}
         <ul className="flex items-center">
           {items.map((item) => {
             const active = !activeClaimed && isActive(pathname, locale, item.match);
@@ -74,15 +87,17 @@ export function CategoryNav() {
                 <Link
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-lime ${
-                    active ? 'font-bold text-white' : 'font-medium text-brand-100 hover:text-white'
+                  className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+                    inline
+                      ? `focus-visible:outline-brand-lime ${active ? 'font-bold text-white' : 'font-medium text-brand-100 hover:text-white'}`
+                      : `focus-visible:outline-brand-700 ${active ? 'font-bold text-brand-800' : 'font-medium text-ink-muted hover:text-brand-800'}`
                   }`}
                 >
                   {item.label}
                   {active ? (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-3 bottom-1.5 h-0.5 rounded-full bg-brand-lime"
+                      className={`absolute inset-x-3 bottom-1.5 h-0.5 rounded-full ${inline ? 'bg-brand-lime' : 'bg-brand-600'}`}
                     />
                   ) : null}
                 </Link>
@@ -152,7 +167,7 @@ export function BottomNav() {
                   {isCart && badgeCount > 0 ? (
                     <span
                       aria-hidden="true"
-                      className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-700 px-1 text-xs font-bold text-white"
+                      className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200"
                     >
                       {localizedCount(badgeCount, locale)}
                     </span>

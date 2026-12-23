@@ -188,7 +188,7 @@ export function ProfileForm({ profile: initialProfile }: { profile: Profile }) {
                 className={`cursor-pointer rounded-lg border px-4 py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                   selected
                     ? 'border-brand-700 bg-brand-50 font-semibold text-brand-900'
-                    : 'border-line bg-surface text-ink hover:bg-neutral-100'
+                    : 'border-line bg-surface text-ink hover:bg-brand-50'
                 }`}
               >
                 <input

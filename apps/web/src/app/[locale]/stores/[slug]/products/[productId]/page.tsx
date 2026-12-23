@@ -26,6 +26,7 @@ import {
 } from '../../../../../../lib/server-catalog';
 import { formatCardMoney } from '../../../../../../lib/discovery';
 import { Rating } from '@etarkari/ui/web';
+import { LeafIcon, ShieldIcon, TruckIcon } from '../../../../../../components/icons';
 
 /**
  * Product detail (T8.04): a page, not a modal — shareable,
@@ -124,6 +125,7 @@ export default async function ProductPage({
   const storeName = localizedName(product.store.nameEn, product.store.nameNe, locale);
   const description = localizedNullable(product.descriptionEn, product.descriptionNe, locale);
   const hasRatings = product.store.ratingCount > 0;
+  const inStock = product.variants.some((variant) => Number(variant.availableUnits) > 0);
   const storeLogoUrl = resolveImageUrl(product.store.logoUrl, apiBaseUrl());
   const storageNote = localizedNullable(product.storageNoteEn, product.storageNoteNe, locale);
   const returnNote = localizedNullable(
@@ -184,15 +186,26 @@ export default async function ProductPage({
         <span className="font-semibold text-ink">{name}</span>
       </nav>
 
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_1.2fr_0.9fr] xl:gap-8">
+      <div className="grid gap-6 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6 lg:grid-cols-[1.1fr_1.2fr_0.9fr] xl:gap-8">
         <ProductGallery product={product} />
         <div>
-          <span className="inline-flex rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
-            {t('web.product.harvestedBadge')}
-          </span>
+          <p className="flex flex-wrap gap-2">
+            <span
+              className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${
+                inStock ? 'bg-brand-50 text-brand-800' : 'bg-danger-50 text-danger-700'
+              }`}
+            >
+              {inStock ? t('web.catalog.inStock') : t('web.catalog.outOfStock')}
+            </span>
+            {product.isOrganic ? (
+              <span className="inline-flex rounded-full bg-brand-lime px-3 py-1 text-xs font-bold text-brand-deep">
+                {t('web.catalog.organic')}
+              </span>
+            ) : null}
+          </p>
           <h1 className="mt-2.5 text-[26px] font-extrabold leading-tight tracking-tight text-ink sm:text-[32px]">
             {name}
-            {otherName !== name ? ` — ${otherName}` : ''}
+            {otherName !== name ? ` · ${otherName}` : ''}
           </h1>
           <p className="mt-2">
             {hasRatings ? (
@@ -256,29 +269,39 @@ export default async function ProductPage({
             <ProductDetailActions product={product} />
           </div>
 
-          <dl className="mt-6 divide-y divide-line border-y border-line text-[15px]">
-            <div className="flex gap-3 py-3">
-              <dt className="w-24 shrink-0 font-bold text-brand-800">
-                {t('web.product.deliveryTitle')}
-              </dt>
-              <dd className="text-ink-muted">{t('web.product.deliveryBody')}</dd>
-            </div>
-            <div className="flex gap-3 py-3">
-              <dt className="w-24 shrink-0 font-bold text-brand-800">
-                {t('web.product.freshnessTitle')}
-              </dt>
-              <dd className="text-ink-muted">{t('web.product.freshnessPromise')}</dd>
-            </div>
-            <div className="flex gap-3 py-3">
-              <dt className="w-24 shrink-0 font-bold text-brand-800">
-                {t('web.footer.paymentTitle')}
-              </dt>
-              <dd className="text-ink-muted">{t('web.product.paymentBody')}</dd>
-            </div>
-          </dl>
+          <div className="mt-6 space-y-1 rounded-2xl bg-brand-50/70 p-4 text-[15px]">
+            {[
+              {
+                Icon: TruckIcon,
+                title: t('web.product.deliveryTitle'),
+                body: t('web.product.deliveryBody'),
+              },
+              {
+                Icon: LeafIcon,
+                title: t('web.product.freshnessTitle'),
+                body: t('web.product.freshnessPromise'),
+              },
+              {
+                Icon: ShieldIcon,
+                title: t('web.footer.paymentTitle'),
+                body: t('web.product.paymentBody'),
+              },
+            ].map(({ Icon, title, body }) => (
+              <p key={title} className="flex min-h-11 items-start gap-2.5 py-1">
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
+                <span>
+                  <span className="font-bold text-ink">{title}</span>
+                  <span className="text-ink-muted">
+                    {' — '}
+                    {body}
+                  </span>
+                </span>
+              </p>
+            ))}
+          </div>
         </div>
 
-        <aside className="h-fit rounded-2xl border border-line bg-surface p-5 shadow-card">
+        <aside className="h-fit rounded-2xl border border-line bg-surface-muted/50 p-5">
           <p className="flex items-center gap-3">
             <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-50 text-lg font-extrabold text-brand-800">
               {storeLogoUrl !== null ? (
@@ -325,11 +348,7 @@ export default async function ProductPage({
             {t('web.product.visitStore')}
           </Link>
           <div className="mt-4 rounded-xl bg-surface-muted p-4 text-sm leading-relaxed text-ink-muted">
-            <p className="font-bold text-ink">
-              {t('web.location.deliverTo')}
-              {': '}
-              {t('web.header.deliverToArea', { area: t('web.location.areas.thamel') })}
-            </p>
+            <p className="font-bold text-ink">{t('web.location.chooseLocation')}</p>
             <p className="mt-1">{t('web.product.deliveryBody')}</p>
             {product.store.freeDeliveryAbove !== null ? (
               <p className="mt-1 font-semibold text-brand-800">
@@ -413,7 +432,7 @@ export default async function ProductPage({
                           locale,
                           `/stores/${product.store.slug}/products/${item.id}`,
                         )}
-                        className="block overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                        className="block overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                       >
                         <span className="relative block aspect-[4/3] bg-brand-50">
                           {itemImage !== null ? (
