@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { reportClientError } from '../lib/error-reporting';
+import { fontVariables } from '../lib/fonts';
 import { DEFAULT_LOCALE, isLocale, translatorFor } from '../lib/i18n';
 import './globals.css';
 
@@ -31,7 +32,7 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang={locale}>
+    <html lang={locale} className={fontVariables}>
       <body className="bg-surface-muted text-ink">
         <main className="mx-auto max-w-6xl px-4 py-16">
           <h1 className="text-3xl font-bold tracking-tight">{t('web.error.title')}</h1>

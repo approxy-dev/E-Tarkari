@@ -1,11 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createConsoleApiClient, normalizeApiBaseUrl } from './api';
 import { renderApiError } from './errors';
 
 describe('normalizeApiBaseUrl', () => {
   it('defaults and strips trailing slash / legacy /api/v1 suffix', () => {
     expect(normalizeApiBaseUrl(undefined)).toBe('http://localhost:4000');
-    expect(normalizeApiBaseUrl('')).toBe('http://localhost:4000');
+    // '' is the normalized same-origin base (fixed point), not "unset".
+    expect(normalizeApiBaseUrl('')).toBe('');
     expect(normalizeApiBaseUrl('https://api.example.com/')).toBe('https://api.example.com');
     expect(normalizeApiBaseUrl('http://localhost:4000/api/v1')).toBe('http://localhost:4000');
   });
@@ -91,5 +92,30 @@ describe('renderApiError funnel', () => {
     const rendered = renderApiError(new Error('secret stack detail'), 'ne');
     expect(rendered.code).toBe('INTERNAL_ERROR');
     expect(rendered.message).not.toContain('secret');
+  });
+});
+
+describe('console client env wiring', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('env same-origin (Render pilot) keeps console calls relative, never localhost', async () => {
+    // Same double-normalize regression as the web footer support
+    // call (live 2026-12-24): '' re-defaulted to localhost:4000.
+    // No baseUrl override: the exact getApiClient() path.
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'same-origin');
+    const calls: string[] = [];
+    const fetch = vi.fn(async (url: string) => {
+      calls.push(url);
+      return {
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({ supportPhone: '' }),
+      };
+    });
+    const api = createConsoleApiClient({ fetch: fetch as never });
+    await api.operations.getAppSupport();
+    expect(calls).toEqual(['/api/v1/app/support']);
   });
 });

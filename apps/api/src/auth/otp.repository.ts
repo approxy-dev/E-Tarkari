@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { OtpPurpose } from '@etarkari/shared/constants';
 import { DbService, type Row } from '../db/db.service.js';
+import type { OtpChannel } from './otp-identifier.js';
 
 /**
  * Every SQL statement `otp_codes` needs, in one place.
@@ -27,8 +28,7 @@ import { DbService, type Row } from '../db/db.service.js';
 
 export type { OtpPurpose };
 
-/** Delivery channel for a code: SMS to a phone, or email to an address. */
-export type OtpChannel = 'sms' | 'email';
+export type { OtpChannel };
 
 /**
  * A candidate row. `Row` is required: `DbService` constrains its generics to it.
@@ -86,7 +86,7 @@ export class OtpRepository {
           WHERE channel = $1
             AND purpose = $2
             AND consumed_at IS NULL
-            AND (($1 = 'sms' AND phone = $3) OR ($1 = 'email' AND email = $4))`,
+            AND (($1 IN ('sms', 'whatsapp') AND phone = $3) OR ($1 = 'email' AND email = $4))`,
         [channel, input.purpose, input.phone ?? null, input.email ?? null],
       );
 
@@ -148,7 +148,7 @@ export class OtpRepository {
                        AND consumed_at IS NULL
                        AND expires_at > now()
                        AND attempts < $3
-                       AND (($1 = 'sms' AND phone = $4) OR ($1 = 'email' AND email = $5))
+                       AND (($1 IN ('sms', 'whatsapp') AND phone = $4) OR ($1 = 'email' AND email = $5))
                      ORDER BY created_at DESC
                      LIMIT 1)
         RETURNING id, code_hash`,
@@ -227,7 +227,7 @@ export class OtpRepository {
       `SELECT count(*)::text AS count
          FROM otp_codes
         WHERE channel = $4
-          AND (($4 = 'sms' AND phone = $1) OR ($4 = 'email' AND email = $1))
+          AND (($4 IN ('sms', 'whatsapp') AND phone = $1) OR ($4 = 'email' AND email = $1))
           AND created_at >= $2
           AND ($3::text IS NULL OR (purpose = $3 AND consumed_at IS NULL))`,
       [identifier, since, purpose ?? null, channel],

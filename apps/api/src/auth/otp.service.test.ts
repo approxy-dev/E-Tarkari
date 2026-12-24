@@ -42,6 +42,7 @@ class FakeOtpRepository {
   }): Promise<{ id: string }> {
     for (const row of this.rows) {
       if (
+        (row.channel ?? 'sms') === (input.channel ?? 'sms') &&
         (row.phone === input.phone || (input.email && row.email === input.email)) &&
         row.purpose === input.purpose &&
         !row.consumed_at
@@ -77,6 +78,7 @@ class FakeOtpRepository {
     const candidates = this.rows
       .filter(
         (r) =>
+          (r.channel ?? 'sms') === (input.channel ?? 'sms') &&
           (r.phone === input.phone || (input.email && r.email === input.email)) &&
           r.purpose === input.purpose &&
           !r.consumed_at &&
@@ -169,11 +171,17 @@ interface Harness {
   cache: MemoryCacheStore;
   db: { account: { status: string } | null };
   mail: { sent: Array<{ email: string; code: string }> };
+  whatsapp: {
+    configured: boolean;
+    sent: Array<{ phone: string; code: string }>;
+    shouldFail: boolean;
+  };
 }
 
 function build(
   overrides: Partial<Record<string, unknown>> = {},
   cacheOverride?: MemoryCacheStore,
+  whatsappConfigured = true,
 ): Harness {
   const repo = new FakeOtpRepository();
   const sms = new FakeSms();
@@ -194,6 +202,16 @@ function build(
       return { sent: true as const };
     },
   };
+  const whatsapp = {
+    configured: whatsappConfigured,
+    sent: [] as Array<{ phone: string; code: string }>,
+    shouldFail: false,
+    async sendOtp(input: { phone: string; code: string }) {
+      if (this.shouldFail) return { sent: false as const, reason: 'provider' as const };
+      this.sent.push(input);
+      return { sent: true as const };
+    },
+  };
   const service = new OtpService(
     repo as unknown as OtpRepository,
     dbStub,
@@ -202,9 +220,10 @@ function build(
     cache,
     config,
     mail as never,
+    whatsapp as never,
   );
 
-  return { service, repo, sms, cache, db, mail };
+  return { service, repo, sms, cache, db, mail, whatsapp };
 }
 
 describe('OtpService.request', () => {
@@ -734,5 +753,112 @@ describe('OtpService email channel', () => {
       }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(h.mail.sent).toHaveLength(0);
+  });
+});
+
+describe('OtpService whatsapp channel (single identifier)', () => {
+  it('sends a phone identifier by WhatsApp and verifies it', async () => {
+    const h = build();
+    const result = await h.service.request({
+      identifier: '09812345678',
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(result).toEqual({ ok: true, resendAfterSeconds: 60 });
+    expect(h.whatsapp.sent).toHaveLength(1);
+    expect(h.whatsapp.sent[0]?.phone).toBe(PHONE);
+    expect(h.sms.sent).toHaveLength(0);
+    expect(h.repo.rows[0]?.channel).toBe('whatsapp');
+    expect(h.repo.rows[0]?.phone).toBe(PHONE);
+
+    await expect(
+      h.service.verify({ identifier: PHONE, purpose: 'signup', code: '123456' }),
+    ).resolves.toEqual({ ok: true });
+  });
+
+  it('sends an email identifier by email', async () => {
+    const h = build();
+    await h.service.request({
+      identifier: 'User@Example.com',
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(h.mail.sent).toHaveLength(1);
+    expect(h.whatsapp.sent).toHaveLength(0);
+    await expect(
+      h.service.verify({ identifier: 'user@example.com', purpose: 'signup', code: '123456' }),
+    ).resolves.toEqual({ ok: true });
+  });
+
+  it('refuses a phone identifier as not_available when WhatsApp is unconfigured', async () => {
+    const h = build({}, undefined, false);
+    await expect(
+      h.service.request({
+        identifier: PHONE,
+        purpose: 'login',
+        ip: '1.2.3.4',
+        language: 'en',
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      params: { fields: [{ field: 'channel', rule: 'not_available' }] },
+    });
+    expect(h.whatsapp.sent).toHaveLength(0);
+    expect(h.repo.rows).toHaveLength(0);
+    // Verify on the unconfigured channel is the uniform OTP_INVALID.
+    await expect(
+      h.service.verify({ identifier: PHONE, purpose: 'login', code: '123456' }),
+    ).rejects.toMatchObject({ code: 'OTP_INVALID' });
+  });
+
+  it('a WhatsApp code does not verify on the SMS channel for the same phone', async () => {
+    const h = build({ SMS_VERIFICATION_ENABLED: true });
+    await h.service.request({
+      identifier: PHONE,
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(h.whatsapp.sent).toHaveLength(1);
+    // Same digits, wrong channel: channel-scoped row + prefixed hash.
+    await expect(
+      h.service.verify({ phone: PHONE, channel: 'sms', purpose: 'signup', code: '123456' }),
+    ).rejects.toMatchObject({ code: 'OTP_INVALID' });
+    // And the WhatsApp verify still works afterwards.
+    await expect(
+      h.service.verify({ identifier: PHONE, purpose: 'signup', code: '123456' }),
+    ).resolves.toEqual({ ok: true });
+  });
+
+  it('suppresses a WhatsApp signup code when the phone already has an account', async () => {
+    const h = build();
+    h.db.account = { status: 'active' };
+    const result = await h.service.request({
+      identifier: PHONE,
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(result).toEqual({ ok: true, resendAfterSeconds: 60 });
+    expect(h.whatsapp.sent).toHaveLength(0);
+    expect(h.repo.rows).toHaveLength(0);
+  });
+
+  it('invalidates the row when WhatsApp delivery fails, same body', async () => {
+    const h = build();
+    h.whatsapp.shouldFail = true;
+    const result = await h.service.request({
+      identifier: PHONE,
+      purpose: 'signup',
+      ip: '1.2.3.4',
+      language: 'en',
+    });
+    expect(result).toEqual({ ok: true, resendAfterSeconds: 60 });
+    expect(h.repo.rows[0]?.consumed_at).not.toBeNull();
+    await expect(
+      h.service.verify({ identifier: PHONE, purpose: 'signup', code: '123456' }),
+    ).rejects.toMatchObject({ code: 'OTP_INVALID' });
   });
 });

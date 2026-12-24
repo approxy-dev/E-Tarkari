@@ -127,11 +127,13 @@ services:
         sync: false
       - key: TOTP_ISSUER
         value: E-Tarkari
-      # Verification: email OTP works now (Gmail SMTP); mobile/SMS
-      # verification is disabled until Sparrow sender approval.
-      # Registration still requires BOTH email and mobile number.
-      # SMTP_PASS is the Gmail app password (never the account
-      # password) — enter it only in Render env / secure entry.
+      # Verification: registration requires email + mobile, the code
+      # goes to the email only (Gmail SMTP), login is by email.
+      # Phone-code channels (WhatsApp below, SMS/Sparrow) stay
+      # dormant behind config; no phone-code UI is selected now.
+      # SMTP_PASS is the Gmail app password (never the
+      # account password) — enter it only in Render env / secure
+      # entry, same for WHATSAPP_ACCESS_TOKEN.
       - key: EMAIL_VERIFICATION_ENABLED
         value: "true"
       - key: SMS_VERIFICATION_ENABLED
@@ -148,6 +150,20 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
+      # WhatsApp OTP (Meta WhatsApp Business Cloud API), dormant
+      # placeholders. Leave all three blank: the API boots, email
+      # OTP works, WhatsApp reports not available. Filling only
+      # some refuses the boot naming the missing ones. Steps for
+      # later: docs/whatsapp-otp.md.
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_OTP_TEMPLATE_NAME
+        sync: false
+      # Template language as approved in WhatsApp Manager.
+      - key: WHATSAPP_OTP_TEMPLATE_LANG
+        value: en_US
       # Sparrow SMS (later): set SMS_VERIFICATION_ENABLED=true and
       # these values to re-enable mobile verification.
       - key: SMS_PROVIDER

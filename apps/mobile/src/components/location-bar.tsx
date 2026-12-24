@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
 import { theme, TOUCH_TARGET } from '../lib/theme';

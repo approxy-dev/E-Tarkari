@@ -2,11 +2,11 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native';
+import { Text } from './text';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APP_DEVICE_NAME, APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
@@ -15,8 +15,8 @@ import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
  * Shared building blocks (T10.01): brand surfaces, ≥48dp touch
- * targets, accessibility labels/roles on every control, system
- * fonts (Devanagari-safe on both platforms).
+ * targets, accessibility labels/roles on every control, brand
+ * fonts via components/text (Baloo 2 + Mukta, Devanagari-safe).
  */
 
 export function Screen({ children, style }: { children: ReactNode; style?: ViewStyle }) {

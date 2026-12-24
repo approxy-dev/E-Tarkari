@@ -22,7 +22,9 @@ import { DbService } from '../../db/db.service.js';
  * `esewaEnabled`/`khaltiEnabled` (T11.05) come from env config,
  * not the table: whether merchant credentials are configured is
  * a deployment fact, and clients offer online checkout only
- * when the matching flag is true.
+ * when the matching flag is true. The verification-channel flags
+ * are the same kind of fact: which identifier (email / WhatsApp
+ * phone / SMS) a client may offer before authenticating.
  *
  * Read straight from the table rather than cached. It is one
  * indexed primary-key lookup per app launch, and a maintenance
@@ -75,6 +77,16 @@ export class PublicConfigService {
       codEnabled: !byKey.has('cod_enabled') || byKey.get('cod_enabled') === true,
       esewaEnabled: this.config.ESEWA_ENABLED,
       khaltiEnabled: this.config.KHALTI_ENABLED,
+      emailVerificationEnabled: this.config.EMAIL_VERIFICATION_ENABLED,
+      // WhatsApp is on exactly when fully configured — the same gate
+      // OtpService.channelEnabled applies, read from config here so
+      // the public answer cannot drift from the refusal.
+      whatsappVerificationEnabled: Boolean(
+        this.config.WHATSAPP_PHONE_NUMBER_ID &&
+        this.config.WHATSAPP_ACCESS_TOKEN &&
+        this.config.WHATSAPP_OTP_TEMPLATE_NAME,
+      ),
+      smsVerificationEnabled: this.config.SMS_VERIFICATION_ENABLED,
     };
   }
 

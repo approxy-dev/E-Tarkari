@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../../src/components/text';
 import { Badge, ErrorState, LoadingState } from '../../../src/components/discovery-ui';
 import { PrimaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';

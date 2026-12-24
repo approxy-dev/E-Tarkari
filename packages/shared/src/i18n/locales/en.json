@@ -46,12 +46,9 @@
     "sessionExpired": "Your session expired. Please log in again.",
     "codeSent": "We sent a code to your phone.",
     "emailPlaceholder": "you@example.com",
-    "verifyByEmail": "Email code",
-    "verifyByMobile": "Mobile code",
-    "mobileVerificationUnavailable": "Mobile verification is not working yet. Please use email verification for now; mobile verification will be added later.",
     "emailCodeSent": "We sent a code to your email.",
-    "bothRequired": "Email and mobile number are both required to register.",
-    "logoutAll": "Log out of all devices"
+    "logoutAll": "Log out of all devices",
+    "createAccount": "Register new account"
   },
   "validation": {
     "invalidPhone": "Enter a valid Nepali mobile number.",
@@ -682,7 +679,9 @@
       "sending": "Sending…",
       "verifying": "Verifying…",
       "redirecting": "Taking you there…",
-      "alreadySignedIn": "You are already signed in."
+      "alreadySignedIn": "You are already signed in.",
+      "loginTitle": "Log in",
+      "registerTitle": "Create new account"
     },
     "account": {
       "title": "Your account",

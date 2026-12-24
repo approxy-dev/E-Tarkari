@@ -1,6 +1,7 @@
 import { ApiClientError } from '@etarkari/shared/api-types';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { formatCardMoney, formatDistanceValue, localizedName } from '../lib/discovery';

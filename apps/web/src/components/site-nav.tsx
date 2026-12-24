@@ -60,7 +60,9 @@ export function CategoryNav({ variant = 'strip' }: { variant?: 'inline' | 'strip
   return (
     <nav
       aria-label={t('web.a11y.primaryNavigation')}
-      className={inline ? 'hidden shrink-0 2xl:block' : 'border-b border-line bg-surface 2xl:hidden'}
+      className={
+        inline ? 'hidden shrink-0 2xl:block' : 'border-b border-line bg-surface 2xl:hidden'
+      }
     >
       <div
         className={

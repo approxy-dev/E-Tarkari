@@ -44,6 +44,17 @@ describe('normalizeApiBaseUrl', () => {
     expect(isSameOriginApiUrl('https://api.etarkari.example')).toBe(false);
     expect(isSameOriginApiUrl(undefined)).toBe(false);
   });
+  it('is idempotent: the empty same-origin base never re-defaults to localhost', () => {
+    // Regression (live 2026-12-24): apiBaseUrl() normalized
+    // 'same-origin' to '', then the client factory normalized again
+    // and '' fell back to http://localhost:4000, so every browser
+    // call on the Render pilot went to localhost.
+    expect(normalizeApiBaseUrl('')).toBe('');
+    expect(normalizeApiBaseUrl(normalizeApiBaseUrl(SAME_ORIGIN_API_URL))).toBe('');
+    expect(normalizeApiBaseUrl(normalizeApiBaseUrl('https://api.example.com/'))).toBe(
+      'https://api.example.com',
+    );
+  });
 });
 
 describe('apiProxyRewrites', () => {

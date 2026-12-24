@@ -5,6 +5,7 @@
 // build when this file was imported first.
 import { z } from '../openapi/registry.js';
 import { normalizeNepaliPhone } from '@etarkari/shared/constants';
+import { resolveOtpIdentifier } from './otp-identifier.js';
 
 /**
  * A Nepali mobile number, normalized to E.164.
@@ -83,3 +84,35 @@ export const emailSchema = z
       ctx.addIssue({ code: 'custom', params: { rule: 'email_invalid' } });
     }
   });
+
+/**
+ * The single Email-or-phone identifier (Boss's auth redesign).
+ *
+ * Containing `@` means email (email OTP, the selected flow);
+ * anything else is a phone number (WhatsApp OTP, dormant behind
+ * config). Kept as the raw string here — resolution
+ * and normalization live in `resolveOtpIdentifier`, shared with the
+ * services so the schema and the service cannot disagree about
+ * which channel an identifier selects.
+ */
+export const identifierSchema = z.string().trim().min(1).max(254);
+
+/**
+ * Adds one validation issue per identifier-resolution problem.
+ * Used by the mobile/web OTP body schemas' `superRefine`.
+ */
+export function checkOtpIdentifier(
+  body: {
+    identifier?: string;
+    phone?: string;
+    email?: string;
+    channel?: 'sms' | 'email' | 'whatsapp';
+  },
+  ctx: z.core.$RefinementCtx,
+): void {
+  const resolution = resolveOtpIdentifier(body);
+  if (resolution.ok) return;
+  for (const field of resolution.fields) {
+    ctx.addIssue({ code: 'custom', path: [field.field], params: { rule: field.rule } });
+  }
+}

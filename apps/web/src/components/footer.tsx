@@ -30,7 +30,7 @@ export function Footer({ locale }: { locale: Locale }) {
                 className="h-full w-full object-contain"
               />
             </span>
-            <span className="text-xl font-extrabold tracking-tight text-white">
+            <span className="font-display text-xl font-extrabold tracking-tight text-white">
               {t('common.appName')}
             </span>
           </div>

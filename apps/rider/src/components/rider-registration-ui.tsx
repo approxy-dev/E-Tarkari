@@ -1,6 +1,7 @@
 import { ApiClientError } from '@etarkari/shared/api-types';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { renderApiError } from '../lib/errors';

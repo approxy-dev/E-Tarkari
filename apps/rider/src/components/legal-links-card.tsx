@@ -1,4 +1,5 @@
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { LEGAL_DOCUMENTS, legalUrl } from '../lib/legal-links';
 import { theme } from '../lib/theme';

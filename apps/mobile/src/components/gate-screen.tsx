@@ -1,4 +1,5 @@
-import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { appVersion } from '../lib/api';
 import { theme } from '../lib/theme';

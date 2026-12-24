@@ -1,7 +1,8 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../../src/components/text';
 import { AccountNavRow } from '../../../src/components/account-ui';
 import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice, SectionTitle } from '../../../src/components/discovery-ui';

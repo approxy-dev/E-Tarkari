@@ -1,15 +1,8 @@
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../../src/components/text';
 import { BannerCarousel } from '../../../src/components/banner-carousel';
 import { FeedProductCard, FeedSkeleton, FlashDealCard } from '../../../src/components/commerce-ui';
 import {

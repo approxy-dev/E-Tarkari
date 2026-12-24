@@ -45,7 +45,7 @@ export function Header({ locale }: { locale: Locale }) {
               />
             </span>
             <span className="leading-tight">
-              <span className="block text-xl font-extrabold tracking-tight">
+              <span className="block font-display text-xl font-extrabold tracking-tight">
                 {t('common.appName')}
               </span>
               <span className="hidden text-xs font-medium text-brand-100 sm:block">

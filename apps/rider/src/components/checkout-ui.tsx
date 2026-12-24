@@ -1,12 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type KeyboardTypeOptions,
-} from 'react-native';
+import { Pressable, StyleSheet, View, type KeyboardTypeOptions } from 'react-native';
+import { Text, TextInput } from './text';
 import { useApp } from '../lib/app-provider';
 import {
   addressSummary,

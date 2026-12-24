@@ -31,6 +31,9 @@ import {
 
 const config: AppConfig = {
   codEnabled: true,
+  emailVerificationEnabled: true,
+  smsVerificationEnabled: false,
+  whatsappVerificationEnabled: false,
   esewaEnabled: false,
   khaltiEnabled: false,
   defaultLanguage: 'en',

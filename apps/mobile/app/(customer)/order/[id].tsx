@@ -1,15 +1,8 @@
 import { ApiClientError } from '@etarkari/shared/api-types';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AppState,
-  Linking,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AppState, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../../src/components/text';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
 import { PackageTimelineCard } from '../../../src/components/commerce-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';

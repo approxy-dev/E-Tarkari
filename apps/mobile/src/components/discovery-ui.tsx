@@ -4,12 +4,11 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type ImageStyle,
   type StyleProp,
 } from 'react-native';
+import { Text, TextInput } from './text';
 import { apiBaseUrl } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';

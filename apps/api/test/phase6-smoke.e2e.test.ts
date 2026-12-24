@@ -127,14 +127,14 @@ describeDb('phase 6 exit smoke (e2e)', () => {
     const phone = uniquePhone();
     phones.push(phone);
     const requested = await call('post', `${BASE}/auth/otp/request`).send({
-      phone,
+      identifier: `user${phone.replace(/\D/g, '')}@example.com`,
       purpose: 'signup',
     });
     expect(requested.status, JSON.stringify(requested.body)).toBe(200);
     const verified = await call('post', `${BASE}/auth/otp/verify`).send({
       phone,
       email: `user${phone.replace(/\D/g, '')}@example.com`,
-      channel: 'sms',
+      channel: 'email',
       purpose: 'signup',
       code: '123456',
       fullName,

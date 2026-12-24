@@ -32,7 +32,7 @@ export default function CustomerTabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: theme.primary },
         headerTintColor: theme.onPrimary,
-        headerTitleStyle: { fontWeight: '600' },
+        headerTitleStyle: { fontFamily: theme.fontDisplay, fontWeight: '600' },
         tabBarStyle: {
           backgroundColor: theme.card,
           borderTopColor: theme.border,
@@ -42,7 +42,11 @@ export default function CustomerTabsLayout() {
         },
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 5), fontWeight: '600' },
+        tabBarLabelStyle: {
+          fontFamily: theme.fontSans,
+          fontSize: tabLabelFontSize(width, 5),
+          fontWeight: '600',
+        },
       }}
     >
       <Tabs.Screen

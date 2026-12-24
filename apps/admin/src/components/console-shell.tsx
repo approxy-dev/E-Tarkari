@@ -204,7 +204,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
           />
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-base font-extrabold leading-tight text-white">
+          <span className="block truncate font-display text-base font-extrabold leading-tight text-white">
             {t('common.appName')}
           </span>
           <span className="block truncate text-xs leading-tight text-brand-100">

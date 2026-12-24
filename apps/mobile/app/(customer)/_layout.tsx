@@ -24,7 +24,7 @@ export default function CustomerLayout() {
           screenOptions={{
             headerStyle: { backgroundColor: theme.primary },
             headerTintColor: theme.onPrimary,
-            headerTitleStyle: { fontWeight: '600' },
+            headerTitleStyle: { fontFamily: theme.fontDisplay, fontWeight: '600' },
             contentStyle: { backgroundColor: theme.cream },
           }}
         >

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { normalizeNepaliPhone } from '@etarkari/shared/constants';
 import { USER_ROLES, type UserRole } from '@etarkari/shared/enums';
 import { AUDIT_ACTIONS, AuditService } from '../common/audit/audit.service.js';
 import type { AuthenticatedUser } from '../common/decorators/current-user.decorator.js';
@@ -9,11 +8,11 @@ import { maskPhone } from '../common/logging/mask.js';
 import { DbService } from '../db/db.service.js';
 import { MobileAuthRepository, type MobileUserRow } from './mobile-auth.repository.js';
 import {
-  normalizeEmail,
-  OtpService,
+  resolveOtpIdentifier,
   type OtpChannel,
-  type OtpRequestResult,
-} from './otp.service.js';
+  type ResolvedOtpIdentifier,
+} from './otp-identifier.js';
+import { OtpService, type OtpRequestResult } from './otp.service.js';
 import { SessionService, type TokenPair } from './session.service.js';
 
 /**
@@ -31,7 +30,7 @@ import { SessionService, type TokenPair } from './session.service.js';
  *
  * Validation first, OTP second, account state last:
  *
- *   1. **Shape** (role is customer/rider, signup has a name) is checked before
+ *   1. **Shape** (role is customer/rider, signup has email + phone) is checked before
  *      the code is touched, so a malformed request is a 422 the client can
  *      fix and retry with the *same* code. Burning a single-use code on a
  *      request that could never succeed would punish exactly the user who
@@ -51,18 +50,22 @@ import { SessionService, type TokenPair } from './session.service.js';
  * session from a reset code would turn a password-reset credential into a
  * login credential and collapse the purpose separation in the OTP hash.
  *
- * ## Signup racing an existing phone
+ * ## Signup racing an existing account
  *
  * The request endpoint suppresses a signup code when an account already
- * exists, so a valid signup code normally means the phone was free when it
- * was issued. If the account appears between request and verify (a second
- * device, a retry that actually succeeded), the insert hits `uq_users_phone`
- * and the flow continues as a login for that account, with the usual state
- * checks. The alternative — `PHONE_TAKEN` after a correct code — would tell
- * the holder of the phone that their own number is taken, by themselves.
+ * exists for the email, so a valid signup code normally means it was
+ * free when issued. If the account appears between request and
+ * verify (a second device, a retry that actually succeeded), the
+ * insert hits a unique index and the flow continues as a login for
+ * that account — provided the phone also matches it — with the
+ * usual state checks. The alternative — `EMAIL_TAKEN` after a
+ * correct code — would tell the holder of the email that it is
+ * taken, by themselves.
  */
 
 export interface MobileOtpRequestInput {
+  /** Single Email-or-phone identifier: `@` => email, else phone => WhatsApp. */
+  identifier?: string;
   phone?: string;
   email?: string;
   channel?: OtpChannel;
@@ -71,6 +74,8 @@ export interface MobileOtpRequestInput {
 }
 
 export interface MobileOtpVerifyInput {
+  /** Single Email-or-phone identifier: `@` => email, else phone => WhatsApp. */
+  identifier?: string;
   phone?: string;
   email?: string;
   channel?: OtpChannel;
@@ -92,7 +97,10 @@ export interface MobileAuthUser {
   id: string;
   role: UserRole;
   fullName: string;
+  /** Masked phone. */
   phone: string;
+  /** The account email, or null when none is set. */
+  email: string | null;
   preferredLanguage: 'en' | 'ne';
   status: 'pending_verification' | 'active' | 'suspended' | 'deleted';
 }
@@ -151,6 +159,7 @@ export class MobileAuthService {
    */
   requestOtp(input: MobileOtpRequestInput, context: MobileAuthContext): Promise<OtpRequestResult> {
     return this.otp.request({
+      identifier: input.identifier,
       phone: input.phone,
       email: input.email,
       channel: input.channel,
@@ -174,24 +183,25 @@ export class MobileAuthService {
     context: MobileAuthContext,
     surface: OtpAuthSurface = MOBILE_OTP_SURFACE,
   ): Promise<MobileAuthResult> {
-    this.assertVerifyShape(input, surface);
+    const resolved = this.assertVerifyShape(input, surface);
 
-    // Consumes the code on success, spends an attempt on failure. The phone
-    // arrives normalized from the schema; `OtpService` normalizes again, so
-    // an internal caller passing a domestic spelling still works.
-    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
+    // Consumes the code on success, spends an attempt on failure. The
+    // identifier arrives normalized from the schema; `OtpService`
+    // resolves again, so an internal caller passing a domestic
+    // spelling still works.
     await this.otp.verify({
+      identifier: input.identifier,
       phone: input.phone,
       email: input.email,
-      channel,
+      channel: resolved.channel,
       purpose: input.purpose,
       code: input.code,
     });
 
     const user =
       input.purpose === 'signup'
-        ? await this.signupOrLogin(input, channel, context, surface)
-        : await this.loginByIdentifier(input, channel, context, surface);
+        ? await this.signupOrLogin(input, resolved, context, surface)
+        : await this.loginByIdentifier(resolved, context, surface);
 
     const pair = await this.sessions.issue(user.id, {
       client: surface.client,
@@ -282,28 +292,44 @@ export class MobileAuthService {
    * service safe for a caller that bypasses the pipe, at the cost of two
    * small lists that the tests hold in agreement.
    */
-  private assertVerifyShape(input: MobileOtpVerifyInput, surface: OtpAuthSurface): void {
+  private assertVerifyShape(
+    input: MobileOtpVerifyInput,
+    surface: OtpAuthSurface,
+  ): ResolvedOtpIdentifier {
     const purpose: string = input.purpose;
     if (purpose !== 'signup' && purpose !== 'login') {
       throw Errors.validation([{ field: 'purpose', rule: 'not_allowed' }]);
     }
 
+    const resolution = resolveOtpIdentifier(input);
+    const fields: Array<{ field: string; rule: string }> = resolution.ok
+      ? []
+      : [...resolution.fields];
+
     if (purpose === 'signup') {
-      const fields: Array<{ field: string; rule: string }> = [];
-      // Registration requires BOTH email and mobile, whichever
-      // channel proves possession now.
-      if (!input.phone || normalizeNepaliPhone(input.phone) === null) {
-        fields.push({ field: 'phone', rule: input.phone ? 'phone_invalid' : 'required' });
+      // Final shape: registration requires email + mobile, and the
+      // code goes to the email only. The phone is format-validated
+      // and stored unverified (phone_verified_at stays NULL); no
+      // phone-code channel is selected at signup — WhatsApp/Sparrow
+      // stay dormant behind config for a later login option.
+      if (resolution.ok && resolution.value.channel !== 'email') {
+        fields.push({ field: 'channel', rule: 'not_allowed' });
       }
-      if (!input.email || normalizeEmail(input.email) === null) {
-        fields.push({ field: 'email', rule: input.email ? 'email_invalid' : 'required' });
-      }
-      const fullName = input.fullName?.trim() ?? '';
-      if (fullName.length < 2 || fullName.length > 100) {
-        fields.push({
-          field: 'fullName',
-          rule: fullName.length === 0 ? 'required' : 'invalid',
-        });
+      const hasEmail =
+        resolution.ok &&
+        (resolution.value.email !== undefined || resolution.value.otherEmail !== undefined);
+      const hasPhone =
+        resolution.ok &&
+        (resolution.value.phone !== undefined || resolution.value.otherPhone !== undefined);
+      if (resolution.ok && !hasEmail) fields.push({ field: 'email', rule: 'required' });
+      if (resolution.ok && !hasPhone) fields.push({ field: 'phone', rule: 'required' });
+      // fullName is optional now (defaults to ''); when supplied it
+      // must still be a plausible name.
+      if (input.fullName !== undefined) {
+        const fullName = input.fullName.trim();
+        if (fullName.length < 2 || fullName.length > 100) {
+          fields.push({ field: 'fullName', rule: 'invalid' });
+        }
       }
       if (input.role === undefined) {
         fields.push({ field: 'role', rule: 'required' });
@@ -312,58 +338,42 @@ export class MobileAuthService {
         // On the web surface `rider` is refused the same way (T8.02).
         fields.push({ field: 'role', rule: 'not_allowed' });
       }
-      if (fields.length > 0) throw Errors.validation(fields);
-      return;
+    } else {
+      for (const field of ['fullName', 'role', 'preferredLanguage'] as const) {
+        if (input[field] !== undefined) {
+          fields.push({ field, rule: 'not_allowed' });
+        }
+      }
     }
 
-    const fields: Array<{ field: string; rule: string }> = (
-      ['fullName', 'role', 'preferredLanguage'] as const
-    )
-      .filter((field) => input[field] !== undefined)
-      .map((field) => ({ field, rule: 'not_allowed' }));
-    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
-    if (channel === 'email' && (!input.email || normalizeEmail(input.email) === null)) {
-      fields.push({ field: 'email', rule: input.email ? 'email_invalid' : 'required' });
-    }
-    if (channel === 'sms' && (!input.phone || normalizeNepaliPhone(input.phone) === null)) {
-      fields.push({ field: 'phone', rule: input.phone ? 'phone_invalid' : 'required' });
-    }
-    if (fields.length > 0) throw Errors.validation(fields);
-  }
-
-  /**
-   * The phone in the canonical form the database stores.
-   *
-   * `OtpService.verify` has already accepted the number, so normalization
-   * cannot fail here in practice; if it somehow does, the answer is the same
-   * `OTP_INVALID` as a wrong code rather than a 422 that distinguishes the
-   * branch.
-   */
-  private normalizedPhone(phone: string): string {
-    const normalized = normalizeNepaliPhone(phone);
-    if (normalized === null) throw Errors.otpInvalid();
-    return normalized;
+    if (fields.length > 0 || !resolution.ok) throw Errors.validation(fields);
+    return resolution.value;
   }
 
   /**
    * Creates the account, or logs into the one that won the race.
    *
-   * The insert and its `auth.login` audit row commit together, with the new
-   * user as the actor. `last_login_at` is set by the insert itself, so the
-   * "always touch the login" step of the login path has no separate update
-   * to do here.
+   * Email + phone are both stored; only the email is verified
+   * (asserted in the shape check), so `phone_verified_at` stays
+   * NULL. The insert and its `auth.login` audit row commit
+   * together, with the new user as the actor. `last_login_at` is
+   * set by the insert itself, so the "always touch the login" step
+   * of the login path has no separate update to do here.
    */
   private async signupOrLogin(
     input: MobileOtpVerifyInput,
-    channel: OtpChannel,
+    resolved: ResolvedOtpIdentifier,
     context: MobileAuthContext,
     surface: OtpAuthSurface,
   ): Promise<MobileUserRow> {
-    const phone = this.normalizedPhone(input.phone as string);
-    const email = normalizeEmail(input.email as string) as string;
+    const { channel } = resolved;
+    // Shape asserted email channel with both identifiers present.
+    const phone = resolved.otherPhone as string;
+    const email = resolved.email as string;
     const id = randomUUID();
-    // Shape was asserted before the OTP was spent, so these are present.
-    const fullName = (input.fullName as string).trim();
+    // Shape was asserted before the OTP was spent; fullName is
+    // optional and defaults to ''.
+    const fullName = input.fullName?.trim() ?? '';
     const role = input.role as 'customer' | 'rider';
     const preferredLanguage = input.preferredLanguage ?? 'ne';
 
@@ -402,15 +412,13 @@ export class MobileAuthService {
         throw error;
       }
       // The account appeared between the OTP request and this verify. The
-      // caller proved possession of the verified identifier, so this is a
-      // login — with the existing account's role, not the requested one.
-      // Only log in when the raced account matches BOTH identifiers;
-      // otherwise the other identifier belongs to someone else.
-      const existing =
-        channel === 'email'
-          ? await this.repo.findByEmail(email)
-          : await this.repo.findByPhone(phone);
-      if (!existing || existing.phone !== phone || existing.email?.toLowerCase() !== email) {
+      // caller proved possession of the email, so this is a login —
+      // with the existing account's role, not the requested one.
+      // Only when the raced account matches BOTH identifiers;
+      // otherwise the phone belongs to someone else and logging in
+      // would hand over their account.
+      const existing = await this.repo.findByEmail(email);
+      if (!existing || existing.phone !== phone) {
         throw error;
       }
       this.logger.log(`Signup for ${maskPhone(phone)} raced an existing account; logging in`);
@@ -426,24 +434,24 @@ export class MobileAuthService {
    * through mobile only, and
    * confirming that a phone belongs to one would be a targeting hint), and
    * any non-active status other than suspended. Suspension alone is named,
-   * because the spec requires it and the caller has just proved the phone
-   * is theirs.
+   * because the spec requires it and the caller has just proved the
+   * identifier is theirs. WhatsApp login looks up by phone, exactly
+   * like SMS.
    *
    * Rider KYC is deliberately not consulted: a rider must be able to sign
    * in to submit KYC in the first place.
    */
   private async loginByIdentifier(
-    input: MobileOtpVerifyInput,
-    channel: OtpChannel,
+    resolved: ResolvedOtpIdentifier,
     context: MobileAuthContext,
     surface: OtpAuthSurface,
   ): Promise<MobileUserRow> {
     const user =
-      channel === 'email'
-        ? await this.repo.findByEmail(normalizeEmail(input.email as string) as string)
-        : await this.repo.findByPhone(this.normalizedPhone(input.phone as string));
+      resolved.channel === 'email'
+        ? await this.repo.findByEmail(resolved.email as string)
+        : await this.repo.findByPhone(resolved.phone as string);
     if (user === null) throw Errors.otpInvalid();
-    return this.login(user, channel, context, surface);
+    return this.login(user, resolved.channel, context, surface);
   }
 
   private async login(
@@ -543,6 +551,7 @@ function toMobileAuthUser(user: MobileUserRow): MobileAuthUser {
     role: user.role as UserRole,
     fullName: user.full_name,
     phone: maskPhone(user.phone),
+    email: user.email,
     preferredLanguage: user.preferred_language,
     status: user.status as MobileAuthUser['status'],
   };

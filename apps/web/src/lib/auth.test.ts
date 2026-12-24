@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  authFieldTarget,
+  authFlowReducer,
   bootstrapSession,
   csrfTokenFromCookie,
   fieldErrorKey,
   guardRedirect,
-  initialLoginFlow,
-  loginFlowReducer,
+  initialAuthFlow,
   loginPath,
   normalizeCodeInput,
+  normalizeEmailInput,
   normalizePhoneInput,
   sanitizeNext,
   type SessionUser,
@@ -42,9 +44,11 @@ describe('sanitizeNext', () => {
     }
   });
 
-  it('refuses the login page itself (redirect loop)', () => {
+  it('refuses the login and register pages themselves (redirect loop)', () => {
     expect(sanitizeNext('/en/login', 'en')).toBe('/en');
     expect(sanitizeNext('/ne/login?next=/ne/account', 'ne')).toBe('/ne');
+    expect(sanitizeNext('/en/register', 'en')).toBe('/en');
+    expect(sanitizeNext('/ne/register?next=/ne/account', 'ne')).toBe('/ne');
   });
 });
 
@@ -92,49 +96,69 @@ describe('phone and code input', () => {
   });
 });
 
-describe('loginFlowReducer', () => {
-  it('walks phone → code with a resend countdown', () => {
-    let state = loginFlowReducer(initialLoginFlow, { type: 'requestStarted' });
-    expect(state.busy).toBe(true);
-    state = loginFlowReducer(state, { type: 'codeSent', resendAfterSeconds: 60 });
-    expect(state).toMatchObject({ step: 'code', busy: false, resendInSeconds: 60 });
-    state = loginFlowReducer(state, { type: 'tick' });
-    expect(state.resendInSeconds).toBe(59);
-    state = loginFlowReducer(state, { type: 'verifyStarted' });
-    expect(state.busy).toBe(true);
-    state = loginFlowReducer(state, { type: 'verifyFailed' });
-    expect(state).toMatchObject({ step: 'code', busy: false });
-  });
-
-  it('switching mode or changing phone restarts at the phone step', () => {
-    const inCode = loginFlowReducer(initialLoginFlow, {
-      type: 'codeSent',
-      resendAfterSeconds: 30,
-    });
-    expect(loginFlowReducer(inCode, { type: 'setMode', mode: 'signup' })).toEqual({
-      mode: 'signup',
-      step: 'phone',
-      resendInSeconds: 0,
-      busy: false,
-    });
-    expect(loginFlowReducer(inCode, { type: 'changePhone' })).toMatchObject({
-      step: 'phone',
-      resendInSeconds: 0,
-    });
-  });
-
-  it('tick never goes below zero', () => {
-    expect(loginFlowReducer(initialLoginFlow, { type: 'tick' }).resendInSeconds).toBe(0);
+describe('normalizeEmailInput', () => {
+  it('normalises a valid email, rejects malformed ones', () => {
+    expect(normalizeEmailInput('  Asha@Example.COM ')).toBe('asha@example.com');
+    expect(normalizeEmailInput('asha@example')).toBeNull();
+    expect(normalizeEmailInput('asha@')).toBeNull();
+    expect(normalizeEmailInput('@example.com')).toBeNull();
+    expect(normalizeEmailInput('a b@example.com')).toBeNull();
+    expect(normalizeEmailInput('9812345678')).toBeNull();
+    expect(normalizeEmailInput('')).toBeNull();
   });
 });
 
-describe('fieldErrorKey', () => {
+describe('authFlowReducer', () => {
+  it('walks details → code with a resend countdown', () => {
+    let state = authFlowReducer(initialAuthFlow, { type: 'requestStarted' });
+    expect(state.busy).toBe(true);
+    state = authFlowReducer(state, { type: 'codeSent', resendAfterSeconds: 60 });
+    expect(state).toMatchObject({ step: 'code', busy: false, resendInSeconds: 60 });
+    state = authFlowReducer(state, { type: 'tick' });
+    expect(state.resendInSeconds).toBe(59);
+    state = authFlowReducer(state, { type: 'verifyStarted' });
+    expect(state.busy).toBe(true);
+    state = authFlowReducer(state, { type: 'verifyFailed' });
+    expect(state).toMatchObject({ step: 'code', busy: false });
+  });
+
+  it('changing details restarts at the details step (mode is fixed per page)', () => {
+    const inCode = authFlowReducer(initialAuthFlow, {
+      type: 'codeSent',
+      resendAfterSeconds: 30,
+    });
+    expect(authFlowReducer(inCode, { type: 'changeDetails' })).toEqual({
+      step: 'details',
+      resendInSeconds: 0,
+      busy: false,
+    });
+    expect(initialAuthFlow).toEqual({ step: 'details', resendInSeconds: 0, busy: false });
+  });
+
+  it('tick never goes below zero', () => {
+    expect(authFlowReducer(initialAuthFlow, { type: 'tick' }).resendInSeconds).toBe(0);
+  });
+});
+
+describe('fieldErrorKey / authFieldTarget', () => {
   it('maps known fields and rules, null for the generic line', () => {
     expect(fieldErrorKey('phone', 'phone_invalid')).toBe('validation.invalidPhone');
+    expect(fieldErrorKey('email', 'invalid')).toBe('validation.invalidEmail');
     expect(fieldErrorKey('code', 'invalid')).toBe('validation.invalidOtp');
-    expect(fieldErrorKey('fullName', 'required')).toBe('validation.requiredField');
-    expect(fieldErrorKey('fullName', 'invalid')).toBe('validation.tooShort');
+    expect(fieldErrorKey('email', 'required')).toBe('validation.requiredField');
+    expect(fieldErrorKey('phone', 'required')).toBe('validation.requiredField');
     expect(fieldErrorKey('purpose', 'not_allowed')).toBeNull();
+    expect(fieldErrorKey('channel', 'not_available')).toBeNull();
+    expect(fieldErrorKey('identifier', 'invalid')).toBeNull();
+  });
+
+  it('attaches errors to the email, phone and code inputs only', () => {
+    expect(authFieldTarget('email')).toBe('email');
+    expect(authFieldTarget('phone')).toBe('phone');
+    expect(authFieldTarget('code')).toBe('code');
+    expect(authFieldTarget('identifier')).toBeNull();
+    expect(authFieldTarget('channel')).toBeNull();
+    expect(authFieldTarget('purpose')).toBeNull();
   });
 });
 

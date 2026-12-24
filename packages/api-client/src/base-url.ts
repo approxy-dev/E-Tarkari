@@ -40,6 +40,15 @@ export function normalizeApiBaseUrl(raw: string | undefined | null): string {
   // with `/api/v1`, so `${base}${path}` stays a relative same-origin
   // URL the Next.js rewrite proxy forwards to the API service.
   if (isSameOriginApiUrl(raw)) return '';
+  // '' is the already-normalized same-origin form and must be a fixed
+  // point: web/admin derive the base from the env (apiBaseUrl()) and
+  // the client factory normalizes again, so re-defaulting '' here
+  // silently rewrote every same-origin browser call to
+  // http://localhost:4000 in production (live defect 2026-12-24,
+  // footer GET /app/support ERR_FAILED on every page). Only an
+  // unset (undefined/null) or whitespace-blank value means "not
+  // configured" and falls back to the local dev API origin.
+  if (raw === '') return '';
   const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
   if (trimmed === '') return DEFAULT_API_BASE_URL;
   return trimmed.replace(/\/api\/v1$/, '');

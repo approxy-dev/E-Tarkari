@@ -1,6 +1,7 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from './text';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { formatCardMoney, formatPercent } from '../lib/discovery';

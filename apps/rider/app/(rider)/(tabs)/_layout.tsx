@@ -19,7 +19,7 @@ export default function RiderTabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: theme.deep },
         headerTintColor: theme.onPrimary,
-        headerTitleStyle: { fontWeight: '600' },
+        headerTitleStyle: { fontFamily: theme.fontDisplay, fontWeight: '600' },
         tabBarStyle: {
           backgroundColor: theme.card,
           borderTopColor: theme.border,
@@ -29,7 +29,11 @@ export default function RiderTabsLayout() {
         },
         tabBarActiveTintColor: theme.orangeText,
         tabBarInactiveTintColor: theme.muted,
-        tabBarLabelStyle: { fontSize: tabLabelFontSize(width, 4), fontWeight: '600' },
+        tabBarLabelStyle: {
+          fontFamily: theme.fontSans,
+          fontSize: tabLabelFontSize(width, 4),
+          fontWeight: '600',
+        },
       }}
     >
       <Tabs.Screen

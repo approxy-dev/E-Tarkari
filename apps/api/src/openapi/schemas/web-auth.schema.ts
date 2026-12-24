@@ -1,5 +1,11 @@
 import { registry, z } from '../registry.js';
-import { emailSchema, otpCodeSchema, phoneSchema } from '../../auth/phone.schema.js';
+import {
+  checkOtpIdentifier,
+  emailSchema,
+  identifierSchema,
+  otpCodeSchema,
+  phoneSchema,
+} from '../../auth/phone.schema.js';
 
 /**
  * Customer web auth (T8.02) request and response schemas.
@@ -25,15 +31,25 @@ export const WebOtpVerifyBodySchema = registry.register(
   'WebOtpVerifyBody',
   z
     .object({
+      identifier: identifierSchema.optional().openapi({
+        description:
+          'Single Email-or-phone identifier the code was sent to. Signup ' +
+          'codes go to email only, so at signup this is the email (with ' +
+          '`phone` also required); a phone identifier is the dormant ' +
+          'WhatsApp login path.',
+        example: 'user@example.com',
+      }),
       phone: phoneSchema.optional().openapi({
-        description: 'Mobile number. Required at signup (with email) and for sms login.',
+        description:
+          'Mobile number. Required at signup (stored format-validated, ' +
+          'unverified — the code goes to the email).',
         example: '+9779812345678',
       }),
       email: emailSchema.optional().openapi({
-        description: 'Email address. Required at signup (with phone) and for email login.',
+        description: 'Email address. Required at signup; the code is sent here.',
         example: 'user@example.com',
       }),
-      channel: z.enum(['email', 'sms']).optional().openapi({
+      channel: z.enum(['email', 'sms', 'whatsapp']).optional().openapi({
         description: 'Channel the code was sent on.',
       }),
       purpose: z.enum(['signup', 'login']).openapi({
@@ -42,36 +58,38 @@ export const WebOtpVerifyBodySchema = registry.register(
           'customer in. The code must have been requested for the same ' +
           'purpose via `POST /auth/otp/request`.',
       }),
-      code: otpCodeSchema.openapi({ description: 'The six-digit code from the SMS.' }),
-      fullName: z
-        .string()
-        .trim()
-        .min(2)
-        .max(100)
-        .optional()
-        .openapi({ description: 'Required for `signup`; rejected for `login`.' }),
+      code: otpCodeSchema.openapi({ description: 'The six-digit code that was sent.' }),
+      fullName: z.string().trim().min(2).max(100).optional().openapi({
+        description: 'Optional for `signup` (defaults to ""); rejected for `login`.',
+      }),
       preferredLanguage: languageSchema.optional().openapi({
         description: 'Signup only. Defaults to Nepali (`ne`), the database default.',
       }),
     })
     .strict()
     .superRefine((body, ctx) => {
-      const channel = body.channel ?? (body.email ? 'email' : 'sms');
-      if (channel === 'email' && body.email === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
-      }
-      if (channel === 'sms' && body.phone === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
-      }
+      checkOtpIdentifier(body, ctx);
       if (body.purpose === 'signup') {
-        if (body.phone === undefined) {
-          ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+        // Registration requires email + mobile; the code goes to
+        // the email only and the phone is stored unverified.
+        const identifierIsEmail = body.identifier?.includes('@') ?? false;
+        const channel =
+          body.channel ??
+          (body.identifier
+            ? identifierIsEmail
+              ? 'email'
+              : 'whatsapp'
+            : body.email
+              ? 'email'
+              : 'sms');
+        if (channel !== 'email') {
+          ctx.addIssue({ code: 'custom', path: ['channel'], params: { rule: 'not_allowed' } });
         }
-        if (body.email === undefined) {
+        if (!identifierIsEmail && body.email === undefined) {
           ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
         }
-        if (body.fullName === undefined) {
-          ctx.addIssue({ code: 'custom', path: ['fullName'], params: { rule: 'required' } });
+        if (body.phone === undefined) {
+          ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
         }
         return;
       }
@@ -110,6 +128,7 @@ export const WebAuthUserSchema = registry.register(
       phone: z
         .string()
         .describe('Masked, e.g. `+977********678`. The full number is never returned here.'),
+      email: z.string().nullable().describe('The account email, or null when none is set.'),
       preferredLanguage: languageSchema,
       status: z.enum(['pending_verification', 'active', 'suspended', 'deleted']),
     })

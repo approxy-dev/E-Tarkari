@@ -2,7 +2,8 @@ import { Stack, useRouter, useSegments, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../src/components/text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../src/components/error-boundary';
 import { GateScreen } from '../src/components/gate-screen';
@@ -10,6 +11,7 @@ import { LanguagePickScreen } from '../src/components/language-pick';
 import { notificationRoute, type PushTap } from '../src/lib/account';
 import { AppProvider, useApp } from '../src/lib/app-provider';
 import { ConnectivityProvider } from '../src/lib/connectivity-provider';
+import { useAppFonts } from '../src/lib/fonts';
 import {
   loadExpoNotificationsModule,
   subscribeNotificationTaps,
@@ -38,10 +40,14 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootNavigator() {
   const { gate, languageChosen, sessionStatus, user, t } = useApp();
+  // Brand fonts (Baloo 2 + Mukta) load behind the splash; on error
+  // the app still opens in the system face rather than bricking.
+  const [fontsLoaded, fontError] = useAppFonts();
   const segments = useSegments();
   const router = useRouter();
 
-  const ready = gate.kind !== 'loading' && sessionStatus !== 'loading';
+  const ready =
+    gate.kind !== 'loading' && sessionStatus !== 'loading' && (fontsLoaded || fontError !== null);
 
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
@@ -103,7 +109,7 @@ function RootNavigator() {
         screenOptions={{
           headerStyle: { backgroundColor: theme.primary },
           headerTintColor: theme.onPrimary,
-          headerTitleStyle: { fontWeight: '600' },
+          headerTitleStyle: { fontFamily: theme.fontDisplay, fontWeight: '600' },
           contentStyle: { backgroundColor: theme.cream },
         }}
       >
@@ -137,5 +143,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 16,
   },
-  loadingText: { fontSize: 17, color: theme.muted },
+  loadingText: { fontFamily: theme.fontSans, fontSize: 17, color: theme.muted },
 });

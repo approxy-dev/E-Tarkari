@@ -44,6 +44,14 @@ export const AppConfigSchema = registry.register(
       khaltiEnabled: z
         .boolean()
         .describe('Whether Khalti is enabled with merchant credentials (T11.05).'),
+      emailVerificationEnabled: z.boolean().describe('Whether email OTP verification is enabled.'),
+      whatsappVerificationEnabled: z
+        .boolean()
+        .describe(
+          'Whether WhatsApp OTP verification is configured; clients offer ' +
+            'the phone identifier only when true.',
+        ),
+      smsVerificationEnabled: z.boolean().describe('Whether SMS OTP verification is enabled.'),
     })
     .openapi({
       description: 'Configuration a client reads before authenticating.',

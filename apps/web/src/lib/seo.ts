@@ -19,7 +19,7 @@ import { LOCALES, localePath, translatorFor, type Locale } from './i18n';
  *     the sitemap's category entries, which are routes in their own
  *     right), `?store=` and tracking params all canonicalise to the bare
  *     route.
- *   - Private routes (login, cart, checkout, orders, account) are
+ *   - Private routes (login, register, cart, checkout, orders, account) are
  *     `noindex` — they are also `Disallow`ed in robots.txt. Both, not
  *     either: robots keeps crawlers out, noindex covers a URL that was
  *     shared/linked anyway. Their canonical/alternates still point at
@@ -35,7 +35,14 @@ export const DEFAULT_SITE_URL = 'http://localhost:3000';
 export const OG_IMAGE_PATH = '/brand/og-image.png';
 
 /** Routes a crawler must never index, as unprefixed app routes. */
-export const PRIVATE_ROUTES = ['/login', '/cart', '/checkout', '/orders', '/account'] as const;
+export const PRIVATE_ROUTES = [
+  '/login',
+  '/register',
+  '/cart',
+  '/checkout',
+  '/orders',
+  '/account',
+] as const;
 
 /** Public static routes in the sitemap, with their crawl hints. */
 export const SITEMAP_STATIC_ROUTES: ReadonlyArray<{

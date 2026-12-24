@@ -1,4 +1,4 @@
-import { colors } from '@etarkari/ui';
+import { colors, nativeFontDisplay, nativeFontFamily } from '@etarkari/ui';
 
 /**
  * Brand palette, derived from the shared design tokens
@@ -25,6 +25,10 @@ export const theme = {
   border: colors.border,
   danger: colors.danger,
   onPrimary: colors.onPrimary,
+  /** Body/UI face (Mukta, Latin + Devanagari). See lib/fonts.ts. */
+  fontSans: nativeFontFamily,
+  /** Display/heading face (Baloo 2, Latin + Devanagari). */
+  fontDisplay: nativeFontDisplay,
 } as const;
 
 /**

@@ -16,9 +16,11 @@ describe('tap targets (2026-12-15 audit)', () => {
     expect(source).toMatch(/primaryButtonClass =\s*\n?\s*'inline-flex min-h-11/);
   });
 
-  it('store category chips and login mode toggles are at least 44px', () => {
+  it('store category chips and the auth page-switch link are at least 44px', () => {
     expect(read('store-list.tsx')).toContain('inline-flex min-h-11 items-center rounded-full');
-    expect(read('login-form.tsx')).toContain('min-h-11 rounded-lg border px-4 py-2');
+    // Login/register are separate pages now (no mode toggle); the link
+    // between them below the send button keeps the 44px tap target.
+    expect(read('auth-form.tsx')).toContain('inline-flex min-h-11 items-center px-2 py-2');
   });
 
   it('cart steppers are 44px and delete/clear are at least 44px', () => {

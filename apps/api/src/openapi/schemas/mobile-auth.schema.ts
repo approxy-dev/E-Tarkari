@@ -1,7 +1,13 @@
 import { PUBLIC_OTP_PURPOSES } from '@etarkari/shared/constants';
 import { USER_ROLES } from '@etarkari/shared/enums';
 import { registry, z } from '../registry.js';
-import { emailSchema, otpCodeSchema, phoneSchema } from '../../auth/phone.schema.js';
+import {
+  checkOtpIdentifier,
+  emailSchema,
+  identifierSchema,
+  otpCodeSchema,
+  phoneSchema,
+} from '../../auth/phone.schema.js';
 
 /**
  * Mobile auth (T2.12) request and response schemas.
@@ -44,22 +50,33 @@ export const OtpRequestBodySchema = registry.register(
   'OtpRequestBody',
   z
     .object({
+      identifier: identifierSchema.optional().openapi({
+        description:
+          'Single Email-or-phone identifier. Containing `@` sends an email ' +
+          'code (the selected flow: signup and login codes go to email); ' +
+          'a phone number selects the dormant WhatsApp channel, which ' +
+          'answers not_available until configured. phone/email/channel ' +
+          'below remain for existing clients.',
+        example: 'user@example.com',
+      }),
       phone: phoneSchema.optional().openapi({
         description:
-          'Nepali mobile number. Required for channel=sms; registration ' +
-          'requires it alongside email. Normalized to E.164.',
+          'Nepali mobile number. Required for channel=sms/whatsapp without ' +
+          'identifier. Normalized to E.164.',
         example: '+9779812345678',
       }),
       email: emailSchema.optional().openapi({
-        description: 'Email address. Required for channel=email and at registration.',
+        description: 'Email address. Required for channel=email without identifier.',
         example: 'user@example.com',
       }),
       channel: z
-        .enum(['email', 'sms'])
+        .enum(['email', 'sms', 'whatsapp'])
         .optional()
         .openapi({
           description:
-            'Verification channel. Email works now; sms is disabled until ' +
+            'Verification channel. Email works now; whatsapp works once the ' +
+            'Meta WhatsApp variables are configured (otherwise the request ' +
+            'is refused channel=not_available); sms is disabled until ' +
             'SMS_VERIFICATION_ENABLED=true with a live provider.',
         }),
       purpose: z.enum(PUBLIC_OTP_PURPOSES).openapi({
@@ -72,17 +89,9 @@ export const OtpRequestBodySchema = registry.register(
       }),
     })
     .strict()
-    .superRefine((body, ctx) => {
-      const channel = body.channel ?? (body.email ? 'email' : 'sms');
-      if (channel === 'email' && body.email === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
-      }
-      if (channel === 'sms' && body.phone === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
-      }
-    })
+    .superRefine((body, ctx) => checkOtpIdentifier(body, ctx))
     .openapi({
-      description: 'Request a one-time code by email or SMS.',
+      description: 'Request a one-time code by email, WhatsApp or SMS.',
       additionalProperties: false,
     }),
 );
@@ -113,31 +122,43 @@ export const OtpVerifyBodySchema = registry.register(
   'OtpVerifyBody',
   z
     .object({
+      identifier: identifierSchema.optional().openapi({
+        description:
+          'Single Email-or-phone identifier the code was sent to. Signup ' +
+          'codes go to email only, so at signup this is the email (with ' +
+          '`phone` also required); a phone identifier is the dormant ' +
+          'WhatsApp login path.',
+        example: 'user@example.com',
+      }),
       phone: phoneSchema.optional().openapi({
-        description: 'Mobile number. Required at signup (with email) and for sms login.',
+        description:
+          'Mobile number. Required at signup (stored format-validated, ' +
+          'unverified — the code goes to the email).',
         example: '+9779812345678',
       }),
       email: emailSchema.optional().openapi({
-        description: 'Email address. Required at signup (with phone) and for email login.',
+        description: 'Email address. Required at signup; the code is sent here.',
         example: 'user@example.com',
       }),
-      channel: z.enum(['email', 'sms']).optional().openapi({
-        description: 'Channel the code was sent on. Defaults to email when email is present.',
-      }),
+      channel: z
+        .enum(['email', 'sms', 'whatsapp'])
+        .optional()
+        .openapi({
+          description:
+            'Channel the code was sent on. With identifier it must agree ' +
+            'with the identifier kind; without, defaults to email when ' +
+            'email is present, else sms.',
+        }),
       purpose: z.enum(['signup', 'login']).openapi({
         description:
           '`signup` creates a customer or rider account; `login` signs an existing ' +
           'one in. `reset_password` codes are consumed by the console password ' +
           'reset, not here, and are rejected with 422.',
       }),
-      code: otpCodeSchema.openapi({ description: 'The six-digit code from the SMS.' }),
-      fullName: z
-        .string()
-        .trim()
-        .min(2)
-        .max(100)
-        .optional()
-        .openapi({ description: 'Required for `signup`; rejected for `login`.' }),
+      code: otpCodeSchema.openapi({ description: 'The six-digit code that was sent.' }),
+      fullName: z.string().trim().min(2).max(100).optional().openapi({
+        description: 'Optional for `signup` (defaults to ""); rejected for `login`.',
+      }),
       role: z
         .enum(['customer', 'rider'])
         .optional()
@@ -156,28 +177,29 @@ export const OtpVerifyBodySchema = registry.register(
     })
     .strict()
     .superRefine((body, ctx) => {
-      const channel = body.channel ?? (body.email ? 'email' : 'sms');
-      if (channel === 'email' && body.email === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
-      }
-      if (channel === 'sms' && body.phone === undefined) {
-        ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
-      }
+      checkOtpIdentifier(body, ctx);
       if (body.purpose === 'signup') {
-        // Registration requires BOTH identifiers, whichever channel
-        // proves possession now.
-        if (body.phone === undefined) {
-          ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
+        // Registration requires email + mobile; the code goes to
+        // the email only and the phone is stored unverified. No
+        // phone-code channel is selected at signup.
+        const identifierIsEmail = body.identifier?.includes('@') ?? false;
+        const channel =
+          body.channel ??
+          (body.identifier
+            ? identifierIsEmail
+              ? 'email'
+              : 'whatsapp'
+            : body.email
+              ? 'email'
+              : 'sms');
+        if (channel !== 'email') {
+          ctx.addIssue({ code: 'custom', path: ['channel'], params: { rule: 'not_allowed' } });
         }
-        if (body.email === undefined) {
+        if (!identifierIsEmail && body.email === undefined) {
           ctx.addIssue({ code: 'custom', path: ['email'], params: { rule: 'required' } });
         }
-        if (body.fullName === undefined) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['fullName'],
-            params: { rule: 'required' },
-          });
+        if (body.phone === undefined) {
+          ctx.addIssue({ code: 'custom', path: ['phone'], params: { rule: 'required' } });
         }
         if (body.role === undefined) {
           ctx.addIssue({ code: 'custom', path: ['role'], params: { rule: 'required' } });
@@ -211,6 +233,7 @@ export const MobileAuthUserSchema = registry.register(
       phone: z
         .string()
         .describe('Masked, e.g. `+977********678`. The full number is never returned.'),
+      email: z.string().nullable().describe('The account email, or null when none is set.'),
       preferredLanguage: languageSchema,
       status: z.enum(['pending_verification', 'active', 'suspended', 'deleted']),
     })

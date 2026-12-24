@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { dictionaries } from '@etarkari/shared/i18n';
 import { CONTENT_MAX_WIDTH, theme } from '../lib/theme';
 import { reportClientError } from '../lib/error-reporting';

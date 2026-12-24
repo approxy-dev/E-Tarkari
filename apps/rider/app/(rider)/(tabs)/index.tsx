@@ -1,5 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { Text } from '../../../src/components/text';
 import { ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import { RiderDashboardStats } from '../../../src/components/rider-dashboard-ui';
 import { RiderOpsPanel } from '../../../src/components/rider-ops-ui';

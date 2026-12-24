@@ -4,7 +4,7 @@ import { localePath, type Locale } from './i18n';
 
 /**
  * Customer web auth logic (T8.02): the pure decisions behind the login
- * page, the session bootstrap and the route guard, kept out of the React
+ * and register pages, the session bootstrap and the route guard, kept out of the React
  * components so they are unit-testable without a DOM.
  *
  * The session itself is a cookie session (`et_at`/`et_rt` httpOnly,
@@ -79,7 +79,11 @@ export function sanitizeNext(next: string | null | undefined, locale: Locale): s
     segments.unshift(locale);
   }
   const path = `/${segments.join('/')}`;
-  if (path === localePath(locale, '/login')) return fallback;
+  // Neither auth page is a return target: landing back on login/register
+  // after verifying would loop (or strand a signed-in user on a form).
+  if (path === localePath(locale, '/login') || path === localePath(locale, '/register')) {
+    return fallback;
+  }
   return `${path}${suffix}`;
 }
 
@@ -106,15 +110,13 @@ export function guardRedirect(
   return loginPath(locale, currentPath);
 }
 
-/** Normalises a typed phone (Devanagari digits accepted) or returns null. */
-export type VerificationChannel = 'email' | 'sms';
-
 /** Normalises a typed email or returns null. */
 export function normalizeEmailInput(raw: string): string | null {
   const email = raw.trim().toLowerCase();
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+/** Normalises a typed phone (Devanagari digits accepted) or returns null. */
 export function normalizePhoneInput(raw: string): string | null {
   return normalizeNepaliPhone(toAsciiDigits(raw).replace(/[\s-]/g, ''));
 }
@@ -125,48 +127,44 @@ export function normalizeCodeInput(raw: string): string | null {
   return /^[0-9]{6}$/.test(code) ? code : null;
 }
 
-export type LoginMode = 'login' | 'signup';
-export type LoginStep = 'phone' | 'code';
+/**
+ * Which auth page a form instance serves. Fixed by the page — login and
+ * register are separate routes (`/[locale]/login`, `/[locale]/register`),
+ * never a toggle — because the OTP purposes are distinct server-side and
+ * the request endpoint must not reveal whether an account exists: the
+ * page asks, the API answers identically either way, and a wrong-purpose
+ * code simply never arrives / never verifies.
+ */
+export type AuthMode = 'login' | 'signup';
+export type AuthStep = 'details' | 'code';
 
-export interface LoginFlowState {
-  mode: LoginMode;
-  step: LoginStep;
+export interface AuthFlowState {
+  step: AuthStep;
   /** Seconds until resend is allowed; 0 means resend now. */
   resendInSeconds: number;
   busy: boolean;
 }
 
-export const initialLoginFlow: LoginFlowState = {
-  mode: 'login',
-  step: 'phone',
+export const initialAuthFlow: AuthFlowState = {
+  step: 'details',
   resendInSeconds: 0,
   busy: false,
 };
 
-export type LoginFlowEvent =
-  | { type: 'setMode'; mode: LoginMode }
+export type AuthFlowEvent =
   | { type: 'requestStarted' }
   | { type: 'codeSent'; resendAfterSeconds: number }
   | { type: 'requestFailed' }
   | { type: 'verifyStarted' }
   | { type: 'verifyFailed' }
-  | { type: 'changePhone' }
+  | { type: 'changeDetails' }
   | { type: 'tick' };
 
-/**
- * The login page's state machine. Mode is explicit (login vs signup)
- * because the OTP purposes are distinct server-side and the request
- * endpoint must not reveal whether an account exists: the page asks, the
- * API answers identically either way, and a wrong-mode code simply never
- * arrives / never verifies.
- */
-export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): LoginFlowState {
+/** The auth form's state machine: details → send code → code → verify. */
+export function authFlowReducer(state: AuthFlowState, event: AuthFlowEvent): AuthFlowState {
   switch (event.type) {
-    case 'setMode':
-      // Switching mode restarts at the phone step: a code issued for one
-      // purpose cannot verify for the other.
-      return { ...initialLoginFlow, mode: event.mode };
     case 'requestStarted':
+    case 'verifyStarted':
       return { ...state, busy: true };
     case 'codeSent':
       return {
@@ -178,10 +176,8 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
     case 'requestFailed':
     case 'verifyFailed':
       return { ...state, busy: false };
-    case 'verifyStarted':
-      return { ...state, busy: true };
-    case 'changePhone':
-      return { ...state, step: 'phone', busy: false, resendInSeconds: 0 };
+    case 'changeDetails':
+      return { ...state, step: 'details', busy: false, resendInSeconds: 0 };
     case 'tick':
       return state.resendInSeconds > 0
         ? { ...state, resendInSeconds: state.resendInSeconds - 1 }
@@ -197,9 +193,17 @@ export function fieldErrorKey(field: string, rule: string): string | null {
   if (rule === 'required') return 'validation.requiredField';
   if (field === 'phone') return 'validation.invalidPhone';
   if (field === 'email') return 'validation.invalidEmail';
-  if (field === 'channel') return 'auth.mobileVerificationUnavailable';
   if (field === 'code') return 'validation.invalidOtp';
-  if (field === 'fullName') return 'validation.tooShort';
+  return null;
+}
+
+/**
+ * Which visible input an API validation field attaches to: the email
+ * field, the register page's mobile field, or the code field. Anything
+ * unrecognised renders only as the generic line.
+ */
+export function authFieldTarget(field: string): 'email' | 'phone' | 'code' | null {
+  if (field === 'email' || field === 'phone' || field === 'code') return field;
   return null;
 }
 

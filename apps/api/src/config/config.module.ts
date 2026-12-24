@@ -149,6 +149,18 @@ export class AppConfig implements Env {
   get SMTP_FROM(): string | undefined {
     return this.env.SMTP_FROM;
   }
+  get WHATSAPP_PHONE_NUMBER_ID(): string | undefined {
+    return this.env.WHATSAPP_PHONE_NUMBER_ID;
+  }
+  get WHATSAPP_ACCESS_TOKEN(): string | undefined {
+    return this.env.WHATSAPP_ACCESS_TOKEN;
+  }
+  get WHATSAPP_OTP_TEMPLATE_NAME(): string | undefined {
+    return this.env.WHATSAPP_OTP_TEMPLATE_NAME;
+  }
+  get WHATSAPP_OTP_TEMPLATE_LANG(): string {
+    return this.env.WHATSAPP_OTP_TEMPLATE_LANG;
+  }
   get TZ(): string {
     return this.env.TZ;
   }

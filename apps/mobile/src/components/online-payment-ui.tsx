@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, StyleSheet, Text } from 'react-native';
+import { AppState, Linking, StyleSheet } from 'react-native';
+import { Text } from './text';
 import { apiBaseUrl, getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { renderApiError } from '../lib/errors';

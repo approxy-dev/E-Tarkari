@@ -1,11 +1,12 @@
 import type { ApiFetch } from '@etarkari/shared/api-types';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWebApiClient, normalizeApiBaseUrl } from './api';
 
 describe('normalizeApiBaseUrl', () => {
   it('defaults to the local API origin', () => {
     expect(normalizeApiBaseUrl(undefined)).toBe('http://localhost:4000');
-    expect(normalizeApiBaseUrl('')).toBe('http://localhost:4000');
+    // '' is the normalized same-origin base (fixed point), not "unset".
+    expect(normalizeApiBaseUrl('')).toBe('');
     expect(normalizeApiBaseUrl('  ')).toBe('http://localhost:4000');
   });
 
@@ -62,5 +63,31 @@ describe('createWebApiClient', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe('/api/v1/app/config');
     expect(calls[0]?.credentials).toBe('include');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('env same-origin (Render pilot) keeps the footer support call relative', async () => {
+    // Regression (live 2026-12-24): with NEXT_PUBLIC_API_URL=
+    // same-origin baked in, getApiClient() still called
+    // http://localhost:4000/api/v1/app/support on every page —
+    // apiBaseUrl() normalized to '' and the factory re-normalized
+    // '' to the localhost default. No baseUrl override here: this
+    // is the exact getApiClient() construction path.
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'same-origin');
+    const calls: string[] = [];
+    const fakeFetch: ApiFetch = async (url) => {
+      calls.push(url);
+      return {
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify({ supportPhone: '' }),
+      };
+    };
+    const api = createWebApiClient({ fetch: fakeFetch });
+    await api.operations.getAppSupport();
+    expect(calls).toEqual(['/api/v1/app/support']);
   });
 });

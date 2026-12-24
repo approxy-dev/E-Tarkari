@@ -2724,6 +2724,18 @@
           "khaltiEnabled": {
             "type": "boolean",
             "description": "Whether Khalti is enabled with merchant credentials (T11.05)."
+          },
+          "emailVerificationEnabled": {
+            "type": "boolean",
+            "description": "Whether email OTP verification is enabled."
+          },
+          "whatsappVerificationEnabled": {
+            "type": "boolean",
+            "description": "Whether WhatsApp OTP verification is configured; clients offer the phone identifier only when true."
+          },
+          "smsVerificationEnabled": {
+            "type": "boolean",
+            "description": "Whether SMS OTP verification is enabled."
           }
         },
         "required": [
@@ -2734,7 +2746,10 @@
           "defaultLanguage",
           "codEnabled",
           "esewaEnabled",
-          "khaltiEnabled"
+          "khaltiEnabled",
+          "emailVerificationEnabled",
+          "whatsappVerificationEnabled",
+          "smsVerificationEnabled"
         ],
         "description": "Configuration a client reads before authenticating.",
         "additionalProperties": false
@@ -9032,6 +9047,13 @@
             "type": "string",
             "description": "Masked, e.g. `+977********678`. The full number is never returned."
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account email, or null when none is set."
+          },
           "preferredLanguage": {
             "type": "string",
             "enum": [
@@ -9054,6 +9076,7 @@
           "role",
           "fullName",
           "phone",
+          "email",
           "preferredLanguage",
           "status"
         ],
@@ -11210,23 +11233,31 @@
       "OtpRequestBody": {
         "type": "object",
         "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "description": "Single Email-or-phone identifier. Containing `@` sends an email code (the selected flow: signup and login codes go to email); a phone number selects the dormant WhatsApp channel, which answers not_available until configured. phone/email/channel below remain for existing clients.",
+            "example": "user@example.com"
+          },
           "phone": {
             "type": "string",
-            "description": "Nepali mobile number. Required for channel=sms; registration requires it alongside email. Normalized to E.164.",
+            "description": "Nepali mobile number. Required for channel=sms/whatsapp without identifier. Normalized to E.164.",
             "example": "+9779812345678"
           },
           "email": {
             "type": "string",
-            "description": "Email address. Required for channel=email and at registration.",
+            "description": "Email address. Required for channel=email without identifier.",
             "example": "user@example.com"
           },
           "channel": {
             "type": "string",
             "enum": [
               "email",
-              "sms"
+              "sms",
+              "whatsapp"
             ],
-            "description": "Verification channel. Email works now; sms is disabled until SMS_VERIFICATION_ENABLED=true with a live provider."
+            "description": "Verification channel. Email works now; whatsapp works once the Meta WhatsApp variables are configured (otherwise the request is refused channel=not_available); sms is disabled until SMS_VERIFICATION_ENABLED=true with a live provider."
           },
           "purpose": {
             "type": "string",
@@ -11250,7 +11281,7 @@
           "purpose"
         ],
         "additionalProperties": false,
-        "description": "Request a one-time code by email or SMS."
+        "description": "Request a one-time code by email, WhatsApp or SMS."
       },
       "OtpRequestResponse": {
         "type": "object",
@@ -11277,23 +11308,31 @@
       "OtpVerifyBody": {
         "type": "object",
         "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "description": "Single Email-or-phone identifier the code was sent to. Signup codes go to email only, so at signup this is the email (with `phone` also required); a phone identifier is the dormant WhatsApp login path.",
+            "example": "user@example.com"
+          },
           "phone": {
             "type": "string",
-            "description": "Mobile number. Required at signup (with email) and for sms login.",
+            "description": "Mobile number. Required at signup (stored format-validated, unverified — the code goes to the email).",
             "example": "+9779812345678"
           },
           "email": {
             "type": "string",
-            "description": "Email address. Required at signup (with phone) and for email login.",
+            "description": "Email address. Required at signup; the code is sent here.",
             "example": "user@example.com"
           },
           "channel": {
             "type": "string",
             "enum": [
               "email",
-              "sms"
+              "sms",
+              "whatsapp"
             ],
-            "description": "Channel the code was sent on. Defaults to email when email is present."
+            "description": "Channel the code was sent on. With identifier it must agree with the identifier kind; without, defaults to email when email is present, else sms."
           },
           "purpose": {
             "type": "string",
@@ -11305,13 +11344,13 @@
           },
           "code": {
             "type": "string",
-            "description": "The six-digit code from the SMS."
+            "description": "The six-digit code that was sent."
           },
           "fullName": {
             "type": "string",
             "minLength": 2,
             "maxLength": 100,
-            "description": "Required for `signup`; rejected for `login`."
+            "description": "Optional for `signup` (defaults to \"\"); rejected for `login`."
           },
           "role": {
             "type": "string",
@@ -20582,6 +20621,13 @@
             "type": "string",
             "description": "Masked, e.g. `+977********678`. The full number is never returned here."
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account email, or null when none is set."
+          },
           "preferredLanguage": {
             "type": "string",
             "enum": [
@@ -20604,6 +20650,7 @@
           "role",
           "fullName",
           "phone",
+          "email",
           "preferredLanguage",
           "status"
         ],
@@ -20620,21 +20667,29 @@
       "WebOtpVerifyBody": {
         "type": "object",
         "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "description": "Single Email-or-phone identifier the code was sent to. Signup codes go to email only, so at signup this is the email (with `phone` also required); a phone identifier is the dormant WhatsApp login path.",
+            "example": "user@example.com"
+          },
           "phone": {
             "type": "string",
-            "description": "Mobile number. Required at signup (with email) and for sms login.",
+            "description": "Mobile number. Required at signup (stored format-validated, unverified — the code goes to the email).",
             "example": "+9779812345678"
           },
           "email": {
             "type": "string",
-            "description": "Email address. Required at signup (with phone) and for email login.",
+            "description": "Email address. Required at signup; the code is sent here.",
             "example": "user@example.com"
           },
           "channel": {
             "type": "string",
             "enum": [
               "email",
-              "sms"
+              "sms",
+              "whatsapp"
             ],
             "description": "Channel the code was sent on."
           },
@@ -20648,13 +20703,13 @@
           },
           "code": {
             "type": "string",
-            "description": "The six-digit code from the SMS."
+            "description": "The six-digit code that was sent."
           },
           "fullName": {
             "type": "string",
             "minLength": 2,
             "maxLength": 100,
-            "description": "Required for `signup`; rejected for `login`."
+            "description": "Optional for `signup` (defaults to \"\"); rejected for `login`."
           },
           "preferredLanguage": {
             "type": "string",
@@ -20845,7 +20900,10 @@
                       "defaultLanguage": "en",
                       "codEnabled": true,
                       "esewaEnabled": true,
-                      "khaltiEnabled": true
+                      "khaltiEnabled": true,
+                      "emailVerificationEnabled": true,
+                      "whatsappVerificationEnabled": true,
+                      "smsVerificationEnabled": true
                     }
                   }
                 }
@@ -21091,6 +21149,7 @@
                         "role": "admin",
                         "fullName": "Example",
                         "phone": "+9779800000000",
+                        "email": "user@example.com",
                         "preferredLanguage": "en",
                         "status": "pending_verification"
                       }
@@ -23422,6 +23481,7 @@
                         "role": "customer",
                         "fullName": "Example",
                         "phone": "+9779800000000",
+                        "email": "user@example.com",
                         "preferredLanguage": "en",
                         "status": "pending_verification"
                       },
@@ -23613,6 +23673,7 @@
                         "role": "customer",
                         "fullName": "Example",
                         "phone": "+9779800000000",
+                        "email": "user@example.com",
                         "preferredLanguage": "en",
                         "status": "pending_verification"
                       },

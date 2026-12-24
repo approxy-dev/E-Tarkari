@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/text';
 import { AddressCard } from '../../src/components/account-ui';
 import { AddressForm, Card, CardTitle } from '../../src/components/checkout-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';

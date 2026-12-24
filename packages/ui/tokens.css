@@ -29,7 +29,9 @@
   --et-font-size-heading: 21px;
   --et-font-size-display: 24px;
   --et-font-family:
-    'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --et-font-display:
+    'Baloo 2', 'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
     sans-serif;
 
   --et-spacing-xs: 4px;

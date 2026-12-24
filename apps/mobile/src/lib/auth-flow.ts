@@ -1,24 +1,26 @@
 import { normalizeNepaliPhone } from '@etarkari/shared/constants';
-import { toAsciiDigits } from '@etarkari/shared/i18n';
+import { toAsciiDigits, type Language } from '@etarkari/shared/i18n';
 import type { RenderedApiError } from './errors';
 
 /**
- * OTP auth flow logic (T10.02): the pure decisions behind the login
- * screen, mirroring the API's validation so the app never sends a
- * request the API is guaranteed to refuse — and never burns a
- * single-use code on a shape error the API checks before consuming
- * it (mobile-auth.service.ts ordering rule).
+ * OTP auth flow logic: the pure decisions behind the separate login
+ * and register screens, mirroring the API's validation so the app
+ * never sends a request the API is guaranteed to refuse — and never
+ * burns a single-use code on a shape error the API checks before
+ * consuming it.
  *
- * Phone/code spelling: the API normalizes domestic spellings
- * (`98…`, `098…`, `+977 98…`) but speaks ASCII digits only, so
- * Devanagari digits (०१२…) are converted here, exactly as the web
- * store does (apps/web/src/lib/auth.ts). The normalized E.164 phone
- * and ASCII code are what travel; the user's typed spelling stays
- * on screen. Neither is ever logged.
+ * Login is email only: email + Send code, then the 6-digit code
+ * sent to that email. Register collects email and mobile number,
+ * both mandatory and format-validated before anything is sent; the
+ * code still goes to the email, and the mobile number is stored
+ * unverified at signup (no code is sent to it). There are no mode
+ * or channel toggles — each screen's purpose is fixed by its route,
+ * and the signup role is fixed by the binary (app-identity.ts).
+ * Emails trim and lowercase; phone spellings (`98…`, `098…`,
+ * `+977 98…`, Devanagari digits) normalize to E.164. The normalized
+ * values and ASCII code are what travel; the user's typed spelling
+ * stays on screen. Neither is ever logged.
  */
-
-/** Normalizes a typed phone (Devanagari digits accepted) or null. */
-export type VerificationChannel = 'email' | 'sms';
 
 /** Normalises a typed email or returns null. */
 export function normalizeEmailInput(raw: string): string | null {
@@ -26,6 +28,7 @@ export function normalizeEmailInput(raw: string): string | null {
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
+/** Normalizes a typed phone (Devanagari digits accepted) or null. */
 export function normalizePhoneInput(raw: string): string | null {
   return normalizeNepaliPhone(toAsciiDigits(raw));
 }
@@ -45,27 +48,11 @@ export function normalizeCodeInput(raw: string): string | null {
   return code.length === 6 ? code : null;
 }
 
-export type FullNameProblem = 'required' | 'tooShort' | 'tooLong';
-
-/**
- * Signup name rule, mirroring the API (trimmed length 2–100, checked
- * before the OTP is consumed). Returns null when acceptable.
- */
-export function fullNameProblem(raw: string): FullNameProblem | null {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return 'required';
-  if (trimmed.length < 2) return 'tooShort';
-  if (trimmed.length > 100) return 'tooLong';
-  return null;
-}
-
 /**
  * Truthful `deviceInfo` for the session row (verify body, ≤255
  * chars, trimmed server-side): platform, app version and UI
  * language from the running app — nothing invented, no device
- * identifiers. `PUT /me/devices` itself accepts only
- * `{ pushToken, platform }` (strict schema), so version/locale
- * cannot ride there; this is where they belong.
+ * identifiers.
  */
 export function deviceInfoString(input: {
   platform: string;
@@ -79,51 +66,120 @@ export function deviceInfoString(input: {
   );
 }
 
+/** The fixed purpose of a screen: login screen or register screen. */
 export type AuthMode = 'login' | 'signup';
 export type AuthRole = 'customer' | 'rider';
 
+/**
+ * `POST /auth/otp/request` body: the code always goes to the email,
+ * for both login and signup. The register screen's mobile number is
+ * validated before this is sent but does not ride on the request —
+ * it is stored at verify time.
+ */
+export interface OtpRequestBody {
+  email: string;
+  channel: 'email';
+  purpose: AuthMode;
+  language: Language;
+}
+
+export function buildOtpRequestBody(input: {
+  email: string;
+  purpose: AuthMode;
+  language: Language;
+}): OtpRequestBody {
+  return {
+    email: input.email,
+    channel: 'email',
+    purpose: input.purpose,
+    language: input.language,
+  };
+}
+
+/**
+ * `POST /auth/otp/verify` body. Login carries email + code only.
+ * Signup additionally carries the mandatory mobile number (stored
+ * format-validated, unverified), the binary's fixed role and the
+ * preferred language — the API rejects those on login.
+ */
+export interface OtpVerifyBody {
+  email: string;
+  phone?: string;
+  channel: 'email';
+  purpose: AuthMode;
+  code: string;
+  role?: AuthRole;
+  preferredLanguage?: Language;
+  deviceInfo?: string;
+}
+
+export type OtpVerifyInput =
+  | { purpose: 'login'; email: string; code: string; deviceInfo: string }
+  | {
+      purpose: 'signup';
+      email: string;
+      phone: string;
+      code: string;
+      role: AuthRole;
+      preferredLanguage: Language;
+      deviceInfo: string;
+    };
+
+export function buildOtpVerifyBody(input: OtpVerifyInput): OtpVerifyBody {
+  if (input.purpose === 'signup') {
+    return {
+      email: input.email,
+      phone: input.phone,
+      channel: 'email',
+      purpose: 'signup',
+      code: input.code,
+      role: input.role,
+      preferredLanguage: input.preferredLanguage,
+      deviceInfo: input.deviceInfo,
+    };
+  }
+  return {
+    email: input.email,
+    channel: 'email',
+    purpose: 'login',
+    code: input.code,
+    deviceInfo: input.deviceInfo,
+  };
+}
+
 export interface LoginFlowState {
-  mode: AuthMode;
-  step: 'phone' | 'code';
+  step: 'details' | 'code';
   /** Seconds until resend is allowed; 0 means resend now. */
   resendInSeconds: number;
   busy: boolean;
-  /** Failed verify attempts against the current code. */
-  failedAttempts: number;
 }
 
 export const initialLoginFlow: LoginFlowState = {
-  mode: 'login',
-  step: 'phone',
+  step: 'details',
   resendInSeconds: 0,
   busy: false,
-  failedAttempts: 0,
 };
 
 export type LoginFlowEvent =
-  | { type: 'setMode'; mode: AuthMode }
   | { type: 'requestStarted' }
   | { type: 'codeSent'; resendAfterSeconds: number }
   | { type: 'requestFailed'; retryAfterSeconds?: number | null }
   | { type: 'verifyStarted' }
-  | { type: 'verifyFailed'; code: string; retryAfterSeconds?: number | null }
-  | { type: 'changePhone' }
+  | { type: 'verifyFailed'; retryAfterSeconds?: number | null }
+  | { type: 'changeDetails' }
   | { type: 'tick' };
 
 /**
- * The login screen's state machine. Mode is explicit because the OTP
- * purposes are distinct server-side and the request endpoint must
- * not reveal whether an account exists: a signup code for an
- * existing phone (or a login code for an unknown one) is simply
- * never sent, and the identical response body is all the app sees.
- * Role choice exists only in signup mode; login's role comes from
- * the account.
+ * One auth screen's state machine. The purpose is fixed by which
+ * screen this is (login vs register are separate routes), because
+ * the OTP purposes are distinct server-side and the request
+ * endpoint must not reveal whether an account exists: a signup code
+ * for an existing email (or a login code for an unknown one) is
+ * simply never sent, and the identical response body is all the
+ * app sees.
  */
 export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): LoginFlowState {
   switch (event.type) {
-    case 'setMode':
-      // A code issued for one purpose cannot verify for the other.
-      return { ...initialLoginFlow, mode: event.mode };
     case 'requestStarted':
     case 'verifyStarted':
       return { ...state, busy: true };
@@ -132,31 +188,20 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
         ...state,
         step: 'code',
         busy: false,
-        failedAttempts: 0,
         resendInSeconds: Math.max(0, Math.trunc(event.resendAfterSeconds)),
       };
     case 'requestFailed':
-      return {
-        ...state,
-        busy: false,
-        resendInSeconds:
-          event.retryAfterSeconds != null
-            ? Math.max(state.resendInSeconds, Math.trunc(event.retryAfterSeconds))
-            : state.resendInSeconds,
-      };
     case 'verifyFailed':
       return {
         ...state,
         busy: false,
-        failedAttempts:
-          event.code === 'OTP_INVALID' ? state.failedAttempts + 1 : state.failedAttempts,
         resendInSeconds:
           event.retryAfterSeconds != null
             ? Math.max(state.resendInSeconds, Math.trunc(event.retryAfterSeconds))
             : state.resendInSeconds,
       };
-    case 'changePhone':
-      return { ...state, step: 'phone', busy: false, resendInSeconds: 0, failedAttempts: 0 };
+    case 'changeDetails':
+      return { ...state, step: 'details', busy: false, resendInSeconds: 0 };
     case 'tick':
       return state.resendInSeconds > 0
         ? { ...state, resendInSeconds: state.resendInSeconds - 1 }
@@ -167,40 +212,36 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
 export interface AuthErrorAction {
   /** Clear the typed code (it was wrong, expired or spent). */
   clearCode: boolean;
-  /** Return to the phone step (the code step cannot succeed). */
-  goToPhoneStep: boolean;
-  /** Show the "check the SMS / request a fresh code" hint. */
-  showCodeHint: boolean;
+  /** Return to the details step (the code step cannot succeed). */
+  goToDetailsStep: boolean;
 }
 
 /**
  * What the screen does with a rendered API error, beyond showing its
  * message. The API deliberately answers every code failure with the
  * same `OTP_INVALID` (wrong, expired, exhausted, never sent), so the
- * app cannot — and must not pretend to — distinguish them; after a
- * couple of failures the honest help is the hint, not a diagnosis.
+ * app cannot — and must not pretend to — distinguish them.
  * Suspension is named by the API only after a correct code, and no
- * retry on the code step can change it, so back to the phone step.
+ * retry on the code step can change it, so back to the details
+ * step.
  */
-export function authErrorAction(error: RenderedApiError, failedAttempts: number): AuthErrorAction {
+export function authErrorAction(error: RenderedApiError): AuthErrorAction {
   switch (error.code) {
     case 'OTP_INVALID':
-      return { clearCode: true, goToPhoneStep: false, showCodeHint: failedAttempts + 1 >= 2 };
     case 'OTP_LOCKED':
     case 'RATE_LIMITED':
-      return { clearCode: true, goToPhoneStep: false, showCodeHint: true };
+      return { clearCode: true, goToDetailsStep: false };
     case 'ACCOUNT_SUSPENDED':
-      return { clearCode: true, goToPhoneStep: true, showCodeHint: false };
+      return { clearCode: true, goToDetailsStep: true };
     default:
-      return { clearCode: false, goToPhoneStep: false, showCodeHint: false };
+      return { clearCode: false, goToDetailsStep: false };
   }
 }
 
 /**
  * Signup raced an existing account: the API logs the caller into
  * that account with its existing role instead of creating the
- * requested one (PHONE_TAKEN is never surfaced after a correct
- * code). The app must say so rather than silently landing a
+ * requested one. The app must say so rather than silently landing a
  * would-be rider in the customer home.
  */
 export function signupRoleMismatch(chosenRole: AuthRole, accountRole: string): boolean {
@@ -217,12 +258,12 @@ export interface SignOutSequenceDeps {
 }
 
 /**
- * Logout ordering (T10.02): unregister the device first, while the
- * access token is still valid — after revocation the DELETE would
- * 401 and the row would keep receiving another user's notifications
- * on a shared phone. A failed unregister must never block logout:
- * the logout call also carries the push token (the API unregisters
- * it there, owner-only), and the local session ends regardless.
+ * Logout ordering: unregister the device first, while the access
+ * token is still valid — after revocation the DELETE would 401 and
+ * the row would keep receiving another user's notifications on a
+ * shared phone. A failed unregister must never block logout: the
+ * logout call also carries the push token (the API unregisters it
+ * there, owner-only), and the local session ends regardless.
  */
 export async function performSignOut(deps: SignOutSequenceDeps): Promise<void> {
   try {

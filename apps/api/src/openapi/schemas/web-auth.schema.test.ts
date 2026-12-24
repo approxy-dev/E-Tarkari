@@ -20,13 +20,34 @@ describe('WebOtpVerifyBodySchema', () => {
     expect(parsed.phone).toBe(PHONE);
   });
 
-  it('requires fullName for signup', () => {
-    const result = WebOtpVerifyBodySchema.safeParse({
-      phone: PHONE,
-      purpose: 'signup',
-      code: '123456',
-    });
-    expect(result.success).toBe(false);
+  it('signup needs email + phone (name optional, customer implicit)', () => {
+    expect(
+      WebOtpVerifyBodySchema.safeParse({
+        identifier: 'user@example.com',
+        phone: PHONE,
+        purpose: 'signup',
+        code: '123456',
+      }).success,
+    ).toBe(true);
+    // Missing phone, phone-code signup, and no identifier all fail.
+    expect(
+      WebOtpVerifyBodySchema.safeParse({
+        identifier: 'user@example.com',
+        purpose: 'signup',
+        code: '123456',
+      }).success,
+    ).toBe(false);
+    expect(
+      WebOtpVerifyBodySchema.safeParse({
+        identifier: PHONE,
+        email: 'user@example.com',
+        purpose: 'signup',
+        code: '123456',
+      }).success,
+    ).toBe(false);
+    expect(WebOtpVerifyBodySchema.safeParse({ purpose: 'signup', code: '123456' }).success).toBe(
+      false,
+    );
   });
 
   it('rejects signup-only fields on login', () => {

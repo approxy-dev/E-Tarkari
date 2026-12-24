@@ -57,6 +57,7 @@ export class WebAuthService {
   async verifyOtp(body: WebOtpVerifyBody, context: MobileAuthContext): Promise<WebSessionResult> {
     const result = await this.otpAuth.verifyOtp(
       {
+        identifier: body.identifier,
         phone: body.phone,
         email: body.email,
         channel: body.channel,
@@ -125,6 +126,7 @@ function toWebAuthUser(user: {
   role: string;
   fullName: string;
   phone: string;
+  email: string | null;
   preferredLanguage: 'en' | 'ne';
   status: WebAuthUser['status'];
 }): WebAuthUser {
@@ -150,6 +152,7 @@ function toWebAuthUserFromRow(row: MobileUserRow): WebAuthUser {
     role: row.role,
     fullName: row.full_name,
     phone: maskPhone(row.phone),
+    email: row.email,
     preferredLanguage: row.preferred_language,
     status: row.status as WebAuthUser['status'],
   });

@@ -26,6 +26,7 @@ function build(options: { row?: MobileUserRow | null; role?: string } = {}) {
       role: options.role ?? 'customer',
       fullName: 'Test Customer',
       phone: '+977********678',
+      email: 'user@example.com',
       preferredLanguage: 'ne' as const,
       status: 'active' as const,
     },
@@ -47,6 +48,7 @@ function build(options: { row?: MobileUserRow | null; role?: string } = {}) {
   const row: MobileUserRow = {
     id: USER_ID,
     phone: '+9779812345678',
+    email: 'user@example.com',
     full_name: 'Test Customer',
     role: 'customer',
     status: 'active',
@@ -88,6 +90,29 @@ describe('WebAuthService verify', () => {
       expiresIn: 900,
     });
     expect(result.user).toMatchObject({ role: 'customer', phone: '+977********678' });
+  });
+
+  it('passes the email identifier + phone through (signup, no name needed)', async () => {
+    const fakes = build();
+    await fakes.service.verifyOtp(
+      {
+        identifier: 'user@example.com',
+        phone: '+9779812345678',
+        purpose: 'signup',
+        code: '123456',
+      },
+      CTX,
+    );
+    expect(fakes.verifyOtp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: 'user@example.com',
+        purpose: 'signup',
+        role: 'customer',
+        fullName: undefined,
+      }),
+      CTX,
+      WEB_OTP_SURFACE,
+    );
   });
 
   it('sends no role on login', async () => {
