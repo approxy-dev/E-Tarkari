@@ -104,6 +104,7 @@ export function OptionRow({
   disabled,
   onPress,
   badge,
+  meta,
 }: {
   label: string;
   detail?: string;
@@ -111,6 +112,8 @@ export function OptionRow({
   disabled?: boolean;
   onPress: () => void;
   badge?: string;
+  /** Sheet right-hand note (e.g. payment availability). */
+  meta?: string;
 }) {
   return (
     <Pressable
@@ -126,8 +129,8 @@ export function OptionRow({
         pressed && disabled !== true && styles.optionPressed,
       ]}
     >
-      <View style={[styles.radio, selected && styles.radioSelected]}>
-        {selected ? <View style={styles.radioDot} /> : null}
+      <View style={[styles.checkbox, selected && styles.checkboxChecked]}>
+        {selected ? <CheckIcon color={theme.onPrimary} size={14} /> : null}
       </View>
       <View style={styles.optionBody}>
         <View style={styles.optionTitleRow}>
@@ -136,6 +139,7 @@ export function OptionRow({
         </View>
         {detail !== undefined ? <Text style={styles.optionDetail}>{detail}</Text> : null}
       </View>
+      {meta !== undefined ? <Text style={styles.optionMeta}>{meta}</Text> : null}
     </Pressable>
   );
 }
@@ -202,7 +206,10 @@ export function QuoteSummary({ quote }: { quote: CheckoutQuote }) {
   return (
     <View style={styles.moneyBlock}>
       {quoteSummaryRows(quote, locale, t).map((row) => (
-        <MoneyRow key={row.key} label={row.label} value={row.value} emphasis={row.emphasis} />
+        <View key={row.key} style={styles.moneyRowWrap}>
+          {row.emphasis ? <View style={styles.moneyDivider} /> : null}
+          <MoneyRow label={row.label} value={row.value} emphasis={row.emphasis} />
+        </View>
       ))}
     </View>
   );
@@ -221,11 +228,17 @@ export function CartLineRow({
   busy,
   onStep,
   onRemove,
+  storeName,
+  last = false,
 }: {
   line: CartLine;
   busy: boolean;
   onStep: (quantity: string) => void;
   onRemove: () => void;
+  /** Sheet meta line: "{store} • per {unit}". */
+  storeName?: string;
+  /** Last line in the shared card drops its divider. */
+  last?: boolean;
 }) {
   const { t, locale } = useApp();
   const name = localizedName(line.productNameEn, line.productNameNe, locale);
@@ -235,14 +248,21 @@ export function CartLineRow({
   const quantityLabel = formatQuantityLabel(line.quantity, line.unit, locale, t);
 
   return (
-    <View style={styles.lineCard}>
+    <View style={[styles.lineCard, last && styles.lineCardLast]}>
       <View style={styles.lineMain}>
         <RemoteImage url={line.imageUrl} fallbackText={name} style={styles.lineImage} />
         <View style={styles.lineBody}>
-          <Text style={styles.lineName} numberOfLines={2}>
-            {name}
+          <View style={styles.lineTitleRow}>
+            <Text style={styles.lineName} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.lineTotal}>{formatCardMoney(line.lineTotal, locale)}</Text>
+          </View>
+          <Text style={styles.lineDetail} numberOfLines={1}>
+            {storeName !== undefined ? `${storeName} · ` : ''}
+            {t('web.catalog.perUnit', { unit: t(`units.${line.unit}`) })}
+            {variantName !== '' ? ` · ${variantName}` : ''}
           </Text>
-          <Text style={styles.lineDetail}>{variantName}</Text>
           <Text style={styles.lineDetail}>
             {formatCardMoney(line.currentUnitPrice, locale)}{' '}
             {t('web.catalog.perUnit', { unit: t(`units.${line.unit}`) })}
@@ -250,7 +270,6 @@ export function CartLineRow({
               ? ` · ${t('web.catalog.mrpLabel', { price: formatCardMoney(line.currentMrp, locale) })}`
               : ''}
           </Text>
-          <Text style={styles.lineTotal}>{formatCardMoney(line.lineTotal, locale)}</Text>
         </View>
       </View>
 
@@ -350,10 +369,14 @@ export function AddressOption({
         onPress={onSelect}
         badge={address.isDefault ? t('web.checkout.defaultAddress') : undefined}
       />
-      <SecondaryButton
-        label={t('web.account.addresses.editNamed', { name: label })}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('web.account.addresses.editNamed', { name: label })}
         onPress={onEdit}
-      />
+        style={styles.addressEdit}
+      >
+        <Text style={styles.addressEditText}>{t('common.edit')}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -546,20 +569,20 @@ export function AddressForm({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.card,
-    borderColor: theme.border,
+    borderColor: theme.hairline,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
+    borderRadius: 14,
+    padding: 17,
+    gap: 10,
   },
-  cardTitle: { fontSize: 19, fontWeight: '700', color: theme.ink },
+  cardTitle: { fontSize: 18, fontWeight: '800', color: theme.ink },
   field: { gap: 6 },
   fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
   fieldError: { fontSize: 14, lineHeight: 20, color: theme.danger },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 12,
+    minHeight: 54,
+    borderRadius: 11,
     borderWidth: 1.5,
     borderColor: theme.border,
     backgroundColor: theme.card,
@@ -577,22 +600,20 @@ const styles = StyleSheet.create({
   option: {
     minHeight: TOUCH_TARGET,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 12,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: theme.border,
-    backgroundColor: theme.card,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: 11,
+    paddingHorizontal: 2,
+    paddingVertical: 10,
   },
-  optionSelected: { borderColor: theme.primary, backgroundColor: theme.soft },
+  optionSelected: {},
   optionDisabled: { opacity: 0.55 },
-  optionPressed: { backgroundColor: theme.cream },
+  optionPressed: { backgroundColor: theme.page },
   optionBody: { flex: 1, gap: 2 },
   optionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  optionLabel: { fontSize: 16, fontWeight: '600', color: theme.ink },
+  optionLabel: { fontSize: 16, fontWeight: '700', color: theme.ink },
   optionDetail: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  optionMeta: { fontSize: 13.5, color: theme.muted, textAlign: 'right', flexShrink: 1 },
   radio: {
     width: 24,
     height: 24,
@@ -605,67 +626,80 @@ const styles = StyleSheet.create({
   radioSelected: { borderColor: theme.primary },
   radioDot: { width: 12, height: 12, borderRadius: 999, backgroundColor: theme.primary },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: theme.muted,
+    marginTop: 2,
+    width: 23,
+    height: 23,
+    borderRadius: 5,
+    borderWidth: 1.8,
+    borderColor: '#B9BDB4',
+    backgroundColor: theme.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxChecked: { borderColor: theme.primary, backgroundColor: theme.primary },
-  moneyBlock: { gap: 6 },
+  checkboxChecked: { borderColor: theme.deep, backgroundColor: theme.deep },
+  moneyBlock: { gap: 9 },
+  moneyRowWrap: { gap: 9 },
+  moneyDivider: { height: 1, backgroundColor: theme.hairline, marginVertical: 2 },
   moneyRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
-  moneyLabel: { fontSize: 15, color: theme.muted, flexShrink: 1 },
-  moneyValue: { fontSize: 15, color: theme.ink, flexShrink: 1, textAlign: 'right' },
-  moneyEmphasis: {
-    fontSize: 17,
-    fontWeight: '700',
+  moneyLabel: { fontSize: 15, color: theme.ink, flexShrink: 1 },
+  moneyValue: {
+    fontSize: 15,
+    fontWeight: '600',
     color: theme.ink,
     flexShrink: 1,
     textAlign: 'right',
   },
-  lineCard: {
-    backgroundColor: theme.card,
-    borderColor: theme.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
-    gap: 10,
+  moneyEmphasis: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: theme.deep,
+    flexShrink: 1,
+    textAlign: 'right',
   },
-  lineMain: { flexDirection: 'row', gap: 12 },
-  lineImage: { width: 72, height: 72, borderRadius: 12 },
-  lineBody: { flex: 1, gap: 3 },
-  lineName: { fontSize: 16, fontWeight: '700', color: theme.ink },
-  lineDetail: { fontSize: 14, lineHeight: 20, color: theme.muted },
-  lineTotal: { fontSize: 16, fontWeight: '800', color: theme.orangeText },
+  lineCard: {
+    paddingVertical: 15,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.hairline,
+  },
+  lineCardLast: { borderBottomWidth: 0, paddingBottom: 4 },
+  lineMain: { flexDirection: 'row', gap: 13 },
+  lineImage: { width: 72, height: 72, borderRadius: 10 },
+  lineBody: { flex: 1, gap: 2 },
+  lineTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  lineName: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.ink },
+  lineDetail: { fontSize: 13.5, lineHeight: 19, color: theme.muted },
+  lineTotal: { fontSize: 16, fontWeight: '800', color: theme.ink },
   warning: { fontSize: 14, lineHeight: 20, color: theme.danger },
   lineActions: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    flexWrap: 'wrap',
+    marginLeft: 85,
   },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepButton: {
-    minWidth: TOUCH_TARGET,
-    minHeight: TOUCH_TARGET,
-    borderRadius: 999,
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: theme.primary,
+    borderColor: theme.border,
+    borderRadius: 9,
     backgroundColor: theme.card,
+    overflow: 'hidden',
+  },
+  stepButton: {
+    width: 40,
+    minHeight: 42,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepDisabled: { opacity: 0.4, borderColor: theme.border },
-  stepText: { fontSize: 22, fontWeight: '700', color: theme.primary },
+  stepDisabled: { opacity: 0.35 },
+  stepText: { fontSize: 20, fontWeight: '600', color: theme.primary },
   stepQuantity: {
-    flexShrink: 1,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: theme.ink,
-    minWidth: 72,
+    minWidth: 34,
     textAlign: 'center',
   },
   removeButton: {
@@ -673,6 +707,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  removeText: { fontSize: 15, fontWeight: '600', color: theme.danger },
-  addressBlock: { gap: 8 },
+  removeText: { fontSize: 14.5, fontWeight: '600', color: theme.muted },
+  addressBlock: { gap: 0 },
+  addressEdit: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start', paddingLeft: 35 },
+  addressEditText: { fontSize: 14, fontWeight: '700', color: theme.freshText },
 });

@@ -14,7 +14,7 @@ import { APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
 import { useApp } from '../lib/app-provider';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 import { CheckIcon } from './icons';
-import brandLogo from '../../assets/icon.png';
+import brandLogo from '../../assets/logo-mark.png';
 
 /**
  * Shared building blocks (T10.01): brand surfaces, ≥48dp touch
@@ -28,14 +28,14 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
   // column on tablets by growing the side padding past the cap.
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const sidePadding = Math.max(24, (width - CONTENT_MAX_WIDTH) / 2, insets.left, insets.right);
+  const sidePadding = Math.max(20, (width - CONTENT_MAX_WIDTH) / 2, insets.left, insets.right);
   return (
     <View
       style={[
         styles.screen,
         {
-          paddingTop: Math.max(24, insets.top + 12),
-          paddingBottom: Math.max(24, insets.bottom + 12),
+          paddingTop: Math.max(20, insets.top + 12),
+          paddingBottom: Math.max(20, insets.bottom + 12),
           paddingHorizontal: sidePadding,
         },
         style,
@@ -46,7 +46,7 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
   );
 }
 
-/** Boss's pin+leaf+"e" mark (assets/icon.png), clipped to a tile. */
+/** Boss's pin+leaf+"e" mark (transparent logo-mark.png, sheet style). */
 export function BrandLogo({ size = 56 }: { size?: number }) {
   const { t } = useApp();
   return (
@@ -54,8 +54,8 @@ export function BrandLogo({ size = 56 }: { size?: number }) {
       source={brandLogo}
       accessibilityRole="image"
       accessibilityLabel={t(APP_NAME_KEY)}
-      resizeMode="cover"
-      style={[styles.brandLogo, { width: size, height: size, borderRadius: size / 4 }]}
+      resizeMode="contain"
+      style={{ width: size, height: size }}
     />
   );
 }
@@ -64,9 +64,9 @@ export function BrandHeader({ centered = false }: { centered?: boolean } = {}) {
   const { t } = useApp();
   return (
     <View style={[styles.brand, centered && styles.brandCentered]}>
-      <BrandLogo size={centered ? 96 : 56} />
+      <BrandLogo size={centered ? 118 : 64} />
       <View style={[styles.brandText, centered && styles.brandTextCentered]}>
-        <Text style={styles.brandName} accessibilityRole="header">
+        <Text style={[styles.brandName, centered && styles.brandTaglineCentered]} accessibilityRole="header">
           {t(APP_NAME_KEY)}
         </Text>
         <Text style={[styles.brandTagline, centered && styles.brandTaglineCentered]}>
@@ -239,20 +239,19 @@ export function LanguageToggle({ onSelect }: { onSelect?: (locale: 'en' | 'ne') 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream, gap: 16 },
+  screen: { flex: 1, backgroundColor: theme.page, gap: 16 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8, flexWrap: 'wrap' },
   brandCentered: { flexDirection: 'column', alignItems: 'center', gap: 10 },
-  brandLogo: { backgroundColor: theme.cream, borderWidth: 1, borderColor: theme.border },
   brandText: { flex: 1, minWidth: 180, gap: 2 },
   brandTextCentered: { flex: 0, alignItems: 'center' },
-  brandName: { fontSize: 32, fontWeight: '800', color: theme.primary, letterSpacing: -0.4 },
+  brandName: { fontSize: 30, fontWeight: '800', color: theme.deep, letterSpacing: -0.4 },
   brandTagline: { fontSize: 15, lineHeight: 21, color: theme.muted },
   brandTaglineCentered: { textAlign: 'center' },
   trustStrip: {
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 16,
+    borderRadius: 14,
     padding: 16,
     gap: 10,
   },
@@ -271,14 +270,14 @@ const styles = StyleSheet.create({
   replacement: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: theme.soft,
+    backgroundColor: '#EAF4E4',
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 14,
+    borderColor: '#D8E8CE',
+    borderRadius: 12,
     padding: 14,
   },
   replacementBody: { flex: 1, gap: 2 },
-  replacementTitle: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  replacementTitle: { fontSize: 15, fontWeight: '800', color: theme.ink },
   replacementText: { fontSize: 14, lineHeight: 20, color: theme.ink },
   stickyBar: {
     backgroundColor: theme.card,
@@ -288,21 +287,21 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primary: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 14,
-    backgroundColor: theme.primary,
+    minHeight: 56,
+    borderRadius: 11,
+    backgroundColor: theme.deep,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  primaryPressed: { backgroundColor: theme.deep },
-  primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  primaryPressed: { backgroundColor: theme.primary },
+  primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   secondary: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 14,
+    minHeight: 56,
+    borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: theme.primary,
+    borderColor: theme.deep,
     backgroundColor: theme.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -310,7 +309,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   secondaryPressed: { backgroundColor: theme.cream },
-  secondaryText: { color: theme.primary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  secondaryText: { color: theme.deep, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   disabled: { opacity: 0.5 },
   errorBanner: {
     backgroundColor: '#FDECEA',

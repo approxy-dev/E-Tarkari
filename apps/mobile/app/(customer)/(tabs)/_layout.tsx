@@ -30,18 +30,25 @@ export default function CustomerTabsLayout() {
   return (
     <Tabs
       screenOptions={{
-        headerStyle: { backgroundColor: theme.primary },
-        headerTintColor: theme.onPrimary,
-        headerTitleStyle: { fontFamily: theme.fontDisplay, fontWeight: '600' },
+        headerStyle: { backgroundColor: theme.card },
+        headerTintColor: theme.deep,
+        headerTitleAlign: 'center',
+        headerTitleStyle: {
+          fontFamily: theme.fontSans,
+          fontSize: 17,
+          fontWeight: '700',
+          color: theme.ink,
+        },
+        headerShadowVisible: true,
         tabBarStyle: {
           backgroundColor: theme.card,
-          borderTopColor: theme.border,
-          height: 80,
-          paddingTop: 6,
-          paddingBottom: 14,
+          borderTopColor: theme.hairline,
+          height: 76,
+          paddingTop: 7,
+          paddingBottom: 12,
         },
-        tabBarActiveTintColor: theme.primary,
-        tabBarInactiveTintColor: theme.muted,
+        tabBarActiveTintColor: theme.deep,
+        tabBarInactiveTintColor: '#7A7F7A',
         tabBarLabelStyle: {
           fontFamily: theme.fontSans,
           fontSize: tabLabelFontSize(width, 5),
@@ -70,12 +77,15 @@ export default function CustomerTabsLayout() {
         name="cart"
         options={{
           title: t('web.nav.cart'),
+          headerShown: false,
+          tabBarLabel: cartTotal > 0 ? `${t('web.nav.cart')} ${cartTotal}` : t('web.nav.cart'),
           tabBarIcon: ({ color, size }) => <CartIcon color={color} size={size} />,
           tabBarBadge: cartTotal > 0 ? cartTotal : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: theme.orangeSoft,
-            color: theme.orangeText,
-            transform: [{ translateX: -14 }],
+            backgroundColor: theme.deep,
+            color: theme.onPrimary,
+            fontSize: 11,
+            fontWeight: '800',
           },
         }}
       />
@@ -97,7 +107,12 @@ export default function CustomerTabsLayout() {
                 ? '99+'
                 : unreadCount
               : undefined,
-          tabBarBadgeStyle: { backgroundColor: theme.orangeSoft, color: theme.orangeText },
+          tabBarBadgeStyle: {
+            backgroundColor: theme.orange,
+            color: theme.onPrimary,
+            fontSize: 11,
+            fontWeight: '800',
+          },
         }}
       />
       <Tabs.Screen

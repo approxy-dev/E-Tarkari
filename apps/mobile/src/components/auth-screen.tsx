@@ -156,7 +156,7 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <BrandHeader />
+          <BrandHeader centered />
           <View style={styles.card}>
             <Text style={styles.title} accessibilityRole="header">
               {step === 'details'
@@ -295,20 +295,20 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 20,
+    borderColor: theme.hairline,
+    borderRadius: 16,
     padding: 20,
     gap: 14,
   },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
+  title: { fontSize: 24, fontWeight: '800', color: theme.ink },
   subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
   label: { fontSize: 15, fontWeight: '600', color: theme.ink },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 56,
     borderWidth: 1.5,
     borderColor: theme.border,
-    borderRadius: 14,
+    borderRadius: 11,
     backgroundColor: theme.card,
     color: theme.ink,
     fontSize: 17,
@@ -321,5 +321,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  switchLinkText: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  switchLinkText: { fontSize: 15, fontWeight: '700', color: theme.freshText },
 });

@@ -1,19 +1,20 @@
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../../src/components/text';
 import { BannerCarousel } from '../../../src/components/banner-carousel';
 import { FeedProductCard, FeedSkeleton, FlashDealCard } from '../../../src/components/commerce-ui';
 import {
-  Badge,
   EmptyState,
   ErrorState,
   Notice,
   RemoteImage,
   SectionTitle,
 } from '../../../src/components/discovery-ui';
+import { BellIcon, CartIcon, SearchIcon } from '../../../src/components/icons';
 import { LocationBar } from '../../../src/components/location-bar';
+import produceHero from '../../../assets/produce-hero.jpg';
 import { SavedDataNote } from '../../../src/components/offline-banner';
 import { BrandLogo, SecondaryButton, TrustStrip } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
@@ -26,13 +27,7 @@ import {
   type BannerRoute,
   type PublicBanner,
 } from '../../../src/lib/discovery';
-import {
-  countdownLabel,
-  earliestDealEnd,
-  KATHMANDU_PIN,
-  liveFlashDeals,
-  type SearchSuggestions,
-} from '../../../src/lib/redesign';
+import { KATHMANDU_PIN, liveFlashDeals, type SearchSuggestions } from '../../../src/lib/redesign';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
 
@@ -45,8 +40,8 @@ import { useResource } from '../../../src/lib/use-resource';
  * section; pull-to-refresh refetches the feed.
  */
 export default function CustomerHomeScreen() {
-  const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
-  const { location } = useCustomer();
+  const { t, locale, existingAccountNotice, clearExistingAccountNotice } = useApp();
+  const { location, cartTotal, unreadCount } = useCustomer();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
@@ -128,8 +123,6 @@ export default function CustomerHomeScreen() {
 
   const data = feed.state.status === 'ready' ? feed.state.data : null;
   const deals = data === null ? [] : liveFlashDeals(data.flashDeals, nowMs);
-  const dealEnd = earliestDealEnd(deals, nowMs);
-  const countdown = dealEnd === null ? null : countdownLabel(dealEnd, nowMs);
   const banners: PublicBanner[] =
     data?.banners
       .filter((banner) => banner.placement === 'home_top')
@@ -160,32 +153,59 @@ export default function CustomerHomeScreen() {
         />
       }
     >
-      <View style={[styles.headerCard, { paddingTop: 18 + insets.top }]}>
+      <View style={[styles.headerCard, { paddingTop: 14 + insets.top }]}>
         <View style={styles.brandRow}>
-          <BrandLogo size={42} />
-          <View style={styles.brandText}>
-            <Text style={styles.brandName} accessibilityRole="header">
-              {t('common.appName')}
-            </Text>
-            <Text style={styles.brandTagline}>{t('mobile.tagline')}</Text>
+          <BrandLogo size={36} />
+          <Text style={styles.brandName} accessibilityRole="header">
+            {t('common.appName')}
+          </Text>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('web.nav.notifications')}
+              onPress={() => router.push('/(customer)/notifications' as Href)}
+              style={styles.headerIconButton}
+            >
+              <BellIcon color={theme.onPrimary} size={25} />
+              {unreadCount !== null && unreadCount > 0 ? (
+                <View style={styles.headerBadge}>
+                  <Text style={styles.headerBadgeText}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('web.nav.cart')}
+              onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
+              style={styles.headerIconButton}
+            >
+              <CartIcon color={theme.onPrimary} size={25} />
+              {cartTotal > 0 ? (
+                <View style={styles.headerBadge}>
+                  <Text style={styles.headerBadgeText}>{cartTotal}</Text>
+                </View>
+              ) : null}
+            </Pressable>
           </View>
         </View>
-        {user !== null ? (
-          <Text style={styles.greeting}>{t('web.account.welcome', { name: user.fullName })}</Text>
-        ) : null}
         <LocationBar onDark onPress={() => router.push('/(customer)/location' as Href)} />
-        <TextInput
-          accessibilityLabel={t('web.catalog.searchLabel')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          onChangeText={setQuery}
-          onSubmitEditing={submitSearch}
-          placeholder={t('mobile.feedSearchPlaceholder')}
-          placeholderTextColor={theme.muted}
-          returnKeyType="search"
-          style={styles.searchInput}
-          value={query}
-        />
+        <View style={styles.searchRow}>
+          <SearchIcon color={theme.muted} size={21} />
+          <TextInput
+            accessibilityLabel={t('web.catalog.searchLabel')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={setQuery}
+            onSubmitEditing={submitSearch}
+            placeholder={t('mobile.feedSearchPlaceholder')}
+            placeholderTextColor={theme.muted}
+            returnKeyType="search"
+            style={styles.searchInput}
+            value={query}
+          />
+        </View>
         {suggestions !== null && suggestions.suggestions.length > 0 ? (
           <View style={styles.suggestions}>
             <Text style={styles.suggestionsTitle}>{t('mobile.searchSuggestions')}</Text>
@@ -214,21 +234,30 @@ export default function CustomerHomeScreen() {
       </View>
 
       <View style={styles.heroCard}>
-        <View style={styles.heroBadge}>
-          <Text style={styles.heroBadgeText}>{t('web.home.heroBadge')}</Text>
+        <View style={styles.heroCopy}>
+          <View style={styles.heroBadge}>
+            <Text style={styles.heroBadgeText}>{t('web.home.heroBadge')}</Text>
+          </View>
+          <Text style={styles.hero} accessibilityRole="header">
+            {t('web.home.heroTitle')}
+          </Text>
+          <Text style={styles.heroSub}>{t('web.home.heroBody')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('web.home.shopNow')}
+            onPress={() => router.push('/(customer)/catalog?flash=1' as Href)}
+            style={({ pressed }) => [styles.heroCta, pressed && styles.tilePressed]}
+          >
+            <Text style={styles.heroCtaText}>{t('web.home.shopNow') + ' →'}</Text>
+          </Pressable>
         </View>
-        <Text style={styles.hero} accessibilityRole="header">
-          {t('web.home.heroHeadline')}
-        </Text>
-        <Text style={styles.heroSub}>{t('web.home.heroBody')}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('web.home.shopFreshDeals')}
-          onPress={() => router.push('/(customer)/catalog?flash=1' as Href)}
-          style={({ pressed }) => [styles.heroCta, pressed && styles.tilePressed]}
-        >
-          <Text style={styles.heroCtaText}>{t('web.home.shopFreshDeals')}</Text>
-        </Pressable>
+        <Image
+          source={produceHero}
+          accessibilityRole="image"
+          accessibilityLabel={t('web.home.heroBody')}
+          resizeMode="cover"
+          style={styles.heroPhoto}
+        />
       </View>
 
       {existingAccountNotice ? (
@@ -253,23 +282,6 @@ export default function CustomerHomeScreen() {
 
       {data !== null ? (
         <>
-          {banners.length > 0 ? (
-            <BannerCarousel banners={banners} onRoute={openBannerRoute} />
-          ) : null}
-
-          <SectionTitle
-            title={t('web.home.shopByCategory')}
-            action={
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('web.nav.allCategories')}
-                onPress={() => router.push('/(customer)/categories' as Href)}
-                style={styles.seeAll}
-              >
-                <Text style={styles.seeAllText}>{t('web.home.seeAll')}</Text>
-              </Pressable>
-            }
-          />
           {data.categories.length === 0 ? (
             <EmptyState title={t('web.home.categoriesEmpty')} />
           ) : (
@@ -310,9 +322,6 @@ export default function CustomerHomeScreen() {
                 <Text style={styles.flashTitle} accessibilityRole="header">
                   {t('web.home.flashDealsTitle')}
                 </Text>
-                {countdown !== null ? (
-                  <Badge label={t('mobile.flashEndsIn', { time: countdown })} tone="orange" />
-                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('web.home.shopAllDeals')}
@@ -337,6 +346,10 @@ export default function CustomerHomeScreen() {
                 ))}
               </ScrollView>
             </>
+          ) : null}
+
+          {banners.length > 0 ? (
+            <BannerCarousel banners={banners} onRoute={openBannerRoute} />
           ) : null}
 
           <SectionTitle
@@ -372,25 +385,23 @@ export default function CustomerHomeScreen() {
                 >
                   <RemoteImage url={store.logoUrl} fallbackText={name} style={styles.storeLogo} />
                   <View style={styles.storeBody}>
-                    <View style={styles.storeTitleRow}>
-                      <Text style={styles.storeName} numberOfLines={2}>
-                        {name}
-                      </Text>
-                      <Badge
-                        label={store.isOpen ? t('mobile.openStore') : t('mobile.closedStore')}
-                        tone={store.isOpen ? 'green' : 'muted'}
-                      />
-                    </View>
-                    <Text style={styles.storeMeta} numberOfLines={2}>
-                      {t('mobile.ratingOnly', { rating: Number(store.ratingAvg).toFixed(1) })}
-                      {showDistance(store.distanceM, location !== null)
-                        ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(store.distanceM as number, locale, t) })}`
-                        : ''}
+                    <Text style={styles.storeName} numberOfLines={1}>
+                      {name}
                     </Text>
-                    <Text style={styles.storeMeta} numberOfLines={2}>
+                    <Text style={styles.storeMeta} numberOfLines={1}>
                       {locale === 'ne' && store.addressTextNe !== null
                         ? store.addressTextNe
                         : store.addressText}
+                      {showDistance(store.distanceM, location !== null)
+                        ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(store.distanceM as number, locale, t) })}`
+                        : ''}
+                      {store.ratingCount > 0
+                        ? ' · ' +
+                          t('mobile.ratingOnly', { rating: Number(store.ratingAvg).toFixed(1) })
+                        : ''}
+                    </Text>
+                    <Text style={styles.storeMeta} numberOfLines={1}>
+                      {store.isOpen ? t('web.stores.openNow') : t('web.stores.closedNow')}
                     </Text>
                   </View>
                 </Pressable>
@@ -427,64 +438,63 @@ export default function CustomerHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream },
+  screen: { flex: 1, backgroundColor: theme.page },
   body: {
     padding: 16,
-    gap: 16,
+    gap: 18,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
   headerCard: {
-    backgroundColor: theme.primary,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    backgroundColor: theme.deep,
     marginHorizontal: -16,
     marginTop: -16,
     paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 18,
-    gap: 12,
-  },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandText: { flex: 1, gap: 1 },
-  brandName: { fontSize: 21, fontWeight: '800', color: theme.onPrimary },
-  brandTagline: { fontSize: 13, color: theme.onPrimary },
-  greeting: { fontSize: 15, fontWeight: '600', color: theme.onPrimary },
-  heroCard: {
-    backgroundColor: theme.deep,
-    borderRadius: 20,
-    padding: 20,
+    paddingTop: 14,
+    paddingBottom: 16,
     gap: 10,
-    alignItems: 'flex-start',
   },
-  heroBadge: {
-    backgroundColor: theme.orangeSoft,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  heroBadgeText: { color: theme.orangeText, fontSize: 13, fontWeight: '800' },
-  hero: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: theme.onPrimary },
-  heroSub: { fontSize: 15, lineHeight: 21, color: theme.onPrimary },
-  heroCta: {
-    minHeight: TOUCH_TARGET,
-    backgroundColor: theme.card,
-    borderRadius: 999,
-    paddingHorizontal: 20,
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandName: { flex: 1, fontSize: 22, fontWeight: '800', color: theme.onPrimary },
+  headerActions: { flexDirection: 'row', gap: 4 },
+  headerIconButton: {
+    width: TOUCH_TARGET,
+    height: TOUCH_TARGET,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  heroCtaText: { color: theme.primary, fontSize: 15, fontWeight: '800' },
-  searchInput: {
-    minHeight: TOUCH_TARGET + 4,
-    borderRadius: 13,
-    backgroundColor: theme.card,
-    color: theme.ink,
-    fontSize: 16,
-    paddingHorizontal: 16,
+  headerBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: theme.orangeSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
   },
-  suggestions: { backgroundColor: theme.card, borderRadius: 13, padding: 8, gap: 2 },
+  headerBadgeText: { fontSize: 12, fontWeight: '800', color: theme.orangeText },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 50,
+    borderRadius: 11,
+    backgroundColor: theme.card,
+    paddingHorizontal: 14,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 50,
+    color: theme.ink,
+    fontSize: 15.5,
+    paddingHorizontal: 0,
+  },
+  suggestions: { backgroundColor: theme.card, borderRadius: 11, padding: 8, gap: 2 },
   suggestionsTitle: {
     fontSize: 12.5,
     fontWeight: '700',
@@ -500,6 +510,40 @@ const styles = StyleSheet.create({
   },
   suggestionText: { fontSize: 15, fontWeight: '600', color: theme.ink },
   suggestionMeta: { fontSize: 12.5, color: theme.muted },
+  heroCard: {
+    backgroundColor: theme.deep,
+    borderRadius: 14,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    minHeight: 202,
+  },
+  heroCopy: {
+    width: '62%',
+    padding: 18,
+    gap: 9,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  heroPhoto: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '48%', height: '100%' },
+  heroBadge: {
+    backgroundColor: theme.primary,
+    borderRadius: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  heroBadgeText: { color: theme.onPrimary, fontSize: 12.5, fontWeight: '700' },
+  hero: { fontSize: 23, lineHeight: 29, fontWeight: '800', color: theme.onPrimary },
+  heroSub: { fontSize: 13.5, lineHeight: 19, color: '#DCE9DC' },
+  heroCta: {
+    minHeight: 44,
+    backgroundColor: theme.card,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  heroCtaText: { color: theme.deep, fontSize: 15, fontWeight: '700' },
   noticeCard: {
     backgroundColor: theme.card,
     borderColor: theme.fresh,
@@ -509,51 +553,52 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   noticeText: { fontSize: 15, lineHeight: 21, color: theme.ink },
-  seeAll: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 8 },
-  seeAllText: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  seeAll: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 4 },
+  seeAllText: { fontSize: 15, fontWeight: '600', color: theme.freshText },
   categoryRow: { gap: 10, paddingRight: 4 },
   categoryTile: {
-    width: 96,
-    minHeight: 112,
+    width: 88,
     backgroundColor: theme.card,
-    borderColor: theme.border,
+    borderColor: theme.hairline,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 10,
-    gap: 8,
+    borderRadius: 13,
+    padding: 7,
+    gap: 7,
     alignItems: 'center',
   },
   tilePressed: { opacity: 0.85 },
-  categoryImage: { width: 52, height: 52, borderRadius: 26 },
-  categoryName: { fontSize: 14, fontWeight: '600', color: theme.ink, textAlign: 'center' },
+  categoryImage: { width: '100%', height: 72, borderRadius: 9 },
+  categoryName: {
+    fontSize: 13.5,
+    lineHeight: 17,
+    fontWeight: '700',
+    color: theme.ink,
+    textAlign: 'center',
+    minHeight: 34,
+  },
   flashHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
     gap: 10,
+    marginBottom: -8,
   },
   flashTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: theme.ink },
-  flashRow: { gap: 12, paddingRight: 4 },
+  flashRow: { gap: 11, paddingRight: 4 },
   storeCard: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 13,
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
+    borderColor: theme.hairline,
+    borderRadius: 14,
     padding: 14,
     alignItems: 'center',
+    marginTop: -8,
   },
-  storeLogo: { width: 56, height: 56, borderRadius: 14 },
-  storeBody: { flex: 1, gap: 3 },
-  storeTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  storeName: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.ink },
-  storeMeta: { fontSize: 13, color: theme.muted },
-  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  storeLogo: { width: 64, height: 64, borderRadius: 10 },
+  storeBody: { flex: 1, gap: 2 },
+  storeName: { fontSize: 16, fontWeight: '700', color: theme.ink },
+  storeMeta: { fontSize: 13.5, lineHeight: 19, color: theme.muted },
+  productGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 11 },
   productCell: { flexBasis: '47%', flexGrow: 1, maxWidth: 320 },
 });

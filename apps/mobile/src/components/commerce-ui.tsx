@@ -1,4 +1,4 @@
-import { PackageTimeline, Price, Skeleton } from '@etarkari/ui/native';
+import { PackageTimeline, Skeleton } from '@etarkari/ui/native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './text';
@@ -87,7 +87,7 @@ function CompactAddButton({
       {busy ? (
         <ActivityIndicator color={theme.onPrimary} />
       ) : (
-        <Text style={styles.addButtonText}>{t('common.add')}</Text>
+        <Text style={styles.addButtonText}>+</Text>
       )}
     </Pressable>
   );
@@ -107,7 +107,6 @@ export function FeedProductCard({
   const { t, locale } = useApp();
   const { add, addingId } = useAddToCart(onNotice);
   const name = localizedName(product.nameEn, product.nameNe, locale);
-  const otherName = locale === 'ne' ? product.nameEn : product.nameNe;
   const storeName = localizedName(product.storeNameEn, product.storeNameNe, locale);
   return (
     <View style={styles.card}>
@@ -115,6 +114,7 @@ export function FeedProductCard({
         accessibilityRole="button"
         accessibilityLabel={t('web.account.favorites.viewProductNamed', { name })}
         onPress={onPress}
+        style={styles.cardPressable}
       >
         <RemoteImage
           url={product.imageUrl}
@@ -123,22 +123,24 @@ export function FeedProductCard({
           style={styles.cardImage}
         />
         <View style={styles.cardBody}>
-          <Text style={styles.cardName} numberOfLines={2}>
+          <Text style={styles.cardName} numberOfLines={1}>
             {name}
           </Text>
           <Text style={styles.cardMeta} numberOfLines={1}>
-            {otherName} · {localizedName(product.variantNameEn, product.variantNameNe, locale)}
+            {localizedName(product.variantNameEn, product.variantNameNe, locale)}
           </Text>
-          <Text style={styles.cardMeta} numberOfLines={1}>
+        </View>
+      </Pressable>
+      <View style={styles.cardFooter}>
+        <View style={styles.cardPriceBlock}>
+          <Text style={styles.cardPrice}>{formatCardMoney(product.price, locale)}</Text>
+          <Text style={styles.cardStore} numberOfLines={1}>
             {t('mobile.soldByShort', { store: storeName })}
             {showDistance(product.distanceM, hasLocation)
               ? ` · ${t('mobile.distanceAway', { distance: formatDistanceValue(product.distanceM as number, locale, t) })}`
               : ''}
           </Text>
-          <Price amount={formatCardMoney(product.price, locale)} size="small" />
         </View>
-      </Pressable>
-      <View style={styles.cardFooter}>
         <CompactAddButton
           name={name}
           onPress={() => void add({ storeId: product.storeId, variantId: product.variantId, name })}
@@ -168,6 +170,7 @@ export function FlashDealCard({
         accessibilityRole="button"
         accessibilityLabel={t('web.account.favorites.viewProductNamed', { name })}
         onPress={onPress}
+        style={styles.cardPressable}
       >
         <RemoteImage
           url={deal.imageUrl}
@@ -176,28 +179,27 @@ export function FlashDealCard({
           style={styles.cardImage}
         />
         <View style={styles.cardBody}>
-          <Badge label={t('web.home.discountBadge', { pct: deal.discountPct })} tone="orange" />
-          <Text style={styles.cardName} numberOfLines={2}>
+          <Text style={styles.cardName} numberOfLines={1}>
             {name}
           </Text>
           <Text style={styles.cardMeta} numberOfLines={1}>
-            {localizedName(deal.variantNameEn, deal.variantNameNe, locale)} · {storeName}
+            {localizedName(deal.variantNameEn, deal.variantNameNe, locale)}
           </Text>
-          <Price
-            amount={formatCardMoney(deal.dealPrice, locale)}
-            compareAt={formatCardMoney(deal.originalPrice, locale)}
-            size="small"
-          />
-          {deal.stockRemaining !== null ? (
-            <Text style={styles.stockLeft}>
-              {deal.stockRemaining <= 0
-                ? t('web.home.soldOut')
-                : t('web.home.stockLeft', { count: deal.stockRemaining })}
-            </Text>
+          {deal.stockRemaining !== null && deal.stockRemaining <= 0 ? (
+            <Text style={styles.stockLeft}>{t('web.home.soldOut')}</Text>
           ) : null}
         </View>
       </Pressable>
       <View style={styles.cardFooter}>
+        <View style={styles.cardPriceBlock}>
+          <View style={styles.cardPriceRow}>
+            <Text style={styles.cardPrice}>{formatCardMoney(deal.dealPrice, locale)}</Text>
+            <Text style={styles.cardCompare}>{formatCardMoney(deal.originalPrice, locale)}</Text>
+          </View>
+          <Text style={styles.cardStore} numberOfLines={1}>
+            {storeName}
+          </Text>
+        </View>
         <CompactAddButton
           name={name}
           onPress={() => void add({ storeId: deal.storeId, variantId: deal.variantId, name })}
@@ -302,29 +304,46 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
+    borderColor: theme.hairline,
+    borderRadius: 14,
     overflow: 'hidden',
   },
-  flashCard: { width: 168, flex: 0 },
-  cardImage: { width: '100%', height: 118 },
-  cardBody: { padding: 12, gap: 4, alignItems: 'flex-start' },
-  cardName: { fontSize: 15, fontWeight: '700', color: theme.ink, minHeight: 36 },
-  cardMeta: { fontSize: 12.5, color: theme.muted },
+  flashCard: { width: 152, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  cardPressable: { width: '100%' },
+  cardImage: { width: '100%', height: 108 },
+  cardBody: { padding: 11, paddingBottom: 4, gap: 2, alignSelf: 'stretch' },
+  cardName: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: theme.ink },
+  cardMeta: { fontSize: 13, lineHeight: 18, color: theme.muted },
+  cardStore: { fontSize: 12.5, lineHeight: 17, color: theme.muted },
+  cardPriceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' },
+  cardPrice: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: theme.ink },
+  cardCompare: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.muted,
+    textDecorationLine: 'line-through',
+  },
   stockLeft: { fontSize: 12.5, fontWeight: '700', color: theme.orangeText },
-  cardFooter: { padding: 12, paddingTop: 0, alignItems: 'flex-end' },
+  cardFooter: {
+    padding: 11,
+    paddingTop: 2,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardPriceBlock: { flex: 1, gap: 1 },
   addButton: {
-    minHeight: TOUCH_TARGET,
-    minWidth: 84,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
   },
   addButtonPressed: { backgroundColor: theme.deep },
   addButtonDisabled: { opacity: 0.5 },
-  addButtonText: { color: theme.onPrimary, fontSize: 15, fontWeight: '800' },
+  addButtonText: { color: theme.onPrimary, fontSize: 24, lineHeight: 28, fontWeight: '600' },
   skeletonWrap: { gap: 12 },
   skeletonRow: { flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
   freeWrap: { gap: 8 },
@@ -335,7 +354,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 16,
+    borderRadius: 14,
     padding: 16,
     gap: 12,
   },

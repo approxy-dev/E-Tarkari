@@ -534,3 +534,334 @@ export function RatingStars({
     </View>
   );
 }
+
+/** Bell for the home header (2026-12-23 sheet). */
+export function BellIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 6,
+            top: 3,
+            width: 12,
+            height: 14,
+            borderTopLeftRadius: 7,
+            borderTopRightRadius: 7,
+            borderWidth: 2.2,
+            borderBottomWidth: 0,
+            borderColor: color,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 4, top: 16, width: 16, height: 2.4, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 10, top: 20, width: 4, height: 3, backgroundColor: color, borderRadius: 2 },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Magnifier for the home search field. */
+export function SearchIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 3,
+            top: 3,
+            width: 14,
+            height: 14,
+            borderRadius: 7,
+            borderWidth: 2.4,
+            borderColor: color,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 15,
+            top: 16,
+            width: 7,
+            height: 2.6,
+            backgroundColor: color,
+            borderRadius: 1,
+            transform: [{ rotate: '45deg' }],
+          },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Location pin for the delivering-to line. */
+export function PinIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 5,
+            top: 2,
+            width: 14,
+            height: 14,
+            borderTopLeftRadius: 7,
+            borderTopRightRadius: 7,
+            borderBottomRightRadius: 7,
+            borderWidth: 2.2,
+            borderColor: color,
+            transform: [{ rotate: '-45deg' }],
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 10, top: 7, width: 4, height: 4, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Share nodes for the product header. */
+export function ShareIcon({ color, size = 24 }: IconProps) {
+  const dot = (left: number, top: number) => (
+    <View
+      key={`${left}-${top}`}
+      style={[
+        abs.a,
+        {
+          left,
+          top,
+          width: 6,
+          height: 6,
+          borderRadius: 3,
+          borderWidth: 2,
+          borderColor: color,
+        },
+      ]}
+    />
+  );
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 8,
+            top: 6,
+            width: 9,
+            height: 2.2,
+            backgroundColor: color,
+            transform: [{ rotate: '-32deg' }],
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 8,
+            top: 15,
+            width: 9,
+            height: 2.2,
+            backgroundColor: color,
+            transform: [{ rotate: '32deg' }],
+          },
+        ]}
+      />
+      {dot(3, 9)}
+      {dot(15, 2)}
+      {dot(15, 16)}
+    </Box>
+  );
+}
+
+export function ChevronDownIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 6,
+            top: 7,
+            width: 12,
+            height: 12,
+            borderRightWidth: 2.6,
+            borderBottomWidth: 2.6,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }],
+          },
+        ]}
+      />
+    </Box>
+  );
+}
+
+export function BackIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          { left: 4, top: 11, width: 16, height: 2.6, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 5,
+            top: 6,
+            width: 10,
+            height: 10,
+            borderLeftWidth: 2.6,
+            borderBottomWidth: 2.6,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }],
+          },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Delivery truck for fulfilment rows. */
+export function TruckIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 2,
+            top: 6,
+            width: 12,
+            height: 10,
+            borderWidth: 2.2,
+            borderColor: color,
+            borderRadius: 1,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 14,
+            top: 10,
+            width: 7,
+            height: 6,
+            borderWidth: 2.2,
+            borderColor: color,
+            borderRadius: 1,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 5, top: 17, width: 4, height: 4, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 15, top: 17, width: 4, height: 4, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Shield for the replacement guarantee row. */
+export function ShieldIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 5,
+            top: 2,
+            width: 14,
+            height: 17,
+            borderWidth: 2.2,
+            borderColor: color,
+            borderTopLeftRadius: 3,
+            borderTopRightRadius: 3,
+            borderBottomLeftRadius: 8,
+            borderBottomRightRadius: 8,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 9,
+            top: 7,
+            width: 6,
+            height: 9,
+            borderRightWidth: 2.4,
+            borderBottomWidth: 2.4,
+            borderColor: color,
+            transform: [{ rotate: '42deg' }],
+          },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Banknote for the COD row. */
+export function CashIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 2,
+            top: 6,
+            width: 20,
+            height: 12,
+            borderWidth: 2.2,
+            borderColor: color,
+            borderRadius: 2,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 9,
+            top: 9,
+            width: 6,
+            height: 6,
+            borderRadius: 3,
+            borderWidth: 2,
+            borderColor: color,
+          },
+        ]}
+      />
+    </Box>
+  );
+}
