@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { reportClientError } from '../lib/error-reporting';
+import { fontVariables } from '../lib/fonts';
 import { translatorFor } from '../lib/i18n';
 import './globals.css';
 
@@ -26,7 +27,7 @@ export default function GlobalError({
     reportClientError(error, 'admin-global-error');
   }, [error]);
   return (
-    <html lang="en">
+    <html lang="en" className={fontVariables}>
       <body className="bg-surface-muted text-ink">
         <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center px-4 py-8">
           <section

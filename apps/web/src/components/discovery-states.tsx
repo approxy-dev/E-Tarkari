@@ -26,7 +26,7 @@ export function SectionError({
       role="alert"
       className="rounded-2xl border border-line bg-surface p-6 text-center shadow-card"
     >
-      <p className="text-lg font-extrabold text-ink">{title}</p>
+      <p className="text-lg font-bold text-ink">{title}</p>
       <p className="mt-1 text-sm text-ink-muted">{error.message}</p>
       {error.requestId !== null ? (
         <p className="mt-1 text-xs text-ink-muted">
@@ -55,7 +55,7 @@ export function EmptyState({
 }) {
   return (
     <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
-      <p className="text-lg font-extrabold text-ink">{title}</p>
+      <p className="text-lg font-bold text-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{description}</p>
       {children}
     </div>

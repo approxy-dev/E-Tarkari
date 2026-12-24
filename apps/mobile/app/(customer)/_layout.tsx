@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
+import { Text } from '../../src/components/text';
 import { CheckoutDraftBanner, OfflineBanner } from '../../src/components/offline-banner';
 import { useApp } from '../../src/lib/app-provider';
 import { CustomerProvider } from '../../src/lib/customer-provider';
@@ -22,10 +23,17 @@ export default function CustomerLayout() {
         <CheckoutDraftBanner />
         <Stack
           screenOptions={{
-            headerStyle: { backgroundColor: theme.primary },
-            headerTintColor: theme.onPrimary,
-            headerTitleStyle: { fontWeight: '600' },
-            contentStyle: { backgroundColor: theme.cream },
+            headerStyle: { backgroundColor: theme.card },
+            headerTintColor: theme.deep,
+            headerTitleAlign: 'center',
+            headerTitleStyle: {
+              fontFamily: theme.fontSans,
+              fontSize: 17,
+              fontWeight: '700',
+              color: theme.ink,
+            },
+            headerShadowVisible: true,
+            contentStyle: { backgroundColor: theme.page },
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -38,7 +46,17 @@ export default function CustomerLayout() {
             name="location"
             options={{ title: t('web.location.pickerTitle'), presentation: 'modal' }}
           />
-          <Stack.Screen name="checkout" options={{ title: t('web.checkout.title') }} />
+          <Stack.Screen
+            name="checkout"
+            options={{
+              title: t('web.checkout.title'),
+              headerRight: () => (
+                <Text style={{ fontSize: 14, color: theme.muted }}>
+                  {'3 ' + t('common.of') + ' 3'}
+                </Text>
+              ),
+            }}
+          />
           <Stack.Screen
             name="confirmation/[orderId]"
             options={{ title: t('web.checkout.confirmationTitle') }}

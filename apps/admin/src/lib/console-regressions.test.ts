@@ -34,10 +34,10 @@ describe('console image URLs', () => {
 describe('queues page heading', () => {
   it('the page variant does not repeat the shell title/subtitle', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'admin-queues.tsx'), 'utf8');
-    // AdminQueuesPage renders AdminPageHeader (H1 + subtitle); the
-    // cards component must only head itself on the dashboard.
-    expect(source).not.toContain('console.admin.queues.title');
-    expect(source).toContain("heading === 'dashboard'");
+    // Exact-design sheet: AdminQueuesPage renders SheetHeader once;
+    // the cards component must only head itself on the dashboard.
+    expect(source).toContain('<SheetHeader');
+    expect(source).toContain("heading === 'page'");
   });
 });
 
@@ -52,10 +52,9 @@ describe('catalog form headings', () => {
 describe('responsive overflow regressions (2026-12-15 audit)', () => {
   it('store picker select can shrink below its longest option at 320px', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'console-shell.tsx'), 'utf8');
-    // Phase D shell: the picker label shrinks and the select is
-    // capped on small screens instead of forcing page overflow.
-    expect(source).toContain('flex min-w-0 items-center gap-2 text-sm');
-    expect(source).toMatch(/<select[\s\S]*?className="[^"]*w-full min-w-0 max-w-44[^"]*sm:w-auto/);
+    // Exact-design sheet: the store picker lives in the sidebar and
+    // the select can shrink below its longest option.
+    expect(source).toMatch(/<select[\s\S]*?className="[^"]*w-full min-w-0[^"]*"/);
   });
 
   it('store-form image row wraps instead of clipping the remove button', () => {
@@ -73,7 +72,9 @@ describe('responsive overflow regressions (2026-12-15 audit)', () => {
 describe('tap targets (2026-12-15 audit)', () => {
   it('shared secondary button is at least 40px tall', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'auth-shell.tsx'), 'utf8');
-    expect(source).toMatch(/secondaryButtonClassName =\s*\n?\s*'inline-flex min-h-11/);
+    expect(source).toMatch(/secondaryButtonClassName =\s*\n?\s*'inline-flex min-h-10/);
+    const css = readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8');
+    expect(css).toMatch(/\.sheet-btn \{[\s\S]*?min-h-10/);
   });
 
   it('catalog row actions are at least 40px tall', () => {
@@ -88,8 +89,8 @@ describe('compact small-screen console header (2026-12-15 audit)', () => {
   it('store picker takes its own row below sm with an aria-label', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'console-shell.tsx'), 'utf8');
     expect(source).toContain("aria-label={t('console.shell.storePicker')}");
-    // Phase D: logo mark sits in a white tile in the green sidebar/drawer.
-    expect(source).toContain('rounded-xl bg-white p-1');
-    expect(source).toContain('bg-brand-900');
+    // Exact-design sheet: logo mark tile in the dark-green sidebar.
+    expect(source).toContain('/brand/logo-mark.png');
+    expect(source).toContain('#0a4a26');
   });
 });

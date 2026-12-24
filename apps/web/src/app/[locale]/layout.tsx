@@ -5,6 +5,7 @@ import { Footer } from '../../components/footer';
 import { Header } from '../../components/header';
 import { Providers } from '../../components/providers';
 import { BottomNav } from '../../components/site-nav';
+import { fontVariables } from '../../lib/fonts';
 import { LOCALES, parseLocale, translatorFor } from '../../lib/i18n';
 import { pageMetadata } from '../../lib/seo';
 import '../globals.css';
@@ -61,7 +62,7 @@ export default async function LocaleLayout({
   const t = translatorFor(locale);
 
   return (
-    <html lang={locale}>
+    <html lang={locale} className={fontVariables}>
       <body className="flex min-h-screen flex-col bg-surface-muted text-ink">
         <Providers locale={locale}>
           <a

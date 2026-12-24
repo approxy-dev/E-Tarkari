@@ -48,10 +48,8 @@ export function LanguageSwitcher() {
             aria-current={active ? 'true' : undefined}
             aria-label={t(`web.languageNames.${target}`)}
             onClick={() => remember(target)}
-            className={`inline-flex min-h-11 items-center rounded-md px-1.5 py-1 font-medium sm:px-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
-              active
-                ? 'bg-brand-50 text-brand-800'
-                : 'text-ink-muted hover:bg-brand-50 hover:text-brand-800'
+            className={`inline-flex min-h-11 items-center px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              active ? 'font-bold text-ink' : 'font-medium text-ink-muted hover:text-brand-800'
             }`}
           >
             <span aria-hidden="true" className="sm:hidden">

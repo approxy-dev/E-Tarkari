@@ -1,10 +1,10 @@
 import { useRouter, type Href } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
 import { RiderActiveDelivery } from '../../../src/components/rider-ops-ui';
 import { RiderPackagesPanel } from '../../../src/components/rider-packages-ui';
 import { RiderStatusCard } from '../../../src/components/rider-ui';
-import { SecondaryButton } from '../../../src/components/ui';
+import { RiderScreenHeader, SecondaryButton } from '../../../src/components/ui';
 import { useApp } from '../../../src/lib/app-provider';
 import { renderApiError } from '../../../src/lib/errors';
 import { riderGate } from '../../../src/lib/rider';
@@ -34,22 +34,11 @@ export default function RiderPackagesScreen() {
         />
       }
     >
-      <View style={styles.headerCard}>
-        <Text style={styles.title} accessibilityRole="header">
-          {t('mobile.riderPackagesTab')}
-        </Text>
-        {profile !== null ? (
-          <View style={styles.onlinePill}>
-            <Text style={styles.onlinePillText}>
-              {profile.status === 'busy'
-                ? t('mobile.riderBusyDelivery')
-                : profile.status === 'online'
-                  ? t('rider.online')
-                  : t('rider.offline')}
-            </Text>
-          </View>
-        ) : null}
-      </View>
+      <RiderScreenHeader
+        title={t('mobile.riderPackagesDeliveryTitle')}
+        subtitle={profile?.addressText ?? t('mobile.riderTagline')}
+        status={profile?.status}
+      />
       {profileState.status === 'loading' ? <LoadingState /> : null}
       {profileState.status === 'error' ? (
         <ErrorState
@@ -91,30 +80,5 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
-  },
-  headerCard: {
-    backgroundColor: theme.deep,
-    borderRadius: 20,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    flexWrap: 'wrap',
-  },
-  title: { fontSize: 22, fontWeight: '800', color: theme.onPrimary },
-  onlinePill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: theme.lime,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  onlinePillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: theme.lime,
   },
 });

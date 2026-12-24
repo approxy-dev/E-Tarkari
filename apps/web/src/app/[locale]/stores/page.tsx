@@ -52,8 +52,8 @@ export default async function StoresPage({
   ]);
 
   return (
-    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+    <div className="mx-auto max-w-[1240px] px-3 py-6 sm:px-4 sm:py-8">
+      <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
         {t('web.stores.nearYouTitle')}
         <span className="ml-2 align-middle text-base font-medium text-ink-muted">
           {t('web.stores.valleySubtitle')}
@@ -74,7 +74,7 @@ export default async function StoresPage({
       </div>
       <section className="mt-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-brand-deep p-6 text-white shadow-card sm:p-8">
         <div className="min-w-0">
-          <h2 className="text-[22px] font-extrabold tracking-tight text-white">
+          <h2 className="text-[22px] font-bold tracking-tight text-white">
             {t('web.stores.ownStoreTitle')}
           </h2>
           <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-brand-50">

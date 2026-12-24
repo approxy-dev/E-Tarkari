@@ -29,7 +29,7 @@ export function LanguageSwitcher() {
   return (
     <nav
       aria-label={t('console.a11y.languageSwitcher')}
-      className="flex items-center gap-0.5 rounded-full border border-line bg-white p-0.5 text-sm"
+      className="flex items-center gap-0.5 rounded-[10px] bg-[#eceee8] p-1 text-sm"
     >
       {LOCALES.map((target) => {
         const active = target === locale;
@@ -41,16 +41,24 @@ export function LanguageSwitcher() {
             aria-pressed={active}
             aria-label={t(`web.languageNames.${target}`)}
             onClick={() => choose(target)}
-            className={`inline-flex min-h-10 items-center rounded-full px-2 py-1 font-bold sm:px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
-              active ? 'bg-brand-900 text-white' : 'text-ink-muted hover:bg-brand-50'
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              active ? 'bg-white text-ink shadow-card' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            <span aria-hidden="true" className="sm:hidden">
-              {target === 'en' ? 'EN' : 'ने'}
-            </span>
-            <span aria-hidden="true" className="hidden sm:inline">
-              {t(`web.languageNames.${target}`)}
-            </span>
+            {target === 'en' ? (
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" />
+              </svg>
+            ) : null}
+            <span aria-hidden="true">{target === 'en' ? 'EN' : 'नेपाली'}</span>
           </button>
         );
       })}

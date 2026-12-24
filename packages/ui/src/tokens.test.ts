@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { colors, radius, spacing, tapTarget } from './tokens';
+import {
+  colors,
+  fontDisplay,
+  fontFamily,
+  nativeFontDisplay,
+  nativeFontFamily,
+  radius,
+  spacing,
+  tapTarget,
+} from './tokens';
 
 describe('brand tokens', () => {
   it('keeps Boss brand colors exact', () => {
@@ -32,6 +41,21 @@ describe('brand tokens', () => {
       expect(css, `--et-color-${kebab}`).toContain(`--et-color-${kebab}: ${value.toLowerCase()}`);
     }
     expect(css).toContain(`--et-tap-target: ${tapTarget}px`);
+  });
+
+  it('pins the Baloo 2 + Mukta pairing (EN + NE, OFL) across surfaces', () => {
+    expect(fontFamily).toContain("'Mukta'");
+    expect(fontDisplay).toContain("'Baloo 2'");
+    // Devanagari-capable fallback for glyphs neither face carries.
+    expect(fontFamily).toContain("'Noto Sans Devanagari'");
+    expect(fontDisplay).toContain("'Noto Sans Devanagari'");
+    expect(nativeFontFamily).toBe('Mukta');
+    expect(nativeFontDisplay).toBe('Baloo 2');
+    const css = readFileSync(new URL('../tokens.css', import.meta.url), 'utf8');
+    expect(css).toContain('--et-font-family:');
+    expect(css).toContain("'Mukta'");
+    expect(css).toContain('--et-font-display:');
+    expect(css).toContain("'Baloo 2'");
   });
 });
 

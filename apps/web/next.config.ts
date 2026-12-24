@@ -86,6 +86,16 @@ const nextConfig: NextConfig = {
           },
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          // Mirrors deploy/Caddyfile so the headers survive deployments
+          // that bypass Caddy (the Render pilot). Browsers ignore HSTS
+          // received over plain HTTP, so local dev is unaffected.
+          // includeSubDomains is deliberately not set, matching Caddy,
+          // until every subdomain is known to be HTTPS.
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(self)',
+          },
         ],
       },
     ];

@@ -32,7 +32,9 @@ describe('DbService pool error handling', () => {
     pool.emit('connect', client);
     // Without a client 'error' listener this emit throws (unhandled
     // 'error' event), which is how an abrupt DB loss killed the API.
-    expect(() => client.emit('error', new Error('Connection terminated unexpectedly'))).not.toThrow();
+    expect(() =>
+      client.emit('error', new Error('Connection terminated unexpectedly')),
+    ).not.toThrow();
     expect(() => pool.emit('error', new Error('idle client dropped'))).not.toThrow();
     return service.onApplicationShutdown();
   });

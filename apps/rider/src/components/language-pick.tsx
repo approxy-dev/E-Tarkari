@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { theme } from '../lib/theme';
 import { BrandHeader, PrimaryButton, Screen, SecondaryButton } from './ui';

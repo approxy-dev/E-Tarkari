@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { localizeDigits } from '@etarkari/shared/i18n';
-import { ProductCard } from '@etarkari/ui/web';
+import Image from 'next/image';
 import { apiBaseUrl, getApiClient } from '../lib/api';
 import { loginPath } from '../lib/auth';
 import { formatCardMoney, resolveImageUrl } from '../lib/discovery';
@@ -58,25 +58,67 @@ export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?
     }
   };
 
+  const stockLabel =
+    deal !== undefined && deal.stockRemaining !== null
+      ? deal.stockRemaining <= 0
+        ? t('web.home.soldOut')
+        : t('web.home.stockLeft', {
+            count: localizeDigits(String(deal.stockRemaining), locale === 'ne'),
+          })
+      : null;
+
   return (
-    <ProductCard
-      imageUrl={imageUrl}
-      imageAlt={t('web.product.imageAlt', { name })}
-      name={name}
-      secondaryLabel={`${otherName} · ${variantName} · ${storeName}`}
-      price={{
-        amount: formatCardMoney(price, locale),
-        compareAt: deal !== undefined ? formatCardMoney(deal.originalPrice, locale) : undefined,
-        discountLabel:
-          deal !== undefined
-            ? t('web.home.discountBadge', {
-                pct: localizeDigits(String(deal.discountPct), locale === 'ne'),
-              })
-            : undefined,
-      }}
-      addLabel={adding ? t('web.catalog.adding') : t('web.home.addToCart')}
-      onAdd={() => void add()}
-      onPress={() => router.push(localePath(locale, `/products/${product.productId}`))}
-    />
+    <article className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card transition hover:shadow-card-hover">
+      <button
+        type="button"
+        onClick={() => router.push(localePath(locale, `/products/${product.productId}`))}
+        aria-label={name}
+        className="relative block aspect-[5/4] w-full shrink-0 bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700"
+      >
+        <Image
+          src={imageUrl}
+          alt={t('web.product.imageAlt', { name })}
+          fill
+          sizes="(max-width: 640px) 50vw, 200px"
+          className="object-cover"
+        />
+      </button>
+      <div className="flex flex-1 flex-col p-3">
+        <h3 className="truncate text-[15px] font-semibold leading-snug text-ink">{name}</h3>
+        <p className="truncate text-[13px] leading-snug text-ink-muted">
+          {variantName}
+          {otherName !== name ? ` · ${otherName}` : ''}
+        </p>
+        <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
+          <span className="text-[15px] font-bold tabular-nums text-ink">
+            {formatCardMoney(price, locale)}
+          </span>
+          {deal !== undefined ? (
+            <span className="text-[13px] tabular-nums text-ink-muted line-through">
+              {formatCardMoney(deal.originalPrice, locale)}
+            </span>
+          ) : null}
+        </p>
+        <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+          <p
+            className={`min-w-0 text-[13px] leading-snug ${
+              stockLabel !== null ? 'font-medium text-accent-700' : 'text-ink-muted'
+            }`}
+          >
+            {stockLabel ?? storeName}
+          </p>
+          <button
+            type="button"
+            onClick={() => void add()}
+            disabled={adding}
+            aria-label={`${t('web.home.addToCart')}: ${name}`}
+            title={t('web.home.addToCart')}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-600 text-xl font-medium leading-none text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
+          >
+            <span aria-hidden="true">{adding ? '…' : '+'}</span>
+          </button>
+        </div>
+      </div>
+    </article>
   );
 }

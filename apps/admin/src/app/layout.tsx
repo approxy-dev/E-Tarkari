@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { I18nProvider } from '../components/i18n-provider';
 import { SessionProvider } from '../components/session-provider';
+import { fontVariables } from '../lib/fonts';
 import { translatorFor } from '../lib/i18n';
 import './globals.css';
 
@@ -32,7 +33,7 @@ export const viewport: Viewport = { themeColor: '#0B5D2E' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={fontVariables}>
       <body className="bg-surface-muted text-ink">
         <I18nProvider>
           <SessionProvider>{children}</SessionProvider>

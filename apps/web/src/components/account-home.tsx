@@ -67,7 +67,7 @@ export function AccountHome() {
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+      <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
         {t('web.account.welcome', { name: user.fullName })}
       </h1>
       <p className="mt-2 text-ink-muted">
@@ -85,7 +85,7 @@ export function AccountHome() {
                 href={card.href}
                 className={`${accountCardClass} block h-full hover:border-brand-200 hover:shadow-card-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700`}
               >
-                <span className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-ink">
+                <span className="flex items-center gap-2 text-lg font-bold tracking-tight text-ink">
                   {card.title}
                   {card.badge !== null ? (
                     <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200">

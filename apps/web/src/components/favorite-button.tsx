@@ -19,11 +19,13 @@ export function FavoriteButton({
   productName,
   isFavorite,
   onToggle,
+  sizeClass = 'h-[52px] w-[52px] rounded-lg text-xl',
 }: {
   productId: string;
   productName: string;
   isFavorite: boolean;
   onToggle: (productId: string, productName: string) => Promise<void>;
+  sizeClass?: string;
 }) {
   const { locale, t } = useI18n();
   const { status } = useSession();
@@ -49,7 +51,7 @@ export function FavoriteButton({
       title={action === 'login' ? t('web.catalog.loginToFavorite') : undefined}
       disabled={action === 'wait'}
       onClick={onClick}
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40 ${
+      className={`flex ${sizeClass} shrink-0 items-center justify-center border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40 ${
         isFavorite
           ? 'border-danger-700 bg-red-50 text-danger-700'
           : 'border-neutral-500 bg-surface text-neutral-700 hover:bg-brand-50'

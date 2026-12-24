@@ -11,6 +11,7 @@ describe('visibleNav (T9.01 staff restriction)', () => {
   it('admin sees platform sections, not store operations', () => {
     expect(ids('admin', null)).toEqual([
       'dashboard',
+      'orders',
       'queues',
       'stores',
       'offers',
@@ -26,8 +27,6 @@ describe('visibleNav (T9.01 staff restriction)', () => {
       'settings',
       'audit',
       'reports',
-      'notifications',
-      'profile',
     ]);
   });
 
@@ -38,9 +37,9 @@ describe('visibleNav (T9.01 staff restriction)', () => {
       'catalog',
       'inventory',
       'offers',
-      'settlements',
-      'sales',
       'staff',
+      'sales',
+      'settlements',
       'store-settings',
       'notifications',
       'profile',
@@ -91,7 +90,8 @@ describe('canAccessSection (URL forcing)', () => {
   });
 
   it('admin cannot reach store-only operations; store people cannot reach admin', () => {
-    expect(canAccessSection(section('orders'), 'admin', null)).toBe(false);
+    // Orders is the shared board (platform sheet + store queue).
+    expect(canAccessSection(section('orders'), 'admin', null)).toBe(true);
     expect(canAccessSection(section('inventory'), 'admin', null)).toBe(false);
     expect(canAccessSection(section('stores'), 'store_owner', 'owner')).toBe(false);
     expect(canAccessSection(section('offers'), 'admin', null)).toBe(true);

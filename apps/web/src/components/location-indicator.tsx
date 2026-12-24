@@ -7,29 +7,40 @@ import { PinIcon } from './icons';
 import { useLocation } from './location-provider';
 
 /**
- * Sub-strip location indicator: shows the saved pin's label, or the
- * "choose location" prompt when none is set — never a guessed area.
- * Links to the store list,
- * where the T8.03 picker (geolocation + presets + manual pin) lives;
- * browsing is never blocked on it.
+ * Sub-strip location indicator (sheet): one line —
+ * "Delivering to {label} — Choose location" — or the choose prompt
+ * alone when no pin is set; never a guessed area. Links to the
+ * store list, where the picker lives; browsing is never blocked.
+ * `dark` is the home sheet's dark-green sub-strip.
  */
-export function LocationIndicator() {
+export function LocationIndicator({ dark = false }: { dark?: boolean }) {
   const { locale, t } = useI18n();
   const { location } = useLocation();
 
   return (
     <Link
       href={localePath(locale, '/stores')}
-      className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1 py-1 leading-tight hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+      className={`flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1 py-1 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        dark
+          ? 'text-white focus-visible:outline-brand-lime'
+          : 'text-ink focus-visible:outline-brand-700'
+      }`}
     >
-      <PinIcon className="h-4.5 w-4.5 shrink-0 text-brand-600" />
-      <span className="min-w-0">
-        <span className="hidden text-xs font-medium text-ink-muted sm:block">
-          {t('web.location.deliverTo')}
-        </span>
-        <span className="block max-w-40 truncate text-sm font-bold text-brand-800 sm:max-w-56">
-          {location?.label ?? t('web.location.chooseLocation')}
-        </span>
+      <PinIcon
+        className={`h-[18px] w-[18px] shrink-0 ${dark ? 'text-brand-lime' : 'text-brand-600'}`}
+      />
+      <span className="min-w-0 truncate">
+        {location !== null ? (
+          <>
+            {t('web.location.currentPin', { label: location.label })}
+            <span aria-hidden="true">{' — '}</span>
+            <span className={dark ? 'font-medium text-brand-200' : 'font-medium text-brand-800'}>
+              {t('web.location.chooseLocation')}
+            </span>
+          </>
+        ) : (
+          <span className="font-medium">{t('web.location.chooseLocation')}</span>
+        )}
       </span>
     </Link>
   );

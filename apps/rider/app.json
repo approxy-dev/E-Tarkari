@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FAF7F0"
+      "backgroundColor": "#FAF9F6"
     },
     "ios": {
       "supportsTablet": true,
@@ -26,7 +26,7 @@
       "package": "np.etarkari.rider",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FAF7F0"
+        "backgroundColor": "#0C3320"
       },
       "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
       "versionCode": 1,
@@ -40,7 +40,7 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#D97A16",
+          "color": "#FF8A1F",
           "mode": "production"
         }
       ],

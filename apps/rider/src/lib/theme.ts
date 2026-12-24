@@ -1,30 +1,39 @@
-import { colors } from '@etarkari/ui';
+import { colors, nativeFontDisplay, nativeFontFamily } from '@etarkari/ui';
 
 /**
- * Brand palette, derived from the shared design tokens
- * (`@etarkari/ui`, redesign Phase B) so mobile, web and admin can
- * never drift apart. Rules that travel with it: lime is never text
- * (contrast), harvest orange is offers/prices only, body text is ink
- * on cream/white, orange badges use dark-orange text on the pale
- * wash (white on #D97A16 is ~3.1:1; #9A540E on #FBE3C8 is 4.64:1).
- * Muted/border now use the shared token values (#5A6B5E / #E3E8DF);
- * muted on cream is 5.31:1, still WCAG AA.
+ * E-Rider palette: Boss's identity guide (Logo E-Rider sheet) on top
+ * of the shared tokens — Forest Night #0C3320 headers/tiles, Signal
+ * Marigold #FF8A1F action orange, Online Lime #22C55E status, cream
+ * #FAF9F6 base. The customer app keeps the shared E-Tarkari tokens;
+ * only this binary re-skins. Contrast rules that travel with it:
+ * white text sits on deep/primary, never on orange/lime (ink text on
+ * orange instead); small orange/green text uses the darker shared
+ * orangeText/freshText values; Online Lime is a status dot/pill on
+ * Forest Night, never body text on cream.
  */
 export const theme = {
   primary: colors.primary,
-  deep: colors.deep,
-  fresh: colors.fresh,
-  lime: colors.lime,
-  orange: colors.orange,
-  orangeSoft: colors.orangeSoft,
+  /** Forest Night — headers, brand tile, profile card. */
+  deep: '#0C3320',
+  /** Online Lime — status dot/pill/switch track on deep. */
+  fresh: '#22C55E',
+  freshText: colors.freshText,
+  lime: '#22C55E',
+  /** Signal Marigold — earnings hero, accept/deposit CTAs, bars. */
+  orange: '#FF8A1F',
+  orangeSoft: '#FFF1E2',
   orangeText: colors.orangeText,
-  cream: colors.cream,
+  cream: '#FAF9F6',
   card: colors.surface,
   ink: colors.ink,
   muted: colors.muted,
-  border: colors.border,
+  border: '#E4E7E0',
   danger: colors.danger,
   onPrimary: colors.onPrimary,
+  /** Body/UI face (Mukta, Latin + Devanagari). See lib/fonts.ts. */
+  fontSans: nativeFontFamily,
+  /** Display/heading face (Baloo 2, Latin + Devanagari). */
+  fontDisplay: nativeFontDisplay,
 } as const;
 
 /**

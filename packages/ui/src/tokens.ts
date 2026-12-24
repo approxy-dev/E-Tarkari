@@ -78,11 +78,31 @@ export const fontWeight = {
 } as const;
 
 /**
- * One family for EN + NE. Noto Sans Devanagari must be in the stack or
- * Nepali renders in a fallback face with different metrics.
+ * Type pairing (Boss order 2026-12-24): Baloo 2 for display/headings,
+ * Mukta for body/UI. Both are Ek Type designs with full Latin +
+ * Devanagari coverage (incl. ₹), SIL OFL 1.1, so English and Nepali
+ * share one voice instead of Nepali falling back to a system face
+ * with different metrics. Baloo 2's rounded, market-stall warmth is
+ * the distinctive brand voice; Mukta stays clean and compact for
+ * prices, tables and dense console/app UI. Weights in use:
+ * Mukta 400/500/600/700/800 (web/admin), 400/600/700/800 (native);
+ * Baloo 2 600/700/800 (variable on web/admin, static TTFs native).
+ * The fallback stack stays Devanagari-capable for glyphs neither
+ * face carries (★, ✓, ♥ render from the system font).
  */
 export const fontFamily =
-  "'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+  "'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+/** Display/headings stack (Baloo 2), same fallbacks as `fontFamily`. */
+export const fontDisplay =
+  "'Baloo 2', 'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+/**
+ * React Native family names (expo-font registration names in each
+ * app's `src/lib/fonts.ts`); native styles take one family, no stack.
+ */
+export const nativeFontFamily = 'Mukta';
+export const nativeFontDisplay = 'Baloo 2';
 
 /** 4-pt spacing grid. Every margin/padding/gap is a multiple of 4. */
 export const spacing = {
@@ -138,6 +158,9 @@ export const tokens = {
   fontSize,
   fontWeight,
   fontFamily,
+  fontDisplay,
+  nativeFontFamily,
+  nativeFontDisplay,
   spacing,
   radius,
   elevation,

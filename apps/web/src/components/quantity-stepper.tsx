@@ -32,13 +32,13 @@ export function QuantityStepper({
   const { locale, t } = useI18n();
   const state = stepperState(variant, quantity);
   const buttonClass =
-    'flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-lg font-semibold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+    'flex h-[52px] w-11 items-center justify-center text-lg font-medium text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
 
   return (
     <div
       role="group"
       aria-label={t('web.catalog.quantityLabel', { name: productName })}
-      className="flex items-center gap-2"
+      className="flex items-center overflow-hidden rounded-lg border border-line bg-surface"
       onKeyDown={(event) => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
           event.preventDefault();
@@ -58,7 +58,10 @@ export function QuantityStepper({
       >
         <span aria-hidden="true">−</span>
       </button>
-      <output aria-live="polite" className="min-w-20 text-center font-medium text-ink">
+      <output
+        aria-live="polite"
+        className="min-w-14 text-center font-semibold tabular-nums text-ink"
+      >
         {formatQuantityLabel(state.quantity, variant.unit, locale, t)}
       </output>
       <button

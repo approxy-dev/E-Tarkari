@@ -44,7 +44,7 @@ export default async function CatalogPage({
   const result = await fetchCrossStoreCatalog(locale, q);
 
   return (
-    <div className="mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6">
+    <div className="mx-auto max-w-[1240px] px-3 py-4 sm:px-4 sm:py-6">
       <nav aria-label={t('web.a11y.primaryNavigation')} className="mb-3 text-sm text-ink-muted">
         <Link
           href={localePath(locale, '/')}

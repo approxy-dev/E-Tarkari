@@ -1,4 +1,4 @@
-import { colors } from '@etarkari/ui';
+import { colors, nativeFontDisplay, nativeFontFamily } from '@etarkari/ui';
 
 /**
  * Brand palette, derived from the shared design tokens
@@ -21,12 +21,22 @@ export const theme = {
   orangeSoft: colors.orangeSoft,
   orangeText: colors.orangeText,
   cream: colors.cream,
+  /** Sheet page background (2026-12-23 app sheets): warm off-white. */
+  page: '#F6F5EF',
+  /** Sheet hairline on white cards. */
+  hairline: '#E7E5DC',
+  /** Sand accent on deep green (delivering-to line, badges). */
+  sand: '#E8D9B8',
   card: colors.surface,
   ink: colors.ink,
   muted: colors.muted,
   border: colors.border,
   danger: colors.danger,
   onPrimary: colors.onPrimary,
+  /** Body/UI face (Mukta, Latin + Devanagari). See lib/fonts.ts. */
+  fontSans: nativeFontFamily,
+  /** Display/heading face (Baloo 2, Latin + Devanagari). */
+  fontDisplay: nativeFontDisplay,
 } as const;
 
 /**

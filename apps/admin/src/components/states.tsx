@@ -32,16 +32,16 @@ export function LoadingState({ message }: { message: string }) {
   return (
     <div role="status" aria-label={message} className="space-y-3">
       <span className="sr-only">{message}</span>
-      <div aria-hidden="true" className="h-24 animate-pulse rounded-2xl bg-brand-50" />
-      <div aria-hidden="true" className="h-24 animate-pulse rounded-2xl bg-brand-50" />
-      <div aria-hidden="true" className="h-24 w-2/3 animate-pulse rounded-2xl bg-brand-50" />
+      <div aria-hidden="true" className="h-24 animate-pulse rounded-xl bg-brand-50" />
+      <div aria-hidden="true" className="h-24 animate-pulse rounded-xl bg-brand-50" />
+      <div aria-hidden="true" className="h-24 w-2/3 animate-pulse rounded-xl bg-brand-50" />
     </div>
   );
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center text-sm text-ink-muted">
+    <p className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-sm text-ink-muted">
       {children}
     </p>
   );
@@ -64,7 +64,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="space-y-2 rounded-2xl border border-danger-600/40 bg-danger-50 px-5 py-4 text-sm text-danger-700"
+      className="space-y-2 rounded-xl border border-danger-600/40 bg-danger-50 px-5 py-4 text-sm text-danger-700"
     >
       <p className="font-semibold">{t(`console.states.error.${error.kind}.title`)}</p>
       <p>{error.message}</p>

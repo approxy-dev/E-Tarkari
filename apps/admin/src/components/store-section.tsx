@@ -49,7 +49,7 @@ export function useStoreSection(sectionId: string): {
           </p>
           <Link
             href="/dashboard"
-            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.shell.backToDashboard')}
           </Link>
@@ -71,7 +71,7 @@ export function useStoreSection(sectionId: string): {
           {isOwner ? (
             <Link
               href="/new-store"
-              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+              className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
             >
               {t('console.dashboard.createStore')}
             </Link>
@@ -98,17 +98,17 @@ export function SavedNote({ show, message }: { show: boolean; message: string })
 }
 
 const BADGE_TONES = {
-  ok: 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-600/25',
-  warn: 'bg-accent-50 text-accent-700 ring-1 ring-inset ring-accent-600/30',
-  danger: 'bg-danger-50 text-danger-700 ring-1 ring-inset ring-danger-600/25',
-  muted: 'bg-surface-muted text-ink-muted ring-1 ring-inset ring-line',
+  ok: 'bg-[#dcf2e3] text-[#14532d]',
+  warn: 'bg-[#fdeecd] text-[#8a5a00]',
+  danger: 'bg-[#fde3e0] text-[#9c1c14]',
+  muted: 'bg-[#eef0ea] text-ink-muted',
 } as const;
 
 const BADGE_DOTS = {
-  ok: 'bg-brand-500',
-  warn: 'bg-accent-500',
-  danger: 'bg-danger-600',
-  muted: 'bg-ink-muted',
+  ok: 'bg-brand-600',
+  warn: 'bg-[#d97706]',
+  danger: 'bg-[#dc2626]',
+  muted: 'bg-[#9aa79c]',
 } as const;
 
 /**
@@ -124,7 +124,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${BADGE_TONES[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${BADGE_TONES[tone]}`}
     >
       <span
         aria-hidden="true"

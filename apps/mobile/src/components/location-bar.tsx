@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
 import { theme, TOUCH_TARGET } from '../lib/theme';
+import { ChevronDownIcon, PinIcon } from './icons';
 
 /**
  * The deliver-to bar (T10.03): current pin label or the invitation
@@ -19,7 +21,9 @@ export function LocationBar({
   const { location } = useCustomer();
   const label =
     location === null
-      ? t('web.location.noPin')
+      ? onDark
+        ? `${t('web.location.deliverTo')} · ${t('web.location.chooseLocation')}`
+        : t('web.location.noPin')
       : location.label !== ''
         ? t('web.location.currentPin', { label: location.label })
         : t('web.location.currentPin', { label: t('web.location.currentLocation') });
@@ -40,17 +44,25 @@ export function LocationBar({
         pressed && (onDark ? styles.barOnDarkPressed : styles.barPressed),
       ]}
     >
-      <View style={styles.body}>
-        <Text style={[styles.caption, onDark && styles.captionOnDark]}>
-          {t('web.location.deliverTo')}
-        </Text>
-        <Text style={[styles.label, onDark && styles.labelOnDark]} numberOfLines={2}>
-          {label}
-        </Text>
-      </View>
-      <Text style={[styles.change, onDark && styles.changeOnDark]}>
-        {t('web.location.chooseLocation')}
-      </Text>
+      {onDark ? (
+        <>
+          <PinIcon color={theme.sand} size={18} />
+          <Text style={styles.labelOnDark} numberOfLines={1}>
+            {label}
+          </Text>
+          <ChevronDownIcon color={theme.sand} size={16} />
+        </>
+      ) : (
+        <>
+          <View style={styles.body}>
+            <Text style={styles.caption}>{t('web.location.deliverTo')}</Text>
+            <Text style={styles.label} numberOfLines={2}>
+              {label}
+            </Text>
+          </View>
+          <Text style={styles.change}>{t('web.location.chooseLocation')}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -69,10 +81,18 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   barPressed: { backgroundColor: theme.cream },
-  barOnDark: { backgroundColor: 'transparent', borderColor: 'transparent', padding: 0 },
+  barOnDark: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    padding: 0,
+    minHeight: 32,
+    flexWrap: 'nowrap',
+    gap: 6,
+    justifyContent: 'flex-start',
+  },
   barOnDarkPressed: { opacity: 0.85 },
   captionOnDark: { color: theme.onPrimary },
-  labelOnDark: { color: theme.onPrimary },
+  labelOnDark: { color: theme.sand, fontSize: 15, fontWeight: '600', flexShrink: 1 },
   changeOnDark: {
     color: theme.orangeText,
     backgroundColor: theme.orangeSoft,
