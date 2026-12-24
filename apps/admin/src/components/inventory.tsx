@@ -281,7 +281,7 @@ function MovementForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t(busy ? 'console.inventory.movement.submitting' : 'console.inventory.movement.submit')}
         </button>
@@ -520,7 +520,7 @@ function BatchForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t(
             busy
@@ -1010,7 +1010,7 @@ function InventoryInner({
           <span className="flex flex-wrap gap-3">
             <button
               type="button"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
               onClick={() => {
                 setMovementFor('');
                 setReceivingFor(null);
@@ -1065,7 +1065,7 @@ function InventoryInner({
         />
       ) : null}
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold">{t('console.inventory.stock.title')}</h2>
           <label className="flex items-center gap-2 text-sm">
@@ -1297,7 +1297,7 @@ function InventoryInner({
         )}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6 shadow-card">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold">{t('console.inventory.batches.nearExpiryTitle')}</h2>
@@ -1381,7 +1381,7 @@ function InventoryInner({
         )}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-6 shadow-card">
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-6 shadow-card">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-bold">{t('console.inventory.history.title')}</h2>
           <Field id="history-reason" label={t('console.inventory.history.filterReason')}>
