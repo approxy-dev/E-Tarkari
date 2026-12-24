@@ -57,6 +57,9 @@ const baseConfig: AppConfig = {
   supportPhone: '+9779800000000',
   defaultLanguage: 'ne',
   codEnabled: true,
+  emailVerificationEnabled: true,
+  smsVerificationEnabled: false,
+  whatsappVerificationEnabled: false,
   esewaEnabled: false,
   khaltiEnabled: false,
 };

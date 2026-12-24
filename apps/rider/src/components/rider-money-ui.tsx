@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from './text';
 import { getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { mintIdempotencyKey, randomUuid } from '../lib/checkout';

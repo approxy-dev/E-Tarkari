@@ -228,7 +228,7 @@ export function AdminUsers() {
         </p>
       ) : null}
       {users !== null && users.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.admin.users.empty')}
         </p>
       ) : null}

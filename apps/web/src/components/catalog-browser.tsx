@@ -118,7 +118,7 @@ export function CatalogBrowser({
     <div className="space-y-5">
       {categories.length > 0 ? (
         <fieldset>
-          <legend className="text-base font-extrabold text-ink">{t('web.nav.categories')}</legend>
+          <legend className="text-base font-bold text-ink">{t('web.nav.categories')}</legend>
           <div className="mt-1.5">
             <label className={checkboxClass}>
               <input
@@ -149,7 +149,7 @@ export function CatalogBrowser({
       ) : null}
 
       <div>
-        <label htmlFor="catalog-max-price" className="text-base font-extrabold text-ink">
+        <label htmlFor="catalog-max-price" className="text-base font-bold text-ink">
           {t('web.catalog.priceTitle')}
         </label>
         <p className="mt-1 text-sm font-semibold text-ink">
@@ -173,9 +173,7 @@ export function CatalogBrowser({
 
       {stores.length > 0 ? (
         <fieldset>
-          <legend className="text-base font-extrabold text-ink">
-            {t('web.catalog.storeTitle')}
-          </legend>
+          <legend className="text-base font-bold text-ink">{t('web.catalog.storeTitle')}</legend>
           <div className="mt-1.5">
             {stores.map((store) => {
               const checked = filters.storeIds.includes(store.id);
@@ -204,9 +202,7 @@ export function CatalogBrowser({
       ) : null}
 
       <fieldset>
-        <legend className="text-base font-extrabold text-ink">
-          {t('web.catalog.ratingTitle')}
-        </legend>
+        <legend className="text-base font-bold text-ink">{t('web.catalog.ratingTitle')}</legend>
         <div className="mt-1.5">
           {[4.5, 4].map((value) => (
             <label key={value} className={checkboxClass}>
@@ -260,7 +256,7 @@ export function CatalogBrowser({
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5">
           <div className="min-w-0">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-ink sm:text-2xl">
+            <h1 className="text-[22px] font-bold tracking-tight text-ink sm:text-2xl">
               {initial.query.trim() !== ''
                 ? t('web.catalog.resultsFor', { query: initial.query.trim() })
                 : t('web.catalog.pageTitle')}

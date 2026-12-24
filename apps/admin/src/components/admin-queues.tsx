@@ -8,16 +8,13 @@ import {
   returnDecidable,
   worklistTotal,
   type AdminQueues,
-  type QueueCard,
   type ReturnSummary,
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { secondaryButtonClassName } from './auth-shell';
 import { ErrorState } from './states';
 import {
   ActionButton,
-  AdminPageHeader,
   DecisionConfirm,
   LoadMoreButton,
   useAdminSection,
@@ -25,7 +22,8 @@ import {
 import type { Translator } from '../lib/i18n';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
-import { SavedNote, StatusBadge } from './store-section';
+import { SavedNote } from './store-section';
+import { SheetHeader, SheetPill, type PillTone } from './sheet-ui';
 
 /**
  * Admin dashboard queues + the queues page (T9.07, on T7.04): one
@@ -58,123 +56,106 @@ function ageText(
   return t(key, { count: fmt.digits(String(age.value)) });
 }
 
-function QueueTable({ cards, generatedAt }: { cards: QueueCard[]; generatedAt: string }) {
-  const { t } = useI18n();
-  const fmt = useMoneyFormatters();
-  return (
-    <div className="console-card overflow-x-auto">
-      <table className="min-w-[560px]">
-        <thead>
-          <tr>
-            <th scope="col">{t('console.nav.queues')}</th>
-            <th scope="col">{t('console.admin.common.status')}</th>
-            <th scope="col">{t('console.admin.queues.oldestWaiting', { age: '' }).trim()}</th>
-            <th scope="col">{t('console.admin.common.actions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {cards.map((card) => {
-            const age = ageText(t, fmt, generatedAt, card.oldestAt);
-            return (
-              <tr key={card.key}>
-                <td className="max-w-72">
-                  <span className="block font-bold">
-                    {t(`console.admin.queues.queue.${card.key}.title`)}
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
-                    {t(`console.admin.queues.queue.${card.key}.help`)}
-                  </span>
-                  {card.staleCount !== null && card.staleCount > 0 ? (
-                    <span className="mt-1 block text-xs font-bold text-danger-700">
-                      {t('console.admin.queues.staleRefunds', {
-                        count: fmt.digits(String(card.staleCount)),
-                      })}
-                    </span>
-                  ) : null}
-                  {card.thresholdMinutes !== null ? (
-                    <span className="mt-1 block text-xs text-ink-muted">
-                      {t('console.admin.queues.threshold', {
-                        count: fmt.digits(String(card.thresholdMinutes)),
-                      })}
-                    </span>
-                  ) : null}
-                </td>
-                <td>
-                  <StatusBadge tone={card.count > 0 ? 'warn' : 'ok'}>
-                    {card.count > 0
-                      ? t('console.admin.queues.waiting', {
-                          count: fmt.digits(String(card.count)),
-                        })
-                      : t('console.admin.queues.emptyQueue')}
-                  </StatusBadge>
-                </td>
-                <td className="whitespace-nowrap text-ink-muted">
-                  {age !== null ? t('console.admin.queues.oldestWaiting', { age }) : '—'}
-                </td>
-                <td className="whitespace-nowrap">
-                  {card.href === null ? (
-                    <span className="text-xs font-medium text-ink-muted">
-                      {t('console.admin.queues.noWorklist')}
-                    </span>
-                  ) : (
-                    <Link
-                      href={card.href}
-                      aria-label={`${t(`console.admin.queues.queue.${card.key}.title`)} — ${t('console.admin.queues.openWorklist')}`}
-                      className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold text-brand-800 transition hover:bg-brand-50"
-                    >
-                      {t('console.admin.queues.openWorklist')}
-                    </Link>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+type QueueTab = 'all' | 'stale' | 'kyc' | 'cod' | 'refunds';
+
+const TAB_KEYS: Record<Exclude<QueueTab, 'all'>, string[]> = {
+  stale: ['staleReadyOrders', 'failedDeliveries'],
+  kyc: ['riderKyc'],
+  cod: ['riderPayouts'],
+  refunds: ['refunds', 'returns'],
+};
+
+function typePill(key: string): { labelKey: string; tone: PillTone } {
+  if (key === 'staleReadyOrders' || key === 'failedDeliveries')
+    return { labelKey: 'console.sheet.stale', tone: 'danger' };
+  if (key === 'riderKyc') return { labelKey: 'console.sheet.tabKyc', tone: 'warn' };
+  if (key === 'riderPayouts') return { labelKey: 'console.sheet.tabCod', tone: 'danger' };
+  if (key === 'refunds' || key === 'returns')
+    return { labelKey: 'console.sheet.tabRefunds', tone: 'warn' };
+  return { labelKey: 'console.nav.queues', tone: 'muted' };
 }
 
 function QueueHealthRail({ snapshot }: { snapshot: AdminQueues }) {
   const { t } = useI18n();
   const fmt = useMoneyFormatters();
-  const cards = queueCards(snapshot);
-  const max = Math.max(...cards.map((card) => card.count), 1);
-  const total = worklistTotal(snapshot);
+  const q = snapshot.queues;
+  const rows = [
+    { key: 'stale', title: t('console.sheet.tabStale'), count: q.staleReadyOrders.count + q.failedDeliveries.count, tone: 'bg-[#dc2626]', pill: 'danger' as PillTone },
+    { key: 'kyc', title: t('console.sheet.tabKyc'), count: q.riderKyc.count, tone: 'bg-[#f59e0b]', pill: 'warn' as PillTone },
+    { key: 'cod', title: t('console.sheet.tabCod'), count: q.riderPayouts.count, tone: 'bg-[#f59e0b]', pill: 'warn' as PillTone },
+    { key: 'refunds', title: t('console.sheet.tabRefunds'), count: q.refunds.count + q.returns.count, tone: 'bg-brand-700', pill: 'muted' as PillTone },
+  ];
+  const max = Math.max(...rows.map((row) => row.count), 1);
   return (
-    <aside aria-label={t('console.admin.queues.dashboardTitle')} className="console-card p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="console-section-title">{t('console.admin.queues.dashboardTitle')}</h2>
-        <StatusBadge tone={total > 0 ? 'warn' : 'ok'}>{fmt.digits(String(total))}</StatusBadge>
-      </div>
-      <p className="mt-1 text-sm text-ink-muted">
-        {total > 0
-          ? t('console.admin.queues.totalWaiting', { count: fmt.digits(String(total)) })
-          : t('console.admin.queues.allClear')}
-      </p>
-      <ul className="mt-4 space-y-3">
-        {cards
-          .filter((card) => card.count > 0)
-          .map((card) => (
-            <li key={card.key} className="text-sm">
-              <span className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate font-semibold">
-                  {t(`console.admin.queues.queue.${card.key}.title`)}
-                </span>
-                <span className="font-bold">{fmt.digits(String(card.count))}</span>
-              </span>
-              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-brand-50">
-                <span
-                  className="block h-full rounded-full bg-accent-500"
-                  style={{ width: `${Math.round((card.count / max) * 100)}%` }}
-                />
-              </span>
-            </li>
-          ))}
+    <aside aria-label={t('console.sheet.queueHealth')} className="console-card overflow-hidden">
+      <h2 className="console-section-title px-5 pb-3 pt-5">{t('console.sheet.queueHealth')}</h2>
+      <ul className="divide-y divide-line border-t border-line">
+        {rows.map((row) => (
+          <li key={row.key} className="px-5 py-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm font-semibold">{row.title}</p>
+              <SheetPill tone={row.pill}>{fmt.digits(String(row.count))}</SheetPill>
+            </div>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              {t('console.sheet.openLine', { count: fmt.digits(String(row.count)) })}
+            </p>
+            <span className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-[#e6e9e1]">
+              <span
+                className={`block h-full rounded-full ${row.tone}`}
+                style={{ width: `${Math.round((row.count / max) * 100)}%` }}
+              />
+            </span>
+          </li>
+        ))}
       </ul>
-      <p className="mt-4 border-t border-line pt-3 text-xs text-ink-muted">
-        {t('console.admin.queues.generatedAt', { time: fmt.timestamp(snapshot.generatedAt) })}
-      </p>
+    </aside>
+  );
+}
+
+function RecentActivity() {
+  const { t } = useI18n();
+  const [entries, setEntries] = useState<
+    Array<{ id: string; action: string; createdAt: string; actor: { fullName: string } | null }>
+  >([]);
+  useEffect(() => {
+    let cancelled = false;
+    void getApiClient()
+      .operations.listAdminAudit({ query: { limit: 4 } })
+      .then((page) => {
+        if (!cancelled) setEntries(page.items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (entries.length === 0) return null;
+  return (
+    <aside aria-label={t('console.sheet.recentActivity')} className="console-card overflow-hidden">
+      <div className="flex items-baseline justify-between gap-3 px-5 pb-3 pt-5">
+        <h2 className="console-section-title">{t('console.sheet.recentActivity')}</h2>
+        <Link href="/audit" className="text-sm font-semibold text-brand-800 hover:underline">
+          {t('console.sheet.auditLog')} →
+        </Link>
+      </div>
+      <ul className="space-y-3 border-t border-line px-5 py-4">
+        {entries.map((entry) => (
+          <li key={entry.id} className="flex gap-3 text-sm">
+            <span className="shrink-0 text-ink-muted">
+              {new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Kathmandu',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+              }).format(new Date(entry.createdAt))}
+            </span>
+            <span className="min-w-0">
+              {entry.actor ? `${entry.actor.fullName} · ` : ''}
+              {entry.action.replaceAll('.', ' ').replaceAll('_', ' ')}
+            </span>
+          </li>
+        ))}
+      </ul>
     </aside>
   );
 }
@@ -184,6 +165,8 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
   const fmt = useMoneyFormatters();
   const [snapshot, setSnapshot] = useState<AdminQueues | null>(null);
   const [loadError, setLoadError] = useState<RenderedApiError | null>(null);
+  const [tab, setTab] = useState<QueueTab>('all');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
     setLoadError(null);
@@ -198,38 +181,49 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
     void reload();
   }, [reload]);
 
+  const cards = snapshot === null ? [] : queueCards(snapshot).filter((card) => card.count > 0);
+  const tabCount = (candidate: QueueTab) =>
+    candidate === 'all'
+      ? cards.reduce((sum, card) => sum + card.count, 0)
+      : cards
+          .filter((card) => TAB_KEYS[candidate].includes(card.key))
+          .reduce((sum, card) => sum + card.count, 0);
+  const visible =
+    tab === 'all' ? cards : cards.filter((card) => TAB_KEYS[tab].includes(card.key));
+  const total = snapshot === null ? 0 : worklistTotal(snapshot);
+
+  const toggle = (key: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          {heading === 'dashboard' ? (
+    <section className="space-y-5">
+      {heading === 'page' ? (
+        <SheetHeader
+          title={t('console.nav.queues')}
+          subtitle={t('console.sheet.exceptionSubtitle', {
+            count: fmt.digits(String(cards.reduce((sum, card) => sum + card.count, 0))),
+            queues: fmt.digits(String(cards.length)),
+          })}
+          actions={
             <>
-              <h2 className="console-section-title text-lg">
-                {t('console.admin.queues.dashboardTitle')}
-              </h2>
-              <p className="mt-1 max-w-prose text-sm text-ink-muted">
-                {t('console.admin.queues.dashboardHelp')}
-              </p>
+              <button type="button" className="sheet-btn-secondary" onClick={() => setTab('all')}>
+                ⧩ {t('console.sheet.filter')}
+              </button>
+              <button type="button" className="sheet-btn-secondary" onClick={() => void reload()}>
+                ↻ {t('console.sheet.refresh')}
+              </button>
+              <button type="button" disabled className="sheet-btn bg-[#e6e9e1] text-ink-muted">
+                {t('console.sheet.assignBatch', { count: fmt.digits(String(selected.size)) })}
+              </button>
             </>
-          ) : null}
-          {snapshot !== null ? (
-            <p role="status" className="mt-1 text-sm font-medium">
-              {worklistTotal(snapshot) > 0
-                ? t('console.admin.queues.totalWaiting', {
-                    count: fmt.digits(String(worklistTotal(snapshot))),
-                  })
-                : t('console.admin.queues.allClear')}
-              {' · '}
-              {t('console.admin.queues.generatedAt', {
-                time: fmt.timestamp(snapshot.generatedAt),
-              })}
-            </p>
-          ) : null}
-        </div>
-        <button type="button" className={secondaryButtonClassName} onClick={() => void reload()}>
-          {t('console.admin.common.refresh')}
-        </button>
-      </div>
+          }
+        />
+      ) : null}
       <ErrorState error={loadError} onRetry={() => void reload()} />
       {snapshot === null && loadError === null ? (
         <p role="status" className="text-sm text-ink-muted">
@@ -237,14 +231,124 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
         </p>
       ) : null}
       {snapshot !== null ? (
-        heading === 'page' ? (
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <QueueTable cards={queueCards(snapshot)} generatedAt={snapshot.generatedAt} />
-            <QueueHealthRail snapshot={snapshot} />
+        <>
+          <div className="sheet-tabs" role="tablist" aria-label={t('console.nav.queues')}>
+            {(
+              [
+                ['all', t('console.sheet.all')],
+                ['stale', t('console.sheet.tabStale')],
+                ['kyc', t('console.sheet.tabKyc')],
+                ['cod', t('console.sheet.tabCod')],
+                ['refunds', t('console.sheet.tabRefunds')],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`sheet-tab ${tab === key ? 'sheet-tab-active' : ''}`}
+              >
+                {label} ({fmt.digits(String(tabCount(key)))})
+              </button>
+            ))}
           </div>
-        ) : (
-          <QueueTable cards={queueCards(snapshot)} generatedAt={snapshot.generatedAt} />
-        )
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <section className="console-card overflow-hidden">
+              <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pb-3 pt-5">
+                <h2 className="console-section-title">{t('console.sheet.itemsIntervention')}</h2>
+                <span className="text-sm text-ink-muted">{t('console.sheet.sortOldest')}⌄</span>
+              </div>
+              <div className="overflow-x-auto border-t border-line">
+                <table className="min-w-[760px]">
+                  <colgroup>
+                    <col className="w-10" />
+                    <col className="w-36" />
+                    <col className="w-40" />
+                    <col className="w-20" />
+                    <col />
+                    <col className="w-28" />
+                    <col className="w-28" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <span className="sr-only">{t('console.sheet.selectAll')}</span>
+                      </th>
+                      <th scope="col">{t('console.sheet.colType')}</th>
+                      <th scope="col">{t('console.sheet.colRecord')}</th>
+                      <th scope="col">{t('console.sheet.colAge')}</th>
+                      <th scope="col">{t('console.sheet.colReason')}</th>
+                      <th scope="col">{t('console.sheet.colOwner')}</th>
+                      <th scope="col" className="text-right">{t('console.sheet.colAction')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((card) => {
+                      const pill = typePill(card.key);
+                      const age = ageText(t, fmt, snapshot.generatedAt, card.oldestAt);
+                      const title = t(`console.admin.queues.queue.${card.key}.title`);
+                      return (
+                        <tr key={card.key}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={selected.has(card.key)}
+                              onChange={() => toggle(card.key)}
+                              aria-label={t('console.sheet.selectRow', { name: title })}
+                              className="h-4 w-4 rounded accent-brand-700"
+                            />
+                          </td>
+                          <td>
+                            <SheetPill tone={pill.tone}>{t(pill.labelKey)}</SheetPill>
+                          </td>
+                          <td className="font-medium">
+                            {title} · {fmt.digits(String(card.count))}
+                          </td>
+                          <td className="whitespace-nowrap font-semibold text-accent-700">{age ?? '—'}</td>
+                          <td className="max-w-64 text-ink-muted">
+                            {t(`console.admin.queues.queue.${card.key}.help`)}
+                          </td>
+                          <td className="text-ink-muted">
+                            {card.href === null
+                              ? t('console.sheet.unassignedOwner')
+                              : t('console.sheet.opsDesk')}
+                          </td>
+                          <td className="text-right">
+                            {card.href === null ? (
+                              <span className="text-xs text-ink-muted">
+                                {t('console.admin.queues.noWorklist')}
+                              </span>
+                            ) : (
+                              <Link href={card.href} className="sheet-btn-secondary px-3.5">
+                                {t('console.sheet.openWorklist')}
+                              </Link>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {visible.length === 0 ? (
+                  <p className="px-5 py-6 text-sm text-ink-muted">
+                    {t('console.admin.queues.allClear')}
+                  </p>
+                ) : null}
+              </div>
+            </section>
+            <div className="space-y-5">
+              <QueueHealthRail snapshot={snapshot} />
+              <RecentActivity />
+            </div>
+          </div>
+          <p className="text-xs text-ink-muted">
+            {t('console.admin.queues.totalWaiting', { count: fmt.digits(String(total)) })}
+            {' · '}
+            {t('console.admin.queues.generatedAt', { time: fmt.timestamp(snapshot.generatedAt) })}
+          </p>
+        </>
       ) : null}
     </section>
   );
@@ -417,16 +521,10 @@ function ReturnsWorklist() {
 }
 
 export function AdminQueuesPage() {
-  const { t } = useI18n();
   const { allowed, panel } = useAdminSection();
   if (!allowed) return panel;
   return (
     <div className="space-y-8">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.operations')}
-        title={t('console.nav.queues')}
-        subtitle={t('console.admin.queues.subtitle')}
-      />
       <AdminQueueCards heading="page" />
       <ReturnsWorklist />
     </div>

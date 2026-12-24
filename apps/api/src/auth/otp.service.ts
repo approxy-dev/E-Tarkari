@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { normalizeNepaliPhone } from '@etarkari/shared/constants';
 import { AppConfig } from '../config/config.module.js';
 import { CACHE_STORE, type CacheStore } from '../cache/cache-store.js';
 import { RateLimiterService } from '../cache/rate-limiter.service.js';
@@ -10,7 +9,9 @@ import { randomDigits } from '../crypto/random.js';
 import { maskPhone } from '../sms/console-sms.provider.js';
 import { SmsService } from '../sms/sms.service.js';
 import { MailService, maskEmail } from '../mail/mail.service.js';
-import type { OtpChannel, OtpPurpose } from './otp.repository.js';
+import { WhatsAppService } from '../whatsapp/whatsapp.service.js';
+import { normalizeEmail, resolveOtpIdentifier, type OtpChannel } from './otp-identifier.js';
+import type { OtpPurpose } from './otp.repository.js';
 import { OtpRepository } from './otp.repository.js';
 
 /**
@@ -45,6 +46,8 @@ export interface OtpRequestResult {
 
 /** What a verification attempt needs from the caller. */
 export interface OtpVerifyInput {
+  /** Single Email-or-phone identifier: `@` => email, else phone => WhatsApp. */
+  identifier?: string;
   phone?: string;
   email?: string;
   channel?: OtpChannel;
@@ -53,14 +56,7 @@ export interface OtpVerifyInput {
 }
 
 export type { OtpChannel };
-
-/** Normalizes an email identifier, or null when malformed. */
-export function normalizeEmail(raw: string): string | null {
-  const email = raw.trim().toLowerCase();
-  if (email.length < 3 || email.length > 254) return null;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  return email;
-}
+export { normalizeEmail };
 
 /** Cache key prefix for the resend cooldown. */
 const COOLDOWN_PREFIX = 'otp:cd:';
@@ -80,13 +76,19 @@ export class OtpService {
     @Inject(CACHE_STORE) private readonly cache: CacheStore,
     private readonly config: AppConfig,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly whatsapp?: WhatsAppService,
   ) {}
 
-  /** Channel gate from config (schema defaults: email on, SMS off). */
+  /**
+   * Channel gate from config (schema defaults: email on, SMS off).
+   * WhatsApp has no enable flag: it is on exactly when the Meta
+   * variables are all present, so `not_available` is the honest
+   * answer until Boss finishes docs/whatsapp-otp.md.
+   */
   channelEnabled(channel: OtpChannel): boolean {
-    return channel === 'email'
-      ? this.config.EMAIL_VERIFICATION_ENABLED !== false
-      : this.config.SMS_VERIFICATION_ENABLED !== false;
+    if (channel === 'email') return this.config.EMAIL_VERIFICATION_ENABLED !== false;
+    if (channel === 'whatsapp') return this.whatsapp?.configured === true;
+    return this.config.SMS_VERIFICATION_ENABLED !== false;
   }
 
   /**
@@ -108,6 +110,7 @@ export class OtpService {
    * nothing, leaving the user with a dead code and a "we sent it" message.
    */
   async request(input: {
+    identifier?: string;
     phone?: string;
     email?: string;
     channel?: OtpChannel;
@@ -115,23 +118,16 @@ export class OtpService {
     ip: string;
     language: 'en' | 'ne';
   }): Promise<OtpRequestResult> {
-    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
+    const resolution = resolveOtpIdentifier(input);
+    if (!resolution.ok) throw Errors.validation(resolution.fields);
+    const { channel } = resolution.value;
     if (!this.channelEnabled(channel)) {
       // Channel availability is public configuration, not account state:
-      // naming it reveals nothing about whether an account exists, and
-      // the UI shows the same "not working yet" state.
+      // naming it reveals nothing about whether an account exists.
+      // Clients simply do not offer a channel that is not enabled.
       throw Errors.validation([{ field: 'channel', rule: 'not_available' }]);
     }
-    const identifier =
-      channel === 'email'
-        ? normalizeEmail(input.email ?? '')
-        : normalizeNepaliPhone(input.phone ?? '');
-    if (identifier === null) {
-      throw Errors.validation([
-        { field: channel === 'email' ? 'email' : 'phone', rule: `${channel}_invalid` },
-      ]);
-    }
-    const phone = identifier;
+    const phone = (channel === 'email' ? resolution.value.email : resolution.value.phone) as string;
 
     const resendAfterSeconds = this.config.OTP_RESEND_COOLDOWN_SECONDS;
 
@@ -234,12 +230,21 @@ export class OtpService {
               language: input.language,
             })
           : { sent: false as const, reason: 'provider' as const }
-        : await this.sms.sendOtp({
-            phone,
-            code,
-            purpose: input.purpose,
-            language: input.language,
-          });
+        : channel === 'whatsapp'
+          ? this.whatsapp
+            ? await this.whatsapp.sendOtp({
+                phone,
+                code,
+                purpose: input.purpose,
+                language: input.language,
+              })
+            : { sent: false as const, reason: 'provider' as const }
+          : await this.sms.sendOtp({
+              phone,
+              code,
+              purpose: input.purpose,
+              language: input.language,
+            });
 
     if (!outcome.sent) {
       await this.repo.invalidate(id);
@@ -260,17 +265,15 @@ export class OtpService {
    * committed on its own — see `takeAttempt`.
    */
   async verify(input: OtpVerifyInput): Promise<{ ok: true }> {
-    const channel: OtpChannel = input.channel ?? (input.email ? 'email' : 'sms');
-    if (!this.channelEnabled(channel)) throw Errors.otpInvalid();
-    const phone =
-      channel === 'email'
-        ? normalizeEmail(input.email ?? '')
-        : normalizeNepaliPhone(input.phone ?? '');
-    if (phone === null) {
-      // Same code as a wrong digit: an unparseable number must not be a more
-      // informative answer than a wrong guess.
+    const resolution = resolveOtpIdentifier(input);
+    if (!resolution.ok) {
+      // Same code as a wrong digit: an unparseable identifier must not
+      // be a more informative answer than a wrong guess.
       throw Errors.otpInvalid();
     }
+    const { channel } = resolution.value;
+    if (!this.channelEnabled(channel)) throw Errors.otpInvalid();
+    const phone = (channel === 'email' ? resolution.value.email : resolution.value.phone) as string;
 
     // Per-phone verify limiter, through the limiter's namespace. Cheap defence
     // in front of the database, and the spec's 10-per-15-minutes rule.
@@ -351,9 +354,13 @@ export class OtpService {
     // the API can boot before auth is configured, but this feature cannot run
     // without it. The error names the variable instead of hashing with
     // `undefined`, which would silently produce a predictable hash.
+    // Email and WhatsApp carry a channel prefix so a code issued on
+    // one channel can never verify on another for the same phone;
+    // SMS keeps the original unprefixed message so codes issued
+    // before 0034 still verify.
     return hmacSha256Hex(
       this.config.requireSecret('HMAC_KEY'),
-      channel === 'email' ? `email|${phone}|${purpose}|${code}` : `${phone}|${purpose}|${code}`,
+      channel === 'sms' ? `${phone}|${purpose}|${code}` : `${channel}|${phone}|${purpose}|${code}`,
     );
   }
 

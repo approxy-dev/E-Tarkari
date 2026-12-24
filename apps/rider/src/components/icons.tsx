@@ -299,7 +299,7 @@ export function PackageIcon({ color, size = 24 }: IconProps) {
         ]}
       />
       <View style={[abs.a, { left: 3, top: 11, width: 18, height: 2.2, backgroundColor: color }]} />
-      <View style={[abs.a, { left: 11, top: 6, width: 2.2, height: 15, backgroundColor: color }]} />
+      <View style={[abs.a, { left: 11, top: 6, width: 2.2, height: 5, backgroundColor: color }]} />
     </Box>
   );
 }
@@ -503,5 +503,311 @@ export function RatingStars({
         />
       ))}
     </View>
+  );
+}
+
+/** Wallet (dashboard earnings eyebrow / deposit cash). */
+export function WalletIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 3,
+            top: 6,
+            width: 18,
+            height: 13,
+            borderWidth: 2.2,
+            borderColor: color,
+            borderRadius: 3,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 15, top: 11, width: 4, height: 4, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 6, top: 3, width: 12, height: 3, borderTopWidth: 2.2, borderColor: color },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Rising chart (Earnings tab, sheet style). */
+export function ChartIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          { left: 3, top: 3, width: 2.2, height: 17, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 3, top: 19, width: 18, height: 2.2, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 7,
+            top: 13,
+            width: 9,
+            height: 9,
+            borderTopWidth: 2.4,
+            borderRightWidth: 2.4,
+            borderColor: color,
+            transform: [{ rotate: '-18deg' }],
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 15,
+            top: 4,
+            width: 6,
+            height: 6,
+            borderTopWidth: 2.4,
+            borderRightWidth: 2.4,
+            borderColor: color,
+          },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Document sheet (account Documents row). */
+export function DocIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 6,
+            top: 3,
+            width: 12,
+            height: 18,
+            borderWidth: 2.2,
+            borderColor: color,
+            borderRadius: 2,
+          },
+        ]}
+      />
+      <View style={[abs.a, { left: 9, top: 9, width: 6, height: 2, backgroundColor: color }]} />
+      <View style={[abs.a, { left: 9, top: 13, width: 6, height: 2, backgroundColor: color }]} />
+    </Box>
+  );
+}
+
+/** Scooter/bike (vehicle row + vehicle selection). */
+export function VehicleIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 2,
+            top: 14,
+            width: 7,
+            height: 7,
+            borderRadius: 4,
+            borderWidth: 2.2,
+            borderColor: color,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 15,
+            top: 14,
+            width: 7,
+            height: 7,
+            borderRadius: 4,
+            borderWidth: 2.2,
+            borderColor: color,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 6,
+            top: 8,
+            width: 10,
+            height: 7,
+            borderTopWidth: 2.4,
+            borderRightWidth: 2.4,
+            borderColor: color,
+            transform: [{ rotate: '24deg' }],
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 3, top: 6, width: 7, height: 2.4, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Bank/building (payout + deposit method). */
+export function BankIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 5,
+            top: 3,
+            width: 14,
+            height: 14,
+            borderTopWidth: 2.4,
+            borderLeftWidth: 2.4,
+            borderColor: color,
+            transform: [{ rotate: '45deg' }],
+          },
+        ]}
+      />
+      <View style={[abs.a, { left: 6, top: 11, width: 2.4, height: 7, backgroundColor: color }]} />
+      <View style={[abs.a, { left: 11, top: 11, width: 2.4, height: 7, backgroundColor: color }]} />
+      <View style={[abs.a, { left: 16, top: 11, width: 2.4, height: 7, backgroundColor: color }]} />
+      <View
+        style={[
+          abs.a,
+          { left: 3, top: 19, width: 18, height: 2.4, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Bell (notification preferences row). */
+export function BellIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 6,
+            top: 4,
+            width: 12,
+            height: 13,
+            borderTopLeftRadius: 7,
+            borderTopRightRadius: 7,
+            borderWidth: 2.2,
+            borderBottomWidth: 0,
+            borderColor: color,
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 4, top: 16, width: 16, height: 2.4, backgroundColor: color, borderRadius: 1 },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 10, top: 19, width: 4, height: 4, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Globe (language row). */
+export function GlobeIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 3,
+            top: 3,
+            width: 18,
+            height: 18,
+            borderRadius: 9,
+            borderWidth: 2.2,
+            borderColor: color,
+          },
+        ]}
+      />
+      <View style={[abs.a, { left: 3, top: 11, width: 18, height: 2, backgroundColor: color }]} />
+      <View
+        style={[
+          abs.a,
+          {
+            left: 8,
+            top: 3,
+            width: 8,
+            height: 18,
+            borderRadius: 4,
+            borderLeftWidth: 2,
+            borderRightWidth: 2,
+            borderColor: color,
+          },
+        ]}
+      />
+    </Box>
+  );
+}
+
+/** Phone/support (support row). */
+export function SupportIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Box size={size}>
+      <View
+        style={[
+          abs.a,
+          {
+            left: 5,
+            top: 4,
+            width: 14,
+            height: 16,
+            borderWidth: 2.4,
+            borderColor: color,
+            borderRadius: 7,
+            borderBottomColor: 'transparent',
+            transform: [{ rotate: '-32deg' }],
+          },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 4, top: 15, width: 5, height: 5, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+      <View
+        style={[
+          abs.a,
+          { left: 15, top: 15, width: 5, height: 5, borderRadius: 2, backgroundColor: color },
+        ]}
+      />
+    </Box>
   );
 }

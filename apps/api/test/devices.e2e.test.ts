@@ -87,14 +87,14 @@ describeDb('device tokens (e2e)', () => {
     phones.push(phone);
     const requested = await http()
       .post(`${BASE}/auth/otp/request`)
-      .send({ phone, purpose: 'signup' });
+      .send({ identifier: `user${phone.replace(/\D/g, '')}@example.com`, purpose: 'signup' });
     expect(requested.status).toBe(200);
     const verified = await http()
       .post(`${BASE}/auth/otp/verify`)
       .send({
         phone,
         email: `user${phone.replace(/\D/g, '')}@example.com`,
-        channel: 'sms',
+        channel: 'email',
         purpose: 'signup',
         code: CODE,
         fullName: `Test ${role}`,

@@ -102,6 +102,8 @@ function build(
       input: {
         id: string;
         phone: string;
+        email: string;
+        verifiedChannel: string;
         fullName: string;
         role: 'customer' | 'rider';
         preferredLanguage: 'en' | 'ne';
@@ -111,6 +113,7 @@ function build(
       return userRow({
         id: input.id,
         phone: input.phone,
+        email: input.email,
         full_name: input.fullName,
         role: input.role,
         preferred_language: input.preferredLanguage,
@@ -222,13 +225,106 @@ describe('MobileAuthService signup', () => {
     },
   );
 
-  it('requires a full name and a role, before spending the OTP', async () => {
+  it('requires a role (fullName is optional), before spending the OTP', async () => {
     const fakes = build();
     await expect(
-      fakes.service.verifyOtp({ phone: PHONE, purpose: 'signup', code: '123456' }, CTX),
+      fakes.service.verifyOtp({ identifier: PHONE, purpose: 'signup', code: '123456' }, CTX),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await expect(
       fakes.service.verifyOtp({ ...signup, fullName: ' x ' }, CTX),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(fakes.otpVerify).not.toHaveBeenCalled();
+  });
+
+  it('signs up with email identifier + phone: only email verified, name defaults empty', async () => {
+    const fakes = build();
+    const result = await fakes.service.verifyOtp(
+      {
+        identifier: 'User@Example.com',
+        phone: '09812345678',
+        purpose: 'signup',
+        code: '123456',
+        role: 'customer',
+      },
+      CTX,
+    );
+    expect(fakes.insertUser.mock.calls[0]?.[1]).toMatchObject({
+      phone: PHONE,
+      email: 'user@example.com',
+      verifiedChannel: 'email',
+      fullName: '',
+      role: 'customer',
+    });
+    expect(result.user).toMatchObject({
+      phone: '+977********678',
+      email: 'user@example.com',
+      fullName: '',
+    });
+    expect(fakes.otpVerify).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: 'email', purpose: 'signup' }),
+    );
+  });
+
+  it('refuses signup without the phone, and without the email, before spending the OTP', async () => {
+    const fakes = build();
+    await expect(
+      fakes.service.verifyOtp(
+        { identifier: 'user@example.com', purpose: 'signup', code: '123456', role: 'customer' },
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(
+      fakes.service.verifyOtp(
+        { phone: PHONE, channel: 'email', purpose: 'signup', code: '123456', role: 'customer' },
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(fakes.otpVerify).not.toHaveBeenCalled();
+  });
+
+  it('refuses a phone-code signup (WhatsApp/SMS dormant, not selected)', async () => {
+    const fakes = build();
+    await expect(
+      fakes.service.verifyOtp(
+        {
+          identifier: PHONE,
+          email: 'user@example.com',
+          purpose: 'signup',
+          code: '123456',
+          role: 'rider',
+        },
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(
+      fakes.service.verifyOtp(
+        {
+          phone: PHONE,
+          email: 'user@example.com',
+          channel: 'sms',
+          purpose: 'signup',
+          code: '123456',
+          role: 'rider',
+        },
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(fakes.otpVerify).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed phone before spending the OTP (format-validated only)', async () => {
+    const fakes = build();
+    await expect(
+      fakes.service.verifyOtp(
+        {
+          identifier: 'user@example.com',
+          phone: '123',
+          purpose: 'signup',
+          code: '123456',
+          role: 'customer',
+        },
+        CTX,
+      ),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(fakes.otpVerify).not.toHaveBeenCalled();
   });
@@ -244,6 +340,24 @@ describe('MobileAuthService signup', () => {
     expect(result.user).toMatchObject({ id: existing.id, role: 'customer' });
     expect(fakes.touchLogin).toHaveBeenCalledWith(expect.anything(), existing.id);
     expect(fakes.issue).toHaveBeenCalledWith(existing.id, expect.anything());
+  });
+
+  it("does not race into login when the phone is someone else's", async () => {
+    const existing = userRow({ phone: '+9779851234567', email: 'user@example.com' });
+    const fakes = build({ existing, insertError: new AppError('EMAIL_TAKEN') });
+    await expect(
+      fakes.service.verifyOtp(
+        {
+          identifier: 'user@example.com',
+          phone: PHONE,
+          purpose: 'signup',
+          code: '123456',
+          role: 'customer',
+        },
+        CTX,
+      ),
+    ).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+    expect(fakes.issue).not.toHaveBeenCalled();
   });
 
   it('does not turn other insert failures into a login', async () => {
@@ -273,6 +387,42 @@ describe('MobileAuthService login', () => {
     expect(fakes.issue).toHaveBeenCalledWith(
       existing.id,
       expect.objectContaining({ client: 'mobile' }),
+    );
+  });
+
+  it('logs in by phone identifier over WhatsApp, like SMS lookup', async () => {
+    const existing = userRow({ email: null });
+    const fakes = build({ existing });
+    const result = await fakes.service.verifyOtp(
+      { identifier: PHONE, purpose: 'login', code: '123456' },
+      CTX,
+    );
+    expect(result.user).toMatchObject({ id: existing.id, email: null });
+    expect(fakes.otpVerify).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: 'whatsapp', purpose: 'login' }),
+    );
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        data: expect.objectContaining({ channel: 'whatsapp', purpose: 'login' }),
+      }),
+    );
+  });
+
+  it('logs in by email identifier (the selected login flow)', async () => {
+    const existing = userRow({ email: 'user@example.com', full_name: '' });
+    const fakes = build({ existing });
+    const result = await fakes.service.verifyOtp(
+      { identifier: 'user@example.com', purpose: 'login', code: '123456' },
+      CTX,
+    );
+    expect(result.user).toMatchObject({
+      id: existing.id,
+      phone: '+977********678',
+      email: 'user@example.com',
+    });
+    expect(fakes.otpVerify).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: 'email', purpose: 'login' }),
     );
   });
 
@@ -379,7 +529,10 @@ describe('MobileAuthService request and refresh', () => {
       fakes.service.requestOtp({ phone: PHONE, purpose: 'reset_password' }, CTX),
     ).resolves.toEqual({ ok: true, resendAfterSeconds: 60 });
     expect(fakes.otpRequest).toHaveBeenCalledWith({
+      identifier: undefined,
       phone: PHONE,
+      email: undefined,
+      channel: undefined,
       purpose: 'reset_password',
       ip: CTX.ip,
       language: 'ne',

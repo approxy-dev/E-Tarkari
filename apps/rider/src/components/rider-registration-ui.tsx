@@ -1,6 +1,7 @@
 import { ApiClientError } from '@etarkari/shared/api-types';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { renderApiError } from '../lib/errors';
@@ -266,38 +267,63 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
   const missing = draft?.missingDocuments ?? [];
 
   const stepTitles = [
-    t('mobile.riderStepPersonal'),
-    t('mobile.riderStepIdentity'),
-    t('mobile.riderStepDocuments'),
+    t('mobile.riderStepProfile'),
+    t('mobile.riderStepVehicleKyc'),
+    t('mobile.riderStepDocumentsShort'),
+    t('mobile.riderStepApproval'),
   ];
   return (
     <Card>
-      <Text style={styles.wizardTitle} accessibilityRole="header">
-        {t('mobile.riderOnboardingTitle')}
-      </Text>
-      <View style={styles.stepHeader}>
-        <Text style={styles.stepCount}>{t('mobile.riderStepOf', { step, total: 3 })}</Text>
-        <Badge label={stepTitle} tone="green" />
-      </View>
+      {/* Sheet stepper: Profile → Vehicle & KYC → Documents → Approval. */}
       <View
-        style={styles.progressTrack}
+        style={styles.stepper}
         accessibilityRole="progressbar"
-        accessibilityLabel={t('mobile.riderStepOf', { step, total: 3 })}
-        accessibilityValue={{ min: 0, max: 3, now: step }}
+        accessibilityLabel={t('mobile.riderStepOf', { step, total: 4 })}
+        accessibilityValue={{ min: 0, max: 4, now: step }}
       >
-        <View style={[styles.progressFill, { width: `${(step / 3) * 100}%` }]} />
+        {stepTitles.map((title, index) => {
+          const n = index + 1;
+          const done = n < step;
+          const active = n === step;
+          return (
+            <View key={title} style={styles.stepCell}>
+              <View style={styles.stepDotRow}>
+                <View
+                  style={[
+                    styles.stepLine,
+                    (done || active) && styles.stepLineDone,
+                    index === 0 && styles.stepLineHidden,
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.stepDot,
+                    (done || active) && styles.stepDotOn,
+                    active && styles.stepDotActive,
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.stepLine,
+                    done && styles.stepLineDone,
+                    index === stepTitles.length - 1 && styles.stepLineHidden,
+                  ]}
+                />
+              </View>
+              <Text
+                style={[styles.stepLabel, (done || active) && styles.stepLabelActive]}
+                numberOfLines={2}
+              >
+                {title}
+              </Text>
+            </View>
+          );
+        })}
       </View>
-      <View style={styles.stepLabels}>
-        {stepTitles.map((title, index) => (
-          <Text
-            key={title}
-            style={[styles.stepLabel, index + 1 === step && styles.stepLabelActive]}
-            numberOfLines={2}
-          >
-            {title}
-          </Text>
-        ))}
-      </View>
+      <Text style={styles.wizardTitle} accessibilityRole="header">
+        {t('mobile.riderRegisterPartnerTitle')}
+      </Text>
+      <Text style={styles.line}>{stepTitle}</Text>
       {status === 'rejected' ? (
         <InfoBanner
           message={`${t('mobile.riderRegistrationRejectedBody')}${
@@ -337,6 +363,7 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
 
       {step === 2 ? (
         <>
+          <Text style={styles.sectionEyebrow}>{t('mobile.riderVehicleSelection')}</Text>
           <TextField
             label={t('mobile.riderCitizenshipLabel')}
             value={form.citizenshipNumber}
@@ -399,6 +426,7 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
 
       {step === 3 ? (
         <>
+          <Text style={styles.sectionEyebrow}>{t('mobile.riderKycDocumentUploads')}</Text>
           <Text style={styles.line}>{t('mobile.riderDocumentsHint')}</Text>
           {missing.length > 0 ? (
             <InfoBanner
@@ -497,7 +525,7 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
         />
         {step < 3 ? (
           <AccentButton
-            label={t('mobile.riderContinue')}
+            label={t('mobile.riderContinueToStep', { step: step + 1 })}
             onPress={() => void continueStep()}
             busy={busy}
           />
@@ -530,11 +558,40 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  wizardTitle: { fontSize: 22, fontWeight: '800', color: theme.ink },
+  wizardTitle: { fontSize: 26, fontWeight: '800', color: theme.ink },
+  stepper: { flexDirection: 'row', marginBottom: 4 },
+  stepCell: { flex: 1, alignItems: 'center', gap: 6 },
+  stepDotRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  stepLine: { flex: 1, height: 2, backgroundColor: theme.border },
+  stepLineDone: { backgroundColor: theme.deep },
+  stepLineHidden: { backgroundColor: 'transparent' },
+  stepDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 999,
+    backgroundColor: theme.border,
+    borderWidth: 2,
+    borderColor: theme.border,
+  },
+  stepDotOn: { backgroundColor: theme.deep, borderColor: theme.deep },
+  stepDotActive: { width: 20, height: 20 },
+  sectionEyebrow: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.ink,
+    marginTop: 6,
+  },
   stepCount: { fontSize: 13, fontWeight: '800', letterSpacing: 0.6, color: theme.orangeText },
-  stepLabels: { flexDirection: 'row', gap: 8 },
-  stepLabel: { flex: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: theme.muted },
-  stepLabelActive: { color: theme.primary, fontWeight: '800' },
+  stepLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: theme.muted,
+    textAlign: 'center',
+  },
+  stepLabelActive: { color: theme.ink, fontWeight: '800' },
   progressTrack: {
     height: 8,
     borderRadius: 999,
@@ -554,8 +611,8 @@ const styles = StyleSheet.create({
   docRow: {
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 14,
-    backgroundColor: theme.cream,
+    borderRadius: 16,
+    backgroundColor: theme.card,
     padding: 14,
     gap: 8,
   },

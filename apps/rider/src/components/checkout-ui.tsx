@@ -1,12 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type KeyboardTypeOptions,
-} from 'react-native';
+import { Pressable, StyleSheet, View, type KeyboardTypeOptions } from 'react-native';
+import { Text, TextInput } from './text';
 import { useApp } from '../lib/app-provider';
 import {
   addressSummary,
@@ -554,11 +548,11 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 18,
-    padding: 18,
+    borderRadius: 20,
+    padding: 20,
     gap: 12,
   },
-  cardTitle: { fontSize: 18, fontWeight: '800', color: theme.ink },
+  cardTitle: { fontSize: 20, fontWeight: '800', color: theme.ink },
   field: { gap: 6 },
   fieldLabel: {
     fontSize: 12,
@@ -570,11 +564,11 @@ const styles = StyleSheet.create({
   fieldError: { fontSize: 14, lineHeight: 20, color: theme.danger },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 14,
+    minHeight: 56,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: theme.border,
-    backgroundColor: theme.cream,
+    borderColor: '#C9D2C9',
+    backgroundColor: theme.card,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 16,

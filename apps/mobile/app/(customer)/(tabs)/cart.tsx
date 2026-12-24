@@ -1,7 +1,9 @@
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../../src/components/text';
 import { Card, CardTitle, CartLineRow, MoneyRow } from '../../../src/components/checkout-ui';
+import { BackIcon } from '../../../src/components/icons';
 import { FreeDeliveryBar } from '../../../src/components/commerce-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import { SavedDataNote } from '../../../src/components/offline-banner';
@@ -139,11 +141,37 @@ export default function CartScreen() {
     }
   };
 
+  const totalLines = usable.reduce((sum, cart) => sum + cart.itemCount, 0);
+  const headerCart = usable.length === 1 ? usable[0] : undefined;
   const header = (
     <View style={styles.header}>
-      <Text style={styles.title} accessibilityRole="header">
-        {t('web.cart.title')}
-      </Text>
+      <View style={styles.headerRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back')}
+          onPress={() => router.push('/(customer)/(tabs)' as Href)}
+          style={styles.headerBack}
+        >
+          <BackIcon color={theme.deep} size={24} />
+        </Pressable>
+        <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
+          {totalLines > 0
+            ? `${t('web.cart.title')} (${t('web.cart.itemsCount', { count: formatCount(totalLines, locale) })})`
+            : t('web.cart.title')}
+        </Text>
+        {headerCart !== undefined ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('web.cart.clearCart')}
+            onPress={() => setClearConfirmStoreId(headerCart.storeId)}
+            style={styles.clearAll}
+          >
+            <Text style={styles.clearAllText}>{t('web.cart.clearCart')}</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.headerBack} />
+        )}
+      </View>
       <Notice notice={notice} />
       {cartsFromCache ? <SavedDataNote /> : null}
       {pendingCartMutations.length > 0 ? (
@@ -209,40 +237,39 @@ export default function CartScreen() {
             const storeUnavailable = cart.store.status !== 'approved';
             return (
               <View key={cart.storeId} style={styles.cartBlock}>
-                <Text style={styles.packageLabel}>
-                  {t('web.cart.packageOf', { index: cartIndex + 1, total: usable.length })}
-                </Text>
-                <View style={styles.storeRow}>
-                  <Text style={styles.storeName} accessibilityRole="header">
-                    {storeName}
+                {usable.length > 1 ? (
+                  <Text style={styles.packageLabel}>
+                    {t('web.cart.packageOf', { index: cartIndex + 1, total: usable.length })}
+                    {` · ${storeName}`}
                   </Text>
-                  <Text style={styles.storeMeta}>
-                    {cart.itemCount === 1
-                      ? t('web.cart.itemCountOne')
-                      : t('web.cart.itemsCount', { count: formatCount(cart.itemCount, locale) })}
-                  </Text>
-                </View>
+                ) : null}
                 {storeUnavailable || !cart.store.openNow ? (
                   <InfoBanner message={t('web.cart.storeUnavailable')} />
                 ) : null}
-                {cart.items.map((line) => (
-                  <CartLineRow
-                    key={line.id}
-                    line={line}
-                    busy={busyLineId !== null}
-                    onStep={(quantity) => void mutateLine(cart, line, { kind: 'update', quantity })}
-                    onRemove={() =>
-                      void mutateLine(
-                        cart,
-                        line,
-                        { kind: 'remove' },
-                        t('web.cart.removedItem', {
-                          name: localizedName(line.productNameEn, line.productNameNe, locale),
-                        }),
-                      )
-                    }
-                  />
-                ))}
+                <View style={styles.linesCard}>
+                  {cart.items.map((line, lineIndex) => (
+                    <CartLineRow
+                      key={line.id}
+                      line={line}
+                      storeName={storeName}
+                      last={lineIndex === cart.items.length - 1}
+                      busy={busyLineId !== null}
+                      onStep={(quantity) =>
+                        void mutateLine(cart, line, { kind: 'update', quantity })
+                      }
+                      onRemove={() =>
+                        void mutateLine(
+                          cart,
+                          line,
+                          { kind: 'remove' },
+                          t('web.cart.removedItem', {
+                            name: localizedName(line.productNameEn, line.productNameNe, locale),
+                          }),
+                        )
+                      }
+                    />
+                  ))}
+                </View>
 
                 {pricePending ? (
                   <Card>
@@ -264,34 +291,44 @@ export default function CartScreen() {
                   </Card>
                 ) : null}
 
-                <SecondaryButton
-                  label={t('web.cart.continueShopping')}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('web.cart.continueShopping')}
                   onPress={() => router.push(`/(customer)/store/${cart.storeId}` as Href)}
-                />
-                <ReplacementCallout />
+                  style={({ pressed }) => [styles.addMoreCard, pressed && styles.pressed]}
+                >
+                  <Text style={styles.addMoreEyebrow}>{t('common.add')}</Text>
+                  <View style={styles.addMoreRow}>
+                    <Text style={styles.addMoreText} numberOfLines={1}>
+                      {t('web.cart.continueShopping') + ' · ' + storeName + ' →'}
+                    </Text>
+                    <Text style={styles.addMoreAction}>{t('web.home.shopNow')}</Text>
+                  </View>
+                </Pressable>
                 <Card>
-                  <CardTitle title={t('web.checkout.summaryTitle')} />
                   <FreeDeliveryBar
                     subtotal={cart.subtotal}
                     threshold={thresholdByStore.get(cart.storeId) ?? null}
                   />
                   <MoneyRow
-                    label={
-                      cart.itemCount === 1
-                        ? t('web.cart.itemCountOne')
-                        : t('web.cart.itemsCount', { count: formatCount(cart.itemCount, locale) })
-                    }
+                    label={t('web.cart.itemsCount', {
+                      count: formatCount(
+                        cart.items.reduce((units, line) => units + Number(line.quantity), 0),
+                        locale,
+                      ),
+                    })}
                     value={formatCardMoney(cart.subtotal, locale)}
                   />
+                  <View style={styles.summaryDivider} />
                   <MoneyRow
-                    label={t('order.subtotal')}
+                    label={t('order.total')}
                     value={formatCardMoney(cart.subtotal, locale)}
                     emphasis
                   />
                   <Text style={styles.note}>{t('web.cart.subtotalNote')}</Text>
                   {usable.length > 1 ? (
                     <PrimaryButton
-                      label={`${t('web.cart.checkout')} · ${formatCardMoney(cart.subtotal, locale)}`}
+                      label={`${t('web.cart.checkout')} — ${formatCardMoney(cart.subtotal, locale)} →`}
                       onPress={() =>
                         router.push(`/(customer)/checkout?storeId=${cart.storeId}` as Href)
                       }
@@ -310,13 +347,14 @@ export default function CartScreen() {
                         onPress={() => setClearConfirmStoreId(null)}
                       />
                     </>
-                  ) : (
+                  ) : usable.length > 1 ? (
                     <SecondaryButton
                       label={t('web.cart.clearCart')}
                       onPress={() => setClearConfirmStoreId(cart.storeId)}
                     />
-                  )}
+                  ) : null}
                 </Card>
+                <ReplacementCallout />
               </View>
             );
           })
@@ -325,7 +363,7 @@ export default function CartScreen() {
       {singleCart !== undefined ? (
         <StickyActionBar>
           <PrimaryButton
-            label={`${t('web.cart.checkout')} · ${formatCardMoney(singleCart.subtotal, locale)}`}
+            label={`${t('web.cart.checkout')} — ${formatCardMoney(singleCart.subtotal, locale)} →`}
             onPress={() =>
               router.push(`/(customer)/checkout?storeId=${singleCart.storeId}` as Href)
             }
@@ -337,26 +375,65 @@ export default function CartScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream },
+  screen: { flex: 1, backgroundColor: theme.page },
   body: {
-    padding: 20,
-    gap: 16,
+    padding: 16,
+    gap: 14,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  header: { gap: 10 },
-  title: { fontSize: 26, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
-  cartBlock: { gap: 12 },
-  storeRow: {
+  header: { gap: 10, marginHorizontal: -16, marginTop: -16, paddingHorizontal: 8 },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    minHeight: 56,
+    backgroundColor: theme.card,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.hairline,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
   },
-  storeName: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.ink },
-  storeMeta: { fontSize: 14, color: theme.muted },
-  note: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  headerBack: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.ink, textAlign: 'center' },
+  clearAll: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
+  clearAllText: { fontSize: 15, fontWeight: '600', color: theme.freshText },
+  cartBlock: { gap: 14 },
+  linesCard: {
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.hairline,
+    borderRadius: 14,
+    paddingHorizontal: 15,
+    paddingTop: 2,
+    paddingBottom: 11,
+  },
+  addMoreCard: {
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.hairline,
+    borderRadius: 14,
+    padding: 15,
+    gap: 5,
+  },
+  pressed: { opacity: 0.85 },
+  addMoreEyebrow: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
+  addMoreRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addMoreText: { flex: 1, fontSize: 15, fontWeight: '600', color: theme.ink },
+  addMoreAction: { fontSize: 15, fontWeight: '700', color: theme.freshText },
+  summaryDivider: { height: 1, backgroundColor: theme.hairline, marginVertical: 2 },
+  note: { fontSize: 13.5, lineHeight: 19, color: theme.muted },
   packageLabel: { fontSize: 13, fontWeight: '800', color: theme.orangeText },
 });

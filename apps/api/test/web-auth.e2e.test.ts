@@ -95,7 +95,12 @@ describeDb('customer web auth (e2e)', () => {
   }
 
   async function requestOtp(phone: string, purpose: string, ip: string) {
-    const res = await post('/api/v1/auth/otp/request', ip).send({ phone, purpose });
+    // Signup codes go to email; login here exercises the dormant SMS path.
+    const body =
+      purpose === 'signup'
+        ? { identifier: `user${phone.replace(/\D/g, '')}@example.com`, purpose }
+        : { phone, purpose };
+    const res = await post('/api/v1/auth/otp/request', ip).send(body);
     expect(res.status).toBe(200);
     return res;
   }
@@ -107,7 +112,7 @@ describeDb('customer web auth (e2e)', () => {
     const res = await post(`${BASE}/otp/verify`, ip).send({
       phone,
       email: `user${phone.replace(/\D/g, '')}@example.com`,
-      channel: 'sms',
+      channel: 'email',
       purpose: 'signup',
       code: CODE,
       fullName: 'Web Customer',
@@ -350,7 +355,7 @@ describeDb('customer web auth (e2e)', () => {
     const mobile = await post('/api/v1/auth/otp/verify', ip).send({
       phone,
       email: `user${phone.replace(/\D/g, '')}@example.com`,
-      channel: 'sms',
+      channel: 'email',
       purpose: 'signup',
       code: CODE,
       fullName: 'Mobile Customer',

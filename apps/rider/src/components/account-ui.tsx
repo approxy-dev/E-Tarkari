@@ -1,6 +1,7 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import {
   formatAccountDate,
   formatLedgerAmount,
