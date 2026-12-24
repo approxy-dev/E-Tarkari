@@ -1,6 +1,7 @@
 import { ApiClientError } from '@etarkari/shared/api-types';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { formatCardMoney, formatDistanceValue, localizedName } from '../lib/discovery';
@@ -190,16 +191,16 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
           const expanded = expandedId === pkg.orderId;
           const busy = busyId === pkg.orderId;
           return (
-            <Card key={pkg.orderId}>
+            <View key={pkg.orderId} style={styles.requestCard}>
               <View style={styles.headerRow}>
-                <Text style={styles.storeName}>{storeName}</Text>
-                <Badge
-                  label={t('mobile.riderPackageEarning', {
+                <Text style={styles.requestEyebrow}>{t('mobile.riderNewRequest')}</Text>
+                <Text style={styles.requestEarning}>
+                  {t('mobile.riderPackageEarning', {
                     amount: formatCardMoney(pkg.earning.totalAmount, locale),
                   })}
-                  tone="orange"
-                />
+                </Text>
               </View>
+              <Text style={styles.storeName}>{storeName}</Text>
               <View style={styles.routeRow}>
                 <View
                   style={[styles.routeDot, styles.routeDotPickup]}
@@ -303,7 +304,7 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                   </View>
                 </View>
               )}
-            </Card>
+            </View>
           );
         })
       )}
@@ -322,14 +323,30 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 21, fontWeight: '800', color: theme.ink },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  storeName: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.ink },
-  line: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  requestCard: {
+    backgroundColor: '#FFF8F0',
+    borderWidth: 1.5,
+    borderColor: theme.orange,
+    borderRadius: 20,
+    padding: 20,
+    gap: 12,
+  },
+  requestEyebrow: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.ink,
+  },
+  requestEarning: { fontSize: 15, fontWeight: '700', color: theme.ink },
+  storeName: { fontSize: 18, fontWeight: '800', color: theme.ink },
+  line: { fontSize: 15, lineHeight: 21, color: theme.ink },
   codLine: { fontSize: 15, fontWeight: '700', color: theme.orangeText },
   countdown: { fontSize: 16, fontWeight: '800', color: theme.primary },
   breakdown: { gap: 8, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 12 },
   breakdownTitle: { fontSize: 15, fontWeight: '700', color: theme.ink },
   routeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  routeDot: { width: 12, height: 12, borderRadius: 999, marginTop: 4 },
+  routeDot: { width: 14, height: 14, borderRadius: 999, marginTop: 4 },
   routeDotPickup: { backgroundColor: theme.fresh },
   routeDotDrop: { backgroundColor: theme.orange },
   routeText: { flex: 1 },

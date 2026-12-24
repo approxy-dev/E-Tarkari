@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../../src/components/text';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';

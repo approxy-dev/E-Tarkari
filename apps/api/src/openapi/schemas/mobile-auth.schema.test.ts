@@ -43,6 +43,37 @@ describe('OtpRequestBodySchema', () => {
     }
   });
 
+  it('accepts a single identifier (email or phone) and explicit whatsapp', () => {
+    expect(
+      parse(OtpRequestBodySchema, { identifier: 'user@example.com', purpose: 'login' }),
+    ).toEqual({ identifier: 'user@example.com', purpose: 'login' });
+    expect(parse(OtpRequestBodySchema, { identifier: PHONE, purpose: 'signup' })).toEqual({
+      identifier: PHONE,
+      purpose: 'signup',
+    });
+    expect(
+      parse(OtpRequestBodySchema, { phone: PHONE, channel: 'whatsapp', purpose: 'login' }),
+    ).toMatchObject({ channel: 'whatsapp' });
+  });
+
+  it('rejects an identifier/channel disagreement and a malformed identifier', () => {
+    expect(
+      fieldsOf(OtpRequestBodySchema, {
+        identifier: PHONE,
+        channel: 'sms',
+        purpose: 'login',
+      }),
+    ).toContainEqual({ field: 'channel', rule: 'not_allowed' });
+    expect(fieldsOf(OtpRequestBodySchema, { identifier: '123', purpose: 'login' })).toContainEqual({
+      field: 'identifier',
+      rule: 'phone_invalid',
+    });
+    expect(fieldsOf(OtpRequestBodySchema, { purpose: 'login' })).toContainEqual({
+      field: 'phone',
+      rule: 'required',
+    });
+  });
+
   it('rejects change_phone, unknown fields and a malformed phone', () => {
     expect(
       fieldsOf(OtpRequestBodySchema, { phone: PHONE, purpose: 'change_phone' }),
@@ -96,14 +127,43 @@ describe('OtpVerifyBodySchema', () => {
     ).toContainEqual({ field: 'purpose', rule: 'not_allowed' });
   });
 
-  it('requires fullName and role for signup', () => {
+  it('requires email + phone and a role for signup (name optional)', () => {
     const fields = fieldsOf(OtpVerifyBodySchema, {
       phone: PHONE,
       purpose: 'signup',
       code: '123456',
     });
-    expect(fields).toContainEqual({ field: 'fullName', rule: 'required' });
+    expect(fields).not.toContainEqual({ field: 'fullName', rule: 'required' });
     expect(fields).toContainEqual({ field: 'role', rule: 'required' });
+    expect(fields).toContainEqual({ field: 'email', rule: 'required' });
+    // Email identifier + phone, no name: the selected signup shape.
+    expect(
+      parse(OtpVerifyBodySchema, {
+        identifier: 'user@example.com',
+        phone: PHONE,
+        purpose: 'signup',
+        code: '123456',
+        role: 'customer',
+      }),
+    ).toMatchObject({ identifier: 'user@example.com', phone: PHONE, role: 'customer' });
+    // Missing phone, and phone-code signup, both refused.
+    expect(
+      fieldsOf(OtpVerifyBodySchema, {
+        identifier: 'user@example.com',
+        purpose: 'signup',
+        code: '123456',
+        role: 'customer',
+      }),
+    ).toContainEqual({ field: 'phone', rule: 'required' });
+    expect(
+      fieldsOf(OtpVerifyBodySchema, {
+        identifier: PHONE,
+        email: 'user@example.com',
+        purpose: 'signup',
+        code: '123456',
+        role: 'rider',
+      }),
+    ).toContainEqual({ field: 'channel', rule: 'not_allowed' });
   });
 
   it('rejects a name that is too short or too long after trimming', () => {

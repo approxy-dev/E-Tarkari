@@ -14,6 +14,7 @@ import {
 import { formatQuantityLabel, localizedName } from '../lib/catalog';
 import { formatCardMoney, resolveImageUrl } from '../lib/discovery';
 import { useCart } from './cart-provider';
+import { TrashIcon } from './icons';
 import { useI18n } from './i18n-provider';
 import { useToast } from './toast-provider';
 
@@ -29,7 +30,16 @@ import { useToast } from './toast-provider';
  * Failures toast the localised error and refetch, resyncing the
  * list with the server's truth.
  */
-export function CartLines({ cart, readOnly = false }: { cart: CartListItem; readOnly?: boolean }) {
+export function CartLines({
+  cart,
+  readOnly = false,
+  variant = 'list',
+}: {
+  cart: CartListItem;
+  readOnly?: boolean;
+  /** Sheet cart table (thumb · name · stepper · subtotal · remove). */
+  variant?: 'list' | 'table';
+}) {
   const { locale, t } = useI18n();
   const { applyCart, refresh } = useCart();
   const toast = useToast();
@@ -67,7 +77,10 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
   };
 
   const stepButtonClass =
-    'flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+    variant === 'table'
+      ? 'flex h-11 w-11 items-center justify-center text-base font-medium text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40'
+      : 'flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-base font-semibold text-ink hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-40';
+  const storeName = localizedName(cart.store.nameEn, cart.store.nameNe, locale);
 
   return (
     <ul className="divide-y divide-line">
@@ -78,14 +91,25 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
         const step = cartLineStep(line);
         const busy = busyItemId === line.id;
         return (
-          <li key={line.id} className="flex gap-3.5 py-4">
+          <li
+            key={line.id}
+            className={
+              variant === 'table'
+                ? 'grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-4 sm:grid-cols-[96px_minmax(0,1fr)_auto_88px_auto] sm:px-5'
+                : 'flex gap-3.5 py-4'
+            }
+          >
             {image !== null ? (
               <Image
                 src={image}
                 alt={t('web.product.imageAlt', { name })}
-                width={56}
-                height={56}
-                className="h-16 w-16 shrink-0 rounded-xl border border-line object-cover"
+                width={96}
+                height={64}
+                className={
+                  variant === 'table'
+                    ? 'h-16 w-[72px] shrink-0 rounded-lg object-cover sm:w-24'
+                    : 'h-16 w-16 shrink-0 rounded-xl border border-line object-cover'
+                }
               />
             ) : (
               <span
@@ -95,40 +119,51 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                 {name.slice(0, 1)}
               </span>
             )}
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-ink">{name}</p>
-              <p className="text-sm text-ink-muted">
-                {variantName}
-                {' · '}
-                {formatCardMoney(line.currentUnitPrice, locale)}{' '}
-                {t('web.catalog.perUnit', { unit: t(`units.${line.unit}`) })}
-              </p>
-              {line.priceChanged ? (
-                <p className="mt-1 text-sm font-medium text-amber-800">
-                  {t('web.cart.priceChangedLine', {
-                    name,
-                    was: formatCardMoney(line.unitPriceAtAdd, locale),
-                    now: formatCardMoney(line.currentUnitPrice, locale),
-                  })}
+            <div className={variant === 'table' ? 'contents' : 'min-w-0 flex-1'}>
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">{name}</p>
+                <p className="text-sm text-ink-muted">
+                  {variant === 'table' ? `${storeName} · ` : ''}
+                  {variantName}
+                  {' · '}
+                  {formatCardMoney(line.currentUnitPrice, locale)}{' '}
+                  {t('web.catalog.perUnit', { unit: t(`units.${line.unit}`) })}
                 </p>
-              ) : null}
-              {!line.inStock ? (
-                <p className="mt-1 text-sm font-medium text-danger-700">
-                  {t('web.cart.unavailableLine')}
-                </p>
-              ) : !line.stockSufficient ? (
-                <p className="mt-1 text-sm font-medium text-danger-700">
-                  {t('web.cart.stockInsufficient', {
-                    quantity: formatQuantityLabel(line.availableUnits, line.unit, locale, t),
-                  })}
-                </p>
-              ) : null}
+                {line.priceChanged ? (
+                  <p className="mt-1 text-sm font-medium text-amber-800">
+                    {t('web.cart.priceChangedLine', {
+                      name,
+                      was: formatCardMoney(line.unitPriceAtAdd, locale),
+                      now: formatCardMoney(line.currentUnitPrice, locale),
+                    })}
+                  </p>
+                ) : null}
+                {!line.inStock ? (
+                  <p className="mt-1 text-sm font-medium text-danger-700">
+                    {t('web.cart.unavailableLine')}
+                  </p>
+                ) : !line.stockSufficient ? (
+                  <p className="mt-1 text-sm font-medium text-danger-700">
+                    {t('web.cart.stockInsufficient', {
+                      quantity: formatQuantityLabel(line.availableUnits, line.unit, locale, t),
+                    })}
+                  </p>
+                ) : null}
+              </div>
               {!readOnly ? (
-                <div className="mt-2 flex flex-wrap items-center gap-3">
+                <div
+                  className={
+                    variant === 'table' ? 'contents' : 'mt-2 flex flex-wrap items-center gap-3'
+                  }
+                >
                   <div
                     role="group"
                     aria-label={t('web.catalog.quantityLabel', { name })}
-                    className="flex items-center gap-2"
+                    className={
+                      variant === 'table'
+                        ? 'col-start-2 flex w-fit items-center overflow-hidden rounded-lg border border-line bg-surface sm:col-start-auto sm:order-1'
+                        : 'flex items-center gap-2'
+                    }
                     onKeyDown={(event) => {
                       // Arrow keys step like the catalog stepper (T8.08).
                       if (event.key === 'ArrowUp' || event.key === 'ArrowRight') {
@@ -151,7 +186,11 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                     </button>
                     <output
                       aria-live="polite"
-                      className="min-w-16 text-center font-medium text-ink"
+                      className={
+                        variant === 'table'
+                          ? 'min-w-10 text-center font-semibold tabular-nums text-ink'
+                          : 'min-w-16 text-center font-medium text-ink'
+                      }
                     >
                       {formatQuantityLabel(line.quantity, line.unit, locale, t)}
                     </output>
@@ -170,8 +209,13 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                     disabled={busy}
                     onClick={() => remove(line)}
                     aria-label={t('web.cart.removeItem', { name })}
-                    className="inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40"
+                    className={
+                      variant === 'table'
+                        ? 'col-start-3 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-ink-muted hover:bg-red-50 hover:text-danger-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40 sm:col-start-auto sm:order-3'
+                        : 'inline-flex min-h-11 items-center rounded-md px-2 py-1 text-sm font-medium text-danger-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-40'
+                    }
                   >
+                    {variant === 'table' ? <TrashIcon className="h-[18px] w-[18px]" /> : null}
                     {t('common.delete')}
                   </button>
                 </div>
@@ -181,7 +225,13 @@ export function CartLines({ cart, readOnly = false }: { cart: CartListItem; read
                 </p>
               )}
             </div>
-            <p className="shrink-0 pt-0.5 font-extrabold tabular-nums text-ink">
+            <p
+              className={
+                variant === 'table'
+                  ? 'shrink-0 text-right font-bold tabular-nums text-ink sm:order-2'
+                  : 'shrink-0 pt-0.5 font-bold tabular-nums text-ink'
+              }
+            >
               {formatCardMoney(line.lineTotal, locale)}
             </p>
           </li>

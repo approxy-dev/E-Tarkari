@@ -36,7 +36,7 @@ export function CartNav() {
   const { status } = useSession();
   const { badgeCount, openDrawer } = useCart();
   const linkClass =
-    'relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-brand-50 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
+    'relative flex h-11 w-11 items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
 
   if (status === 'anonymous') {
     return (
@@ -45,8 +45,7 @@ export function CartNav() {
         aria-label={t('web.nav.cart')}
         className={linkClass}
       >
-        <CartIcon />
-        <span aria-hidden="true">{t('web.nav.cart')}</span>
+        <CartIcon className="h-[22px] w-[22px]" />
       </Link>
     );
   }
@@ -64,17 +63,16 @@ export function CartNav() {
       className={linkClass}
     >
       <span className="relative">
-        <CartIcon />
+        <CartIcon className="h-[22px] w-[22px]" />
         {badgeCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200"
+            className="absolute -right-2.5 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f59e0b] px-1 text-[11px] font-bold text-white"
           >
             {localizedCount(badgeCount, locale)}
           </span>
         ) : null}
       </span>
-      <span aria-hidden="true">{t('web.nav.cart')}</span>
     </button>
   );
 }

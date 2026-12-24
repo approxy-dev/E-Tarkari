@@ -22,7 +22,12 @@ function dbReturning(rows: Array<{ key: string; value: unknown }>) {
 }
 
 /** Provider flags come from env config (T11.05); both off by default. */
-const config = { ESEWA_ENABLED: false, KHALTI_ENABLED: false } as unknown as AppConfig;
+const config = {
+  ESEWA_ENABLED: false,
+  KHALTI_ENABLED: false,
+  EMAIL_VERIFICATION_ENABLED: true,
+  SMS_VERIFICATION_ENABLED: false,
+} as unknown as AppConfig;
 
 function reader(service: DbService, cfg: AppConfig = config): PublicConfigService {
   return new PublicConfigService(service, cfg);
@@ -44,6 +49,9 @@ describe('PublicConfigService', () => {
       codEnabled: true,
       esewaEnabled: false,
       khaltiEnabled: false,
+      emailVerificationEnabled: true,
+      whatsappVerificationEnabled: false,
+      smsVerificationEnabled: false,
     });
   });
 
@@ -67,6 +75,9 @@ describe('PublicConfigService', () => {
       codEnabled: true,
       esewaEnabled: false,
       khaltiEnabled: false,
+      emailVerificationEnabled: true,
+      whatsappVerificationEnabled: false,
+      smsVerificationEnabled: false,
     });
   });
 
@@ -141,6 +152,23 @@ describe('PublicConfigService', () => {
     expect(result.defaultLanguage).toBe('ne');
     expect(result.codEnabled).toBe(false);
   });
+  it('publishes WhatsApp verification only when fully configured', async () => {
+    const { service } = dbReturning([]);
+    const partial = await reader(service, {
+      ...config,
+      WHATSAPP_ACCESS_TOKEN: 'example-token',
+    } as unknown as AppConfig).read();
+    expect(partial.whatsappVerificationEnabled).toBe(false);
+    const full = await reader(service, {
+      ...config,
+      WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
+      WHATSAPP_ACCESS_TOKEN: 'example-token',
+      WHATSAPP_OTP_TEMPLATE_NAME: 'etarkari_otp',
+    } as unknown as AppConfig).read();
+    expect(full.whatsappVerificationEnabled).toBe(true);
+    expect(full.emailVerificationEnabled).toBe(true);
+  });
+
   it('publishes provider enablement from config (T11.05)', async () => {
     const { service } = dbReturning([]);
     const result = await reader(service, {

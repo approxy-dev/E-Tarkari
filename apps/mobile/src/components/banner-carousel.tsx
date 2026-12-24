@@ -4,13 +4,13 @@ import {
   Linking,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import {
   bannerRoute,
@@ -185,7 +185,7 @@ export function BannerCarousel({
 const styles = StyleSheet.create({
   slide: {
     backgroundColor: theme.deep,
-    borderRadius: 20,
+    borderRadius: 14,
     overflow: 'hidden',
   },
   slideTitle: {

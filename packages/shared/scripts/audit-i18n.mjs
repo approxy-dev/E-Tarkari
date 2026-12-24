@@ -82,6 +82,13 @@ export const NO_DEVANAGARI_ALLOWLIST = new Set([
   'console.riderAdmin.codMethod.khalti',
   'console.riderAdmin.col.kyc',
   'console.riderAdmin.registrationStatus.none',
+  // Exact-design console sheets: email-format placeholder, the MFA /
+  // GMV acronyms used across the console, and keyboard-key labels.
+  'console.auth.emailPlaceholder',
+  'console.auth.mfaStep',
+  'console.sheet.ctrlK',
+  'console.sheet.gmv',
+  'console.sheet.jkKeys',
 ]);
 
 /**

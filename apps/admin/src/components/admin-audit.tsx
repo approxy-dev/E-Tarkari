@@ -117,7 +117,7 @@ export function AdminAudit() {
       <form
         onSubmit={apply}
         noValidate
-        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="audit-action" label={t('console.platform.audit.filterAction')}>
@@ -207,7 +207,7 @@ export function AdminAudit() {
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.platform.audit.apply')}
           </button>

@@ -68,7 +68,7 @@
 
   /* Semantic surfaces/text (light pilot): cream page, white cards. */
   --color-surface: var(--et-color-surface);
-  --color-surface-muted: var(--et-color-cream);
+  --color-surface-muted: #f6f5ef; /* sheet page ground (warm off-white) */
   --color-ink: var(--et-color-ink);
   --color-ink-muted: var(--et-color-muted);
   --color-line: var(--et-color-border);
@@ -82,10 +82,18 @@
   --shadow-card-hover: 0 2px 6px rgb(7 63 31 / 0.07), 0 10px 24px rgb(7 63 31 / 0.07);
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
-  /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
+  /*
+   * Sheet pairing (lib/fonts.ts): Inter (Latin) + Hind (Devanagari),
+   * the clean tight grotesque the design sheets are set in.
+   * Fallbacks stay Devanagari-capable for glyphs neither face
+   * carries (★, ✓, ♥ render from the system font).
+   */
   --font-sans:
-    'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
-    sans-serif;
+    var(--font-inter), var(--font-hind), 'Inter', 'Hind', 'Noto Sans Devanagari', ui-sans-serif,
+    system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display:
+    var(--font-inter), var(--font-hind), 'Inter', 'Hind', 'Noto Sans Devanagari', ui-sans-serif,
+    system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 :root {
@@ -115,8 +123,17 @@ body {
   h1,
   h2,
   h3 {
-    color: var(--brand-deep);
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    color: var(--et-color-ink);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  /* Letter-spacing breaks Devanagari conjuncts/headline joins. */
+  :lang(ne) h1,
+  :lang(ne) h2,
+  :lang(ne) h3 {
+    letter-spacing: normal;
   }
 
   /* Money and counts align in columns (design sheets: tabular money). */

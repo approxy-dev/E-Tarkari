@@ -4,11 +4,11 @@ import {
   Image,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type ImageStyle,
   type StyleProp,
 } from 'react-native';
+import { Text } from './text';
 import { apiBaseUrl } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { resolveImageUrl } from '../lib/discovery';
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   },
   imageFallbackText: { color: theme.onPrimary, fontSize: 24, fontWeight: '700' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  badgeGreen: { backgroundColor: theme.primary },
+  badgeGreen: { backgroundColor: theme.freshText },
   badgeOrange: { backgroundColor: theme.orangeSoft },
   badgeMuted: { backgroundColor: theme.border },
   badgeText: { color: theme.onPrimary, fontSize: 13, fontWeight: '700' },
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  chipSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
+  chipSelected: { borderColor: theme.deep, backgroundColor: theme.deep },
   chipText: { color: theme.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   chipTextSelected: { color: theme.onPrimary },
   searchInput: {

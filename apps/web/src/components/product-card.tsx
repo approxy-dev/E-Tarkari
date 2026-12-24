@@ -43,14 +43,14 @@ export function ProductCard({
   const [firstOffer, ...moreOffers] = product.offers;
 
   return (
-    <article className="flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-card-hover">
+    <article className="flex w-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card transition hover:shadow-card-hover">
       <div className="relative overflow-hidden bg-brand-50">
         <Link
           href={href}
           aria-label={name}
           className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
         >
-          <span className="relative block aspect-[4/3]">
+          <span className="relative block aspect-[5/4]">
             {imageUrl !== null ? (
               <Image
                 src={imageUrl}
@@ -80,8 +80,8 @@ export function ProductCard({
         ) : null}
       </div>
 
-      <div className="flex items-start justify-between gap-2 px-3.5 pt-3">
-        <h3 className="text-base font-semibold leading-snug text-ink">
+      <div className="flex items-start justify-between gap-2 px-3 pt-3">
+        <h3 className="text-[15px] font-semibold leading-snug text-ink">
           <Link
             href={href}
             className="flex min-h-11 items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -90,6 +90,7 @@ export function ProductCard({
           </Link>
         </h3>
         <FavoriteButton
+          sizeClass="h-9 w-9 rounded-full text-base"
           productId={product.id}
           productName={name}
           isFavorite={favorites.isFavorite(product.id)}

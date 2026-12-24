@@ -172,4 +172,18 @@ export interface AppConfigResponse {
   esewaEnabled: boolean;
   /** Whether the Khalti provider is enabled (T11.05), as `esewaEnabled`. */
   khaltiEnabled: boolean;
+  /**
+   * Whether email OTP verification is enabled. Channel availability
+   * is public configuration: clients show the email identifier only
+   * when true, and the API refuses the channel otherwise.
+   */
+  emailVerificationEnabled: boolean;
+  /**
+   * Whether WhatsApp OTP verification is configured (all Meta
+   * variables present). Clients offer the phone identifier only
+   * when true; until then phone verification reports not available.
+   */
+  whatsappVerificationEnabled: boolean;
+  /** Whether SMS OTP verification is enabled (not UI-selected). */
+  smsVerificationEnabled: boolean;
 }

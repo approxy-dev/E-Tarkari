@@ -19,6 +19,7 @@ import type {
 import {
   colors,
   elevation,
+  fontDisplay,
   fontFamily,
   fontSize,
   fontWeight,
@@ -289,7 +290,14 @@ export function ProductCard({
           flex: 1,
         }}
       >
-        <h3 style={{ margin: 0, fontSize: fontSize.bodyLarge - 1, fontWeight: fontWeight.bold }}>
+        <h3
+          style={{
+            margin: 0,
+            fontFamily: fontDisplay,
+            fontSize: fontSize.bodyLarge - 1,
+            fontWeight: fontWeight.bold,
+          }}
+        >
           {name}
         </h3>
         {secondaryLabel !== undefined && (
@@ -348,6 +356,7 @@ export function StatCard({ label, value, deltaLabel, tone = 'default' }: StatCar
       </span>
       <div
         style={{
+          fontFamily: fontDisplay,
           fontSize: 27,
           fontWeight: fontWeight.extrabold,
           letterSpacing: -0.5,
@@ -439,7 +448,7 @@ export function Skeleton({ width = '100%', height = 16, ariaLabel }: SkeletonPro
 export function EmptyState({ title, body, actionLabel, onAction }: EmptyStateProps) {
   return (
     <div style={{ ...base, textAlign: 'center', padding: `${spacing.xxxl}px ${spacing.xl}px` }}>
-      <h3 style={{ margin: 0, fontSize: fontSize.title }}>{title}</h3>
+      <h3 style={{ margin: 0, fontFamily: fontDisplay, fontSize: fontSize.title }}>{title}</h3>
       {body !== undefined && (
         <p
           style={{

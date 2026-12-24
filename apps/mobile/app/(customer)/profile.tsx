@@ -1,6 +1,7 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/text';
 import { DangerZone } from '../../src/components/account-ui';
 import { Card, CardTitle, OptionRow, TextField } from '../../src/components/checkout-ui';
 import { Badge, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';

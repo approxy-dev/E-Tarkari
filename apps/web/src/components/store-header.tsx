@@ -56,9 +56,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
-              {name}
-            </h1>
+            <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">{name}</h1>
             <span
               className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${
                 store.openNow
@@ -131,7 +129,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
           aria-labelledby="store-hours"
           className="rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
-          <h2 id="store-hours" className="text-lg font-extrabold tracking-tight text-ink">
+          <h2 id="store-hours" className="text-lg font-bold tracking-tight text-ink">
             {t('web.store.hoursTitle')}
           </h2>
           {store.hours.configured ? (
@@ -164,7 +162,7 @@ export function StoreHeader({ store, locale }: { store: PublicStoreDetail; local
           aria-labelledby="store-delivery"
           className="rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
-          <h2 id="store-delivery" className="text-lg font-extrabold tracking-tight text-ink">
+          <h2 id="store-delivery" className="text-lg font-bold tracking-tight text-ink">
             {t('web.store.deliveryTitle')}
           </h2>
           <div className="mt-2">

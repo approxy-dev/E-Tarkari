@@ -73,13 +73,13 @@ export function StoreCard({
           {logoUrl !== null ? (
             <Image src={logoUrl} alt="" fill sizes="48px" className="object-cover" />
           ) : (
-            <span className="flex h-full w-full items-center justify-center text-lg font-extrabold text-brand-800">
+            <span className="flex h-full w-full items-center justify-center text-lg font-bold text-brand-800">
               {meta.name.charAt(0)}
             </span>
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-base font-extrabold text-ink">
+          <h3 className="truncate text-base font-bold text-ink">
             <Link
               href={localePath(locale, `/stores/${store.slug}`)}
               className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-700 focus-visible:after:ring-offset-2"

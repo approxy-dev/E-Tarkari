@@ -194,7 +194,7 @@ function SettlementsList({
           {settlements.map((settlement) => (
             <li
               key={settlement.id}
-              className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-card"
+              className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card"
             >
               <div className="flex flex-wrap items-center gap-3">
                 <SettlementStatusBadge status={settlement.status} />
@@ -282,7 +282,7 @@ function SettlementDetailView({
         ) : null
       ) : (
         <>
-          <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
+          <section className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card">
             <div className="flex flex-wrap items-center gap-3">
               <SettlementStatusBadge status={detail.status} />
               <span className="ml-auto font-bold text-brand-900">
@@ -301,7 +301,7 @@ function SettlementDetailView({
           <section aria-label={t('console.settlements.itemsTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.settlements.itemsTitle')}</h2>
             {detail.items.length === 0 ? (
-              <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+              <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
                 {t('console.settlements.itemsEmpty')}
               </p>
             ) : (

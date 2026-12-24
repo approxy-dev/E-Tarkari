@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { getApiClient } from '../lib/api';
 import { loginPath } from '../lib/auth';
@@ -23,6 +23,7 @@ import { formatCardMoney } from '../lib/discovery';
 import { localePath } from '../lib/i18n';
 import { useCart } from './cart-provider';
 import { primaryButtonClass } from './discovery-states';
+import { CartIcon } from './icons';
 import { useI18n } from './i18n-provider';
 import { QuantityStepper } from './quantity-stepper';
 import { useSession } from './session-provider';
@@ -44,10 +45,13 @@ export function ProductPurchase({
   product,
   storeId,
   layout,
+  trailing,
 }: {
   product: CatalogProduct;
   storeId: string;
   layout: 'compact' | 'full';
+  /** Sheet heart square beside the wide CTA (full layout only). */
+  trailing?: ReactNode;
 }) {
   const { locale, t } = useI18n();
   const { status } = useSession();
@@ -122,8 +126,8 @@ export function ProductPurchase({
         <span
           className={
             layout === 'full'
-              ? 'text-[28px] font-extrabold tracking-tight text-accent-700'
-              : 'text-lg font-bold text-accent-700'
+              ? 'text-[32px] font-bold tracking-tight tabular-nums text-ink'
+              : 'text-lg font-bold tabular-nums text-ink'
           }
         >
           {formatCardMoney(variant.price, locale)}
@@ -140,9 +144,7 @@ export function ProductPurchase({
             </span>
           </>
         ) : null}
-        <span className="text-sm text-ink-muted">
-          {t('web.catalog.perUnit', { unit: t(`units.${variant.unit}`) })}
-        </span>
+        <span className="text-[15px] text-ink-muted">{`/ ${t(`units.${variant.unit}`)}`}</span>
       </div>
 
       {product.variants.length > 1 ? (
@@ -222,40 +224,79 @@ export function ProductPurchase({
         <p className="text-sm text-ink-muted">{variantName}</p>
       )}
 
-      <p
-        className={`text-sm font-medium ${
-          stock === 'out'
-            ? 'text-danger-700'
+      {layout === 'full' && stock === 'in' ? null : (
+        <p
+          className={`text-sm font-medium ${
+            stock === 'out'
+              ? 'text-danger-700'
+              : stock === 'low'
+                ? 'text-amber-800'
+                : 'text-brand-800'
+          }`}
+        >
+          {stock === 'out'
+            ? t('web.catalog.outOfStock')
             : stock === 'low'
-              ? 'text-amber-800'
-              : 'text-brand-800'
-        }`}
-      >
-        {stock === 'out'
-          ? t('web.catalog.outOfStock')
-          : stock === 'low'
-            ? t('web.catalog.lowStock', {
-                quantity: formatQuantityLabel(variant.availableUnits, variant.unit, locale, t),
-              })
-            : t('web.catalog.inStock')}
-      </p>
+              ? t('web.catalog.lowStock', {
+                  quantity: formatQuantityLabel(variant.availableUnits, variant.unit, locale, t),
+                })
+              : t('web.catalog.inStock')}
+        </p>
+      )}
 
       {state.orderable ? (
         <>
-          <div className="flex flex-wrap items-center gap-3">
-            <QuantityStepper
-              productName={productName}
-              variant={variant}
-              quantity={state.quantity}
-              onChange={setQuantity}
-            />
-            {total !== null ? (
-              <p className="text-sm text-ink-muted">
-                {t('web.catalog.lineTotal', { amount: formatCardMoney(total, locale) })}
-                {product.offers.length > 0 ? ` (${t('web.catalog.beforeOffers')})` : ''}
-              </p>
-            ) : null}
-          </div>
+          {layout === 'full' ? (
+            <div className="flex items-stretch gap-3">
+              <QuantityStepper
+                productName={productName}
+                variant={variant}
+                quantity={state.quantity}
+                onChange={setQuantity}
+              />
+              <button
+                type="button"
+                onClick={() => void addToCart()}
+                disabled={adding || gate === 'wait'}
+                title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
+                className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-deep px-6 text-base font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <CartIcon className="h-5 w-5 shrink-0" />
+                {adding
+                  ? t('web.catalog.adding')
+                  : total !== null
+                    ? `${t('web.catalog.addToCart')} — ${formatCardMoney(total, locale)}`
+                    : t('web.catalog.addToCart')}
+              </button>
+              {trailing}
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <QuantityStepper
+                  productName={productName}
+                  variant={variant}
+                  quantity={state.quantity}
+                  onChange={setQuantity}
+                />
+                {total !== null ? (
+                  <p className="text-sm text-ink-muted">
+                    {t('web.catalog.lineTotal', { amount: formatCardMoney(total, locale) })}
+                    {product.offers.length > 0 ? ` (${t('web.catalog.beforeOffers')})` : ''}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                onClick={() => void addToCart()}
+                disabled={adding || gate === 'wait'}
+                title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
+                className={`${primaryButtonClass} w-full`}
+              >
+                {adding ? t('web.catalog.adding') : t('web.catalog.addToCart')}
+              </button>
+            </>
+          )}
           <p className="text-xs text-ink-muted">
             {t('web.catalog.minQty', {
               quantity: formatQuantityLabel(variant.minOrderQty, variant.unit, locale, t),
@@ -270,32 +311,6 @@ export function ProductPurchase({
                 })}`
               : ''}
           </p>
-          <div className={layout === 'full' ? 'flex flex-wrap gap-2.5' : ''}>
-            {layout === 'full' ? (
-              <button
-                type="button"
-                onClick={() => void addToCart(true)}
-                disabled={adding || gate === 'wait'}
-                title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border border-brand-600 bg-surface px-6 text-[15px] font-bold text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-8"
-              >
-                {t('web.product.buyNow')}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void addToCart()}
-              disabled={adding || gate === 'wait'}
-              title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
-              className={`${primaryButtonClass} ${layout === 'full' ? 'min-h-12 flex-1 px-8 text-[15px]' : 'w-full'}`}
-            >
-              {adding
-                ? t('web.catalog.adding')
-                : layout === 'full' && total !== null
-                  ? `${t('web.catalog.addToCart')} · ${formatCardMoney(total, locale)}`
-                  : t('web.catalog.addToCart')}
-            </button>
-          </div>
         </>
       ) : null}
     </div>

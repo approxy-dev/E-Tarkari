@@ -129,14 +129,24 @@ export function LoginForm() {
 
   if (step.kind === 'enroll') {
     return (
-      <AuthShell title={t('console.auth.loginTitle')} subtitle={t('console.auth.loginSubtitle')}>
+      <AuthShell
+        eyebrow={t('console.auth.signIn')}
+        title={t('console.auth.welcomeBack')}
+        subtitle={t('console.auth.welcomeBackHelp')}
+        restrictedNote
+      >
         <MfaEnroll enrollToken={step.enrollToken} required onComplete={finish} />
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title={t('console.auth.loginTitle')} subtitle={t('console.auth.loginSubtitle')}>
+    <AuthShell
+      eyebrow={t('console.auth.signIn')}
+      title={t('console.auth.welcomeBack')}
+      subtitle={t('console.auth.welcomeBackHelp')}
+      restrictedNote
+    >
       <div className="space-y-4">
         {status === 'authenticated' ? (
           <div className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm">
@@ -160,27 +170,38 @@ export function LoginForm() {
         {wrongRole ? <ErrorBanner error={t('console.auth.wrongRole')} /> : null}
         <ErrorBanner error={error} />
         <ol
-          className="flex items-center gap-2 text-xs font-bold"
+          className="flex items-center gap-3 text-sm"
           aria-label={t('console.auth.loginTitle')}
         >
           <li
             aria-current={step.kind === 'credentials' ? 'step' : undefined}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 ${
-              step.kind === 'credentials' ? 'bg-brand-900 text-white' : 'bg-brand-50 text-brand-800'
-            }`}
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
           >
-            <span aria-hidden="true">{1}</span>
-            {t('console.auth.signIn')}
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 rounded-full ${
+                step.kind === 'credentials' ? 'bg-brand-600' : 'bg-brand-200'
+              }`}
+            />
+            <span className={step.kind === 'credentials' ? 'font-semibold text-ink' : 'text-ink-muted'}>
+              {1}. {t('console.auth.credentialsStep')}
+            </span>
           </li>
           <li aria-hidden="true" className="h-px flex-1 bg-line" />
           <li
             aria-current={step.kind === 'totp' ? 'step' : undefined}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 ${
-              step.kind === 'totp' ? 'bg-brand-900 text-white' : 'bg-surface-muted text-ink-muted'
-            }`}
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
           >
-            <span aria-hidden="true">{2}</span>
-            {t('console.auth.verify')}
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-line ${
+                step.kind === 'totp' ? 'bg-brand-600' : 'bg-white'
+              }`}
+            />
+            <span className={step.kind === 'totp' ? 'font-semibold text-ink' : 'text-ink-muted'}>
+              {2}. {t('console.auth.mfaStep')}{' '}
+              <span className="text-ink-muted">({t('console.auth.mfaAdmins')})</span>
+            </span>
           </li>
         </ol>
         {step.kind === 'credentials' ? (
@@ -189,13 +210,13 @@ export function LoginForm() {
             onSubmit={(event) => void submitCredentials(event)}
             noValidate
           >
-            <Field id="login-identifier" label={t('console.auth.identifier')}>
+            <Field id="login-identifier" label={t('console.auth.email')}>
               <input
                 id="login-identifier"
                 autoComplete="username"
                 value={identifier}
                 onChange={(event) => setIdentifier(event.target.value)}
-                placeholder={t('console.auth.identifierPlaceholder')}
+                placeholder={t('console.auth.emailPlaceholder')}
                 className={inputClassName}
               />
             </Field>
@@ -205,6 +226,7 @@ export function LoginForm() {
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  placeholder={t('console.auth.passwordPlaceholder')}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   className={`${inputClassName} pr-20`}
@@ -222,14 +244,21 @@ export function LoginForm() {
               </span>
             </Field>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
-              {t(busy ? 'console.auth.signingIn' : 'console.auth.signIn')}
+              {t(busy ? 'console.auth.signingIn' : 'console.auth.continue')}
+              <span aria-hidden="true">→</span>
             </button>
             <div className="flex items-center justify-between text-sm">
               <Link
                 href="/reset-password"
-                className="inline-flex min-h-11 items-center px-1 font-medium text-brand-800 underline"
+                className="inline-flex min-h-11 items-center px-1 text-ink-muted underline-offset-2 hover:underline"
               >
                 {t('console.auth.forgotPassword')}
+              </Link>
+              <Link
+                href="/reset-password"
+                className="inline-flex min-h-11 items-center px-1 font-medium text-brand-800 underline-offset-2 hover:underline"
+              >
+                {t('console.auth.useRecoveryCodeShort')}
               </Link>
             </div>
             <p className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">

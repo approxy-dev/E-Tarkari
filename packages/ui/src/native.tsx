@@ -17,7 +17,16 @@ import type {
   SkeletonProps,
   StatCardProps,
 } from './props';
-import { colors, fontSize, fontWeight, radius, spacing, tapTarget } from './tokens';
+import {
+  colors,
+  fontSize,
+  fontWeight,
+  nativeFontDisplay,
+  nativeFontFamily,
+  radius,
+  spacing,
+  tapTarget,
+} from './tokens';
 
 export type * from './props';
 
@@ -254,9 +263,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonLabel: { fontSize: fontSize.bodyLarge, fontWeight: String(fontWeight.bold) as '700' },
+  buttonLabel: {
+    fontFamily: nativeFontFamily,
+    fontSize: fontSize.bodyLarge,
+    fontWeight: String(fontWeight.bold) as '700',
+  },
   field: { gap: spacing.xs + 2 },
   fieldLabel: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.small,
     fontWeight: String(fontWeight.bold) as '700',
     color: colors.ink,
@@ -269,11 +283,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.bodyLarge,
     color: colors.ink,
   },
   inputError: { borderColor: colors.danger },
-  fieldMsg: { fontSize: fontSize.small, color: colors.muted },
+  fieldMsg: { fontFamily: nativeFontFamily, fontSize: fontSize.small, color: colors.muted },
   fieldMsgError: { color: colors.danger },
   chip: {
     minHeight: tapTarget,
@@ -287,20 +302,27 @@ const styles = StyleSheet.create({
   },
   chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipLabel: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.body,
     fontWeight: String(fontWeight.semibold) as '600',
     color: colors.ink,
   },
   chipLabelSelected: { color: colors.onPrimary },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, flexWrap: 'wrap' },
-  priceAmount: { color: colors.orangeText, fontWeight: String(fontWeight.extrabold) as '800' },
+  priceAmount: {
+    fontFamily: nativeFontFamily,
+    color: colors.orangeText,
+    fontWeight: String(fontWeight.extrabold) as '800',
+  },
   priceCompare: {
     color: colors.muted,
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.small,
     textDecorationLine: 'line-through',
   },
   priceUnit: {
     color: colors.muted,
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.small,
     fontWeight: String(fontWeight.semibold) as '600',
   },
@@ -312,17 +334,24 @@ const styles = StyleSheet.create({
   },
   discountLabel: {
     color: colors.onPrimary,
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.caption,
     fontWeight: String(fontWeight.extrabold) as '800',
   },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  stars: { color: colors.orange, fontSize: fontSize.small, letterSpacing: 1 },
+  stars: {
+    fontFamily: nativeFontFamily,
+    color: colors.orange,
+    fontSize: fontSize.small,
+    letterSpacing: 1,
+  },
   ratingValue: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.small,
     fontWeight: String(fontWeight.bold) as '700',
     color: colors.ink,
   },
-  ratingCount: { fontSize: fontSize.small, color: colors.muted },
+  ratingCount: { fontFamily: nativeFontFamily, fontSize: fontSize.small, color: colors.muted },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -333,11 +362,12 @@ const styles = StyleSheet.create({
   cardImage: { width: '100%', height: 132 },
   cardBody: { padding: spacing.md, gap: spacing.xs },
   cardName: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.bodyLarge - 1,
     fontWeight: String(fontWeight.bold) as '700',
     color: colors.ink,
   },
-  cardSecondary: { fontSize: fontSize.small, color: colors.muted },
+  cardSecondary: { fontFamily: nativeFontFamily, fontSize: fontSize.small, color: colors.muted },
   addButton: {
     minHeight: tapTarget,
     marginTop: spacing.sm,
@@ -348,6 +378,7 @@ const styles = StyleSheet.create({
   },
   addLabel: {
     color: colors.onPrimary,
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.body,
     fontWeight: String(fontWeight.bold) as '700',
   },
@@ -360,12 +391,14 @@ const styles = StyleSheet.create({
   },
   statDark: { backgroundColor: colors.primary, borderWidth: 0 },
   statLabel: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.small,
     fontWeight: String(fontWeight.bold) as '700',
     color: colors.muted,
   },
   statLabelDark: { color: '#DCEFD2' },
   statValue: {
+    fontFamily: nativeFontDisplay,
     fontSize: 27,
     fontWeight: String(fontWeight.extrabold) as '800',
     letterSpacing: -0.5,
@@ -374,6 +407,7 @@ const styles = StyleSheet.create({
   },
   statValueDark: { color: colors.onPrimary },
   statDelta: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.small,
     fontWeight: String(fontWeight.semibold) as '600',
     color: colors.freshText,
@@ -393,6 +427,7 @@ const styles = StyleSheet.create({
   timelineDotNow: { backgroundColor: colors.orangeText },
   timelineDotLabel: {
     color: colors.onPrimary,
+    fontFamily: nativeFontFamily,
     fontSize: 13,
     fontWeight: String(fontWeight.extrabold) as '800',
   },
@@ -400,18 +435,31 @@ const styles = StyleSheet.create({
   timelineLineDone: { backgroundColor: colors.fresh },
   timelineText: { paddingBottom: spacing.xl - 1, flex: 1 },
   timelineLabel: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.bodyLarge,
     fontWeight: String(fontWeight.bold) as '700',
     color: colors.ink,
   },
-  timelineDetail: { fontSize: fontSize.small, color: colors.muted, marginTop: 2 },
+  timelineDetail: {
+    fontFamily: nativeFontFamily,
+    fontSize: fontSize.small,
+    color: colors.muted,
+    marginTop: 2,
+  },
   skeleton: { borderRadius: radius.sm, backgroundColor: '#E4EBE1' },
   empty: { alignItems: 'center', padding: spacing.xxxl, gap: spacing.md },
   emptyTitle: {
+    fontFamily: nativeFontFamily,
     fontSize: fontSize.title,
     fontWeight: String(fontWeight.bold) as '700',
     color: colors.ink,
     textAlign: 'center',
   },
-  emptyBody: { fontSize: fontSize.body, color: colors.muted, textAlign: 'center', lineHeight: 21 },
+  emptyBody: {
+    fontFamily: nativeFontFamily,
+    fontSize: fontSize.body,
+    color: colors.muted,
+    textAlign: 'center',
+    lineHeight: 21,
+  },
 });

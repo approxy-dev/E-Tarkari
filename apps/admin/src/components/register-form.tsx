@@ -174,10 +174,6 @@ export function RegisterForm() {
                 className={inputClassName}
               />
             </Field>
-            <p className="text-sm text-ink-muted">{t('auth.bothRequired')}</p>
-            <p role="note" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {t('auth.mobileVerificationUnavailable')}
-            </p>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.sendingCode' : 'console.auth.sendCode')}
             </button>

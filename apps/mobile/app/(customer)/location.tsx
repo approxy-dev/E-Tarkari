@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../src/components/text';
 import { Notice } from '../../src/components/discovery-ui';
 import { PrimaryButton, SecondaryButton } from '../../src/components/ui';
 import { useApp } from '../../src/lib/app-provider';

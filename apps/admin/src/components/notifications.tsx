@@ -117,7 +117,7 @@ export function Notifications() {
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -260,7 +260,7 @@ export function Notifications() {
               return (
                 <li
                   key={item.id}
-                  className={`rounded-2xl border bg-surface p-5 shadow-card ${
+                  className={`rounded-xl border bg-surface p-5 shadow-card ${
                     unread ? 'border-brand-500 bg-brand-50' : 'border-line'
                   }`}
                 >
@@ -284,7 +284,7 @@ export function Notifications() {
                         <Link
                           href={href}
                           aria-label={`${t('console.notifications.open')}: ${title}`}
-                          className="inline-flex min-h-11 items-center rounded-xl border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                          className="inline-flex min-h-11 items-center rounded-lg border border-brand-600 bg-surface px-3 py-2 text-sm font-medium text-brand-900 transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                         >
                           {t('console.notifications.open')}
                         </Link>

@@ -101,7 +101,7 @@ export default async function StorePage({
   if (!storeResult.ok) {
     if (storeResult.error.status === 404) notFound();
     return (
-      <div className="mx-auto max-w-7xl px-3 py-8 sm:px-4">
+      <div className="mx-auto max-w-[1240px] px-3 py-8 sm:px-4">
         <SectionError title={t('web.store.errorTitle')} error={storeResult.error} />
         <p className="mt-6">
           <Link
@@ -132,7 +132,7 @@ export default async function StorePage({
   ]);
 
   return (
-    <div className="mx-auto max-w-7xl px-3 py-6 sm:px-4">
+    <div className="mx-auto max-w-[1240px] px-3 py-6 sm:px-4">
       <p className="mb-4">
         <Link
           href={localePath(locale, '/stores')}

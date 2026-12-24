@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/text';
 import { LedgerRow } from '../../src/components/account-ui';
 import { Card, CardTitle, OptionRow, TextField } from '../../src/components/checkout-ui';
 import {

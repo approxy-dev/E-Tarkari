@@ -6,11 +6,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { getApiClient } from '../lib/api';
 import { isConsoleRole } from '../lib/auth';
 import { canToggleOpen, type Store, type StoreHours } from '../lib/store';
-import { AdminQueueCards } from './admin-queues';
 import { AdminDashboardStats, StoreQueueStats } from './dashboard-stats';
-import { AdminOpsSummarySection } from './ops-summary';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
+import { SheetHeader } from './sheet-ui';
 import { StoreStatusBanner } from './store-status';
 
 /**
@@ -59,54 +58,48 @@ export function Dashboard() {
   const isAdmin = user.role === 'admin';
   const ownerWithoutStore = user.role === 'store_owner' && stores.length === 0;
 
+  const toggleStore = async () => {
+    if (store === null) return;
+    try {
+      const api = getApiClient();
+      const updated = store.isOpen
+        ? await api.operations.closeStore({ path: { id: store.id } })
+        : await api.operations.openStore({ path: { id: store.id } });
+      setStoreOverride(updated);
+      void reloadStores();
+    } catch {
+      setHoursFailed(true);
+    }
+  };
+
+  if (isAdmin) {
+    return <AdminDashboardStats userName={user.fullName} />;
+  }
+
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="console-eyebrow">
-            {t(isAdmin ? 'console.shell.adminConsole' : 'console.shell.storeConsole')}
-          </p>
-          <h1 className="console-page-title mt-0.5 truncate">
-            {store && !isAdmin
-              ? pickLocalized(locale, store.nameEn, store.nameNe)
-              : t('console.dashboard.title')}
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            {t(isAdmin ? 'console.dashboard.subtitleAdmin' : 'console.dashboard.subtitleStore')}
-            {' · '}
-            {t('console.dashboard.welcome', { name: user.fullName })}
-            {' · '}
-            {t('console.dashboard.yourRole', {
-              role: membership
-                ? `${t(`console.roles.${user.role}`)} (${t(`console.roles.${membership}`)})`
-                : t(`console.roles.${user.role}`),
-            })}
-          </p>
-        </div>
-        {isAdmin ? (
-          <Link
-            href="/queues"
-            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-700"
-          >
-            {t('console.dashboard.viewAllOrders')}
-          </Link>
-        ) : store ? (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/catalog"
-              className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold transition hover:bg-brand-50"
-            >
-              {t('console.catalog.addProduct')}
-            </Link>
-            <Link
-              href="/orders"
-              className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-700"
-            >
-              {t('console.dashboard.openOrders')}
-            </Link>
-          </div>
-        ) : null}
-      </header>
+      <SheetHeader
+        title={
+          store
+            ? pickLocalized(locale, store.nameEn, store.nameNe)
+            : t('console.dashboard.title')
+        }
+        subtitle={`${t('console.sheet.codOnlyPilot')} · ${t('console.dashboard.welcome', { name: user.fullName })}`}
+        actions={
+          store ? (
+            <>
+              {canToggleOpen(membership) && store.status === 'approved' ? (
+                <button type="button" onClick={() => void toggleStore()} className="sheet-btn-secondary">
+                  {t(store.isOpen ? 'console.sheet.pauseOrders' : 'console.sheet.resumeOrders')}
+                </button>
+              ) : null}
+              <Link href="/catalog" className="sheet-btn-primary">
+                + {t('console.sheet.addProduct')}
+              </Link>
+            </>
+          ) : null
+        }
+      />
 
       {ownerWithoutStore ? (
         <section className="console-card p-6">
@@ -116,7 +109,7 @@ export function Dashboard() {
           </p>
           <Link
             href="/new-store"
-            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.dashboard.createStore')}
           </Link>
@@ -132,28 +125,24 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => void loadHours()}
-                className="inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
               >
                 {t('common.retry')}
               </button>
             </div>
           ) : null}
-          <StoreStatusBanner
-            store={store}
-            hours={hours}
-            canToggle={canToggleOpen(membership)}
-            onStoreChange={(updated) => {
-              setStoreOverride(updated);
-              void reloadStores();
-            }}
-          />
+          {store.status !== 'approved' || !store.isOpen ? (
+            <StoreStatusBanner
+              store={store}
+              hours={hours}
+              canToggle={canToggleOpen(membership)}
+              onStoreChange={(updated) => {
+                setStoreOverride(updated);
+                void reloadStores();
+              }}
+            />
+          ) : null}
           <StoreQueueStats storeId={store.id} membership={membership} />
-        </>
-      ) : isAdmin ? (
-        <>
-          <AdminDashboardStats />
-          <AdminOpsSummarySection />
-          <AdminQueueCards heading="dashboard" />
         </>
       ) : (
         <section className="console-card p-6">
@@ -169,29 +158,13 @@ export function Dashboard() {
           </p>
           <Link
             href="/orders"
-            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.dashboard.staffStartOrders')}
           </Link>
         </section>
       ) : null}
 
-      {!isAdmin ? (
-        <section className="rounded-2xl border border-brand-600/30 bg-brand-50 p-5">
-          <h2 className="text-lg font-bold">{t('console.dashboard.secureAccount')}</h2>
-          <p className="mt-2 max-w-prose text-sm text-ink-muted">
-            {t('console.dashboard.secureAccountHelp')}
-          </p>
-          {/* Profile, not /enroll: an already-enrolled account needs
-              the rotation proof form, which /enroll cannot collect. */}
-          <Link
-            href="/profile"
-            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-          >
-            {t('console.enroll.title')}
-          </Link>
-        </section>
-      ) : null}
     </div>
   );
 }

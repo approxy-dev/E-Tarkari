@@ -47,7 +47,7 @@ export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -59,17 +59,21 @@ export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
 export function AdminPageHeader({
   title,
   subtitle,
-  eyebrow,
+  actions,
 }: {
   title: string;
   subtitle: string;
+  /** Kept for call-site compatibility; sheets draw no eyebrow. */
   eyebrow?: string;
+  actions?: ReactNode;
 }) {
   return (
-    <header>
-      {eyebrow ? <p className="console-eyebrow">{eyebrow}</p> : null}
-      <h1 className="console-page-title mt-0.5">{title}</h1>
-      <p className="mt-1 max-w-prose text-sm text-ink-muted">{subtitle}</p>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="console-page-title">{title}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
     </header>
   );
 }
@@ -96,7 +100,7 @@ export function FilterSelect({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-11 rounded-xl border border-line bg-white px-3 py-2 text-sm font-medium text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/50"
+        className="min-h-10 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -238,7 +242,7 @@ export function DecisionConfirm({
       role="alertdialog"
       aria-label={title}
       onKeyDown={onKeyDown}
-      className="mt-3 space-y-3 rounded-2xl border border-line bg-surface-muted p-4"
+      className="mt-3 space-y-3 rounded-xl border border-line bg-surface-muted p-4"
     >
       <div>
         <p className="text-sm font-semibold">{title}</p>
@@ -309,8 +313,8 @@ export function DecisionConfirm({
           onClick={() => void confirm()}
           className={
             danger
-              ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60'
-              : 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-60'
+              ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60'
+              : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
           }
         >
           {busy ? t('console.admin.common.working') : confirmLabel}
@@ -352,8 +356,8 @@ export function ActionButton({
       onClick={onClick}
       className={
         danger
-          ? 'inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50'
-          : 'inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:border-brand-600/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50'
+          ? 'inline-flex min-h-11 items-center justify-center rounded-lg border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50'
+          : 'inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:border-brand-600/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50'
       }
     >
       {label}

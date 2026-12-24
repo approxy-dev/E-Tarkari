@@ -69,22 +69,34 @@
   --color-danger-700: #b91c1c;
 
   /* Semantic surfaces/text (light pilot): cream page, white cards. */
-  --color-surface: var(--et-color-surface);
-  --color-surface-muted: var(--et-color-cream);
-  --color-ink: var(--et-color-ink);
-  --color-ink-muted: var(--et-color-muted);
-  --color-line: var(--et-color-border);
+  --color-surface: #ffffff;
+  /* Sheet canvas: warm off-white, a touch greyer than brand cream. */
+  --color-surface-muted: #f4f4ef;
+  --color-ink: #131a15;
+  --color-ink-muted: #5f6b61;
+  --color-line: #e2e6de;
 
-  /* Fresh-market shape: 12px controls, 16px cards, soft green shadow. */
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-  --shadow-card: 0 1px 2px rgb(7 63 31 / 0.05), 0 6px 18px rgb(7 63 31 / 0.05);
+  /* Sheet shape (exact pass): 8px controls, 12px cards, hairline
+   * borders, almost no shadow — the desk is flat paper. */
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --shadow-card: 0 1px 2px rgb(16 24 18 / 0.04);
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
-  /* Nepali text needs a Devanagari-capable stack (Playbook 0.3). */
+  /*
+   * Brand pairing (lib/fonts.ts): Mukta body + Baloo 2 display, both
+   * Latin + Devanagari (OFL), self-hosted via next/font variables on
+   * <html>. Fallbacks stay Devanagari-capable for glyphs neither
+   * face carries (★, ✓, ♥ render from the system font).
+   */
+  /* Inter = the sheet face; Mukta directly behind it carries
+   * Devanagari (see lib/fonts.ts). Display = same grotesque. */
   --font-sans:
-    'Noto Sans', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
-    sans-serif;
+    var(--font-inter), 'Inter', var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif,
+    system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display:
+    var(--font-inter), 'Inter', var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif,
+    system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 :root {
@@ -116,7 +128,16 @@ body {
   h1,
   h2,
   h3 {
-    color: var(--brand-deep);
+    font-family: var(--font-display);
+    color: var(--color-ink);
+    letter-spacing: -0.01em;
+  }
+
+  /* Letter-spacing breaks Devanagari conjuncts/headline joins. */
+  :lang(ne) h1,
+  :lang(ne) h2,
+  :lang(ne) h3 {
+    letter-spacing: normal;
   }
 }
 
@@ -164,18 +185,18 @@ body {
     width: 100%;
   }
   thead th {
-    color: var(--brand-muted);
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    color: var(--color-ink-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.07em;
     text-align: left;
     text-transform: uppercase;
-    padding: 0.55rem 0.75rem;
+    padding: 0.625rem 1rem;
     border-bottom: 1px solid var(--brand-border);
     white-space: nowrap;
   }
   tbody td {
-    padding: 0.65rem 0.75rem;
+    padding: 0.8125rem 1rem;
     border-bottom: 1px solid var(--brand-border);
     vertical-align: middle;
   }
@@ -186,7 +207,7 @@ body {
     transition: background-color 120ms ease;
   }
   tbody tr:hover {
-    background: var(--color-brand-50);
+    background: #f7f8f3;
   }
   ::selection {
     background: var(--color-brand-200);
@@ -202,15 +223,54 @@ body {
  */
 @layer components {
   .console-card {
-    @apply rounded-2xl border border-line bg-surface shadow-card;
+    @apply rounded-xl border border-line bg-surface shadow-card;
   }
   .console-eyebrow {
-    @apply text-xs font-bold uppercase tracking-widest text-brand-700;
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted;
   }
   .console-page-title {
-    @apply text-2xl font-extrabold tracking-tight text-brand-900 sm:text-[28px];
+    @apply text-[28px] font-bold leading-9 tracking-[-0.02em] text-ink;
   }
   .console-section-title {
-    @apply text-base font-extrabold tracking-tight text-brand-900;
+    @apply text-[17px] font-semibold tracking-[-0.01em] text-ink;
+  }
+  /* Sheet buttons: 40px, 8px radius, semibold 14px. */
+  .sheet-btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .sheet-btn-primary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 bg-brand-900 text-white hover:bg-brand-700;
+  }
+  .sheet-btn-secondary {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 border border-line bg-white text-ink hover:bg-surface-muted;
+  }
+  .sheet-btn-danger {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 border border-danger-600/50 bg-white text-danger-700 hover:bg-danger-50;
+  }
+  .sheet-input {
+    @apply min-h-10 w-full rounded-lg border border-line bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 disabled:opacity-60;
+  }
+  /* Joined stat strip: one card, hairline dividers (every sheet). */
+  .sheet-stats {
+    @apply grid overflow-hidden rounded-xl border border-line bg-white shadow-card sm:grid-cols-2 xl:grid-cols-4;
+  }
+  .sheet-stat {
+    @apply border-line px-5 py-4 max-xl:odd:border-r max-xl:[&:nth-child(-n+2)]:border-b xl:border-r xl:last:border-r-0;
+  }
+  .sheet-stat-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-muted;
+  }
+  .sheet-stat-value {
+    @apply mt-1 text-[30px] font-bold leading-9 tracking-[-0.02em] text-ink;
+  }
+  /* Underline tab row (queues / payouts / rider 360 sheets). */
+  .sheet-tabs {
+    @apply flex flex-wrap gap-x-6 gap-y-1 border-b border-line;
+  }
+  .sheet-tab {
+    @apply -mb-px inline-flex min-h-10 items-center border-b-2 border-transparent px-0.5 py-2 text-sm font-medium text-ink-muted transition hover:text-ink;
+  }
+  .sheet-tab-active {
+    border-color: var(--color-brand-900); font-weight: 600; color: var(--color-ink);
   }
 }

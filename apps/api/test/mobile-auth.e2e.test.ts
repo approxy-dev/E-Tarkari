@@ -74,7 +74,13 @@ describeDb('mobile auth (e2e)', () => {
   }
 
   async function requestOtp(phone: string, purpose: string) {
-    return http().post(`${BASE}/otp/request`).send({ phone, purpose });
+    // Signup codes go to email (the mobile number is stored unverified);
+    // login here still exercises the dormant SMS phone path.
+    const body =
+      purpose === 'signup'
+        ? { identifier: `user${phone.replace(/\D/g, '')}@example.com`, purpose }
+        : { phone, purpose };
+    return http().post(`${BASE}/otp/request`).send(body);
   }
 
   async function signup(phone: string, role: 'customer' | 'rider'): Promise<AuthBody> {
@@ -85,7 +91,7 @@ describeDb('mobile auth (e2e)', () => {
       .send({
         phone,
         email: `user${phone.replace(/\D/g, '')}@example.com`,
-        channel: 'sms',
+        channel: 'email',
         purpose: 'signup',
         code: CODE,
         fullName: `Test ${role}`,
@@ -216,7 +222,7 @@ describeDb('mobile auth (e2e)', () => {
       .send({
         phone,
         email: `user${phone.replace(/\D/g, '')}@example.com`,
-        channel: 'sms',
+        channel: 'email',
         purpose: 'signup',
         code: CODE,
         fullName: 'Would Be Admin',
@@ -238,7 +244,7 @@ describeDb('mobile auth (e2e)', () => {
       .send({
         phone,
         email: `user${phone.replace(/\D/g, '')}@example.com`,
-        channel: 'sms',
+        channel: 'email',
         purpose: 'signup',
         code: CODE,
         fullName: 'Now A Customer',
