@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/text';
 import { translateError } from '@etarkari/shared/i18n';
 import {
   AddressForm,
@@ -11,22 +12,10 @@ import {
   QuoteSummary,
   TextField,
 } from '../../src/components/checkout-ui';
-import {
-  Badge,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  Notice,
-} from '../../src/components/discovery-ui';
+import { EmptyState, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';
 import { SavedDataNote } from '../../src/components/offline-banner';
-import {
-  ErrorBanner,
-  InfoBanner,
-  PrimaryButton,
-  ReplacementCallout,
-  SecondaryButton,
-  StickyActionBar,
-} from '../../src/components/ui';
+import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from '../../src/components/ui';
+import { CheckIcon, HomeIcon } from '../../src/components/icons';
 import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import {
@@ -574,9 +563,6 @@ export default function CheckoutScreen() {
           />
         }
       >
-        <Text style={styles.title} accessibilityRole="header">
-          {t('web.checkout.title')}
-        </Text>
         <Notice notice={notice} />
         {cartsFromCache ? <SavedDataNote /> : null}
         {placeError !== null ? <ErrorBanner message={placeError.message} /> : null}
@@ -651,7 +637,24 @@ export default function CheckoutScreen() {
         )}
 
         <Card>
-          <CardTitle title={t('web.checkout.addressTitle')} />
+          <View style={styles.cardHeaderRow}>
+            <CardTitle title={t('web.checkout.addressTitle')} />
+            {addresses !== null && addresses.length > 1 && addressForm === null ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('web.checkout.chooseAddress')}
+                onPress={() => {
+                  const list = addresses;
+                  const index = list.findIndex((entry) => entry.id === addressId);
+                  const next = list[(index + 1) % list.length];
+                  if (next !== undefined) setAddressId(next.id);
+                }}
+                style={styles.changeButton}
+              >
+                <Text style={styles.changeText}>{t('common.edit')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
           {addressesError !== null ? (
             <>
               <Text style={styles.note}>{t('web.checkout.addressesError')}</Text>
@@ -675,6 +678,10 @@ export default function CheckoutScreen() {
                   }
                 />
               ))}
+              <View style={styles.sameDayPill}>
+                <HomeIcon color={theme.muted} size={17} />
+                <Text style={styles.sameDayText}>{t('web.home.trustSameDay')}</Text>
+              </View>
               {addressForm === null ? (
                 <SecondaryButton
                   label={t('web.checkout.addAddress')}
@@ -779,6 +786,7 @@ export default function CheckoutScreen() {
                 : t('web.checkout.codHint')
             }
             selected={paymentMethod === 'cod'}
+            meta={t('web.checkout.defaultAddress')}
             disabled={config !== null && !config.codEnabled}
             onPress={() => {
               setPaymentMethod('cod');
@@ -827,12 +835,11 @@ export default function CheckoutScreen() {
               <View key={method} style={styles.comingSoonBlock}>
                 <OptionRow
                   label={t(`order.${method}`)}
-                  detail={t('mobile.paymentComingSoon', { method: t(`order.${method}`) })}
+                  meta={t('web.catalog.unavailable')}
                   selected={false}
                   disabled
                   onPress={() => undefined}
                 />
-                <Badge label={t('web.catalog.unavailable')} tone="muted" />
               </View>
             );
           })}
@@ -843,7 +850,6 @@ export default function CheckoutScreen() {
           ) : null}
         </Card>
 
-        <ReplacementCallout />
         <Card>
           <CardTitle title={t('web.checkout.summaryTitle')} />
           {addressId === null ? (
@@ -928,47 +934,85 @@ export default function CheckoutScreen() {
             onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
           />
         </Card>
+        {checkoutDraft === null ? (
+          <View style={styles.placeBlock}>
+            <PrimaryButton
+              label={
+                placing
+                  ? t('web.checkout.placing')
+                  : offline
+                    ? t('mobile.checkoutSaveOffline')
+                    : freshQuote?.total != null
+                      ? `${t('web.checkout.placeTotal', {
+                          total: formatCardMoney(freshQuote.total, locale),
+                        })} →`
+                      : t('web.checkout.placeOrder')
+              }
+              onPress={() => void place()}
+              disabled={
+                pendingForStore > 0 ||
+                (offline ? !queueableBlockers(blockers) : blockers.length > 0)
+              }
+              busy={placing}
+            />
+            <View style={styles.promiseRow}>
+              <View style={styles.promiseCheck}>
+                <CheckIcon color={theme.onPrimary} size={12} />
+              </View>
+              <Text style={styles.promiseText}>{t('web.home.trustFresh')}</Text>
+            </View>
+          </View>
+        ) : null}
       </ScrollView>
-      {checkoutDraft === null ? (
-        <StickyActionBar>
-          <PrimaryButton
-            label={
-              placing
-                ? t('web.checkout.placing')
-                : offline
-                  ? t('mobile.checkoutSaveOffline')
-                  : freshQuote?.total != null
-                    ? t('web.checkout.placeTotal', {
-                        total: formatCardMoney(freshQuote.total, locale),
-                      })
-                    : t('web.checkout.placeOrder')
-            }
-            onPress={() => void place()}
-            disabled={
-              pendingForStore > 0 || (offline ? !queueableBlockers(blockers) : blockers.length > 0)
-            }
-            busy={placing}
-          />
-        </StickyActionBar>
-      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream },
+  screen: { flex: 1, backgroundColor: theme.page },
   body: {
-    padding: 20,
-    gap: 16,
+    padding: 16,
+    gap: 14,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  changeButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 6 },
+  changeText: { fontSize: 15, fontWeight: '600', color: theme.freshText },
+  sameDayPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    backgroundColor: '#F1EFE6',
+    borderRadius: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  sameDayText: { fontSize: 13.5, fontWeight: '600', color: theme.ink },
+  placeBlock: { gap: 14, marginTop: 2 },
+  promiseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderTopWidth: 1,
+    borderTopColor: theme.hairline,
+    paddingTop: 14,
+  },
+  promiseCheck: {
+    width: 21,
+    height: 21,
+    borderRadius: 11,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promiseText: { flex: 1, fontSize: 14, lineHeight: 20, color: theme.ink },
   note: { fontSize: 14, lineHeight: 20, color: theme.muted },
   warning: { fontSize: 14, lineHeight: 20, color: theme.danger },
   block: { gap: 8 },
   blockTitle: { fontSize: 16, fontWeight: '700', color: theme.ink },
-  comingSoonBlock: { gap: 6, alignItems: 'flex-start' },
+  comingSoonBlock: {},
 });

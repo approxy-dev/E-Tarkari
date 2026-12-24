@@ -461,7 +461,7 @@ function ProductForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t(
             busy
@@ -656,7 +656,7 @@ function VariantForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t(
             busy
@@ -980,7 +980,7 @@ function CatalogInner({
         {canWrite && editing === null ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white shadow-card transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white shadow-card transition hover:bg-brand-700"
             onClick={() => {
               setEditing('new');
               setSaved(false);
@@ -1073,7 +1073,7 @@ function CatalogInner({
               {products.map((product) => (
                 <li
                   key={product.id}
-                  className="space-y-3 rounded-2xl border border-line bg-white px-4 py-3 transition hover:border-brand-600/40 hover:bg-brand-50/40"
+                  className="space-y-3 rounded-xl border border-line bg-white px-4 py-3 transition hover:border-brand-600/40 hover:bg-brand-50/40"
                 >
                   <div className="flex flex-wrap items-center gap-3">
                     {product.imageUrl ? (

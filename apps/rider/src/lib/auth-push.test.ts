@@ -1,11 +1,16 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   authErrorAction,
+  buildOtpRequestBody,
+  buildOtpVerifyBody,
   deviceInfoString,
-  fullNameProblem,
   initialLoginFlow,
   loginFlowReducer,
   normalizeCodeInput,
+  normalizeEmailInput,
   normalizePhoneInput,
   performSignOut,
   sanitizeCodeInput,
@@ -82,14 +87,64 @@ describe('OTP code input', () => {
   });
 });
 
-describe('signup name validation mirrors the API (trimmed 2–100)', () => {
-  it('classifies required / tooShort / tooLong / ok', () => {
-    expect(fullNameProblem('')).toBe('required');
-    expect(fullNameProblem('   ')).toBe('required');
-    expect(fullNameProblem('A')).toBe('tooShort');
-    expect(fullNameProblem('x'.repeat(101))).toBe('tooLong');
-    expect(fullNameProblem('  Ram Bahadur  ')).toBeNull();
-    expect(fullNameProblem('x'.repeat(100))).toBeNull();
+describe('email input validation (login and register)', () => {
+  it('accepts and normalizes an email', () => {
+    expect(normalizeEmailInput('  Ram@Example.COM ')).toBe('ram@example.com');
+  });
+
+  it('rejects junk, phone numbers and half-typed emails before sending', () => {
+    for (const junk of ['', '   ', 'ram@', 'ram@example', '9812345678', 'hello']) {
+      expect(normalizeEmailInput(junk)).toBeNull();
+    }
+  });
+});
+
+describe('OTP request/verify bodies carry the email contract', () => {
+  it('request body is email + channel email + purpose + language, nothing else', () => {
+    expect(
+      buildOtpRequestBody({ email: 'ram@example.com', purpose: 'login', language: 'ne' }),
+    ).toEqual({ email: 'ram@example.com', channel: 'email', purpose: 'login', language: 'ne' });
+    expect(
+      buildOtpRequestBody({ email: 'ram@example.com', purpose: 'signup', language: 'en' }),
+    ).toEqual({ email: 'ram@example.com', channel: 'email', purpose: 'signup', language: 'en' });
+  });
+
+  it('signup verify adds phone + role + preferredLanguage; login verify is email + code only', () => {
+    const deviceInfo = 'android · E-Tarkari 1.0.0 · ne';
+    expect(
+      buildOtpVerifyBody({
+        purpose: 'signup',
+        email: 'ram@example.com',
+        phone: '+9779812345678',
+        code: '123456',
+        role: 'rider',
+        preferredLanguage: 'ne',
+        deviceInfo,
+      }),
+    ).toEqual({
+      email: 'ram@example.com',
+      phone: '+9779812345678',
+      channel: 'email',
+      purpose: 'signup',
+      code: '123456',
+      role: 'rider',
+      preferredLanguage: 'ne',
+      deviceInfo,
+    });
+    expect(
+      buildOtpVerifyBody({
+        purpose: 'login',
+        email: 'ram@example.com',
+        code: '123456',
+        deviceInfo,
+      }),
+    ).toEqual({
+      email: 'ram@example.com',
+      channel: 'email',
+      purpose: 'login',
+      code: '123456',
+      deviceInfo,
+    });
   });
 });
 
@@ -105,39 +160,33 @@ describe('deviceInfo string', () => {
 });
 
 describe('login flow reducer', () => {
-  it('mode switch restarts at the phone step (purposes are distinct)', () => {
+  it('starts on the details step and changeDetails returns to it', () => {
+    expect(initialLoginFlow.step).toBe('details');
     const onCode = loginFlowReducer(initialLoginFlow, {
       type: 'codeSent',
       resendAfterSeconds: 60,
     });
     expect(onCode.step).toBe('code');
-    expect(loginFlowReducer(onCode, { type: 'setMode', mode: 'signup' })).toEqual({
-      ...initialLoginFlow,
-      mode: 'signup',
-    });
+    expect(loginFlowReducer(onCode, { type: 'changeDetails' })).toEqual(initialLoginFlow);
   });
 
-  it('resend countdown ticks down and a fresh code resets attempts', () => {
+  it('resend countdown ticks down to zero and stays there', () => {
     let state = loginFlowReducer(initialLoginFlow, { type: 'codeSent', resendAfterSeconds: 2 });
-    state = loginFlowReducer(state, { type: 'verifyFailed', code: 'OTP_INVALID' });
-    expect(state.failedAttempts).toBe(1);
+    state = loginFlowReducer(state, { type: 'verifyFailed' });
+    expect(state.busy).toBe(false);
     state = loginFlowReducer(state, { type: 'tick' });
     state = loginFlowReducer(state, { type: 'tick' });
     state = loginFlowReducer(state, { type: 'tick' });
     expect(state.resendInSeconds).toBe(0);
-    state = loginFlowReducer(state, { type: 'codeSent', resendAfterSeconds: 60 });
-    expect(state.failedAttempts).toBe(0);
   });
 
   it('rate-limit retry-after extends the resend countdown, never shrinks it', () => {
     let state = loginFlowReducer(initialLoginFlow, { type: 'codeSent', resendAfterSeconds: 60 });
     state = loginFlowReducer(state, {
       type: 'verifyFailed',
-      code: 'RATE_LIMITED',
       retryAfterSeconds: 30,
     });
     expect(state.resendInSeconds).toBe(60);
-    expect(state.failedAttempts).toBe(0);
     state = loginFlowReducer(state, {
       type: 'requestFailed',
       retryAfterSeconds: 120,
@@ -160,24 +209,21 @@ function rendered(code: RenderedApiError['code']): RenderedApiError {
 }
 
 describe('auth error actions', () => {
-  it('OTP_INVALID clears the code and hints only after repeat failures', () => {
-    expect(authErrorAction(rendered('OTP_INVALID'), 0)).toEqual({
+  it('OTP_INVALID clears the code and stays on the code step', () => {
+    expect(authErrorAction(rendered('OTP_INVALID'))).toEqual({
       clearCode: true,
-      goToPhoneStep: false,
-      showCodeHint: false,
+      goToDetailsStep: false,
     });
-    expect(authErrorAction(rendered('OTP_INVALID'), 1).showCodeHint).toBe(true);
   });
 
-  it('lockout/rate-limit clears and hints; suspension returns to phone step', () => {
-    expect(authErrorAction(rendered('OTP_LOCKED'), 0).showCodeHint).toBe(true);
-    expect(authErrorAction(rendered('RATE_LIMITED'), 0).clearCode).toBe(true);
-    expect(authErrorAction(rendered('ACCOUNT_SUSPENDED'), 0)).toEqual({
+  it('lockout/rate-limit clears; suspension returns to the details step', () => {
+    expect(authErrorAction(rendered('OTP_LOCKED')).clearCode).toBe(true);
+    expect(authErrorAction(rendered('RATE_LIMITED')).clearCode).toBe(true);
+    expect(authErrorAction(rendered('ACCOUNT_SUSPENDED'))).toEqual({
       clearCode: true,
-      goToPhoneStep: true,
-      showCodeHint: false,
+      goToDetailsStep: true,
     });
-    expect(authErrorAction(rendered('INTERNAL_ERROR'), 0).clearCode).toBe(false);
+    expect(authErrorAction(rendered('INTERNAL_ERROR')).clearCode).toBe(false);
   });
 
   it('signup role mismatch is detected against the account role', () => {
@@ -600,5 +646,58 @@ describe('expo push provider (fake module; package not installed)', () => {
     expect(seen).toEqual(['ExponentPushToken[rotated]']);
     unsubscribe();
     expect(remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe('separate login/register screens (no toggles)', () => {
+  const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const read = (relative: string) => readFileSync(path.join(appRoot, relative), 'utf8');
+
+  it('login and register are separate routes with fixed purposes', () => {
+    expect(read('app/(auth)/login.tsx')).toContain('<AuthScreen purpose="login" />');
+    expect(read('app/(auth)/register.tsx')).toContain('<AuthScreen purpose="signup" />');
+    const layout = read('app/(auth)/_layout.tsx');
+    expect(layout).toContain('name="login"');
+    expect(layout).toContain('name="register"');
+  });
+
+  it('login is email only; register adds a mandatory mobile number; no toggles or notices', () => {
+    const screen = read('src/components/auth-screen.tsx');
+    expect(screen).toContain("t('auth.email')");
+    expect(screen).toContain("t('auth.emailPlaceholder')");
+    expect(screen).toContain("t('validation.invalidEmail')");
+    // Mobile number field renders only on the register screen.
+    expect(screen).toContain('{!isLogin ? (');
+    expect(screen).toContain("t('auth.phone')");
+    expect(screen).toContain("t('auth.phonePlaceholder')");
+    expect(screen).toContain("t('validation.invalidPhone')");
+    // Both fields are validated before the code is requested.
+    expect(screen).toContain(
+      'const detailsValid = normalizedEmail !== null && (isLogin || normalizedPhone !== null);',
+    );
+    expect(screen).toContain('disabled={!detailsValid}');
+    // Sheet copy: welcome-back login, register-as-partner link/title.
+    expect(screen).toContain("t('mobile.riderWelcomeBack')");
+    expect(screen).toContain("t('mobile.riderRegisterAsPartner')");
+    expect(screen).toContain("t('auth.login')");
+    expect(screen).toContain("t('auth.sendOtp')");
+    expect(screen).toContain('/(auth)/register');
+    expect(screen).toContain('/(auth)/login');
+    for (const removed of [
+      'emailOrPhone',
+      'whatsappUnavailable',
+      'verifyByEmail',
+      'verifyByMobile',
+      'bothRequired',
+      'mobileNoVerification',
+      'fullName',
+      'modeLogin',
+      'modeSignup',
+      'mobileVerificationUnavailable',
+      'not_available',
+      'isChannelNotAvailable',
+    ]) {
+      expect(screen).not.toContain(removed);
+    }
   });
 });

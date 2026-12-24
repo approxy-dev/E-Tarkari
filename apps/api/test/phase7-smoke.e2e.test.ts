@@ -400,12 +400,14 @@ describeDb('phase 7 exit smoke (e2e)', () => {
     const customerPhone = uniquePhone();
     phones.push(customerPhone);
     const customerName = `Phase7 Smoke ${token}`;
+    const customerEmail = `user${customerPhone.replace(/\D/g, '')}@example.com`;
     const requested = await call('post', `${BASE}/auth/otp/request`).send({
-      phone: customerPhone,
+      identifier: customerEmail,
       purpose: 'signup',
     });
     expect(requested.status, JSON.stringify(requested.body)).toBe(200);
     const verified = await call('post', `${BASE}/auth/otp/verify`).send({
+      identifier: customerEmail,
       phone: customerPhone,
       purpose: 'signup',
       code: '123456',

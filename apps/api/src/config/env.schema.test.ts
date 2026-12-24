@@ -802,3 +802,43 @@ describe('email-only verification boot', () => {
     ).toThrow(/verification channel/);
   });
 });
+
+describe('whatsapp verification config', () => {
+  it('boots with WhatsApp absent entirely; template lang defaults en_US', () => {
+    const env = validateEnv({
+      WHATSAPP_PHONE_NUMBER_ID: '',
+      WHATSAPP_ACCESS_TOKEN: '',
+      WHATSAPP_OTP_TEMPLATE_NAME: '',
+    });
+    expect(env.WHATSAPP_PHONE_NUMBER_ID).toBeUndefined();
+    expect(env.WHATSAPP_ACCESS_TOKEN).toBeUndefined();
+    expect(env.WHATSAPP_OTP_TEMPLATE_NAME).toBeUndefined();
+    expect(env.WHATSAPP_OTP_TEMPLATE_LANG).toBe('en_US');
+  });
+
+  it('refuses partial WhatsApp config naming each missing variable', () => {
+    expect(() => validateEnv({ WHATSAPP_ACCESS_TOKEN: 'SENTINEL-whatsapp-token' })).toThrow(
+      /WHATSAPP_PHONE_NUMBER_ID[\s\S]*WHATSAPP_OTP_TEMPLATE_NAME/,
+    );
+    // The token value itself never appears in the boot error.
+    try {
+      validateEnv({ WHATSAPP_ACCESS_TOKEN: 'SENTINEL-whatsapp-token' });
+      throw new Error('expected boot refusal');
+    } catch (error) {
+      expect((error as Error).message).not.toContain('SENTINEL-whatsapp-token');
+    }
+  });
+
+  it('accepts the full WhatsApp set as the only verification channel', () => {
+    const env = validateEnv({
+      EMAIL_VERIFICATION_ENABLED: 'false',
+      SMS_VERIFICATION_ENABLED: 'false',
+      WHATSAPP_PHONE_NUMBER_ID: '123456789012345',
+      WHATSAPP_ACCESS_TOKEN: 'example-token',
+      WHATSAPP_OTP_TEMPLATE_NAME: 'etarkari_otp',
+      WHATSAPP_OTP_TEMPLATE_LANG: 'en',
+    });
+    expect(env.WHATSAPP_OTP_TEMPLATE_NAME).toBe('etarkari_otp');
+    expect(env.WHATSAPP_OTP_TEMPLATE_LANG).toBe('en');
+  });
+});

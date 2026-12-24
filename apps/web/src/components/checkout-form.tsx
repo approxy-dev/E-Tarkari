@@ -345,7 +345,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
   }
 
   const sectionClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6';
-  const headingClass = 'text-lg font-extrabold tracking-tight text-ink';
+  const headingClass = 'text-lg font-bold tracking-tight text-ink';
   const walletShort =
     quote?.total != null && walletBalance !== null
       ? moneyShortfall(quote.total, walletBalance)
@@ -353,7 +353,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+      <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
         {t('web.checkout.title')}
       </h1>
       <Link
@@ -864,7 +864,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     <dd>{formatCardMoney(quote.taxTotal, locale)}</dd>
                   </div>
                 ) : null}
-                <div className="flex justify-between border-t border-line pt-3 text-lg font-extrabold">
+                <div className="flex justify-between border-t border-line pt-3 text-lg font-bold">
                   <dt>{t('order.total')}</dt>
                   <dd className="tabular-nums text-accent-700">
                     {quote.total === null ? '—' : formatCardMoney(quote.total, locale)}

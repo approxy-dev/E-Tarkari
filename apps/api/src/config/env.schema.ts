@@ -218,10 +218,13 @@ export const envSchema = z
     /** Global daily send cap, all phones. Warns at 80 %, stops at 100 %. */
     SMS_DAILY_BUDGET: z.coerce.number().int().positive().default(500),
     /**
-     * Verification channels. Email OTP is the working channel while
-     * Sparrow sender-ID approval is pending; mobile OTP stays present
-     * but disabled until SMS_VERIFICATION_ENABLED=true with a live
-     * SMS provider. At least one channel must be enabled (below).
+     * Verification channels. Registration requires email + mobile
+     * and the code goes to the email only (Gmail SMTP); login is by
+     * email. Phone-code channels (WhatsApp below, SMS) stay dormant
+     * behind config — no phone-code UI is selected now. SMS OTP
+     * stays present but disabled until SMS_VERIFICATION_ENABLED=true
+     * with a live SMS provider. At least one channel must be
+     * enabled (below).
      */
     EMAIL_VERIFICATION_ENABLED: bool.default(true),
     SMS_VERIFICATION_ENABLED: bool.default(false),
@@ -232,6 +235,27 @@ export const envSchema = z
     SMTP_USER: optionalNonEmpty,
     SMTP_PASS: optionalNonEmpty,
     SMTP_FROM: optionalNonEmpty,
+    /**
+     * WhatsApp OTP (Meta WhatsApp Business Cloud API template
+     * message; setup walkthrough docs/whatsapp-otp.md). Dormant:
+     * no phone-code UI is selected now, so these are placeholders
+     * for a later login option. All three are optional so the API
+     * boots and serves email OTP without them; the whatsapp channel
+     * is enabled only when all three are present. Partial config
+     * is a boot error (below), like partial SMTP: a half-pasted
+     * deployment must fail loudly naming the missing variables.
+     */
+    /** Phone number ID from Meta WhatsApp Manager (not the number itself). */
+    WHATSAPP_PHONE_NUMBER_ID: optionalNonEmpty,
+    /** Permanent system-user access token. A secret; never logged. */
+    WHATSAPP_ACCESS_TOKEN: optionalNonEmpty,
+    /** Approved authentication template name, e.g. `etarkari_otp`. */
+    WHATSAPP_OTP_TEMPLATE_NAME: optionalNonEmpty,
+    /** Template language code as approved in WhatsApp Manager. */
+    WHATSAPP_OTP_TEMPLATE_LANG: z
+      .union([z.literal(''), z.string().min(1)])
+      .optional()
+      .transform((v) => (v === '' || v === undefined ? 'en_US' : v)),
     /**
      * Timezone for the day boundaries the API computes itself: the SMS budget
      * counter, and later any daily report.
@@ -496,6 +520,13 @@ export const envSchema = z
     // Staging is production-shaped: it holds real customer data, so the same
     // unsafe-development settings must be refused there too.
     const productionLike = production || value.NODE_ENV === 'staging';
+    // The whatsapp channel exists only fully configured (see the
+    // WHATSAPP_* fields); partial config is refused below.
+    const whatsappConfigured = Boolean(
+      value.WHATSAPP_PHONE_NUMBER_ID &&
+      value.WHATSAPP_ACCESS_TOKEN &&
+      value.WHATSAPP_OTP_TEMPLATE_NAME,
+    );
 
     if (productionLike) {
       const required: Array<keyof typeof value> = [
@@ -530,7 +561,11 @@ export const envSchema = z
             'is enabled: OTPs would never be delivered',
         });
       }
-      if (!value.EMAIL_VERIFICATION_ENABLED && !value.SMS_VERIFICATION_ENABLED) {
+      if (
+        !value.EMAIL_VERIFICATION_ENABLED &&
+        !value.SMS_VERIFICATION_ENABLED &&
+        !whatsappConfigured
+      ) {
         ctx.addIssue({
           code: 'custom',
           path: ['EMAIL_VERIFICATION_ENABLED'],
@@ -665,7 +700,11 @@ export const envSchema = z
       }
     }
 
-    if (!value.EMAIL_VERIFICATION_ENABLED && !value.SMS_VERIFICATION_ENABLED) {
+    if (
+      !value.EMAIL_VERIFICATION_ENABLED &&
+      !value.SMS_VERIFICATION_ENABLED &&
+      !whatsappConfigured
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['SMS_VERIFICATION_ENABLED'],
@@ -684,6 +723,31 @@ export const envSchema = z
               code: 'custom',
               path: [key],
               message: 'is required when any SMTP_* credential is set',
+            });
+          }
+        }
+      }
+    }
+
+    // Partial WhatsApp config is a boot error everywhere, for the
+    // SMTP reason above: phone verification would otherwise report
+    // "not available" with no hint which variable was forgotten.
+    // Absent entirely is fine — email OTP carries the pilot until
+    // the Meta setup (docs/whatsapp-otp.md) is done.
+    {
+      const whatsappKeys = [
+        'WHATSAPP_PHONE_NUMBER_ID',
+        'WHATSAPP_ACCESS_TOKEN',
+        'WHATSAPP_OTP_TEMPLATE_NAME',
+      ] as const;
+      const set = whatsappKeys.filter((key) => value[key]);
+      if (set.length > 0 && set.length < whatsappKeys.length) {
+        for (const key of whatsappKeys) {
+          if (!value[key]) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [key],
+              message: 'is required when any WHATSAPP_* variable is set',
             });
           }
         }

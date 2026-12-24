@@ -1,6 +1,7 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Text } from './text';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
 import { formatCardMoney, formatPercent } from '../lib/discovery';
@@ -41,7 +42,8 @@ import { useRider } from '../lib/rider-provider';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, TextField } from './checkout-ui';
 import { Badge, Chip, Notice } from './discovery-ui';
-import { AccentButton, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
+import { AccentButton, InfoBanner, OnlinePill, PrimaryButton, SecondaryButton } from './ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
  * Rider building blocks (T10.06): the onboarding/edit form, the
@@ -732,6 +734,7 @@ export function RiderProfileSummary({ profile }: { profile: RiderProfile }) {
 
 export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
   const { t, locale, user } = useApp();
+  const insets = useSafeAreaInsets();
   const { applyAvailabilityResult, locationProvider, refresh } = useRider();
   const { noteOnlinePin } = useRiderOps();
   const [busy, setBusy] = useState<'online' | 'offline' | null>(null);
@@ -848,54 +851,52 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
       : null;
 
   const riderName = user?.fullName ?? t('mobile.riderAppName');
+  const initials = riderName
+    .split(' ')
+    .map((part) => part.slice(0, 1))
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
   return (
-    <View style={styles.headerCard}>
-      <View style={styles.headerRow}>
-        <View style={styles.avatar} accessibilityElementsHidden>
-          <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
-            {riderName.slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-        <View style={styles.headerBody}>
-          <Text style={styles.headerName} accessibilityRole="header" numberOfLines={1}>
-            {riderName}
-          </Text>
-          <Text style={styles.headerStatus} accessibilityLiveRegion="polite">
-            {statusLine}
-          </Text>
-        </View>
-        <View style={[styles.onlinePill, isOnline && styles.onlinePillOn]}>
-          <Text style={[styles.onlinePillText, isOnline && styles.onlinePillTextOn]}>
-            {profile.status === 'busy'
-              ? t('mobile.riderBusyDelivery')
-              : isOnline
-                ? t('rider.online')
-                : t('rider.offline')}
-          </Text>
+    <>
+      {/* Sheet dashboard header: avatar, name, zone, ONLINE pill + switch. */}
+      <View style={[styles.headerCard, { paddingTop: Math.max(16, insets.top + 10) }]}>
+        <View style={styles.headerRow}>
+          <View style={styles.avatar} accessibilityElementsHidden>
+            <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
+              {initials}
+            </Text>
+          </View>
+          <View style={styles.headerBody}>
+            <Text style={styles.headerName} accessibilityRole="header" numberOfLines={1}>
+              {riderName}
+            </Text>
+            <Text style={styles.headerStatus} numberOfLines={1}>
+              {profile.addressText}
+            </Text>
+          </View>
+          <OnlinePill status={profile.status} />
+          {profile.status !== 'busy' ? (
+            <Switch
+              accessibilityLabel={isOnline ? t('rider.goOffline') : t('rider.goOnline')}
+              accessibilityState={{ disabled: toggleDisabled, checked: isOnline }}
+              disabled={toggleDisabled}
+              value={isOnline}
+              onValueChange={(next) => void (next ? requestOnline() : goOffline())}
+              trackColor={{ false: 'rgba(255,255,255,0.35)', true: theme.fresh }}
+              thumbColor={theme.card}
+              hitSlop={12}
+            />
+          ) : null}
         </View>
       </View>
-      <Text style={styles.headerHint}>{t('mobile.riderOnlineBody')}</Text>
-      {blockedLine !== null ? <Text style={styles.headerHint}>{blockedLine}</Text> : null}
-      <Notice notice={notice} />
-
-      {profile.status !== 'busy' ? (
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabelDark}>
-            {isOnline ? t('rider.online') : t('rider.offline')}
-          </Text>
-          <Switch
-            accessibilityLabel={isOnline ? t('rider.goOffline') : t('rider.goOnline')}
-            accessibilityState={{ disabled: toggleDisabled, checked: isOnline }}
-            disabled={toggleDisabled}
-            value={isOnline}
-            onValueChange={(next) => void (next ? requestOnline() : goOffline())}
-            trackColor={{ false: theme.border, true: theme.fresh }}
-            thumbColor={theme.card}
-            hitSlop={12}
-          />
-        </View>
+      {!isOnline ? (
+        <Text style={styles.statusLine} accessibilityLiveRegion="polite">
+          {statusLine}
+        </Text>
       ) : null}
-
+      {blockedLine !== null ? <InfoBanner message={blockedLine} /> : null}
+      <Notice notice={notice} />
       {action.kind === 'go-online' && !showManualPin ? (
         <AccentButton
           label={busy === 'online' ? t('mobile.riderGoingOnline') : t('rider.goOnline')}
@@ -904,15 +905,6 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
           disabled={busy !== null}
         />
       ) : null}
-      {action.kind === 'go-offline' ? (
-        <SecondaryButton
-          label={busy === 'offline' ? t('mobile.riderGoingOffline') : t('rider.goOffline')}
-          onPress={() => void goOffline()}
-          busy={busy === 'offline'}
-          disabled={busy !== null}
-        />
-      ) : null}
-
       {showManualPin && action.kind === 'go-online' ? (
         <View style={styles.pinCard}>
           <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -937,7 +929,7 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
           />
         </View>
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -984,24 +976,27 @@ const styles = StyleSheet.create({
   },
   switchLabel: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.ink },
   headerCard: {
+    marginHorizontal: -16,
+    marginTop: -16,
     backgroundColor: theme.deep,
-    borderRadius: 20,
-    padding: 18,
+    paddingHorizontal: 20,
+    paddingBottom: 18,
     gap: 12,
   },
+  statusLine: { fontSize: 14, lineHeight: 20, color: theme.muted },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: {
     width: 52,
     height: 52,
     borderRadius: 999,
-    backgroundColor: theme.orange,
+    backgroundColor: '#E8EDE6',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontSize: 22, fontWeight: '800', color: theme.ink },
+  avatarText: { fontSize: 19, fontWeight: '800', color: theme.deep },
   headerBody: { flex: 1, gap: 2 },
-  headerName: { fontSize: 19, fontWeight: '800', color: theme.onPrimary },
-  headerStatus: { fontSize: 14, lineHeight: 19, color: theme.lime },
+  headerName: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
+  headerStatus: { fontSize: 14, lineHeight: 19, color: 'rgba(255,255,255,0.72)' },
   headerHint: { fontSize: 14, lineHeight: 20, color: theme.onPrimary },
   onlinePill: {
     borderRadius: 999,

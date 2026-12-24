@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './text';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { judgeReportDescription, REPORT_CATEGORIES, type ReportCategory } from '../lib/account';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';

@@ -1,6 +1,7 @@
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Text } from '../../../src/components/text';
 import {
   Badge,
   Chip,
@@ -10,13 +11,15 @@ import {
   Notice,
   RemoteImage,
 } from '../../../src/components/discovery-ui';
-import { RatingStars } from '../../../src/components/icons';
 import {
-  PrimaryButton,
-  ReplacementCallout,
-  SecondaryButton,
-  StickyActionBar,
-} from '../../../src/components/ui';
+  CartIcon,
+  CashIcon,
+  RatingStars,
+  ShareIcon,
+  ShieldIcon,
+  TruckIcon,
+} from '../../../src/components/icons';
+import { PrimaryButton, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
@@ -102,8 +105,9 @@ function ProductDetail({
   onRefresh: () => void;
 }) {
   const { t, locale } = useApp();
-  const { addToCart, cartCounts } = useCustomer();
+  const { addToCart, cartCounts, cartTotal } = useCustomer();
   const router = useRouter();
+  const navigation = useNavigation();
   const name = localizedName(product.nameEn, product.nameNe, locale);
   const storeName = localizedName(product.store.nameEn, product.store.nameNe, locale);
   const [variantId, setVariantId] = useState<string | null>(null);
@@ -123,6 +127,39 @@ function ProductDetail({
   const images = [product.imageUrl, ...product.extraImageUrls].filter(
     (url): url is string => url !== null,
   );
+  const otherName = locale === 'ne' ? product.nameEn : product.nameNe;
+  useEffect(() => {
+    navigation.setOptions({
+      title: `${name} • ${otherName}`,
+      headerRight: () => (
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={name}
+            onPress={() =>
+              void Share.share({ message: `${name} · ${storeName}` }).catch(() => undefined)
+            }
+            style={styles.headerIconButton}
+          >
+            <ShareIcon color={theme.deep} size={23} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('web.nav.cart')}
+            onPress={() => router.push('/(customer)/(tabs)/cart' as Href)}
+            style={styles.headerIconButton}
+          >
+            <CartIcon color={theme.deep} size={24} />
+            {cartTotal > 0 ? (
+              <View style={styles.headerBadge}>
+                <Text style={styles.headerBadgeText}>{cartTotal}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        </View>
+      ),
+    });
+  }, [navigation, name, otherName, storeName, cartTotal, router, t]);
   const description = locale === 'ne' ? product.descriptionNe : product.descriptionEn;
   const storageNote = locale === 'ne' ? product.storageNoteNe : product.storageNoteEn;
   const returnNote = locale === 'ne' ? product.returnPolicyNoteNe : product.returnPolicyNoteEn;
@@ -197,39 +234,38 @@ function ProductDetail({
           </View>
         ) : null}
 
-        <View style={styles.titleRow}>
-          <Text style={styles.title} accessibilityRole="header">
-            {name}
-          </Text>
-          <FavoriteButton
-            productId={product.id}
-            productName={name}
-            onError={(message) => setNotice({ message, isError: true })}
-          />
-        </View>
-        <Text style={styles.otherName}>{locale === 'ne' ? product.nameEn : product.nameNe}</Text>
         <View style={styles.badgeRow}>
-          {product.isOrganic ? <Badge label={t('web.catalog.organic')} tone="green" /> : null}
-          {product.isPerishable ? (
-            <Badge label={t('mobile.perishableBadge')} tone="orange" />
-          ) : null}
           <Badge
             label={stockLabel(product, variant, locale, t)}
             tone={orderable ? 'green' : 'muted'}
           />
+          {product.isPerishable ? (
+            <Badge label={t('web.product.harvestedBadge')} tone="orange" />
+          ) : null}
+          {product.isOrganic ? <Badge label={t('web.catalog.organic')} tone="green" /> : null}
         </View>
-
+        <Text style={styles.title} accessibilityRole="header">
+          {name + ' • ' + otherName}
+        </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('mobile.viewStoreNamed', { name: storeName })}
           onPress={() => router.push(`/(customer)/store/${product.store.id}` as Href)}
           style={styles.storeLink}
         >
-          <Text style={styles.storeLinkText}>{t('web.product.soldBy', { store: storeName })}</Text>
-          <Badge
-            label={product.store.openNow ? t('web.stores.openNow') : t('web.stores.closedNow')}
-            tone={product.store.openNow ? 'green' : 'muted'}
-          />
+          <Text style={styles.storeLinkText} numberOfLines={2}>
+            {t('web.product.soldBy', { store: storeName })}
+            {product.store.ratingCount > 0
+              ? ' · ' +
+                t('mobile.ratingOnly', {
+                  rating: Number(product.store.ratingAvg).toFixed(1),
+                }) +
+                ' (' +
+                product.store.ratingCount +
+                ')'
+              : ''}
+            {` · ${product.store.openNow ? t('web.stores.openNow') : t('web.stores.closedNow')}`}
+          </Text>
         </Pressable>
 
         {product.variants.length > 0 ? (
@@ -274,12 +310,74 @@ function ProductDetail({
         ) : null}
 
         <Notice notice={notice} />
+        <View style={styles.actionRow}>
+          <View style={styles.stickyRow}>
+            {variant !== null && stepper !== null ? (
+              <View style={styles.stepperRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('web.catalog.decreaseQty', { name })}
+                  accessibilityState={{ disabled: !stepper.canDecrease }}
+                  disabled={!stepper.canDecrease}
+                  onPress={() => setQuantity(stepQuantity(variant, stepper.quantity, -1))}
+                  style={[styles.stepButton, !stepper.canDecrease && styles.stepDisabled]}
+                >
+                  <Text style={styles.stepText}>−</Text>
+                </Pressable>
+                <Text
+                  style={styles.quantity}
+                  accessibilityLabel={`${t('web.catalog.quantityLabel', { name })}: ${formatQuantityLabel(stepper.quantity, variant.unit, locale, t)}`}
+                >
+                  {formatQuantityLabel(stepper.quantity, variant.unit, locale, t)}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('web.catalog.increaseQty', { name })}
+                  accessibilityState={{ disabled: !stepper.canIncrease }}
+                  disabled={!stepper.canIncrease}
+                  onPress={() => setQuantity(stepQuantity(variant, stepper.quantity, 1))}
+                  style={[styles.stepButton, !stepper.canIncrease && styles.stepDisabled]}
+                >
+                  <Text style={styles.stepText}>+</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            <View style={styles.stickyCta}>
+              <PrimaryButton
+                label={
+                  adding
+                    ? t('web.catalog.adding')
+                    : total !== null
+                      ? `${t('web.catalog.addToCart')} — ${formatCardMoney(total, locale)}`
+                      : t('web.catalog.addToCart')
+                }
+                onPress={() => void add()}
+                disabled={!orderable}
+                busy={adding}
+              />
+            </View>
+            <FavoriteButton
+              productId={product.id}
+              productName={name}
+              onError={(message) => setNotice({ message, isError: true })}
+            />
+          </View>
+        </View>
         <View style={styles.trustBox}>
           <Text style={styles.trustTitle}>{t('web.product.deliveryTitle')}</Text>
-          <Text style={styles.line}>{t('web.product.deliveryBody')}</Text>
-          <Text style={styles.line}>{t('web.product.paymentBody')}</Text>
+          <View style={styles.trustRow}>
+            <TruckIcon color={theme.primary} size={21} />
+            <Text style={styles.trustText}>{t('web.product.deliveryBody')}</Text>
+          </View>
+          <View style={styles.trustRow}>
+            <ShieldIcon color={theme.primary} size={21} />
+            <Text style={styles.trustText}>{t('web.home.trustFresh')}</Text>
+          </View>
+          <View style={styles.trustRow}>
+            <CashIcon color={theme.primary} size={21} />
+            <Text style={styles.trustText}>{t('web.product.paymentBody')}</Text>
+          </View>
         </View>
-        <ReplacementCallout />
         {(cartCounts[product.storeId] ?? 0) > 0 ? (
           <>
             <Text style={styles.cartNote}>
@@ -357,54 +455,6 @@ function ProductDetail({
           onPress={() => router.push(`/(customer)/store/${product.store.id}` as Href)}
         />
       </ScrollView>
-      <StickyActionBar>
-        <View style={styles.stickyRow}>
-          {variant !== null && stepper !== null ? (
-            <View style={styles.stepperRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('web.catalog.decreaseQty', { name })}
-                accessibilityState={{ disabled: !stepper.canDecrease }}
-                disabled={!stepper.canDecrease}
-                onPress={() => setQuantity(stepQuantity(variant, stepper.quantity, -1))}
-                style={[styles.stepButton, !stepper.canDecrease && styles.stepDisabled]}
-              >
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
-              <Text
-                style={styles.quantity}
-                accessibilityLabel={`${t('web.catalog.quantityLabel', { name })}: ${formatQuantityLabel(stepper.quantity, variant.unit, locale, t)}`}
-              >
-                {formatQuantityLabel(stepper.quantity, variant.unit, locale, t)}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('web.catalog.increaseQty', { name })}
-                accessibilityState={{ disabled: !stepper.canIncrease }}
-                disabled={!stepper.canIncrease}
-                onPress={() => setQuantity(stepQuantity(variant, stepper.quantity, 1))}
-                style={[styles.stepButton, !stepper.canIncrease && styles.stepDisabled]}
-              >
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          <View style={styles.stickyCta}>
-            <PrimaryButton
-              label={
-                adding
-                  ? t('web.catalog.adding')
-                  : total !== null
-                    ? `${t('web.catalog.addToCart')} · ${formatCardMoney(total, locale)}`
-                    : t('web.catalog.addToCart')
-              }
-              onPress={() => void add()}
-              disabled={!orderable}
-              busy={adding}
-            />
-          </View>
-        </View>
-      </StickyActionBar>
     </View>
   );
 }
@@ -540,79 +590,101 @@ function StoreReviews({ storeId }: { storeId: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.cream },
+  screen: { flex: 1, backgroundColor: theme.page },
   body: {
-    padding: 20,
-    gap: 14,
+    padding: 16,
+    gap: 12,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  heroImage: { width: '100%', aspectRatio: 4 / 3, maxHeight: 360, borderRadius: 16 },
-  thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  thumb: {
-    minWidth: TOUCH_TARGET,
-    minHeight: TOUCH_TARGET,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: theme.border,
-    overflow: 'hidden',
-  },
-  thumbSelected: { borderColor: theme.primary },
-  thumbImage: { width: 56, height: 56 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { flex: 1, fontSize: 26, fontWeight: '700', color: theme.ink },
-  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  storeLink: {
-    minHeight: TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  storeLinkText: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.primary },
-  sectionTitle: { fontSize: 19, fontWeight: '700', color: theme.ink, marginTop: 6 },
-  variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  price: { fontSize: 23, fontWeight: '800', color: theme.orangeText },
-  otherName: { fontSize: 16, color: theme.muted, marginTop: -6 },
-  line: { fontSize: 15, lineHeight: 22, color: theme.muted },
-  trustBox: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
-    padding: 16,
-    gap: 6,
-  },
-  trustTitle: { fontSize: 16, fontWeight: '800', color: theme.ink },
-  stickyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
-  stickyCta: { flex: 1, minWidth: 180 },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepButton: {
-    minWidth: TOUCH_TARGET,
-    minHeight: TOUCH_TARGET,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: theme.primary,
-    backgroundColor: theme.card,
+  headerActions: { flexDirection: 'row', gap: 2 },
+  headerIconButton: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepDisabled: { opacity: 0.4 },
-  stepText: { fontSize: 24, fontWeight: '700', color: theme.primary },
+  headerBadge: {
+    position: 'absolute',
+    top: 1,
+    right: 0,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: theme.deep,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  headerBadgeText: { fontSize: 11, fontWeight: '800', color: theme.onPrimary },
+  heroImage: { width: '100%', aspectRatio: 1.45, maxHeight: 320, borderRadius: 14 },
+  thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  thumb: {
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    overflow: 'hidden',
+  },
+  thumbSelected: { borderColor: theme.deep },
+  thumbImage: { width: 62, height: 62 },
+  title: { fontSize: 23, lineHeight: 30, fontWeight: '800', color: theme.ink },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 2 },
+  storeLink: { minHeight: 32, justifyContent: 'center' },
+  storeLinkText: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  sectionTitle: { fontSize: 18, fontWeight: '800', color: theme.ink, marginTop: 8 },
+  variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  price: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: theme.ink },
+  line: { fontSize: 14.5, lineHeight: 21, color: theme.muted },
+  actionRow: { marginTop: 4 },
+  stickyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stickyCta: { flex: 1 },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: theme.border,
+    borderRadius: 11,
+    backgroundColor: theme.card,
+    overflow: 'hidden',
+  },
+  stepButton: {
+    width: 42,
+    minHeight: 54,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepDisabled: { opacity: 0.35 },
+  stepText: { fontSize: 22, fontWeight: '600', color: theme.primary },
   quantity: {
-    flexShrink: 1,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: theme.ink,
-    minWidth: 56,
+    minWidth: 52,
     textAlign: 'center',
   },
-  total: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.ink, textAlign: 'right' },
+  trustBox: {
+    backgroundColor: '#F1F5EC',
+    borderWidth: 1,
+    borderColor: '#E2EAD8',
+    borderRadius: 12,
+    padding: 15,
+    gap: 9,
+  },
+  trustTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: theme.ink,
+  },
+  trustRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  trustText: { flex: 1, fontSize: 14.5, lineHeight: 20, color: theme.ink },
   cartNote: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: theme.primary },
   offerCard: {
     backgroundColor: theme.card,
-    borderColor: theme.border,
+    borderColor: theme.hairline,
     borderWidth: 1,
     borderRadius: 12,
     padding: 14,
@@ -621,28 +693,28 @@ const styles = StyleSheet.create({
   offerTitle: { fontSize: 16, fontWeight: '700', color: theme.ink },
   moreWrap: { gap: 10 },
   moreHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  moreAction: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 8 },
-  moreActionText: { fontSize: 15, fontWeight: '700', color: theme.primary },
-  moreRow: { gap: 12, paddingRight: 4 },
+  moreAction: { minHeight: TOUCH_TARGET, justifyContent: 'center', paddingHorizontal: 4 },
+  moreActionText: { fontSize: 14.5, fontWeight: '700', color: theme.freshText },
+  moreRow: { gap: 11, paddingRight: 4 },
   moreCard: {
     width: 132,
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
-    padding: 10,
-    gap: 6,
+    borderColor: theme.hairline,
+    borderRadius: 13,
+    padding: 9,
+    gap: 5,
   },
   morePressed: { opacity: 0.85 },
-  moreImage: { width: '100%', height: 84, borderRadius: 12 },
-  moreName: { fontSize: 14, fontWeight: '700', color: theme.ink, minHeight: 36 },
-  morePrice: { fontSize: 15, fontWeight: '800', color: theme.orangeText },
+  moreImage: { width: '100%', height: 80, borderRadius: 9 },
+  moreName: { fontSize: 14, lineHeight: 18, fontWeight: '700', color: theme.ink },
+  morePrice: { fontSize: 15, fontWeight: '800', color: theme.ink },
   reviewsWrap: { gap: 10 },
   reviewCard: {
     backgroundColor: theme.card,
-    borderColor: theme.border,
+    borderColor: theme.hairline,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 13,
     padding: 14,
     gap: 4,
   },

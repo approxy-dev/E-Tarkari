@@ -71,7 +71,7 @@ export function OrderTimeline({ order }: { order: OrderDetailData }) {
   return (
     <section aria-labelledby="order-timeline-title" className={cardClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="order-timeline-title" className="text-lg font-extrabold tracking-tight text-ink">
+        <h2 id="order-timeline-title" className="text-lg font-bold tracking-tight text-ink">
           {t('web.orders.deliveryProgress')}
         </h2>
         <StatusBadge status={order.status} />
@@ -153,7 +153,7 @@ export function OrderItems({ order }: { order: OrderDetailData }) {
   const { locale, t } = useI18n();
   return (
     <section aria-labelledby="order-items-title" className={cardClass}>
-      <h2 id="order-items-title" className="text-lg font-extrabold tracking-tight text-ink">
+      <h2 id="order-items-title" className="text-lg font-bold tracking-tight text-ink">
         {t('web.orders.itemsTitle')}
       </h2>
       <ul className="mt-3 divide-y divide-line">
@@ -225,7 +225,7 @@ export function MoneyBreakdown({ order }: { order: OrderDetailData }) {
   const summary = order.paymentSummary;
   return (
     <section aria-labelledby="order-money-title" className={cardClass}>
-      <h2 id="order-money-title" className="text-lg font-extrabold tracking-tight text-ink">
+      <h2 id="order-money-title" className="text-lg font-bold tracking-tight text-ink">
         {t('web.orders.moneyTitle')}
       </h2>
       <dl className="mt-3">
@@ -334,7 +334,7 @@ export function TrackingCard({
   if (!isActiveStatus(tracking.status) && rider === null) return null;
   return (
     <section aria-labelledby="order-tracking-title" className={cardClass}>
-      <h2 id="order-tracking-title" className="text-lg font-extrabold tracking-tight text-ink">
+      <h2 id="order-tracking-title" className="text-lg font-bold tracking-tight text-ink">
         {t('web.orders.trackingTitle')}
       </h2>
       <div
@@ -367,12 +367,12 @@ export function TrackingCard({
           <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-lg font-extrabold text-white"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-lg font-bold text-white"
             >
               {rider.firstName.charAt(0)}
             </span>
             <div className="min-w-0">
-              <h3 className="font-extrabold text-ink">{t('web.orders.riderTitle')}</h3>
+              <h3 className="font-bold text-ink">{t('web.orders.riderTitle')}</h3>
               <p className="text-ink">
                 {t('web.orders.riderName', { name: rider.firstName })}
                 {' · '}
@@ -436,7 +436,7 @@ export function DeliveryCard({ order }: { order: OrderDetailData }) {
   const delivery = order.delivery;
   return (
     <section aria-labelledby="order-delivery-title" className={cardClass}>
-      <h2 id="order-delivery-title" className="text-lg font-extrabold tracking-tight text-ink">
+      <h2 id="order-delivery-title" className="text-lg font-bold tracking-tight text-ink">
         {t('web.orders.deliveryTitle')}
       </h2>
       <dl className="mt-3 space-y-2">
@@ -720,7 +720,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         {t('web.orders.backToOrders')}
       </Link>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+        <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
           {t('web.orders.packageOf', { index: 1, total: 1 })}
           {' · '}
           {t(`order.status.${order.status}`)}

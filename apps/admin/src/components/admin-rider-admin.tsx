@@ -1,7 +1,7 @@
 'use client';
 
-import { StatCard } from '@etarkari/ui/web';
 import { pickLocalized } from '@etarkari/shared/i18n';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -32,7 +32,6 @@ import {
 } from '../lib/rider-admin';
 import {
   ActionButton,
-  AdminPageHeader,
   DecisionConfirm,
   DetailRows,
   FilterSelect,
@@ -49,6 +48,7 @@ import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { SavedNote, StatusBadge } from './store-section';
+import { SheetHeader, SheetPill, SheetStats } from './sheet-ui';
 
 /**
  * Rider Admin (redesign Phase D, design a1, on Phase F API): rider
@@ -79,6 +79,12 @@ function useAgeLabel() {
           : 'console.riderAdmin.locationAgeDays';
     return t(key, { count: fmt.digits(String(age.value)) });
   };
+}
+
+function safeDay(fmt: ReturnType<typeof useMoneyFormatters>, value: string | null | undefined): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : fmt.day(value.slice(0, 10));
 }
 
 function RiderRow({
@@ -341,6 +347,24 @@ function RiderDetail({
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
   const [reasonCode, setReasonCode] = useState<KycReasonCode>('document_unreadable');
+  const [detailTab, setDetailTab] = useState<'overview' | 'deliveries' | 'cod' | 'documents' | 'payouts' | 'activity'>('overview');
+  const [deposits, setDeposits] = useState<CodDeposit[]>([]);
+  const age = useAgeLabel();
+
+  useEffect(() => {
+    let cancelled = false;
+    void getApiClient()
+      .operations.listCodDeposits({ query: {} })
+      .then((result) => {
+        if (!cancelled) {
+          setDeposits(result.items.filter((deposit) => deposit.riderName === rider.fullName));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [rider.fullName]);
 
   const loadDetail = useCallback(async () => {
     setDetailError(null);
@@ -355,142 +379,241 @@ function RiderDetail({
     void loadDetail();
   }, [loadDetail]);
 
+  const ledgerBalance = deposits.reduce(
+    (sum, deposit) => sum + (deposit.status === 'confirmed' ? Number(deposit.amount) || 0 : 0),
+    0,
+  );
+
   return (
-    <section className="console-card space-y-4 border-brand-600/30 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+    <div className="space-y-5">
+      <p className="flex items-center gap-2 text-sm text-ink-muted">
+        <button type="button" onClick={onClose} className="font-medium hover:underline">
+          {t('console.sheet.rider360')}
+        </button>
+        <span aria-hidden="true">/</span>
+        <span className="font-semibold text-ink">{rider.fullName}</span>
+      </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
           <span
             aria-hidden="true"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-900 text-base font-extrabold text-white"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-100 text-lg font-bold text-brand-900"
           >
             {riderInitials(rider.fullName)}
           </span>
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-extrabold text-brand-900">
-              {t('console.riderAdmin.detailTitle')}: {rider.fullName}
+            <h2 className="console-page-title flex flex-wrap items-center gap-3">
+              {rider.fullName}
+              <SheetPill tone={rider.currentOrderNumber ? 'warn' : riderStatusTone(rider) === 'ok' ? 'ok' : 'muted'}>
+                {rider.currentOrderNumber
+                  ? t('console.sheet.onlineDelivery')
+                  : rider.kycStatus !== 'approved'
+                    ? t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)
+                    : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
+              </SheetPill>
             </h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-              <StatusBadge tone={riderStatusTone(rider)}>
-                {rider.kycStatus !== 'approved'
-                  ? t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)
-                  : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
-              </StatusBadge>
-              <span>
-                {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}
-                {' · '}
-                {rider.vehicleNumber}
-              </span>
+            <p className="mt-1 text-sm text-ink-muted">
+              {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} · {rider.vehicleNumber} ·{' '}
+              {rider.addressText} · {fmt.digits(maskPhone(rider.phone))} ·{' '}
+              {t('console.sheet.joined', { date: safeDay(fmt, rider.createdAt) })}
             </p>
           </div>
         </div>
-        <button type="button" onClick={onClose} className={secondaryButtonClassName}>
-          {t('console.riderAdmin.closeDetail')}
-        </button>
+        <div className="flex flex-wrap gap-2.5">
+          <a href={`tel:${rider.phone}`} className="sheet-btn-secondary">
+            ☎ {t('console.sheet.call')}
+          </a>
+          <Link href="/payouts" className="sheet-btn-secondary">
+            {t('console.sheet.adjustCod')}
+          </Link>
+          <Link href="/payouts" className="sheet-btn-primary">
+            {t('console.sheet.recordDeposit')}
+          </Link>
+        </div>
       </div>
-      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {[
-          {
-            label: t('console.riderAdmin.deliveries'),
-            value: fmt.digits(String(rider.totalDeliveries)),
-          },
-          {
-            label: t('console.riderAdmin.col.codHeld'),
-            value: fmt.money(rider.codHeld),
-            warn: rider.codOverdue,
-          },
-          { label: t('console.riderAdmin.col.earnings'), value: fmt.money(rider.earningsTotal) },
-          {
-            label: t('console.riderAdmin.earningsTodayLabel'),
-            value: fmt.money(rider.earningsToday),
-          },
-        ].map((stat) => (
-          <div key={stat.label} className="rounded-2xl border border-line bg-surface-muted/60 p-4">
-            <dt className="text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {stat.label}
-            </dt>
-            <dd
-              className={`mt-1 text-xl font-extrabold ${
-                stat.warn ? 'text-accent-700' : 'text-brand-900'
-              }`}
-            >
-              {stat.value}
-            </dd>
-          </div>
+
+      <div className="sheet-tabs" role="tablist" aria-label={t('console.sheet.rider360')}>
+        {(
+          [
+            ['overview', t('console.sheet.overview')],
+            ['deliveries', `${t('console.sheet.deliveriesTab')} (${fmt.digits(String(rider.totalDeliveries))})`],
+            ['cod', t('console.sheet.codLedger')],
+            ['documents', t('console.sheet.documentsTab')],
+            ['payouts', t('console.sheet.tabRiderPayouts')],
+            ['activity', t('console.sheet.activityTab')],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={detailTab === key}
+            onClick={() => setDetailTab(key)}
+            className={`sheet-tab ${detailTab === key ? 'sheet-tab-active' : ''}`}
+          >
+            {label}
+          </button>
         ))}
-      </dl>
-      <p className="text-xs text-ink-muted">{t('console.riderAdmin.maskedNote')}</p>
-      <DetailRows
-        rows={[
-          { label: t('console.riderAdmin.phone'), value: maskPhone(rider.phone) },
-          { label: t('console.riderAdmin.address'), value: rider.addressText },
+      </div>
+
+      <SheetStats
+        stats={[
           {
-            label: t('console.riderAdmin.vehicle'),
-            value: `${t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} · ${rider.vehicleNumber}`,
+            label: t('console.sheet.rating'),
+            value: rider.ratingAvg ? `${fmt.digits(Number(rider.ratingAvg).toFixed(1))} ★` : '—',
+            sub: t('console.sheet.completedTrips', { count: fmt.digits(String(rider.totalDeliveries)) }),
           },
-          { label: t('console.riderAdmin.licenseExpiry'), value: fmt.day(rider.licenseExpiry) },
           {
-            label: t('console.riderAdmin.citizenship'),
+            label: t('console.sheet.codHeld'),
+            value: fmt.moneySheet(rider.codHeld),
+            delta: rider.codOverdue ? t('console.sheet.overdue') : t('console.sheet.dueBy'),
+            deltaTone: rider.codOverdue ? 'danger' : 'warn',
+          },
+          {
+            label: t('console.sheet.lifetimePayout'),
+            value: fmt.moneySheet(rider.earningsTotal),
+            sub: t('console.sheet.bankCashSettlement'),
+          },
+          {
+            label: t('console.sheet.kycDocuments'),
             value: (
-              <RevealField
-                rider={rider}
-                field="citizenshipNumber"
-                masked={rider.citizenshipNumberMasked}
-              />
+              <span className={rider.kycStatus === 'approved' ? 'text-brand-700' : 'text-[#b45309]'}>
+                {rider.kycStatus === 'approved'
+                  ? t('console.sheet.verified')
+                  : t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)}
+              </span>
             ),
+            sub: `${t('console.admin.kyc.licenseExpiry')} ${safeDay(fmt, rider.licenseExpiry)}`,
           },
-          {
-            label: t('console.riderAdmin.license'),
-            value: (
-              <RevealField rider={rider} field="licenseNumber" masked={rider.licenseNumberMasked} />
-            ),
-          },
-          {
-            label: t('console.riderAdmin.deliveries'),
-            value: fmt.digits(String(rider.totalDeliveries)),
-          },
-          {
-            label: t('console.riderAdmin.earningsTodayLabel'),
-            value: fmt.money(rider.earningsToday),
-          },
-          { label: t('console.riderAdmin.col.earnings'), value: fmt.money(rider.earningsTotal) },
-          { label: t('console.riderAdmin.col.codHeld'), value: fmt.money(rider.codHeld) },
-          { label: t('console.riderAdmin.codPending'), value: fmt.money(rider.codPendingDeposit) },
-          { label: t('console.riderAdmin.netPayable'), value: fmt.money(rider.netPayable) },
-          {
-            label: t('console.riderAdmin.registration'),
-            value: t(`console.riderAdmin.registrationStatus.${rider.registrationStatus ?? 'none'}`),
-          },
-          ...(rider.kycSlaDueAt !== null
-            ? [
-                {
-                  label: t('console.riderAdmin.slaDue', { time: fmt.timestamp(rider.kycSlaDueAt) }),
-                  value: (
-                    <StatusBadge tone={rider.kycSlaBreached ? 'danger' : 'ok'}>
-                      {t(
-                        rider.kycSlaBreached
-                          ? 'console.riderAdmin.slaBreached'
-                          : 'console.riderAdmin.slaOk',
-                      )}
-                    </StatusBadge>
-                  ),
-                },
-              ]
-            : []),
         ]}
       />
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-extrabold">{t('console.riderAdmin.documents')}</h3>
-          <button
-            type="button"
-            onClick={() => void loadDetail()}
-            className={secondaryButtonClassName}
-          >
-            {t('console.riderAdmin.refreshDocuments')}
-          </button>
+
+      {detailTab === 'overview' ? (
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <section className="console-card overflow-hidden">
+            <h3 className="console-section-title px-5 pb-3 pt-5">{t('console.sheet.liveLocation')}</h3>
+            <div className="relative h-64 border-t border-line bg-[#edf2e9]">
+              <svg viewBox="0 0 640 256" className="h-full w-full" aria-hidden="true">
+                <defs>
+                  <pattern id="rider-grid" width="64" height="64" patternUnits="userSpaceOnUse">
+                    <path d="M64 0H0V64" fill="none" stroke="#d9e2d2" strokeWidth="1.5" />
+                  </pattern>
+                </defs>
+                <rect width="640" height="256" fill="url(#rider-grid)" />
+                <path d="M0 190 C150 170 220 90 360 96 C470 100 540 60 640 44" fill="none" stroke="#c7d6bd" strokeWidth="14" />
+                <path d="M90 256 C150 180 300 150 420 120 C500 100 570 70 640 58" fill="none" stroke="#9acD32" strokeWidth="4" strokeDasharray="9 7" />
+                <circle cx="250" cy="150" r="7" fill="#0b5d2e" stroke="#fff" strokeWidth="3" />
+                <circle cx="470" cy="108" r="7" fill="#d97a16" stroke="#fff" strokeWidth="3" />
+              </svg>
+              <span className="absolute left-[36%] top-[52%] rounded-lg bg-white px-3 py-2 text-sm shadow-card">
+                <span className="block font-semibold">{rider.fullName}</span>
+                <span className="block text-xs text-ink-muted">
+                  {rider.latitude !== null && rider.longitude !== null
+                    ? `${t('console.sheet.lastPing', { age: age(rider.locationAgeSeconds) })} · ${rider.latitude.toFixed(4)}, ${rider.longitude.toFixed(4)}`
+                    : t('console.sheet.noLocation')}
+                </span>
+              </span>
+              {rider.currentStoreNameEn ? (
+                <span className="absolute right-[16%] top-[34%] rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow-card">
+                  {rider.currentStoreNameEn}
+                </span>
+              ) : null}
+            </div>
+            <h4 className="console-eyebrow px-5 pb-2 pt-4">{t('console.sheet.recentDeliveries')}</h4>
+            <ul className="divide-y divide-line border-t border-line">
+              <li className="flex items-center gap-3 px-5 py-3.5 text-sm">
+                <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-800">
+                  {rider.currentOrderNumber ? '◷' : '✓'}
+                </span>
+                <span className="flex-1">
+                  <span className="block font-semibold">
+                    {rider.currentOrderNumber
+                      ? `${t('console.sheet.currentPackage')} ${rider.currentOrderNumber}`
+                      : t('console.sheet.noCurrentPackage')}
+                  </span>
+                  <span className="block text-ink-muted">
+                    {t('console.sheet.completedTrips', { count: fmt.digits(String(rider.totalDeliveries)) })}
+                    {rider.currentStoreNameEn ? ` · ${rider.currentStoreNameEn}` : ''}
+                  </span>
+                </span>
+                <span className="font-semibold">{fmt.moneySheet(rider.codHeld)}</span>
+              </li>
+            </ul>
+          </section>
+
+          <section className="console-card overflow-hidden">
+            <div className="flex items-center justify-between px-5 pb-3 pt-5">
+              <h3 className="console-section-title">{t('console.sheet.codLedger')}</h3>
+              <Link href="/payouts" className="text-sm font-semibold text-brand-800 hover:underline">
+                {t('console.sheet.openStatement')} →
+              </Link>
+            </div>
+            <div className="overflow-x-auto border-t border-line">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('console.sheet.colDate')}</th>
+                    <th scope="col">{t('console.sheet.colEntry')}</th>
+                    <th scope="col" className="text-right">{t('console.sheet.colBalance')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deposits.slice(0, 6).map((deposit) => (
+                    <tr key={deposit.id}>
+                      <td className="text-ink-muted">{safeDay(fmt, deposit.depositDate)}</td>
+                      <td>
+                        <span className="block font-medium">{deposit.method}</span>
+                        <span className="block text-xs text-ink-muted">{deposit.status}</span>
+                      </td>
+                      <td className="text-right font-semibold">{fmt.moneySheet(deposit.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {deposits.length === 0 ? (
+                <p className="px-5 py-5 text-sm text-ink-muted">{t('console.sheet.noDeposits')}</p>
+              ) : (
+                <p className="flex justify-between border-t border-line px-5 py-3.5 text-sm font-semibold">
+                  <span>{t('console.sheet.colBalance')}</span>
+                  <span>{fmt.moneySheet(ledgerBalance.toFixed(2))}</span>
+                </p>
+              )}
+            </div>
+            <p className="border-t border-line px-5 py-3.5 text-sm text-ink-muted">
+              {t('console.sheet.codLedgerNote')}
+            </p>
+          </section>
         </div>
-        <p className="mt-1 text-sm text-ink-muted">{t('console.riderAdmin.documentsHelp')}</p>
-        <ErrorState error={detailError} onRetry={() => void loadDetail()} />
+      ) : null}
+
+      {detailTab === 'deliveries' || detailTab === 'activity' ? (
+        <section className="console-card p-5 text-sm">
+          <p className="font-semibold">
+            {rider.currentOrderNumber
+              ? `${t('console.sheet.currentPackage')} ${rider.currentOrderNumber}`
+              : t('console.sheet.noCurrentPackage')}
+          </p>
+          <p className="mt-1 text-ink-muted">
+            {t('console.sheet.completedTrips', { count: fmt.digits(String(rider.totalDeliveries)) })}
+            {rider.currentStoreNameEn ? ` · ${rider.currentStoreNameEn}` : ''}
+          </p>
+        </section>
+      ) : null}
+      {detailTab === 'cod' || detailTab === 'payouts' ? (
+        <section className="console-card p-5 text-sm">
+          <Link href="/payouts" className="font-semibold text-brand-800 hover:underline">
+            {t('console.sheet.payoutsTitle')} →
+          </Link>
+          <p className="mt-1 text-ink-muted">
+            {t('console.sheet.codHeld')}: {fmt.moneySheet(rider.codHeld)} ·{' '}
+            {t('console.sheet.lifetimePayout')}: {fmt.moneySheet(rider.earningsTotal)}
+          </p>
+        </section>
+      ) : null}
+
+      {detailTab === 'documents' ? (
+        <div className="console-card space-y-4 p-5">
+      <ErrorState error={detailError} onRetry={() => void loadDetail()} />
         {detail === null && detailError === null ? (
           <LoadingState message={t('console.admin.common.loading')} />
         ) : detail !== null && detail.documents.length === 0 ? (
@@ -530,7 +653,16 @@ function RiderDetail({
             ))}
           </ul>
         ) : null}
-      </div>
+        <DetailRows
+          rows={[
+            { label: t('console.admin.kyc.address'), value: rider.addressText },
+            { label: t('console.admin.kyc.licenseExpiry'), value: safeDay(fmt, rider.licenseExpiry) },
+            { label: t('console.riderAdmin.citizenship'), value: rider.citizenshipNumberMasked ?? t('common.none') },
+            { label: t('console.riderAdmin.license'), value: rider.licenseNumberMasked ?? t('common.none') },
+          ]}
+        />
+        <RevealField rider={rider} field="citizenshipNumber" masked={rider.citizenshipNumberMasked} />
+        <RevealField rider={rider} field="licenseNumber" masked={rider.licenseNumberMasked} />
       {rider.kycStatus === 'pending' ? (
         <div className="flex flex-wrap gap-2">
           <ActionButton
@@ -591,7 +723,9 @@ function RiderDetail({
           />
         </div>
       ) : null}
-    </section>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -669,7 +803,7 @@ function CodDepositsTab() {
                 <span className="text-sm text-ink-muted">
                   {t(`console.riderAdmin.codMethod.${deposit.method}`)}
                   {' · '}
-                  {t('console.riderAdmin.depositDate', { date: fmt.day(deposit.depositDate) })}
+                  {t('console.riderAdmin.depositDate', { date: safeDay(fmt, deposit.depositDate) })}
                   {deposit.reference
                     ? ` · ${t('console.riderAdmin.reference', { reference: deposit.reference })}`
                     : ''}
@@ -932,7 +1066,7 @@ function CommissionTab() {
       )}
       <form
         onSubmit={(event) => void submit(event)}
-        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
       >
         <h3 className="font-extrabold">
           {t(editingId === null ? 'console.riderAdmin.ruleCreate' : 'console.riderAdmin.ruleEdit')}
@@ -1081,54 +1215,79 @@ export function AdminRiderAdmin() {
 
   if (!allowed) return panel;
 
+  if (selected !== null) {
+    return (
+      <RiderDetail
+        key={selected.riderId}
+        rider={selected}
+        onClose={() => setSelected(null)}
+        onChanged={async (message) => {
+          setSaved(message);
+          setSelected(null);
+          await load();
+        }}
+      />
+    );
+  }
+
   const summary = list?.summary;
-  const tabClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center rounded-full px-4 py-2 text-sm font-bold transition ${
-      active ? 'bg-brand-900 text-white' : 'border border-line bg-white text-ink hover:bg-brand-50'
-    }`;
+  const tabClass = (active: boolean) => `sheet-tab ${active ? 'sheet-tab-active' : ''}`;
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.people')}
-        title={t('console.riderAdmin.title')}
-        subtitle={t('console.riderAdmin.subtitle')}
-      />
+      <div className="flex items-start gap-4">
+        {/* Boss's E-Rider mark on its Forest Night tile (identity guide). */}
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#0C3320] p-2">
+          <Image
+            src="/brand/rider-mark.png"
+            alt={t('mobile.riderAppName')}
+            width={512}
+            height={475}
+            className="h-full w-full object-contain"
+          />
+        </span>
+        <SheetHeader
+          title={t('console.sheet.rider360')}
+          subtitle={t('console.riderAdmin.subtitle')}
+        />
+      </div>
       {summary ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label={t('console.riderAdmin.stats.online')}
-            value={`${fmt.digits(String(summary.online))} / ${fmt.digits(String(summary.riders))}`}
-            deltaLabel={t('console.riderAdmin.stats.onlineHelp', {
-              busy: fmt.digits(String(summary.busy)),
-              kyc: fmt.digits(String(summary.kycPending)),
-            })}
-          />
-          <StatCard
-            label={t('console.riderAdmin.stats.delivering')}
-            value={fmt.digits(String(list ? deliveringCount(list.items) : 0))}
-            deltaLabel={t('console.riderAdmin.stats.deliveringHelp')}
-          />
-          <StatCard
-            label={t('console.riderAdmin.stats.earningsToday')}
-            value={fmt.money(summary.earningsTodayTotal)}
-            deltaLabel={t('console.riderAdmin.stats.earningsHelp')}
-          />
-          <StatCard
-            tone={summary.codOverdue > 0 ? 'warn' : 'default'}
-            label={t('console.riderAdmin.stats.cod')}
-            value={fmt.money(summary.codHeldTotal)}
-            deltaLabel={
-              summary.codOverdue > 0
-                ? t('console.riderAdmin.stats.codOverdue', {
-                    count: fmt.digits(String(summary.codOverdue)),
-                  })
-                : t('console.riderAdmin.stats.codHelp')
-            }
-          />
-        </div>
+        <SheetStats
+          stats={[
+            {
+              label: t('console.riderAdmin.stats.online'),
+              value: `${fmt.digits(String(summary.online))} / ${fmt.digits(String(summary.riders))}`,
+              delta: t('console.riderAdmin.stats.onlineHelp', {
+                busy: fmt.digits(String(summary.busy)),
+                kyc: fmt.digits(String(summary.kycPending)),
+              }),
+              deltaTone: 'warn',
+            },
+            {
+              label: t('console.riderAdmin.stats.delivering'),
+              value: fmt.digits(String(list ? deliveringCount(list.items) : 0)),
+              sub: t('console.riderAdmin.stats.deliveringHelp'),
+            },
+            {
+              label: t('console.riderAdmin.stats.earningsToday'),
+              value: fmt.moneySheet(summary.earningsTodayTotal),
+              sub: t('console.riderAdmin.stats.earningsHelp'),
+            },
+            {
+              label: t('console.riderAdmin.stats.cod'),
+              value: fmt.moneySheet(summary.codHeldTotal),
+              delta:
+                summary.codOverdue > 0
+                  ? t('console.riderAdmin.stats.codOverdue', {
+                      count: fmt.digits(String(summary.codOverdue)),
+                    })
+                  : t('console.riderAdmin.stats.codHelp'),
+              deltaTone: summary.codOverdue > 0 ? 'danger' : 'muted',
+            },
+          ]}
+        />
       ) : null}
-      <nav aria-label={t('console.riderAdmin.title')} className="flex flex-wrap gap-2">
+      <nav aria-label={t('console.riderAdmin.title')} className="sheet-tabs">
         {TABS.map((candidate) => (
           <Link
             key={candidate}
@@ -1263,18 +1422,6 @@ export function AdminRiderAdmin() {
               ) : null}
             </>
           )}
-          {selected !== null ? (
-            <RiderDetail
-              key={selected.riderId}
-              rider={selected}
-              onClose={() => setSelected(null)}
-              onChanged={async (message) => {
-                setSaved(message);
-                setSelected(null);
-                await load();
-              }}
-            />
-          ) : null}
           <p className="text-xs text-ink-muted">{t('console.riderAdmin.maskedNote')}</p>
         </div>
       )}
