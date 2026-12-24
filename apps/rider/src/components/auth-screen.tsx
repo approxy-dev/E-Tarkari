@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import {
   BrandHeader,
+  BrandMark,
   ErrorBanner,
   LanguageToggle,
   PrimaryButton,
-  Screen,
   SecondaryButton,
 } from './ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, TextInput } from './text';
 import { appVersion, getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
@@ -34,7 +35,7 @@ import {
 } from '../lib/auth-flow';
 import { APP_DEVICE_NAME, APP_ROLE } from '../lib/app-identity';
 import { renderApiError } from '../lib/errors';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
  * Shared body of the separate login and register screens. Each
@@ -54,6 +55,7 @@ import { theme, TOUCH_TARGET } from '../lib/theme';
  */
 export function AuthScreen({ purpose }: { purpose: AuthMode }) {
   const { t, locale, signIn, sessionExpiredNotice, clearSessionExpiredNotice } = useApp();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const [flow, dispatch] = useReducer(loginFlowReducer, initialLoginFlow);
   const [email, setEmail] = useState('');
@@ -149,7 +151,19 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
   };
 
   return (
-    <Screen>
+    <View style={styles.screen}>
+      {/* Sheet top bar: Forest Night, Boss mark, name + partner line. */}
+      <View style={[styles.topBar, { paddingTop: Math.max(14, insets.top + 8) }]}>
+        <BrandMark size={40} tile={false} />
+        <View style={styles.topBarBody}>
+          <Text style={styles.topBarName}>{t('mobile.riderAppName')}</Text>
+          <Text style={styles.topBarSub}>
+            {t('mobile.riderPartnerNetwork')}
+            {' · '}
+            {t('mobile.versionLabel', { version: appVersion() })}
+          </Text>
+        </View>
+      </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
@@ -160,10 +174,15 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
             <Text style={styles.title} accessibilityRole="header">
               {step === 'details'
                 ? isLogin
-                  ? t('auth.login')
-                  : t('web.auth.registerTitle')
+                  ? t('mobile.riderWelcomeBack')
+                  : t('mobile.riderRegisterAsPartner')
                 : t('web.auth.codeTitle')}
             </Text>
+            {step === 'details' ? (
+              <Text style={styles.subtitle}>
+                {isLogin ? t('mobile.riderLoginSubtitle') : t('mobile.riderRegisterSubtitle')}
+              </Text>
+            ) : null}
             {step === 'code' && normalizedEmail !== null ? (
               <Text style={styles.subtitle}>
                 {t('web.auth.codeSentToEmail', { email: normalizedEmail })}
@@ -198,20 +217,25 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
                 {!isLogin ? (
                   <>
                     <Text style={styles.label}>{t('auth.phone')}</Text>
-                    <TextInput
-                      accessibilityLabel={t('auth.phone')}
-                      autoComplete="tel"
-                      inputMode="tel"
-                      keyboardType="phone-pad"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      onChangeText={setPhone}
-                      placeholder={t('auth.phonePlaceholder')}
-                      placeholderTextColor={theme.muted}
-                      style={styles.input}
-                      textContentType="telephoneNumber"
-                      value={phone}
-                    />
+                    <View style={styles.phoneRow}>
+                      <View style={styles.phonePrefix} accessibilityElementsHidden>
+                        <Text style={styles.phonePrefixText}>+977</Text>
+                      </View>
+                      <TextInput
+                        accessibilityLabel={t('auth.phone')}
+                        autoComplete="tel"
+                        inputMode="tel"
+                        keyboardType="phone-pad"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        onChangeText={setPhone}
+                        placeholder={t('auth.phonePlaceholder')}
+                        placeholderTextColor={theme.muted}
+                        style={styles.phoneInput}
+                        textContentType="telephoneNumber"
+                        value={phone}
+                      />
+                    </View>
                     {phone.length > 0 && normalizedPhone === null ? (
                       <Text style={styles.hint}>{t('validation.invalidPhone')}</Text>
                     ) : null}
@@ -223,17 +247,6 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
                   disabled={!detailsValid}
                   busy={busy}
                 />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={isLogin ? t('web.auth.registerTitle') : t('auth.login')}
-                  disabled={busy}
-                  onPress={switchScreen}
-                  style={styles.switchLink}
-                >
-                  <Text style={styles.switchLinkText}>
-                    {isLogin ? t('web.auth.registerTitle') : t('auth.login')}
-                  </Text>
-                </Pressable>
               </>
             ) : (
               <>
@@ -279,50 +292,137 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
               </>
             )}
           </View>
-          <LanguageToggle />
+          {step === 'details' ? (
+            <View style={styles.switchRow}>
+              <Text style={styles.switchPrompt}>
+                {isLogin ? t('mobile.riderNewPartner') : t('mobile.riderAlreadyPartner')}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={isLogin ? t('mobile.riderRegisterAsPartner') : t('auth.login')}
+                disabled={busy}
+                onPress={switchScreen}
+                style={styles.switchLink}
+              >
+                <Text style={styles.switchLinkText}>
+                  {isLogin ? t('mobile.riderRegisterAsPartner') : t('auth.login')}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <View style={styles.languageRow}>
+            <LanguageToggle />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.cream },
+  topBar: {
+    backgroundColor: theme.deep,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  topBarBody: { flex: 1, gap: 1 },
+  topBarName: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
+  topBarSub: { fontSize: 13, color: 'rgba(255,255,255,0.72)' },
   flex: { flex: 1 },
-  content: { gap: 16, paddingBottom: 24 },
+  content: {
+    gap: 18,
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    width: '100%',
+    maxWidth: CONTENT_MAX_WIDTH,
+    alignSelf: 'center',
+  },
   card: {
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 24,
+    padding: 22,
     gap: 14,
+    shadowColor: theme.deep,
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  title: { fontSize: 24, fontWeight: '800', color: theme.ink },
-  subtitle: { fontSize: 15, lineHeight: 22, color: theme.muted },
+  title: { fontSize: 26, fontWeight: '800', color: theme.deep },
+  subtitle: { fontSize: 15, lineHeight: 22, color: theme.muted, marginTop: -8 },
   label: {
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     color: theme.muted,
+    marginTop: 4,
   },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 56,
     borderWidth: 1.5,
-    borderColor: theme.border,
-    borderRadius: 14,
-    backgroundColor: theme.cream,
+    borderColor: '#C9D2C9',
+    borderRadius: 12,
+    backgroundColor: theme.card,
     color: theme.ink,
     fontSize: 17,
     paddingHorizontal: 14,
   },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    minHeight: 56,
+    borderWidth: 1.5,
+    borderColor: '#C9D2C9',
+    borderRadius: 12,
+    backgroundColor: theme.card,
+    overflow: 'hidden',
+  },
+  phonePrefix: {
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    backgroundColor: theme.cream,
+    borderRightWidth: 1,
+    borderRightColor: theme.border,
+  },
+  phonePrefixText: { fontSize: 17, fontWeight: '600', color: theme.ink },
+  phoneInput: {
+    flex: 1,
+    color: theme.ink,
+    fontSize: 17,
+    paddingHorizontal: 14,
+    minHeight: TOUCH_TARGET,
+  },
   codeInput: { fontSize: 24, letterSpacing: 6, textAlign: 'center' },
+  switchRow: {
+    borderTopWidth: 1,
+    borderTopColor: theme.border,
+    paddingTop: 14,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  switchPrompt: { fontSize: 15, color: theme.muted },
   switchLink: {
     minHeight: TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 4,
   },
-  switchLinkText: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  switchLinkText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: theme.primary,
+    textDecorationLine: 'underline',
+  },
+  languageRow: { alignItems: 'center' },
 });

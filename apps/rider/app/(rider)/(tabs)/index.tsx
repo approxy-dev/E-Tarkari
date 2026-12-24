@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/components/text';
 import { ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import { RiderDashboardStats } from '../../../src/components/rider-dashboard-ui';
@@ -11,7 +11,7 @@ import {
   RiderProfileSummary,
   RiderStatusCard,
 } from '../../../src/components/rider-ui';
-import { SecondaryButton } from '../../../src/components/ui';
+import { RiderScreenHeader, SecondaryButton } from '../../../src/components/ui';
 import { useApp } from '../../../src/lib/app-provider';
 import { renderApiError } from '../../../src/lib/errors';
 import { riderGate } from '../../../src/lib/rider';
@@ -28,7 +28,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
  * current delivery). Packages live in their own tab.
  */
 export default function RiderHomeScreen() {
-  const { t, locale, user, existingAccountNotice, clearExistingAccountNotice } = useApp();
+  const { t, locale, existingAccountNotice, clearExistingAccountNotice } = useApp();
   const { profileState, profile, refreshing, reload, refresh } = useRider();
   const { refreshOps } = useRiderOps();
   const router = useRouter();
@@ -51,14 +51,11 @@ export default function RiderHomeScreen() {
       }
     >
       {gate !== 'approved' ? (
-        <>
-          <Text style={styles.title} accessibilityRole="header">
-            {t('mobile.riderDashboardTitle')}
-          </Text>
-          {user !== null ? (
-            <Text style={styles.subtitle}>{t('mobile.signedInAs', { name: user.fullName })}</Text>
-          ) : null}
-        </>
+        <RiderScreenHeader
+          title={t('mobile.riderAppName')}
+          subtitle={t('mobile.riderPartnerNetwork')}
+          status={profile?.status}
+        />
       ) : null}
       {existingAccountNotice ? (
         <>
@@ -89,9 +86,19 @@ export default function RiderHomeScreen() {
             <>
               <RiderAvailabilityCard profile={profile} />
               <RiderDashboardStats profile={profile} />
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {t('mobile.riderPackagesTab')}
-              </Text>
+              <View style={styles.sectionRow}>
+                <Text style={styles.sectionTitle} accessibilityRole="header">
+                  {t('mobile.riderNextPackage')}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('mobile.riderSeeAll')}
+                  onPress={() => router.push('/(rider)/(tabs)/packages' as Href)}
+                  style={styles.seeAll}
+                >
+                  <Text style={styles.seeAllText}>{t('mobile.riderSeeAll')}</Text>
+                </Pressable>
+              </View>
               <RiderOpsPanel profile={profile} />
             </>
           ) : (
@@ -118,7 +125,14 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  title: { fontSize: 26, fontWeight: '700', color: theme.ink },
-  subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
-  sectionTitle: { fontSize: 19, fontWeight: '800', color: theme.ink, marginTop: 4 },
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 6,
+  },
+  sectionTitle: { fontSize: 21, fontWeight: '800', color: theme.ink },
+  seeAll: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
+  seeAllText: { fontSize: 15, fontWeight: '700', color: theme.primary },
 });

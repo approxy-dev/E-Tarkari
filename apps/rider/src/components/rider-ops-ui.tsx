@@ -291,9 +291,9 @@ function OfferCard({ offer, nowMs }: { offer: RiderAssignmentOffer; nowMs: numbe
   };
 
   return (
-    <Card>
+    <View style={styles.requestCard}>
       <View style={styles.titleRow}>
-        <CardTitle title={t('mobile.riderOfferTitle')} />
+        <Text style={styles.requestEyebrow}>{t('mobile.riderNewRequest')}</Text>
         <Badge
           label={t('mobile.riderOrderNumber', {
             number: formatOrderNumber(offer.orderNumber, locale),
@@ -336,7 +336,13 @@ function OfferCard({ offer, nowMs }: { offer: RiderAssignmentOffer; nowMs: numbe
         </View>
         <View style={styles.buttonCell}>
           <BigButton
-            label={accepting ? t('mobile.riderOfferAccepting') : t('mobile.riderOfferAccept')}
+            label={
+                accepting
+                  ? t('mobile.riderOfferAccepting')
+                  : t('mobile.riderAcceptTotal', {
+                      amount: formatCardMoney(offer.riderFeeEstimate, locale),
+                    })
+              }
             tone="accent"
             busy={accepting}
             disabled={busyAction !== null}
@@ -344,7 +350,7 @@ function OfferCard({ offer, nowMs }: { offer: RiderAssignmentOffer; nowMs: numbe
           />
         </View>
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -584,14 +590,16 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
 
   return (
     <Card>
+      <Text style={styles.requestEyebrow}>{t('mobile.riderActiveDelivery')}</Text>
       <View style={styles.titleRow}>
-        <CardTitle title={t('mobile.riderCurrentTitle')} />
+        <CardTitle title={t('mobile.riderCurrentJob')} />
         <Badge
           label={t('mobile.riderOrderNumber', {
             number: formatOrderNumber(order.orderNumber, locale),
           })}
-          tone="green"
+          tone="muted"
         />
+        <Badge label={t(`order.status.${order.status}`)} tone="green" />
       </View>
       <Notice notice={notice} />
 
@@ -1007,6 +1015,21 @@ export function RiderOpsPanel({ profile }: { profile: RiderProfile }) {
 
 const styles = StyleSheet.create({
   panel: { gap: 14 },
+  requestCard: {
+    backgroundColor: '#FFF8F0',
+    borderWidth: 1.5,
+    borderColor: theme.orange,
+    borderRadius: 20,
+    padding: 20,
+    gap: 12,
+  },
+  requestEyebrow: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
   block: { gap: 10 },
   cardLine: { fontSize: 16, lineHeight: 23, color: theme.muted },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
@@ -1020,13 +1043,13 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
-  jobStore: { fontSize: 18, fontWeight: '700', color: theme.ink },
+  jobStore: { fontSize: 18, fontWeight: '800', color: theme.ink },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   routeDot: { width: 14, height: 14, borderRadius: 999 },
   routeDotPickup: { backgroundColor: theme.fresh },
   routeDotDrop: { backgroundColor: theme.orange },
   feeLine: { fontSize: 17, fontWeight: '800', color: theme.orangeText },
-  countdown: { fontSize: 24, fontWeight: '800', color: theme.orangeText },
+  countdown: { fontSize: 20, fontWeight: '800', color: theme.orangeText },
   countdownUrgent: { color: theme.danger },
   jobRow: {
     borderTopWidth: 1,
@@ -1038,13 +1061,13 @@ const styles = StyleSheet.create({
   buttonCell: { flex: 1 },
   bigButton: {
     minHeight: 56,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 14,
   },
-  bigPrimary: { backgroundColor: theme.primary },
+  bigPrimary: { backgroundColor: theme.deep },
   bigAccent: { backgroundColor: theme.orange },
   bigAccentText: { color: theme.ink },
   bigSecondary: { borderWidth: 1.5, borderColor: theme.primary, backgroundColor: theme.card },

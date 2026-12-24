@@ -676,7 +676,9 @@ describe('separate login/register screens (no toggles)', () => {
       'const detailsValid = normalizedEmail !== null && (isLogin || normalizedPhone !== null);',
     );
     expect(screen).toContain('disabled={!detailsValid}');
-    expect(screen).toContain("t('web.auth.registerTitle')");
+    // Sheet copy: welcome-back login, register-as-partner link/title.
+    expect(screen).toContain("t('mobile.riderWelcomeBack')");
+    expect(screen).toContain("t('mobile.riderRegisterAsPartner')");
     expect(screen).toContain("t('auth.login')");
     expect(screen).toContain("t('auth.sendOtp')");
     expect(screen).toContain('/(auth)/register');

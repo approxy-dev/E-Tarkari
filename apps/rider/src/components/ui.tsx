@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -9,7 +10,9 @@ import {
 import { Text } from './text';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { APP_DEVICE_NAME, APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
+import { APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
+import brandIcon from '../../assets/icon.png';
+import brandMark from '../../assets/rider-mark.png';
 import { useApp } from '../lib/app-provider';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
@@ -43,22 +46,101 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
   );
 }
 
+/**
+ * Boss's E-Rider mark (assets/rider-mark.png, extracted from his
+ * transparent logo) on the Forest Night tile from the identity
+ * guide — the app-icon treatment. `tile={false}` renders the bare
+ * orange mark for dark headers.
+ */
+export function BrandMark({ size = 96, tile = true }: { size?: number; tile?: boolean }) {
+  const { t } = useApp();
+  if (!tile) {
+    return (
+      <Image
+        source={brandMark}
+        accessibilityRole="image"
+        accessibilityLabel={t(APP_NAME_KEY)}
+        resizeMode="contain"
+        style={{ width: size, height: size * 0.93 }}
+      />
+    );
+  }
+  return (
+    <Image
+      source={brandIcon}
+      accessibilityRole="image"
+      accessibilityLabel={t(APP_NAME_KEY)}
+      resizeMode="cover"
+      style={{ width: size, height: size, borderRadius: size * 0.24 }}
+    />
+  );
+}
+
 export function BrandHeader() {
   const { t } = useApp();
-  // Design sheet: dark-green rounded tile with the orange "R" mark.
-  // The letter is derived from the binary identity, never typed copy.
-  const mark = APP_DEVICE_NAME.split('-')[1]?.slice(0, 1) ?? '';
   return (
     <View style={styles.brand}>
-      <View style={styles.brandMark} accessibilityElementsHidden>
-        <Text style={styles.brandMarkText} maxFontSizeMultiplier={1.2}>
-          {mark}
-        </Text>
-      </View>
+      <BrandMark size={96} />
       <Text style={styles.brandName} accessibilityRole="header">
         {t(APP_NAME_KEY)}
       </Text>
       <Text style={styles.brandTagline}>{t(APP_TAGLINE_KEY)}</Text>
+    </View>
+  );
+}
+
+export type RiderAvailability = 'online' | 'offline' | 'busy';
+
+/** Sheet ONLINE pill: lime dot + label on Forest Night. */
+export function OnlinePill({ status }: { status: RiderAvailability }) {
+  const { t } = useApp();
+  const on = status !== 'offline';
+  return (
+    <View style={[styles.onlinePill, on && styles.onlinePillOn]}>
+      <View style={[styles.onlineDot, on && styles.onlineDotOn]} accessibilityElementsHidden />
+      <Text style={[styles.onlinePillText, on && styles.onlinePillTextOn]} numberOfLines={1}>
+        {status === 'busy'
+          ? t('mobile.riderBusyDelivery')
+          : status === 'online'
+            ? t('mobile.riderOnlineShort')
+            : t('mobile.riderOfflineShort')}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Full-bleed Forest Night screen header from the design sheets
+ * (Packages/Earnings/Account): title + subtitle left, ONLINE pill
+ * and the Boss mark tile right. Rendered inside the padded scroll
+ * body; negative margins bleed it to the screen edges on phones.
+ */
+export function RiderScreenHeader({
+  title,
+  subtitle,
+  status,
+  right,
+}: {
+  title: string;
+  subtitle?: string;
+  status?: RiderAvailability;
+  right?: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.screenHeader, { paddingTop: Math.max(16, insets.top + 10) }]}>
+      <View style={styles.screenHeaderBody}>
+        <Text style={styles.screenHeaderTitle} accessibilityRole="header" numberOfLines={2}>
+          {title}
+        </Text>
+        {subtitle !== undefined && subtitle !== '' ? (
+          <Text style={styles.screenHeaderSubtitle} numberOfLines={2}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {right ?? (status !== undefined ? <OnlinePill status={status} /> : null)}
+      <BrandMark size={40} />
     </View>
   );
 }
@@ -95,9 +177,8 @@ export function PrimaryButton({ label, onPress, disabled, busy }: ButtonProps) {
 }
 
 /**
- * Harvest-orange CTA (design sheets: register Continue, deposit
- * submit, package accept). Text is ink, never white — ink on
- * #D97A16 is ~5.3:1, white is ~3.1:1.
+ * Signal Marigold CTA (design sheets: register Continue, deposit
+ * submit, package accept). Text is ink, never white.
  */
 export function AccentButton({ label, onPress, disabled, busy }: ButtonProps) {
   const inactive = disabled === true || busy === true;
@@ -196,32 +277,62 @@ export function LanguageToggle({ onSelect }: { onSelect?: (locale: 'en' | 'ne') 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream, gap: 16 },
-  brand: { gap: 4, marginTop: 8, alignItems: 'center' },
-  brandMark: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    backgroundColor: theme.deep,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
+  brand: { gap: 6, marginTop: 20, alignItems: 'center' },
+  brandName: {
+    fontSize: 38,
+    fontWeight: '800',
+    color: theme.deep,
+    textAlign: 'center',
+    marginTop: 10,
   },
-  brandMarkText: { fontSize: 40, fontWeight: '800', color: theme.orange },
-  brandName: { fontSize: 32, fontWeight: '800', color: theme.ink, textAlign: 'center' },
-  brandTagline: { fontSize: 15, color: theme.muted, textAlign: 'center' },
+  brandTagline: { fontSize: 16, color: theme.muted, textAlign: 'center' },
+  onlinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  onlinePillOn: { borderColor: theme.fresh, backgroundColor: 'rgba(34,197,94,0.16)' },
+  onlineDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: theme.muted },
+  onlineDotOn: { backgroundColor: theme.fresh },
+  onlinePillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: theme.onPrimary,
+  },
+  onlinePillTextOn: { color: theme.fresh },
+  screenHeader: {
+    marginHorizontal: -16,
+    marginTop: -16,
+    backgroundColor: theme.deep,
+    paddingHorizontal: 20,
+    paddingBottom: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  screenHeaderBody: { flex: 1, gap: 3 },
+  screenHeaderTitle: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
+  screenHeaderSubtitle: { fontSize: 14, lineHeight: 19, color: 'rgba(255,255,255,0.72)' },
   primary: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 56,
     borderRadius: 14,
-    backgroundColor: theme.primary,
+    backgroundColor: theme.deep,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  primaryPressed: { backgroundColor: theme.deep },
-  primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  primaryPressed: { opacity: 0.88 },
+  primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   accent: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 56,
     borderRadius: 14,
     backgroundColor: theme.orange,
     alignItems: 'center',
@@ -235,7 +346,7 @@ const styles = StyleSheet.create({
     minHeight: TOUCH_TARGET,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: theme.primary,
+    borderColor: '#C9D2C9',
     backgroundColor: theme.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -243,7 +354,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   secondaryPressed: { backgroundColor: theme.cream },
-  secondaryText: { color: theme.primary, fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  secondaryText: { color: theme.ink, fontSize: 16, fontWeight: '700', textAlign: 'center' },
   disabled: { opacity: 0.5 },
   errorBanner: {
     backgroundColor: '#FDECEA',
@@ -274,7 +385,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
-  toggleSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
+  toggleSelected: { borderColor: theme.deep, backgroundColor: theme.deep },
   toggleText: {
     color: theme.ink,
     fontSize: 16,

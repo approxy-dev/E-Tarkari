@@ -23,6 +23,7 @@ import { useResource } from '../lib/use-resource';
 import { Card, CardTitle, MoneyRow, TextField } from './checkout-ui';
 import { Badge, Chip, ErrorState, LoadingState, Notice } from './discovery-ui';
 import { AccentButton, InfoBanner, SecondaryButton } from './ui';
+import { BankIcon, StarIcon, WalletIcon } from './icons';
 
 /**
  * Money-first dashboard + COD ledger (redesign Phase E, designs
@@ -69,32 +70,54 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
       : null;
   const cod = ledger.state.status === 'ready' ? codView(ledger.state.data) : null;
 
-  const ratingLine = t(
-    profile.totalDeliveries === 1 ? 'mobile.riderRatingLineOne' : 'mobile.riderRatingLine',
-    { rating: Number(profile.ratingAvg).toFixed(1), count: profile.totalDeliveries },
-  );
+  const todayCount =
+    earnings.state.status === 'ready'
+      ? earnings.state.data.items.filter((item) => {
+          const at = Date.parse(item.createdAt);
+          return (
+            !Number.isNaN(at) &&
+            new Date(at + (5 * 60 + 45) * 60_000).toISOString().slice(0, 10) === today
+          );
+        }).length
+      : null;
   return (
     <View style={styles.wrap}>
       {cod?.overdue ? <InfoBanner message={t('mobile.riderCodOverdue')} /> : null}
       {/* Orange earnings hero (design sheet); all text ink on orange. */}
       <View style={styles.hero}>
-        <Text style={styles.heroEyebrow}>{t('mobile.riderTodayEarnings')}</Text>
+        <View style={styles.heroEyebrowRow}>
+          <WalletIcon color={theme.ink} size={18} />
+          <Text style={styles.heroEyebrow}>{t('mobile.riderTodayEarnings')}</Text>
+        </View>
         <Text style={styles.heroAmount} accessibilityRole="header">
           {todayEarnings === null ? '—' : formatCardMoney(todayEarnings, locale)}
         </Text>
+        {todayCount !== null ? (
+          <Text style={styles.heroLine}>
+            {t(
+              todayCount === 1
+                ? 'mobile.riderDeliveryCompletedTodayOne'
+                : 'mobile.riderDeliveriesCompletedToday',
+              { count: todayCount },
+            )}
+          </Text>
+        ) : null}
+        <View style={styles.heroDivider} />
         <Text style={styles.heroLine}>
           {t('mobile.riderCommissionLine', {
             pct: profile.riderCommissionRate,
             bonus: formatCardMoney(profile.perDeliveryBonus, locale),
           })}
         </Text>
-        <Text style={styles.heroLine}>{ratingLine}</Text>
       </View>
       <View style={styles.statRow}>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>{t('mobile.riderTotalEarnings')}</Text>
           <Text style={styles.statValue}>
             {totalEarnings === null ? '—' : formatCardMoney(totalEarnings, locale)}
+          </Text>
+          <Text style={styles.statHint}>
+            {t('mobile.riderTrips', { count: profile.totalDeliveries })}
           </Text>
         </View>
         <View style={[styles.statCard, cod?.overdue && styles.statCardWarn]}>
@@ -110,7 +133,7 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
         </View>
       </View>
       {earnings.state.status === 'ready' ? (
-        <WeeklyBars earnings={earnings.state.data.items} today={today} />
+        <WeeklyBars earnings={earnings.state.data.items} today={today} ratingLine={`${Number(profile.ratingAvg).toFixed(1)} · ${t('mobile.riderTrips', { count: profile.totalDeliveries })}`} />
       ) : null}
     </View>
   );
@@ -119,32 +142,40 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
 function WeeklyBars({
   earnings,
   today,
+  ratingLine,
 }: {
   earnings: ReadonlyArray<{ createdAt: string; totalAmount: string }>;
   today: string;
+  ratingLine: string;
 }) {
   const { t, locale } = useApp();
   const week = weeklyEarnings(earnings, today);
   const max = Math.max(1, ...week.map((day) => Number(moneyToPaisa(day.total) ?? 0n)));
   return (
     <Card>
-      <CardTitle title={t('mobile.riderWeeklyEarnings')} />
+      <View style={styles.weeklyHeader}>
+        <CardTitle title={t('mobile.riderWeeklyEarningsTitle')} />
+        <View style={styles.ratingPill}>
+          <StarIcon color={theme.orangeText} size={14} filled />
+          <Text style={styles.ratingPillText}>{ratingLine}</Text>
+        </View>
+      </View>
       <View style={styles.bars}>
         {week.map((day) => {
           const value = Number(moneyToPaisa(day.total) ?? 0n);
           return (
             <View key={day.day} style={styles.barCell}>
+              <Text style={styles.barAmount} numberOfLines={1}>
+                {formatCardMoney(day.total, locale)}
+              </Text>
               <View
                 style={[
                   styles.bar,
-                  { height: Math.max(6, Math.round((value / max) * 72)) },
+                  { height: Math.max(4, Math.round((value / max) * 96)) },
                   day.day === today && styles.barToday,
                 ]}
                 accessibilityLabel={`${day.day}: ${formatCardMoney(day.total, locale)}`}
               />
-              <Text style={styles.barAmount} numberOfLines={1}>
-                {formatCardMoney(day.total, locale)}
-              </Text>
               <Text style={styles.barLabel}>
                 {new Date(`${day.day}T00:00:00Z`).toLocaleDateString(
                   locale === 'ne' ? 'ne-NP' : 'en-US',
@@ -277,9 +308,12 @@ export function RiderCodLedgerCard() {
     <View style={styles.wrap}>
       <Card>
         <View style={styles.headerRow}>
-          <Text style={styles.eyebrow}>{t('mobile.riderCodHeld')}</Text>
-          {view.overdue ? <Badge label={t('mobile.riderCodOverdue')} tone="orange" /> : null}
+          <Text style={styles.eyebrow}>{t('mobile.riderCashInHand')}</Text>
+          <Text style={styles.eyebrow}>
+            {t('mobile.riderDueToday', { time: deadlineLabel(view.deadlineHour) })}
+          </Text>
         </View>
+        {view.overdue ? <Badge label={t('mobile.riderCodOverdue')} tone="orange" /> : null}
         <Text style={styles.cashAmount} accessibilityRole="header">
           {money(view.held)}
         </Text>
@@ -297,29 +331,12 @@ export function RiderCodLedgerCard() {
             ]}
           />
         </View>
-        <Text style={styles.line}>
-          {t('mobile.riderCodDeadline', { time: deadlineLabel(view.deadlineHour) })} ·{' '}
-          {t('mobile.riderCodCap', { amount: money(view.capAmount) })}
-        </Text>
-        <View style={styles.ledgerBlock}>
-          <CardTitle title={t('mobile.riderCodLedgerTitle')} />
-          <MoneyRow label={t('mobile.riderCodCollected')} value={money(view.collected)} />
-          <MoneyRow label={t('mobile.riderCodDeposited')} value={money(view.deposited)} />
-          <MoneyRow label={t('mobile.riderCodHeld')} value={money(view.held)} emphasis />
-          <MoneyRow label={t('mobile.riderCodPendingDeposit')} value={money(view.pendingDeposit)} />
+        <View style={styles.capRow}>
+          <Text style={[styles.line, styles.capLine]}>
+            {t('mobile.riderCodCapLine', { amount: money(view.capAmount) })}
+          </Text>
+          <Text style={styles.line}>{money(view.capAmount)}</Text>
         </View>
-      </Card>
-
-      <Card>
-        <CardTitle title={t('mobile.riderDepositTitle')} />
-        <Notice notice={notice} />
-        <TextField
-          label={t('mobile.riderDepositAmount')}
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="decimal-pad"
-          autoCapitalize="none"
-        />
         {view.depositable !== '0.00' ? (
           <View style={styles.chipRow}>
             {quickAmounts.map((value) => (
@@ -331,15 +348,29 @@ export function RiderCodLedgerCard() {
               />
             ))}
             <Chip
-              label={formatCardMoney(view.depositable, locale)}
+              label={t('mobile.riderAllAmount', {
+                amount: formatCardMoney(view.depositable, locale),
+              })}
               selected={amount === view.depositable}
               onPress={() => setAmount(view.depositable)}
             />
           </View>
         ) : null}
-        <Text style={styles.label}>{t('mobile.riderDepositMethod')}</Text>
+      </Card>
+
+      <Card>
+        <CardTitle title={t('mobile.riderCodLedgerTitle')} />
+        <MoneyRow label={t('mobile.riderCodCollected')} value={money(view.collected)} />
+        <MoneyRow label={t('mobile.riderCodDeposited')} value={money(view.deposited)} />
+        <MoneyRow label={t('mobile.riderCodHeld')} value={money(view.held)} emphasis />
+        <MoneyRow label={t('mobile.riderCodPendingDeposit')} value={money(view.pendingDeposit)} />
+      </Card>
+
+      <Card>
+        <CardTitle title={t('mobile.riderSelectDepositMethod')} />
+        <Notice notice={notice} />
         <View style={styles.methodGrid}>
-          {(['cash', 'bank', 'esewa', 'khalti'] as const).map((option) => {
+          {(['esewa', 'khalti', 'bank', 'cash'] as const).map((option) => {
             const enabled = methodEnabled(option);
             const label = t(`console.riderAdmin.codMethod.${option}`);
             return (
@@ -359,16 +390,51 @@ export function RiderCodLedgerCard() {
                   pressed && enabled && styles.methodCellPressed,
                 ]}
               >
+                {option === 'bank' ? (
+                  <BankIcon color={theme.deep} size={28} />
+                ) : option === 'cash' ? (
+                  <WalletIcon color={theme.deep} size={28} />
+                ) : (
+                  <View
+                    style={[
+                      styles.methodBadge,
+                      option === 'esewa' ? styles.methodBadgeEsewa : styles.methodBadgeKhalti,
+                    ]}
+                    accessibilityElementsHidden
+                  >
+                    <Text style={styles.methodBadgeText}>{label.slice(0, 1)}</Text>
+                  </View>
+                )}
                 <Text style={[styles.methodLabel, method === option && styles.methodLabelSelected]}>
                   {label}
                 </Text>
                 {!enabled ? (
-                  <Text style={styles.methodHint}>{t('mobile.notificationsUnavailable')}</Text>
+                  <Text style={styles.methodHint}>{t('mobile.riderMethodUnavailable')}</Text>
                 ) : null}
               </Pressable>
             );
           })}
         </View>
+        <TextField
+          label={t('mobile.riderDepositAmount')}
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          autoCapitalize="none"
+        />
+        <Text style={styles.amountLine}>
+          {t('mobile.riderAmountToDeposit', {
+            amount: amount.trim() === '' ? money(view.depositable) : amount,
+          })}
+        </Text>
+        <AccentButton
+          label={t('mobile.riderSubmitDepositVia', {
+            method: t(`console.riderAdmin.codMethod.${method}`),
+          })}
+          onPress={() => void submit()}
+          busy={busy}
+          disabled={view.depositable === '0.00'}
+        />
         <TextField
           label={t('mobile.riderDepositReference')}
           value={reference}
@@ -381,12 +447,6 @@ export function RiderCodLedgerCard() {
         ) : photoPicker.available ? (
           <SecondaryButton label={t('mobile.riderDepositProof')} onPress={() => void pickProof()} />
         ) : null}
-        <AccentButton
-          label={t('mobile.riderDepositSubmit')}
-          onPress={() => void submit()}
-          busy={busy}
-          disabled={view.depositable === '0.00'}
-        />
       </Card>
 
       <Card>
@@ -425,10 +485,12 @@ const styles = StyleSheet.create({
   wrap: { gap: 14 },
   hero: {
     backgroundColor: theme.orange,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 24,
+    padding: 22,
     gap: 6,
   },
+  heroEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroDivider: { height: 1, backgroundColor: 'rgba(20,32,26,0.25)', marginVertical: 6 },
   heroEyebrow: {
     fontSize: 12,
     fontWeight: '800',
@@ -436,7 +498,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: theme.ink,
   },
-  heroAmount: { fontSize: 36, fontWeight: '800', color: theme.ink },
+  heroAmount: { fontSize: 44, fontWeight: '800', color: theme.ink },
   heroLine: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: theme.ink },
   statRow: { flexDirection: 'row', gap: 12 },
   statCard: {
@@ -444,20 +506,14 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: 20,
+    padding: 18,
     gap: 4,
   },
   statCardWarn: { borderColor: theme.orange, backgroundColor: theme.orangeSoft },
-  statLabel: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: theme.muted,
-  },
-  statValue: { fontSize: 22, fontWeight: '800', color: theme.ink },
-  statHint: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: theme.orangeText },
+  statLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  statValue: { fontSize: 26, fontWeight: '800', color: theme.ink },
+  statHint: { fontSize: 13, lineHeight: 18, color: theme.muted },
   eyebrow: {
     fontSize: 12,
     fontWeight: '800',
@@ -465,7 +521,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: theme.muted,
   },
-  cashAmount: { fontSize: 34, fontWeight: '800', color: theme.ink },
+  cashAmount: { fontSize: 42, fontWeight: '800', color: theme.deep },
   ledgerBlock: { gap: 8, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 12 },
   line: { fontSize: 14, lineHeight: 20, color: theme.muted },
   label: {
@@ -482,14 +538,45 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
-  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, minHeight: 110 },
-  barCell: { flex: 1, alignItems: 'center', gap: 5 },
-  bar: { width: '72%', borderRadius: 6, backgroundColor: theme.primary },
+  weeklyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  ratingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: theme.cream,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  ratingPillText: { fontSize: 13, fontWeight: '700', color: theme.ink },
+  bars: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    minHeight: 150,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border,
+    paddingBottom: 8,
+  },
+  barCell: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  bar: {
+    width: 30,
+    maxWidth: '80%',
+    borderTopLeftRadius: 7,
+    borderTopRightRadius: 7,
+    backgroundColor: theme.deep,
+  },
   barToday: { backgroundColor: theme.orange },
-  barAmount: { fontSize: 10, fontWeight: '700', color: theme.muted },
+  barAmount: { fontSize: 11, fontWeight: '700', color: theme.ink },
   barLabel: { fontSize: 12, fontWeight: '600', color: theme.muted },
   capTrack: {
-    height: 10,
+    height: 12,
     borderRadius: 999,
     backgroundColor: theme.border,
     overflow: 'hidden',
@@ -499,9 +586,9 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   methodGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   methodCell: {
-    flexBasis: '47%',
+    flexBasis: '22%',
     flexGrow: 1,
-    minHeight: 64,
+    minHeight: 92,
     borderWidth: 1.5,
     borderColor: theme.border,
     borderRadius: 14,
@@ -512,11 +599,24 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 2,
   },
-  methodCellSelected: { borderColor: theme.primary, backgroundColor: theme.cream },
+  methodCellSelected: { borderColor: theme.primary, borderWidth: 2, backgroundColor: '#EFF7F0' },
   methodCellDisabled: { opacity: 0.45 },
   methodCellPressed: { opacity: 0.85 },
   methodLabel: { fontSize: 16, fontWeight: '700', color: theme.ink, textAlign: 'center' },
   methodLabelSelected: { color: theme.primary },
-  methodHint: { fontSize: 12, lineHeight: 16, color: theme.muted, textAlign: 'center' },
+  methodHint: { fontSize: 11, lineHeight: 14, color: theme.muted, textAlign: 'center' },
   depositRow: { gap: 6, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 10 },
+  methodBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  methodBadgeEsewa: { backgroundColor: '#60BB46' },
+  methodBadgeKhalti: { backgroundColor: '#5C2D91', borderRadius: 10 },
+  methodBadgeText: { fontSize: 18, fontWeight: '800', color: theme.onPrimary },
+  amountLine: { fontSize: 16, fontWeight: '700', color: theme.ink },
+  capRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  capLine: { flex: 1 },
 });
