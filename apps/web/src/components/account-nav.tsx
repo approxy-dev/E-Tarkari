@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { loginPath } from '../lib/auth';
 import { localePath } from '../lib/i18n';
 import { useI18n } from './i18n-provider';
+import { UserIcon } from './icons';
 import { useSession } from './session-provider';
 
 /**
@@ -20,12 +21,13 @@ export function AccountNav() {
   const router = useRouter();
 
   const linkClass =
-    'inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 py-2 text-sm sm:px-3 font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
+    'inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-2 text-[15px] font-medium text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
 
   if (status === 'anonymous') {
     return (
       <Link href={loginPath(locale, pathname)} className={linkClass}>
-        {t('web.nav.login')}
+        <UserIcon className="h-5 w-5" />
+        <span className="hidden sm:inline">{t('web.nav.login')}</span>
       </Link>
     );
   }
@@ -34,7 +36,10 @@ export function AccountNav() {
     return (
       <span className="flex flex-nowrap items-center gap-1">
         <Link href={localePath(locale, '/account')} className={linkClass}>
-          {user.fullName.split(' ')[0] ?? t('web.nav.account')}
+          <UserIcon className="h-5 w-5" />
+          <span className="hidden max-w-28 truncate sm:inline">
+            {user.fullName.trim().split(' ')[0] || t('web.nav.account')}
+          </span>
         </Link>
         <button
           type="button"
@@ -51,7 +56,8 @@ export function AccountNav() {
 
   return (
     <Link href={localePath(locale, '/account')} className={linkClass}>
-      {t('web.nav.account')}
+      <UserIcon className="h-5 w-5" />
+      <span className="hidden sm:inline">{t('web.nav.account')}</span>
     </Link>
   );
 }

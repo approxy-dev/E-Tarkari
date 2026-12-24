@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { localePath } from '../lib/i18n';
 import { useCart } from './cart-provider';
 import { localizedCount } from './cart-lines';
-import { CartIcon, GridIcon, HomeIcon, MenuIcon, PackageIcon, UserIcon } from './icons';
+import { CartIcon, GridIcon, HomeIcon, PackageIcon, UserIcon } from './icons';
 import { useI18n } from './i18n-provider';
 
 /**
@@ -25,7 +25,6 @@ interface NavItem {
 function useNavItems(): NavItem[] {
   const { locale, t } = useI18n();
   return [
-    { href: localePath(locale, '/'), label: t('web.nav.home'), match: '' },
     { href: localePath(locale, '/catalog'), label: t('web.nav.categories'), match: '/catalog' },
     {
       href: `${localePath(locale, '/catalog')}?flash=1`,
@@ -60,26 +59,15 @@ export function CategoryNav({ variant = 'strip' }: { variant?: 'inline' | 'strip
   return (
     <nav
       aria-label={t('web.a11y.primaryNavigation')}
-      className={
-        inline ? 'hidden shrink-0 2xl:block' : 'border-b border-line bg-surface 2xl:hidden'
-      }
+      className={inline ? 'hidden shrink-0 xl:block' : 'border-b border-line bg-surface xl:hidden'}
     >
       <div
         className={
           inline
             ? 'flex items-center'
-            : 'mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-3 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+            : 'mx-auto flex max-w-[1240px] items-center gap-1 overflow-x-auto px-3 sm:px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
         }
       >
-        {!inline ? (
-          <Link
-            href={localePath(locale, '/catalog')}
-            className="my-1.5 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-brand-50 px-3 text-sm font-bold text-brand-800 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-          >
-            <MenuIcon className="h-4.5 w-4.5" />
-            {t('web.nav.allCategories')}
-          </Link>
-        ) : null}
         <ul className="flex items-center">
           {items.map((item) => {
             const active = !activeClaimed && isActive(pathname, locale, item.match);
@@ -89,13 +77,18 @@ export function CategoryNav({ variant = 'strip' }: { variant?: 'inline' | 'strip
                 <Link
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2 ${
+                  className={`relative inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap px-2 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                     inline
-                      ? `focus-visible:outline-brand-lime ${active ? 'font-bold text-white' : 'font-medium text-brand-100 hover:text-white'}`
+                      ? `focus-visible:outline-brand-lime ${active ? 'font-semibold text-white' : 'font-medium text-white/90 hover:text-white'}`
                       : `focus-visible:outline-brand-700 ${active ? 'font-bold text-brand-800' : 'font-medium text-ink-muted hover:text-brand-800'}`
                   }`}
                 >
                   {item.label}
+                  {item.match === '/catalog' && item.label === t('web.nav.categories') ? (
+                    <span aria-hidden="true" className="text-[10px]">
+                      {'▾'}
+                    </span>
+                  ) : null}
                   {active ? (
                     <span
                       aria-hidden="true"

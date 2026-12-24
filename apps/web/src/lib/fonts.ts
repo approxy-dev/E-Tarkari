@@ -1,33 +1,34 @@
-import { Baloo_2, Mukta } from 'next/font/google';
+import { Hind, Inter } from 'next/font/google';
 
 /**
- * Brand type pairing (Boss order 2026-12-24): Baloo 2 display +
- * Mukta body. Both are Ek Type designs with full Latin + Devanagari
- * coverage (incl. ₹), SIL OFL 1.1, so English and Nepali share one
- * voice on every surface instead of Nepali falling back to a system
- * face. Baloo 2's rounded market warmth carries headings/brand;
- * Mukta stays clean and compact for body, prices and tables.
- * Hind was the alternative body face: also Devanagari+Latin, but
- * more generic, no 800 weight, and a weaker match for Baloo 2.
+ * Sheet type match (Boss design sheets 2026-12-23, exact pass
+ * 2026-12-24): the sheets are set in a clean, tight grotesque —
+ * bold 700 headings with slight negative tracking, regular/medium
+ * body, tabular money — not a rounded display face. Inter is that
+ * face for Latin (headings, body, prices, tables); Hind carries
+ * Devanagari in the same voice (Inter has no Devanagari), so
+ * Nepali never falls back to a system face. Both OFL, self-hosted
+ * by next/font at build time (no Google request at runtime),
+ * `display: swap`, latin + devanagari subsets only.
  *
- * Self-hosted by next/font at build time (no Google request at
- * runtime), `display: swap`, latin + devanagari subsets only.
- * CSS variables feed `--font-sans` / `--font-display` in globals.css
- * (Tailwind `font-sans` / `font-display` utilities).
+ * CSS variables feed `--font-sans` / `--font-display` in
+ * globals.css: Inter first, Hind immediately after, so Latin
+ * glyphs render Inter and Devanagari glyphs render Hind within
+ * the same line (e.g. "Spinach (Palungo) · पालुङ्गो साग").
  */
-export const fontSans = Mukta({
-  subsets: ['latin', 'devanagari'],
+export const fontSans = Inter({
+  subsets: ['latin'],
   weight: ['400', '500', '600', '700', '800'],
   display: 'swap',
-  variable: '--font-mukta',
+  variable: '--font-inter',
 });
 
-/** Variable font (wght 400–800); headings use 600–800. */
-export const fontDisplay = Baloo_2({
+export const fontDevanagari = Hind({
   subsets: ['latin', 'devanagari'],
+  weight: ['400', '500', '600', '700'],
   display: 'swap',
-  variable: '--font-baloo-2',
+  variable: '--font-hind',
 });
 
 /** Both variable classes for the root `<html>` element. */
-export const fontVariables = `${fontSans.variable} ${fontDisplay.variable}`;
+export const fontVariables = `${fontSans.variable} ${fontDevanagari.variable}`;

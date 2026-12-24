@@ -28,7 +28,7 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
 
   return (
     <div>
-      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line bg-brand-50">
+      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-brand-50">
         {current !== undefined ? (
           <Image
             src={current}
@@ -69,8 +69,10 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
               })}
               aria-current={imageIndex === index}
               onClick={() => setIndex(imageIndex)}
-              className={`relative h-16 w-16 overflow-hidden rounded-xl border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
-                imageIndex === index ? 'ring-2 ring-brand-700' : 'opacity-80 hover:opacity-100'
+              className={`relative h-[72px] w-28 overflow-hidden rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                imageIndex === index
+                  ? 'border-brand-600 ring-1 ring-brand-600'
+                  : 'border-line opacity-90 hover:opacity-100'
               }`}
             >
               <Image src={url} alt="" fill sizes="64px" className="object-cover" />
@@ -87,16 +89,18 @@ export function ProductDetailActions({ product }: { product: PublicProductDetail
   const favorites = useFavorites();
   const name = localizedName(product.nameEn, product.nameNe, locale);
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
+    <ProductPurchase
+      product={product}
+      storeId={product.storeId}
+      layout="full"
+      trailing={
         <FavoriteButton
           productId={product.id}
           productName={name}
           isFavorite={favorites.isFavorite(product.id)}
           onToggle={favorites.toggle}
         />
-      </div>
-      <ProductPurchase product={product} storeId={product.storeId} layout="full" />
-    </div>
+      }
+    />
   );
 }

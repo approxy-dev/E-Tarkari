@@ -79,7 +79,7 @@ export function HeaderSearch() {
       <label htmlFor="header-search" className="sr-only">
         {t('web.header.searchLabel')}
       </label>
-      <div className="flex overflow-hidden rounded-lg bg-surface shadow-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-lime">
+      <div className="flex overflow-hidden rounded-[10px] bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-lime">
         <span className="flex items-center pl-3 text-ink-muted">
           <SearchIcon className="h-4.5 w-4.5" />
         </span>
@@ -99,12 +99,9 @@ export function HeaderSearch() {
           aria-controls="header-search-suggestions"
           aria-autocomplete="list"
           autoComplete="off"
-          className="min-h-11 min-w-0 flex-1 px-2.5 py-2.5 text-[15px] text-ink placeholder:text-ink-muted focus:outline-none"
+          className="h-11 min-w-0 flex-1 px-2.5 text-[15px] text-ink placeholder:text-ink-muted focus:outline-none"
         />
-        <button
-          type="submit"
-          className="min-h-11 shrink-0 bg-brand-600 px-4 text-[15px] font-bold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-lime sm:px-6"
-        >
+        <button type="submit" className="sr-only">
           {t('common.search')}
         </button>
       </div>

@@ -32,7 +32,7 @@ export function NotificationBell({ unreadCount }: { unreadCount: number | null }
       <svg
         aria-hidden="true"
         viewBox="0 0 24 24"
-        className="h-5 w-5"
+        className="h-[22px] w-[22px]"
         fill="none"
         stroke="currentColor"
         strokeWidth="2"
@@ -45,7 +45,7 @@ export function NotificationBell({ unreadCount }: { unreadCount: number | null }
       {badge !== null ? (
         <span
           aria-hidden="true"
-          className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200"
+          className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f59e0b] px-1 text-[11px] font-bold text-white"
         >
           {badge}
         </span>

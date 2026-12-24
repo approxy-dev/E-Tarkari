@@ -28,9 +28,7 @@ export function AccountShell({
       >
         {t('web.account.backToAccount')}
       </Link>
-      <h1 className="mt-4 text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
-        {title}
-      </h1>
+      <h1 className="mt-4 text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">{title}</h1>
       <p className="mt-2 text-ink-muted">{description}</p>
       <div className="mt-8">{children}</div>
     </div>

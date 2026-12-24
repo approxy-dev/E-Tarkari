@@ -26,7 +26,7 @@ describe('tap targets (2026-12-15 audit)', () => {
   it('cart steppers are 44px and delete/clear are at least 44px', () => {
     // Design pass 2026-12-23: stepper buttons grew 40px -> 44px.
     expect(read('cart-lines.tsx')).toContain('flex h-11 w-11 items-center');
-    expect(read('quantity-stepper.tsx')).toContain('flex h-11 w-11 items-center');
+    expect(read('quantity-stepper.tsx')).toContain('flex h-[52px] w-11 items-center');
     expect(read('cart-lines.tsx')).not.toContain('h-10 w-10');
     expect(read('cart-lines.tsx')).not.toContain('h-9 w-9');
     expect(read('cart-drawer.tsx')).toContain(
@@ -35,7 +35,7 @@ describe('tap targets (2026-12-15 audit)', () => {
   });
 
   it('footer and product-name links are at least 44px', () => {
-    expect(read('footer.tsx')).toContain('inline-flex min-h-11 items-center py-1.5');
+    expect(read('footer.tsx')).toContain('inline-flex min-h-11 items-center text-white/85');
     expect(read('product-card.tsx')).toContain('flex min-h-11 items-center hover:underline');
   });
 });
@@ -45,9 +45,9 @@ describe('compact small-screen header (2026-12-15 audit)', () => {
     const header = read('header.tsx');
     // Redesign Phase C shell: wrapping green bar, search drops to a
     // full-width row on small screens, mark stays in its white tile.
-    expect(header).toContain('flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5');
+    expect(header).toContain('flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3');
     expect(header).toContain('order-4 w-full min-w-0 lg:order-none');
-    expect(header).toContain('logo-mark.png');
+    expect(header).toContain('logo-pin.png');
     const switcher = read('language-switcher.tsx');
     expect(switcher).toContain("target === 'en' ? 'EN' : 'ने'");
     expect(switcher).toContain('aria-label={t(`web.languageNames.${target}`)}');
@@ -60,7 +60,7 @@ describe('home nearby-stores overflow (Phase G visual QA)', () => {
     // Design pass 2026-12-23: stores moved into a rail beside flash
     // deals. The flash+rail grid keeps a minmax(0,1fr) column and
     // rail rows keep min-w-0 so nothing sizes to max-content.
-    expect(home).toContain('xl:grid-cols-[minmax(0,1fr)_360px]');
-    expect(home).toContain('flex min-w-0 items-center gap-3.5 py-3.5');
+    expect(home).toContain('xl:grid-cols-[minmax(0,1fr)_380px]');
+    expect(home).toContain('flex min-w-0 items-center gap-3.5 rounded-lg py-3.5');
   });
 });

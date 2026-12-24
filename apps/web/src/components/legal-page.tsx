@@ -51,7 +51,7 @@ export async function LegalPage({
 
   return (
     <div className="mx-auto max-w-3xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+      <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
         {t(`web.legal.${document}.title`)}
       </h1>
       <p className="mt-2 leading-relaxed text-ink-muted">
@@ -63,7 +63,7 @@ export async function LegalPage({
           key={section}
           className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
         >
-          <h2 className="text-lg font-extrabold tracking-tight text-ink">
+          <h2 className="text-lg font-bold tracking-tight text-ink">
             {t(`web.legal.${document}.s${section}Title`)}
           </h2>
           <p className="mt-2 leading-relaxed text-ink-muted">

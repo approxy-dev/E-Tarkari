@@ -46,7 +46,7 @@ export default async function HelpPage({ params }: { params: Promise<{ locale: s
 
   return (
     <div className="mx-auto max-w-3xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+      <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
         {t('web.help.title')}
       </h1>
       <p className="mt-2 text-ink-muted">{t('web.help.description')}</p>

@@ -100,7 +100,7 @@ export function OrderCard({ order }: { order: CustomerOrderSummary }) {
               : ''}
           </p>
         </div>
-        <p className="shrink-0 text-lg font-extrabold tabular-nums text-ink">
+        <p className="shrink-0 text-lg font-bold tabular-nums text-ink">
           {formatCardMoney(order.total, locale)}
         </p>
       </div>
@@ -188,7 +188,7 @@ export function OrdersList() {
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-8">
-      <h1 className="text-[26px] font-extrabold tracking-tight text-ink sm:text-[32px]">
+      <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
         {t('web.orders.title')}
       </h1>
 

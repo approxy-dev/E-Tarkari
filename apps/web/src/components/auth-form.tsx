@@ -167,18 +167,18 @@ export function AuthForm({ mode, next }: { mode: AuthMode; next: string }) {
   }
 
   const inputClass =
-    'min-h-12 w-full rounded-xl border border-line bg-surface px-4 py-3 text-base placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
-  const labelClass = 'block text-sm font-bold text-ink';
+    'h-12 w-full rounded-lg border border-line bg-surface px-4 text-base placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+  const labelClass = 'block text-xs font-semibold uppercase tracking-[0.08em] text-ink-muted';
   const errorClass = 'mt-1 text-sm text-danger-700';
   const primaryClass =
-    'min-h-12 w-full rounded-xl bg-brand-600 px-5 py-3 text-[15px] font-bold text-white shadow-sm hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
+    'h-[52px] w-full rounded-lg bg-brand-deep px-5 text-base font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700';
 
   // The other auth page, carrying the sanitised return target so a
   // checkout → login → register detour still lands back at checkout.
   const switchHref = `${localePath(locale, mode === 'login' ? '/register' : '/login')}?next=${encodeURIComponent(next)}`;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mt-7 space-y-5">
+    <form onSubmit={onSubmit} noValidate className="mt-8 space-y-5">
       {error !== null && (
         <div role="alert" className="rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700">
           <p>{error.message}</p>
@@ -208,7 +208,7 @@ export function AuthForm({ mode, next }: { mode: AuthMode; next: string }) {
               onChange={(event) => setEmail(event.target.value)}
               placeholder={t('auth.emailPlaceholder')}
               aria-invalid={fieldErrors.email !== undefined}
-              className={`${inputClass} mt-1`}
+              className={`${inputClass} mt-2`}
             />
             {fieldErrors.email !== undefined && <p className={errorClass}>{fieldErrors.email}</p>}
           </div>
@@ -218,25 +218,33 @@ export function AuthForm({ mode, next }: { mode: AuthMode; next: string }) {
               <label htmlFor="auth-phone" className={labelClass}>
                 {t('auth.phone')}
               </label>
-              <input
-                id="auth-phone"
-                name="phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder={t('auth.phonePlaceholder')}
-                aria-invalid={fieldErrors.phone !== undefined}
-                className={`${inputClass} mt-1`}
-              />
+              <div className="mt-2 flex overflow-hidden rounded-lg border border-line bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700">
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 shrink-0 items-center border-r border-line px-4 text-base font-medium text-ink"
+                >
+                  {'+977'}
+                </span>
+                <input
+                  id="auth-phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder={t('auth.phonePlaceholder')}
+                  aria-invalid={fieldErrors.phone !== undefined}
+                  className="h-12 min-w-0 flex-1 px-4 text-base placeholder:text-ink-muted focus:outline-none"
+                />
+              </div>
               {fieldErrors.phone !== undefined && <p className={errorClass}>{fieldErrors.phone}</p>}
             </div>
           )}
 
           <button type="submit" disabled={flow.busy} className={primaryClass}>
-            {flow.busy ? t('web.auth.sending') : t('auth.sendOtp')}
+            {flow.busy ? t('web.auth.sending') : `${t('auth.sendOtp')} →`}
           </button>
 
           <p className="text-center text-sm">
@@ -251,7 +259,7 @@ export function AuthForm({ mode, next }: { mode: AuthMode; next: string }) {
       ) : (
         <>
           <div>
-            <h2 className="text-lg font-extrabold text-ink">{t('web.auth.codeTitle')}</h2>
+            <h2 className="text-lg font-bold text-ink">{t('web.auth.codeTitle')}</h2>
             <p className="mt-1 text-sm text-ink-muted">
               {t('web.auth.codeSentToEmail', { email: sentEmail })}
             </p>
