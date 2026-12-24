@@ -1724,6 +1724,10 @@ export interface components {
        */
       defaultLanguage: "en" | "ne";
       /**
+       * Whether email OTP verification is enabled.
+       */
+      emailVerificationEnabled: boolean;
+      /**
        * Whether eSewa is enabled with merchant credentials (T11.05); clients offer eSewa checkout only when true.
        */
       esewaEnabled: boolean;
@@ -1750,9 +1754,17 @@ export interface components {
         ios: string;
       };
       /**
+       * Whether SMS OTP verification is enabled.
+       */
+      smsVerificationEnabled: boolean;
+      /**
        * Published support number (E.164), or "" when none is configured.
        */
       supportPhone: string;
+      /**
+       * Whether WhatsApp OTP verification is configured; clients offer the phone identifier only when true.
+       */
+      whatsappVerificationEnabled: boolean;
     };
     /**
      * Approve a requested return.
@@ -4300,6 +4312,10 @@ export interface components {
      * The signed-in user.
      */
     MobileAuthUser: {
+      /**
+       * The account email, or null when none is set.
+       */
+      email: string | null;
       fullName: string;
       id: string;
       /**
@@ -5274,23 +5290,27 @@ export interface components {
       nextCursor: string | null;
     };
     /**
-     * Request a one-time code by email or SMS.
+     * Request a one-time code by email, WhatsApp or SMS.
      */
     OtpRequestBody: {
       /**
-       * Verification channel. Email works now; sms is disabled until SMS_VERIFICATION_ENABLED=true with a live provider.
+       * Verification channel. Email works now; whatsapp works once the Meta WhatsApp variables are configured (otherwise the request is refused channel=not_available); sms is disabled until SMS_VERIFICATION_ENABLED=true with a live provider.
        */
-      channel?: "email" | "sms";
+      channel?: "email" | "sms" | "whatsapp";
       /**
-       * Email address. Required for channel=email and at registration.
+       * Email address. Required for channel=email without identifier.
        */
       email?: string;
+      /**
+       * Single Email-or-phone identifier. Containing `@` sends an email code (the selected flow: signup and login codes go to email); a phone number selects the dormant WhatsApp channel, which answers not_available until configured. phone/email/channel below remain for existing clients.
+       */
+      identifier?: string;
       /**
        * Language for the SMS. Defaults to Nepali (`ne`).
        */
       language?: "en" | "ne";
       /**
-       * Nepali mobile number. Required for channel=sms; registration requires it alongside email. Normalized to E.164.
+       * Nepali mobile number. Required for channel=sms/whatsapp without identifier. Normalized to E.164.
        */
       phone?: string;
       /**
@@ -5313,11 +5333,11 @@ export interface components {
      */
     OtpVerifyBody: {
       /**
-       * Channel the code was sent on. Defaults to email when email is present.
+       * Channel the code was sent on. With identifier it must agree with the identifier kind; without, defaults to email when email is present, else sms.
        */
-      channel?: "email" | "sms";
+      channel?: "email" | "sms" | "whatsapp";
       /**
-       * The six-digit code from the SMS.
+       * The six-digit code that was sent.
        */
       code: string;
       /**
@@ -5325,15 +5345,19 @@ export interface components {
        */
       deviceInfo?: string;
       /**
-       * Email address. Required at signup (with phone) and for email login.
+       * Email address. Required at signup; the code is sent here.
        */
       email?: string;
       /**
-       * Required for `signup`; rejected for `login`.
+       * Optional for `signup` (defaults to ""); rejected for `login`.
        */
       fullName?: string;
       /**
-       * Mobile number. Required at signup (with email) and for sms login.
+       * Single Email-or-phone identifier the code was sent to. Signup codes go to email only, so at signup this is the email (with `phone` also required); a phone identifier is the dormant WhatsApp login path.
+       */
+      identifier?: string;
+      /**
+       * Mobile number. Required at signup (stored format-validated, unverified — the code goes to the email).
        */
       phone?: string;
       /**
@@ -9282,6 +9306,10 @@ export interface components {
      * The signed-in customer.
      */
     WebAuthUser: {
+      /**
+       * The account email, or null when none is set.
+       */
+      email: string | null;
       fullName: string;
       id: string;
       /**
@@ -9306,21 +9334,25 @@ export interface components {
       /**
        * Channel the code was sent on.
        */
-      channel?: "email" | "sms";
+      channel?: "email" | "sms" | "whatsapp";
       /**
-       * The six-digit code from the SMS.
+       * The six-digit code that was sent.
        */
       code: string;
       /**
-       * Email address. Required at signup (with phone) and for email login.
+       * Email address. Required at signup; the code is sent here.
        */
       email?: string;
       /**
-       * Required for `signup`; rejected for `login`.
+       * Optional for `signup` (defaults to ""); rejected for `login`.
        */
       fullName?: string;
       /**
-       * Mobile number. Required at signup (with email) and for sms login.
+       * Single Email-or-phone identifier the code was sent to. Signup codes go to email only, so at signup this is the email (with `phone` also required); a phone identifier is the dormant WhatsApp login path.
+       */
+      identifier?: string;
+      /**
+       * Mobile number. Required at signup (stored format-validated, unverified — the code goes to the email).
        */
       phone?: string;
       /**
