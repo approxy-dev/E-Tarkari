@@ -162,7 +162,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           </div>
           <div className="relative hidden min-h-[300px] sm:block" aria-hidden="true">
             <Image
-              src={heroImage ?? '/brand/hero-produce.webp'}
+              src={heroImage ?? '/brand/hero-produce.svg'}
               alt=""
               fill
               priority
@@ -173,7 +173,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           </div>
           <div className="relative h-40 sm:hidden" aria-hidden="true">
             <Image
-              src={heroImage ?? '/brand/hero-produce.webp'}
+              src={heroImage ?? '/brand/hero-produce.svg'}
               alt=""
               fill
               sizes="100vw"
@@ -189,7 +189,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             className="group relative flex min-h-[220px] flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#f6c453] via-[#f9d976] to-[#fceabb] p-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 lg:min-h-0"
           >
             <Image
-              src="/brand/flash-cauliflower.webp"
+              src="/brand/flash-cauliflower.svg"
               alt=""
               width={800}
               height={800}
@@ -216,7 +216,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         ) : (
           <div className="relative flex min-h-[220px] flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#f6c453] via-[#f9d976] to-[#fceabb] p-6 lg:min-h-0">
             <Image
-              src="/brand/flash-cauliflower.webp"
+              src="/brand/flash-cauliflower.svg"
               alt=""
               width={800}
               height={800}

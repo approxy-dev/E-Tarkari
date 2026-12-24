@@ -1239,7 +1239,7 @@ export function AdminRiderAdmin() {
         {/* Boss's E-Rider mark on its Forest Night tile (identity guide). */}
         <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#0C3320] p-2">
           <Image
-            src="/brand/rider-mark.png"
+            src="/brand/rider-mark.svg"
             alt={t('mobile.riderAppName')}
             width={512}
             height={475}

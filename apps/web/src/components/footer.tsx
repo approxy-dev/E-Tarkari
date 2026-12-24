@@ -24,7 +24,7 @@ export function Footer({ locale }: { locale: Locale }) {
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-8 gap-y-1 px-4 py-3 sm:px-5">
         <p className="flex items-center gap-2.5">
           <Image
-            src="/brand/logo-pin.png"
+            src="/brand/logo-pin.svg"
             alt={t('web.brand.logoAlt')}
             width={183}
             height={233}
