@@ -34,7 +34,9 @@ export function apiBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv !== undefined && fromEnv.trim() !== '') return normalizeApiBaseUrl(fromEnv);
   const extra = Constants.expoConfig?.extra as { apiUrl?: unknown } | undefined;
-  return normalizeApiBaseUrl(typeof extra?.apiUrl === 'string' ? extra.apiUrl : null);
+  return normalizeApiBaseUrl(
+    typeof extra?.apiUrl === 'string' && extra.apiUrl.trim() !== '' ? extra.apiUrl : null,
+  );
 }
 
 /** App version for the force-update gate, from Expo config. */

@@ -372,7 +372,9 @@ describe('error-code rendering', () => {
 describe('normalizeApiBaseUrl', () => {
   it('defaults, trims and strips a trailing /api/v1', () => {
     expect(normalizeApiBaseUrl(undefined)).toBe('http://localhost:4000');
-    expect(normalizeApiBaseUrl('')).toBe('http://localhost:4000');
+    // '' is the normalized same-origin base (web/admin); the app
+    // guards blank config before normalizing, so it never lands here.
+    expect(normalizeApiBaseUrl('')).toBe('');
     expect(normalizeApiBaseUrl('http://localhost:4000/api/v1')).toBe('http://localhost:4000');
     expect(normalizeApiBaseUrl('http://10.0.2.2:4000/')).toBe('http://10.0.2.2:4000');
     expect(normalizeApiBaseUrl(' https://api.example.com ')).toBe('https://api.example.com');
