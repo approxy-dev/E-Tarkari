@@ -19,7 +19,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
   return (
     <section
       role="alert"
-      className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card"
+      className="mx-auto w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-card"
     >
       <Image
         src="/brand/logo-primary.png"
@@ -39,7 +39,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('common.retry')}
         </button>
@@ -54,7 +54,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
 export function ConsoleNotFoundPanel() {
   const { t } = useI18n();
   return (
-    <section className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card">
+    <section className="mx-auto w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-card">
       <Image
         src="/brand/logo-primary.png"
         alt={t('console.brand.logoAlt')}
@@ -69,7 +69,7 @@ export function ConsoleNotFoundPanel() {
       <div className="mt-5 flex flex-wrap gap-3">
         <Link
           href="/dashboard"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>

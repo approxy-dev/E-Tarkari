@@ -163,7 +163,7 @@ function OfferForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-5 rounded-2xl border border-brand-600/30 bg-brand-50 p-5 shadow-card"
+      className="space-y-5 rounded-xl border border-brand-600/30 bg-brand-50 p-5 shadow-card"
     >
       <div>
         <h2 className="text-lg font-bold">
@@ -364,7 +364,7 @@ function OfferForm({
         <div className="flex flex-wrap gap-3">
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {t(mode === 'create' ? 'console.offers.createOffer' : 'console.offers.saveOffer')}
           </button>
@@ -580,7 +580,7 @@ export function Offers() {
         {canWrite && editing === null ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
             onClick={() => {
               setSavedMessage(null);
               setEditing('new');
@@ -744,7 +744,7 @@ export function Offers() {
                           </span>
                           <button
                             type="button"
-                            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
+                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
                             disabled={busy}
                             onClick={() => void toggleActive(offer)}
                           >

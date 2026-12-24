@@ -584,7 +584,7 @@ export function AdminSettlements() {
         </p>
       ) : null}
       {settlements !== null && settlements.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
           {t('console.settlements.emptyFiltered')}
         </p>
       ) : null}

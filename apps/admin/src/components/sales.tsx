@@ -135,7 +135,7 @@ export function Sales() {
           </Field>
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.sales.apply')}
           </button>
@@ -247,7 +247,7 @@ export function Sales() {
           <section aria-label={t('console.sales.topProductsTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.sales.topProductsTitle')}</h2>
             {report.topProducts.length === 0 ? (
-              <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+              <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
                 {t('console.sales.topEmpty')}
               </p>
             ) : (

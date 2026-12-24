@@ -299,7 +299,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
                       (action === 'ready' && readyBlocked)
                     }
                     onClick={() => void act(action)}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {busy
                       ? t('console.orders.actions.working')
@@ -311,7 +311,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
                   type="button"
                   disabled={busy}
                   onClick={() => setShowReject(true)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-danger-600/50 bg-white px-4 py-2.5 font-bold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger-600/50 bg-white px-4 py-2.5 font-bold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
                 >
                   {t('console.orders.actions.reject')}
                 </button>
@@ -356,7 +356,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
                   <button
                     type="submit"
                     disabled={busy}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-4 py-2.5 font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-4 py-2.5 font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
                   >
                     {t('console.orders.actions.confirmReject')}
                   </button>
@@ -463,7 +463,7 @@ function OrderDetailInner({ storeId, orderId }: { storeId: string; orderId: stri
                       <button
                         type="submit"
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
                       >
                         {t('console.orders.weigh.save')}
                       </button>

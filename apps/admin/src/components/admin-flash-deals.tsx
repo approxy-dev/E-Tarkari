@@ -203,7 +203,7 @@ export function AdminFlashDeals() {
       <p className="text-xs text-ink-muted">{t('console.flashDeals.noEndApi')}</p>
       <form
         onSubmit={(event) => void submit(event)}
-        className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
       >
         <h2 className="text-lg font-extrabold">{t('console.flashDeals.create')}</h2>
         <ErrorBanner error={formError} />

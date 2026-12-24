@@ -134,7 +134,7 @@ export function AdminReports() {
             onClick={() => setTab(candidate)}
             className={
               tab === candidate
-                ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700'
+                ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700'
                 : secondaryButtonClassName
             }
           >
@@ -165,7 +165,7 @@ export function AdminReports() {
           </Field>
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.platform.reports.apply')}
           </button>

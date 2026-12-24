@@ -77,7 +77,7 @@ export function DefaultImagePicker({
       {open ? (
         <div
           id={panelId}
-          className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-card"
+          className="mt-3 rounded-xl border border-line bg-surface p-4 shadow-card"
         >
           <p className="text-sm text-ink-muted">{t('console.defaultImages.hint')}</p>
           <label className="mt-3 block">
@@ -123,7 +123,7 @@ export function DefaultImagePicker({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => onSelect(image)}
-                      className={`relative block min-h-11 w-full overflow-hidden rounded-xl border text-left transition ${
+                      className={`relative block min-h-11 w-full overflow-hidden rounded-lg border text-left transition ${
                         selected
                           ? 'border-brand-600 ring-2 ring-brand-600'
                           : 'border-line hover:border-brand-600/60'

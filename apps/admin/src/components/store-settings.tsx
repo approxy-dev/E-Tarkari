@@ -68,7 +68,7 @@ export function StoreOnboarding() {
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-line bg-white px-4 py-2.5 font-semibold transition hover:bg-brand-50"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-4 py-2.5 font-semibold transition hover:bg-brand-50"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -246,7 +246,7 @@ export function StoreSettings() {
         </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -265,7 +265,7 @@ export function StoreSettings() {
         {isOwner ? (
           <Link
             href="/new-store"
-            className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.dashboard.createStore')}
           </Link>

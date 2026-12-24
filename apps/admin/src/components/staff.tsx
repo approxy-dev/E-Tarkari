@@ -98,7 +98,7 @@ function CreatedGuidance({ member, onDismiss }: { member: StaffMember; onDismiss
   return (
     <section
       role="status"
-      className="rounded-2xl border border-brand-600/40 bg-brand-50 p-5 shadow-card"
+      className="rounded-xl border border-brand-600/40 bg-brand-50 p-5 shadow-card"
     >
       <h2 className="text-lg font-bold">
         {t(
@@ -120,7 +120,7 @@ function CreatedGuidance({ member, onDismiss }: { member: StaffMember; onDismiss
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           onClick={() => void copy()}
         >
           {t('console.staff.copySteps')}
@@ -178,7 +178,7 @@ function StaffForm({
 
   return (
     <form
-      className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
       onSubmit={(event) => void submit(event)}
       noValidate
     >
@@ -257,7 +257,7 @@ function StaffForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t(busy ? 'console.staff.creating' : 'console.staff.create')}
         </button>
@@ -324,8 +324,8 @@ function ConfirmPanel({
           onClick={onConfirm}
           className={
             danger
-              ? 'inline-flex min-h-11 items-center justify-center rounded-xl bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-              : 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+              ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
+              : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
           }
         >
           {confirmLabel}
@@ -461,7 +461,7 @@ export function Staff() {
         {canManage && !adding ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
             onClick={() => {
               setSavedMessage(null);
               setCreated(null);
@@ -501,7 +501,7 @@ export function Staff() {
           </p>
         ) : null
       ) : members.length === 0 ? (
-        <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+        <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
           {t('console.staff.empty')}
         </p>
       ) : (

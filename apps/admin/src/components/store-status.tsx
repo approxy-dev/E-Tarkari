@@ -59,7 +59,7 @@ export function StoreStatusBanner({
   };
 
   return (
-    <section aria-live="polite" className={`rounded-2xl border p-5 ${STATE_STYLES[state]}`}>
+    <section aria-live="polite" className={`rounded-xl border p-5 ${STATE_STYLES[state]}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">{t(`console.store.status.${state}Title`)}</h2>
@@ -76,7 +76,7 @@ export function StoreStatusBanner({
               className={
                 store.isOpen
                   ? secondaryButtonClassName
-                  : 'inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60'
+                  : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60'
               }
             >
               {t(

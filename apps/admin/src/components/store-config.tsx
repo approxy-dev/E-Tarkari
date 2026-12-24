@@ -638,7 +638,7 @@ export function ZonesEditor({
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {t(busy ? 'console.store.actions.saving' : 'console.store.zones.saveZone')}
             </button>

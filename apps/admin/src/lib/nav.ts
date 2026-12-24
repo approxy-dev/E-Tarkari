@@ -47,6 +47,10 @@ export interface NavSection {
 
 export const NAV_SECTIONS: readonly NavSection[] = [
   { id: 'dashboard', audience: 'shared', group: 'operations' },
+  // Orders board is shared: platform admin sees every store's board
+  // (sheet Orders), store people see their store queue. The API
+  // authorises admin reads per store; assignment is admin-only.
+  { id: 'orders', audience: 'shared', minStanding: 'staff', group: 'operations' },
   // Platform admin (§11 Admin row).
   { id: 'queues', audience: 'admin', group: 'operations' },
   { id: 'stores', audience: 'admin', group: 'operations' },
@@ -66,7 +70,6 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   { id: 'audit', audience: 'admin', group: 'platform' },
   { id: 'reports', audience: 'admin', group: 'platform' },
   // Store operations (§11 Store row).
-  { id: 'orders', audience: 'store', minStanding: 'staff', group: 'store' },
   { id: 'catalog', audience: 'store', minStanding: 'staff', group: 'store' },
   { id: 'inventory', audience: 'store', minStanding: 'staff', group: 'store' },
   { id: 'sales', audience: 'store', minStanding: 'manager', group: 'money' },
@@ -124,8 +127,11 @@ export function canAccessSection(
  * not the registry's declaration order.
  */
 const NAV_ORDER: Record<'admin' | 'store', readonly string[]> = {
+  // Sheet order exactly. Admin notifications/profile stay routable
+  // (bell + user footer) but off the sidebar, as drawn.
   admin: [
     'dashboard',
+    'orders',
     'queues',
     'stores',
     'offers',
@@ -141,8 +147,6 @@ const NAV_ORDER: Record<'admin' | 'store', readonly string[]> = {
     'settings',
     'audit',
     'reports',
-    'notifications',
-    'profile',
   ],
   store: [
     'dashboard',
@@ -150,9 +154,9 @@ const NAV_ORDER: Record<'admin' | 'store', readonly string[]> = {
     'catalog',
     'inventory',
     'offers',
-    'settlements',
-    'sales',
     'staff',
+    'sales',
+    'settlements',
     'store-settings',
     'notifications',
     'profile',

@@ -18,6 +18,12 @@ export function useMoneyFormatters() {
     digits,
     /** API money string → localised "Rs …" (never re-computed). */
     money: (amount: string) => formatMoney(amount, { devanagariDigits: locale === 'ne' }),
+    /** Sheet money: "Rs 375" — paisa only when the amount has any. */
+    moneySheet: (amount: string) =>
+      formatMoney(amount, {
+        devanagariDigits: locale === 'ne',
+        showPaisa: !/\.0+$/.test(amount.trim()),
+      }),
     /** Kathmandu wall-clock for an ISO timestamp, with year (money records). */
     timestamp: (value: string) =>
       new Intl.DateTimeFormat(tag, {
