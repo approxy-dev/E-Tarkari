@@ -54,7 +54,7 @@ export default async function StoresPage({
   return (
     <div className="mx-auto max-w-[1240px] px-3 py-6 sm:px-4 sm:py-8">
       <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
-        {t('web.stores.nearYouTitle')}
+        {t('web.stores.nearYouTitle')}{' '}
         <span className="ml-2 align-middle text-base font-medium text-ink-muted">
           {t('web.stores.valleySubtitle')}
         </span>

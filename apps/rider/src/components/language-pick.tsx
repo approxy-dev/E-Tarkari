@@ -27,6 +27,6 @@ export function LanguagePickScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { flex: 1, justifyContent: 'center', gap: 16 },
+  body: { flex: 1, justifyContent: 'flex-start', gap: 16, paddingTop: 32 },
   title: { fontSize: 26, fontWeight: '700', color: theme.ink },
 });

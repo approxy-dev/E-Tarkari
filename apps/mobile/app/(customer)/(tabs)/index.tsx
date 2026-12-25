@@ -518,14 +518,14 @@ const styles = StyleSheet.create({
     minHeight: 202,
   },
   heroCopy: {
-    width: '62%',
-    padding: 18,
+    width: '58%',
+    padding: 16,
     gap: 9,
     alignItems: 'flex-start',
     justifyContent: 'center',
     zIndex: 1,
   },
-  heroPhoto: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '48%', height: '100%' },
+  heroPhoto: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '42%', height: '100%' },
   heroBadge: {
     backgroundColor: theme.primary,
     borderRadius: 7,
@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   heroBadgeText: { color: theme.onPrimary, fontSize: 12.5, fontWeight: '700' },
-  hero: { fontSize: 23, lineHeight: 29, fontWeight: '800', color: theme.onPrimary },
+  hero: { fontSize: 21, lineHeight: 27, fontWeight: '800', color: theme.onPrimary },
   heroSub: { fontSize: 13.5, lineHeight: 19, color: '#DCE9DC' },
   heroCta: {
     minHeight: 44,
