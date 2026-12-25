@@ -32,7 +32,7 @@ export function AuthPage({
         {/* Photo panel (sheet): headline over the produce photo. */}
         <div className="relative min-h-64 lg:min-h-[640px]">
           <Image
-            src="/brand/hero-produce.webp"
+            src="/brand/hero-produce.svg"
             alt=""
             fill
             priority

@@ -31,7 +31,7 @@ export function Header({ locale }: { locale: Locale }) {
             className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
           >
             <Image
-              src="/brand/logo-pin.png"
+              src="/brand/logo-pin.svg"
               alt=""
               width={183}
               height={233}

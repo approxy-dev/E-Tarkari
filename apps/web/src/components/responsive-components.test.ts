@@ -47,7 +47,7 @@ describe('compact small-screen header (2026-12-15 audit)', () => {
     // full-width row on small screens, mark stays in its white tile.
     expect(header).toContain('flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3');
     expect(header).toContain('order-4 w-full min-w-0 lg:order-none');
-    expect(header).toContain('logo-pin.png');
+    expect(header).toContain('logo-pin.svg');
     const switcher = read('language-switcher.tsx');
     expect(switcher).toContain("target === 'en' ? 'EN' : 'ने'");
     expect(switcher).toContain('aria-label={t(`web.languageNames.${target}`)}');
