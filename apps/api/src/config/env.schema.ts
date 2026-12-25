@@ -228,7 +228,24 @@ export const envSchema = z
      */
     EMAIL_VERIFICATION_ENABLED: bool.default(true),
     SMS_VERIFICATION_ENABLED: bool.default(false),
-    /** SMTP for email OTP. Gmail: smtp.gmail.com:587 STARTTLS + app password. */
+    /**
+     * Brevo transactional email over HTTPS (primary in production).
+     * Render's free tier blocks outbound SMTP ports (587/465/25), so
+     * Gmail SMTP there hangs until the provider timeout and no OTP
+     * ever leaves; the Brevo API is plain HTTPS and unaffected.
+     * Free plan: 300 emails/day, a single verified sender address is
+     * enough (no domain needed). When BREVO_API_KEY is set it wins;
+     * SMTP below is the fallback for hosts that allow SMTP (local,
+     * a future VPS). Setup: docs/email-verification.md.
+     */
+    BREVO_API_KEY: optionalNonEmpty,
+    /**
+     * Sender for email OTP, `E-Tarkari <you@example.com>` or a bare
+     * address. With Brevo it must be a verified sender in the Brevo
+     * account. Falls back to SMTP_FROM when unset.
+     */
+    EMAIL_FROM: optionalNonEmpty,
+    /** SMTP fallback for email OTP. Gmail: smtp.gmail.com:587 STARTTLS + app password. */
     SMTP_HOST: z.string().min(1).default('smtp.gmail.com'),
     SMTP_PORT: port.default(587),
     SMTP_SECURE: bool.default(false),
@@ -573,13 +590,41 @@ export const envSchema = z
         });
       }
       if (value.EMAIL_VERIFICATION_ENABLED) {
-        for (const key of ['SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'] as const) {
-          if (!value[key]) {
+        // Either provider satisfies production email OTP: Brevo
+        // HTTPS (BREVO_API_KEY + a sender) or full SMTP. Neither
+        // complete = boot error naming both routes.
+        const brevoReady = Boolean(value.BREVO_API_KEY && (value.EMAIL_FROM || value.SMTP_FROM));
+        const smtpReady = Boolean(value.SMTP_USER && value.SMTP_PASS && value.SMTP_FROM);
+        if (!brevoReady && !smtpReady) {
+          if (!value.BREVO_API_KEY) {
             ctx.addIssue({
               code: 'custom',
-              path: [key],
-              message: 'is required when EMAIL_VERIFICATION_ENABLED=true in production or staging',
+              path: ['BREVO_API_KEY'],
+              message:
+                'is required when EMAIL_VERIFICATION_ENABLED=true in production or staging ' +
+                'unless SMTP_USER/SMTP_PASS/SMTP_FROM are all set (Brevo HTTPS is the ' +
+                'production route: free hosts such as Render block outbound SMTP)',
             });
+          }
+          if (!value.EMAIL_FROM && !value.SMTP_FROM) {
+            ctx.addIssue({
+              code: 'custom',
+              path: ['EMAIL_FROM'],
+              message:
+                'is required when EMAIL_VERIFICATION_ENABLED=true in production or staging ' +
+                '(the verified Brevo sender, or set SMTP_FROM)',
+            });
+          }
+          for (const key of ['SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'] as const) {
+            if (!value[key]) {
+              ctx.addIssue({
+                code: 'custom',
+                path: [key],
+                message:
+                  'is required when EMAIL_VERIFICATION_ENABLED=true in production or ' +
+                  'staging unless BREVO_API_KEY + EMAIL_FROM are set',
+              });
+            }
           }
         }
       }
@@ -711,12 +756,32 @@ export const envSchema = z
         message: 'at least one verification channel must be enabled',
       });
     }
-    // Partial SMTP config is a boot error everywhere: a half-set
-    // mailer would fail at the first email OTP instead of at boot.
+    // A Brevo key with no sender anywhere is a boot error: Brevo
+    // rejects unverified/absent senders at send time, which would
+    // surface as silent OTP failure instead of a named variable.
+    if (value.BREVO_API_KEY && !value.EMAIL_FROM && !value.SMTP_FROM) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_FROM'],
+        message: 'is required when BREVO_API_KEY is set (the verified Brevo sender)',
+      });
+    }
+    if (value.EMAIL_FROM && !/[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+/.test(value.EMAIL_FROM)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_FROM'],
+        message: 'must contain an email address, e.g. "E-Tarkari <you@example.com>"',
+      });
+    }
+    // Partial SMTP config is a boot error everywhere (unless Brevo
+    // carries mail and SMTP is just leftover sender config): a
+    // half-set mailer would fail at the first email OTP instead of
+    // at boot.
     {
+      const brevoReady = Boolean(value.BREVO_API_KEY && (value.EMAIL_FROM || value.SMTP_FROM));
       const smtpKeys = ['SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'] as const;
       const set = smtpKeys.filter((key) => value[key]);
-      if (set.length > 0 && set.length < smtpKeys.length) {
+      if (!brevoReady && set.length > 0 && set.length < smtpKeys.length) {
         for (const key of smtpKeys) {
           if (!value[key]) {
             ctx.addIssue({
@@ -900,6 +965,20 @@ export const envSchema = z
             'and token deny-lists would not hold across instances',
         });
       }
+    }
+
+    if (value.REDIS_URL && !/^rediss?:\/\//.test(value.REDIS_URL)) {
+      // Managed Redis consoles (Upstash) also show an https REST URL beside
+      // the Redis connection string. Pasting that here boots fine and then
+      // fails every cache call, which the fail-closed rate limiter turns
+      // into 429 on all logins. Refuse it at boot with the fix named.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REDIS_URL'],
+        message:
+          'must be a Redis connection string starting with redis:// or rediss://, ' +
+          'not an https REST URL',
+      });
     }
 
     if (value.SWAGGER_ENABLED && productionLike) {

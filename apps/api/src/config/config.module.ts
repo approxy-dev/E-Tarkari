@@ -131,6 +131,12 @@ export class AppConfig implements Env {
   get SMS_VERIFICATION_ENABLED(): boolean {
     return this.env.SMS_VERIFICATION_ENABLED;
   }
+  get BREVO_API_KEY(): string | undefined {
+    return this.env.BREVO_API_KEY;
+  }
+  get EMAIL_FROM(): string | undefined {
+    return this.env.EMAIL_FROM;
+  }
   get SMTP_HOST(): string {
     return this.env.SMTP_HOST;
   }
