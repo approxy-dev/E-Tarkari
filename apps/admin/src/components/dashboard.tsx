@@ -80,16 +80,18 @@ export function Dashboard() {
     <div className="space-y-5">
       <SheetHeader
         title={
-          store
-            ? pickLocalized(locale, store.nameEn, store.nameNe)
-            : t('console.dashboard.title')
+          store ? pickLocalized(locale, store.nameEn, store.nameNe) : t('console.dashboard.title')
         }
         subtitle={`${t('console.sheet.codOnlyPilot')} · ${t('console.dashboard.welcome', { name: user.fullName })}`}
         actions={
           store ? (
             <>
               {canToggleOpen(membership) && store.status === 'approved' ? (
-                <button type="button" onClick={() => void toggleStore()} className="sheet-btn-secondary">
+                <button
+                  type="button"
+                  onClick={() => void toggleStore()}
+                  className="sheet-btn-secondary"
+                >
                   {t(store.isOpen ? 'console.sheet.pauseOrders' : 'console.sheet.resumeOrders')}
                 </button>
               ) : null}
@@ -164,7 +166,6 @@ export function Dashboard() {
           </Link>
         </section>
       ) : null}
-
     </div>
   );
 }

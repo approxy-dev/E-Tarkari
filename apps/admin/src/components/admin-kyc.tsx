@@ -22,12 +22,7 @@ import { resolveImageUrl } from '../lib/default-images';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { ErrorState } from './states';
-import {
-  DecisionConfirm,
-  FilterSelect,
-  LoadMoreButton,
-  useAdminSection,
-} from './admin-shared';
+import { DecisionConfirm, FilterSelect, LoadMoreButton, useAdminSection } from './admin-shared';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { SavedNote, StatusBadge } from './store-section';
@@ -288,7 +283,9 @@ export function AdminKyc() {
         actions={
           <>
             <span className="hidden items-center gap-2 text-sm text-ink-muted xl:inline-flex">
-              <kbd className="rounded border border-line bg-white px-1.5 py-0.5 text-[11px]">{t('console.sheet.jkKeys')}</kbd>
+              <kbd className="rounded border border-line bg-white px-1.5 py-0.5 text-[11px]">
+                {t('console.sheet.jkKeys')}
+              </kbd>
               {t('console.sheet.nextPending')}
             </span>
             <div className="flex items-center gap-2">
@@ -328,7 +325,11 @@ export function AdminKyc() {
             <section className="console-card overflow-hidden" aria-label={t('console.sheet.queue')}>
               <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
                 <h2 className="console-section-title">{t('console.sheet.queue')}</h2>
-                <div className="flex rounded-lg bg-[#eceee8] p-1" role="group" aria-label={t('console.sheet.queue')}>
+                <div
+                  className="flex rounded-lg bg-[#eceee8] p-1"
+                  role="group"
+                  aria-label={t('console.sheet.queue')}
+                >
                   <button
                     type="button"
                     aria-pressed={!flaggedOnly}
@@ -400,12 +401,19 @@ export function AdminKyc() {
               </p>
             </section>
 
-            <section className="console-card overflow-hidden" aria-label={t('console.sheet.riskChecks')}>
-              <h2 className="console-section-title px-5 pb-3 pt-4">{t('console.sheet.riskChecks')}</h2>
+            <section
+              className="console-card overflow-hidden"
+              aria-label={t('console.sheet.riskChecks')}
+            >
+              <h2 className="console-section-title px-5 pb-3 pt-4">
+                {t('console.sheet.riskChecks')}
+              </h2>
               <ul className="divide-y divide-line border-t border-line">
                 {selectedRider.missingRequiredDocuments.map((doc) => (
                   <li key={doc} className="flex items-center gap-3 px-5 py-3.5 text-sm">
-                    <span aria-hidden="true" className="text-[#d97706]">⚠</span>
+                    <span aria-hidden="true" className="text-[#d97706]">
+                      ⚠
+                    </span>
                     <span className="flex-1">
                       {t('console.sheet.missingDocCheck', {
                         doc: t(`console.admin.kyc.docType.${doc}`),
@@ -415,12 +423,16 @@ export function AdminKyc() {
                 ))}
                 {selectedRider.missingRequiredDocuments.length === 0 ? (
                   <li className="flex items-center gap-3 px-5 py-3.5 text-sm">
-                    <span aria-hidden="true" className="font-bold text-brand-700">✓</span>
+                    <span aria-hidden="true" className="font-bold text-brand-700">
+                      ✓
+                    </span>
                     <span className="flex-1">{t('console.sheet.documentsPresent')}</span>
                   </li>
                 ) : null}
                 <li className="flex items-center gap-3 px-5 py-3.5 text-sm">
-                  <span aria-hidden="true" className="font-bold text-brand-700">✓</span>
+                  <span aria-hidden="true" className="font-bold text-brand-700">
+                    ✓
+                  </span>
                   <span className="flex-1">
                     {t('console.sheet.licenceValid')} · {fmt.day(selectedRider.licenseExpiry)}
                   </span>
@@ -448,8 +460,9 @@ export function AdminKyc() {
                 <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-4 pt-5">
                   <div>
                     <h2 className="text-[19px] font-bold tracking-[-0.01em]">
-                      {rider.user.fullName} · {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)}{' '}
-                      · {fmt.digits(maskPhone(rider.user.phone))}
+                      {rider.user.fullName} ·{' '}
+                      {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} ·{' '}
+                      {fmt.digits(maskPhone(rider.user.phone))}
                     </h2>
                     {flags > 0 ? (
                       <p className="mt-2">
@@ -487,7 +500,9 @@ export function AdminKyc() {
                         <button
                           type="button"
                           disabled={blockers.length > 0 || !allChecked}
-                          title={blockers.length > 0 ? t('console.admin.kyc.approveBlocked') : undefined}
+                          title={
+                            blockers.length > 0 ? t('console.admin.kyc.approveBlocked') : undefined
+                          }
                           className="sheet-btn bg-brand-700 text-white hover:bg-brand-900 disabled:bg-[#9db8a6]"
                           onClick={() => setDecision({ kind: 'kyc', action: 'approve', rider })}
                         >
@@ -498,7 +513,9 @@ export function AdminKyc() {
                     </div>
                     {kycActions(rider.kycStatus).includes('approve') &&
                     (blockers.length > 0 || !allChecked) ? (
-                      <p className="mt-2 text-xs text-ink-muted">{t('console.sheet.approvalLocked')}</p>
+                      <p className="mt-2 text-xs text-ink-muted">
+                        {t('console.sheet.approvalLocked')}
+                      </p>
                     ) : null}
                   </div>
                 </div>
@@ -587,7 +604,13 @@ export function AdminKyc() {
                         {doc ? (
                           <p className="mt-2 flex items-center gap-2 text-sm">
                             <StatusBadge
-                              tone={doc.status === 'approved' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'warn'}
+                              tone={
+                                doc.status === 'approved'
+                                  ? 'ok'
+                                  : doc.status === 'rejected'
+                                    ? 'danger'
+                                    : 'warn'
+                              }
                             >
                               {t(`console.admin.kyc.docStatus.${doc.status}`)}
                             </StatusBadge>
@@ -596,9 +619,15 @@ export function AdminKyc() {
                                 key={status}
                                 type="button"
                                 className="min-h-10 px-2 text-sm font-semibold text-brand-800 hover:underline"
-                                onClick={() => setDecision({ kind: 'document', status, rider, doc })}
+                                onClick={() =>
+                                  setDecision({ kind: 'document', status, rider, doc })
+                                }
                               >
-                                {t(status === 'approved' ? 'console.admin.kyc.approveDoc' : 'console.admin.kyc.rejectDoc')}
+                                {t(
+                                  status === 'approved'
+                                    ? 'console.admin.kyc.approveDoc'
+                                    : 'console.admin.kyc.rejectDoc',
+                                )}
                               </button>
                             ))}
                           </p>
@@ -644,7 +673,10 @@ export function AdminKyc() {
                           t('console.sheet.vehicle'),
                           `${t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} · ${rider.vehicleNumber}`,
                         ],
-                        [t('console.sheet.licenceNo'), rider.licenseNumberMasked ?? t('common.none')],
+                        [
+                          t('console.sheet.licenceNo'),
+                          rider.licenseNumberMasked ?? t('common.none'),
+                        ],
                         [t('console.admin.kyc.address'), rider.addressText],
                         [t('console.sheet.submitted'), fmt.timestamp(rider.createdAt)],
                       ].map(([label, value]) => (
@@ -654,7 +686,9 @@ export function AdminKyc() {
                         </div>
                       ))}
                     </dl>
-                    <p className="mt-3 text-xs text-ink-muted">{t('console.admin.common.maskedNote')}</p>
+                    <p className="mt-3 text-xs text-ink-muted">
+                      {t('console.admin.common.maskedNote')}
+                    </p>
                     {detailErrorFor === rider.id && !isDetail ? (
                       <div className="mt-3">
                         <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
@@ -671,7 +705,10 @@ export function AdminKyc() {
                           ['vehicle', t('console.sheet.checkVehicle')],
                         ] as const
                       ).map(([name, label]) => (
-                        <label key={name} className="flex min-h-10 cursor-pointer items-center gap-3 text-sm">
+                        <label
+                          key={name}
+                          className="flex min-h-10 cursor-pointer items-center gap-3 text-sm"
+                        >
                           <input
                             type="checkbox"
                             checked={Boolean(checks[checkKey(name)])}

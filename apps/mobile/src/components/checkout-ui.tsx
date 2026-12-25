@@ -709,6 +709,11 @@ const styles = StyleSheet.create({
   },
   removeText: { fontSize: 14.5, fontWeight: '600', color: theme.muted },
   addressBlock: { gap: 0 },
-  addressEdit: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start', paddingLeft: 35 },
+  addressEdit: {
+    minHeight: 40,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    paddingLeft: 35,
+  },
   addressEditText: { fontSize: 14, fontWeight: '700', color: theme.freshText },
 });

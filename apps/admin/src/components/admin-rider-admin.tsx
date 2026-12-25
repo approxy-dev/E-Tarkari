@@ -81,7 +81,10 @@ function useAgeLabel() {
   };
 }
 
-function safeDay(fmt: ReturnType<typeof useMoneyFormatters>, value: string | null | undefined): string {
+function safeDay(
+  fmt: ReturnType<typeof useMoneyFormatters>,
+  value: string | null | undefined,
+): string {
   if (!value) return '—';
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : fmt.day(value.slice(0, 10));
@@ -347,7 +350,9 @@ function RiderDetail({
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
   const [reasonCode, setReasonCode] = useState<KycReasonCode>('document_unreadable');
-  const [detailTab, setDetailTab] = useState<'overview' | 'deliveries' | 'cod' | 'documents' | 'payouts' | 'activity'>('overview');
+  const [detailTab, setDetailTab] = useState<
+    'overview' | 'deliveries' | 'cod' | 'documents' | 'payouts' | 'activity'
+  >('overview');
   const [deposits, setDeposits] = useState<CodDeposit[]>([]);
   const age = useAgeLabel();
 
@@ -404,7 +409,15 @@ function RiderDetail({
           <div className="min-w-0">
             <h2 className="console-page-title flex flex-wrap items-center gap-3">
               {rider.fullName}
-              <SheetPill tone={rider.currentOrderNumber ? 'warn' : riderStatusTone(rider) === 'ok' ? 'ok' : 'muted'}>
+              <SheetPill
+                tone={
+                  rider.currentOrderNumber
+                    ? 'warn'
+                    : riderStatusTone(rider) === 'ok'
+                      ? 'ok'
+                      : 'muted'
+                }
+              >
                 {rider.currentOrderNumber
                   ? t('console.sheet.onlineDelivery')
                   : rider.kycStatus !== 'approved'
@@ -436,7 +449,10 @@ function RiderDetail({
         {(
           [
             ['overview', t('console.sheet.overview')],
-            ['deliveries', `${t('console.sheet.deliveriesTab')} (${fmt.digits(String(rider.totalDeliveries))})`],
+            [
+              'deliveries',
+              `${t('console.sheet.deliveriesTab')} (${fmt.digits(String(rider.totalDeliveries))})`,
+            ],
             ['cod', t('console.sheet.codLedger')],
             ['documents', t('console.sheet.documentsTab')],
             ['payouts', t('console.sheet.tabRiderPayouts')],
@@ -461,7 +477,9 @@ function RiderDetail({
           {
             label: t('console.sheet.rating'),
             value: rider.ratingAvg ? `${fmt.digits(Number(rider.ratingAvg).toFixed(1))} ★` : '—',
-            sub: t('console.sheet.completedTrips', { count: fmt.digits(String(rider.totalDeliveries)) }),
+            sub: t('console.sheet.completedTrips', {
+              count: fmt.digits(String(rider.totalDeliveries)),
+            }),
           },
           {
             label: t('console.sheet.codHeld'),
@@ -477,7 +495,9 @@ function RiderDetail({
           {
             label: t('console.sheet.kycDocuments'),
             value: (
-              <span className={rider.kycStatus === 'approved' ? 'text-brand-700' : 'text-[#b45309]'}>
+              <span
+                className={rider.kycStatus === 'approved' ? 'text-brand-700' : 'text-[#b45309]'}
+              >
                 {rider.kycStatus === 'approved'
                   ? t('console.sheet.verified')
                   : t(`console.admin.kyc.kycStatus.${rider.kycStatus}`)}
@@ -491,7 +511,9 @@ function RiderDetail({
       {detailTab === 'overview' ? (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <section className="console-card overflow-hidden">
-            <h3 className="console-section-title px-5 pb-3 pt-5">{t('console.sheet.liveLocation')}</h3>
+            <h3 className="console-section-title px-5 pb-3 pt-5">
+              {t('console.sheet.liveLocation')}
+            </h3>
             <div className="relative h-64 border-t border-line bg-[#edf2e9]">
               <svg viewBox="0 0 640 256" className="h-full w-full" aria-hidden="true">
                 <defs>
@@ -500,8 +522,19 @@ function RiderDetail({
                   </pattern>
                 </defs>
                 <rect width="640" height="256" fill="url(#rider-grid)" />
-                <path d="M0 190 C150 170 220 90 360 96 C470 100 540 60 640 44" fill="none" stroke="#c7d6bd" strokeWidth="14" />
-                <path d="M90 256 C150 180 300 150 420 120 C500 100 570 70 640 58" fill="none" stroke="#9acD32" strokeWidth="4" strokeDasharray="9 7" />
+                <path
+                  d="M0 190 C150 170 220 90 360 96 C470 100 540 60 640 44"
+                  fill="none"
+                  stroke="#c7d6bd"
+                  strokeWidth="14"
+                />
+                <path
+                  d="M90 256 C150 180 300 150 420 120 C500 100 570 70 640 58"
+                  fill="none"
+                  stroke="#9acD32"
+                  strokeWidth="4"
+                  strokeDasharray="9 7"
+                />
                 <circle cx="250" cy="150" r="7" fill="#0b5d2e" stroke="#fff" strokeWidth="3" />
                 <circle cx="470" cy="108" r="7" fill="#d97a16" stroke="#fff" strokeWidth="3" />
               </svg>
@@ -519,10 +552,15 @@ function RiderDetail({
                 </span>
               ) : null}
             </div>
-            <h4 className="console-eyebrow px-5 pb-2 pt-4">{t('console.sheet.recentDeliveries')}</h4>
+            <h4 className="console-eyebrow px-5 pb-2 pt-4">
+              {t('console.sheet.recentDeliveries')}
+            </h4>
             <ul className="divide-y divide-line border-t border-line">
               <li className="flex items-center gap-3 px-5 py-3.5 text-sm">
-                <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-800">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-800"
+                >
                   {rider.currentOrderNumber ? '◷' : '✓'}
                 </span>
                 <span className="flex-1">
@@ -532,7 +570,9 @@ function RiderDetail({
                       : t('console.sheet.noCurrentPackage')}
                   </span>
                   <span className="block text-ink-muted">
-                    {t('console.sheet.completedTrips', { count: fmt.digits(String(rider.totalDeliveries)) })}
+                    {t('console.sheet.completedTrips', {
+                      count: fmt.digits(String(rider.totalDeliveries)),
+                    })}
                     {rider.currentStoreNameEn ? ` · ${rider.currentStoreNameEn}` : ''}
                   </span>
                 </span>
@@ -544,7 +584,10 @@ function RiderDetail({
           <section className="console-card overflow-hidden">
             <div className="flex items-center justify-between px-5 pb-3 pt-5">
               <h3 className="console-section-title">{t('console.sheet.codLedger')}</h3>
-              <Link href="/payouts" className="text-sm font-semibold text-brand-800 hover:underline">
+              <Link
+                href="/payouts"
+                className="text-sm font-semibold text-brand-800 hover:underline"
+              >
                 {t('console.sheet.openStatement')} →
               </Link>
             </div>
@@ -554,7 +597,9 @@ function RiderDetail({
                   <tr>
                     <th scope="col">{t('console.sheet.colDate')}</th>
                     <th scope="col">{t('console.sheet.colEntry')}</th>
-                    <th scope="col" className="text-right">{t('console.sheet.colBalance')}</th>
+                    <th scope="col" className="text-right">
+                      {t('console.sheet.colBalance')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -594,7 +639,9 @@ function RiderDetail({
               : t('console.sheet.noCurrentPackage')}
           </p>
           <p className="mt-1 text-ink-muted">
-            {t('console.sheet.completedTrips', { count: fmt.digits(String(rider.totalDeliveries)) })}
+            {t('console.sheet.completedTrips', {
+              count: fmt.digits(String(rider.totalDeliveries)),
+            })}
             {rider.currentStoreNameEn ? ` · ${rider.currentStoreNameEn}` : ''}
           </p>
         </section>
@@ -613,116 +660,133 @@ function RiderDetail({
 
       {detailTab === 'documents' ? (
         <div className="console-card space-y-4 p-5">
-      <ErrorState error={detailError} onRetry={() => void loadDetail()} />
-        {detail === null && detailError === null ? (
-          <LoadingState message={t('console.admin.common.loading')} />
-        ) : detail !== null && detail.documents.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-muted">{t('console.riderAdmin.noDocuments')}</p>
-        ) : detail !== null ? (
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {detail.documents.map((doc) => (
-              <li
-                key={`${doc.docType}-${doc.createdAt}`}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm"
-              >
-                <span className="font-semibold">
-                  {t(`console.admin.kyc.docType.${doc.docType}`)}
-                </span>
-                <StatusBadge
-                  tone={
-                    doc.status === 'approved' ? 'ok' : doc.status === 'rejected' ? 'danger' : 'warn'
-                  }
+          <ErrorState error={detailError} onRetry={() => void loadDetail()} />
+          {detail === null && detailError === null ? (
+            <LoadingState message={t('console.admin.common.loading')} />
+          ) : detail !== null && detail.documents.length === 0 ? (
+            <p className="mt-2 text-sm text-ink-muted">{t('console.riderAdmin.noDocuments')}</p>
+          ) : detail !== null ? (
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {detail.documents.map((doc) => (
+                <li
+                  key={`${doc.docType}-${doc.createdAt}`}
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm"
                 >
-                  {t(`console.admin.kyc.docStatus.${doc.status}`)}
-                </StatusBadge>
-                {signedUrlUsable(doc) && doc.signedUrl !== null ? (
-                  <a
-                    href={doc.signedUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="ml-auto inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
-                  >
-                    {t('console.riderAdmin.viewDocument')}
-                  </a>
-                ) : (
-                  <span className="ml-auto text-xs text-ink-muted">
-                    {t('console.admin.kyc.documentUnavailable')}
+                  <span className="font-semibold">
+                    {t(`console.admin.kyc.docType.${doc.docType}`)}
                   </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <DetailRows
-          rows={[
-            { label: t('console.admin.kyc.address'), value: rider.addressText },
-            { label: t('console.admin.kyc.licenseExpiry'), value: safeDay(fmt, rider.licenseExpiry) },
-            { label: t('console.riderAdmin.citizenship'), value: rider.citizenshipNumberMasked ?? t('common.none') },
-            { label: t('console.riderAdmin.license'), value: rider.licenseNumberMasked ?? t('common.none') },
-          ]}
-        />
-        <RevealField rider={rider} field="citizenshipNumber" masked={rider.citizenshipNumberMasked} />
-        <RevealField rider={rider} field="licenseNumber" masked={rider.licenseNumberMasked} />
-      {rider.kycStatus === 'pending' ? (
-        <div className="flex flex-wrap gap-2">
-          <ActionButton
-            label={t('console.riderAdmin.approve')}
-            onClick={() => setDecision('approve')}
+                  <StatusBadge
+                    tone={
+                      doc.status === 'approved'
+                        ? 'ok'
+                        : doc.status === 'rejected'
+                          ? 'danger'
+                          : 'warn'
+                    }
+                  >
+                    {t(`console.admin.kyc.docStatus.${doc.status}`)}
+                  </StatusBadge>
+                  {signedUrlUsable(doc) && doc.signedUrl !== null ? (
+                    <a
+                      href={doc.signedUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="ml-auto inline-flex min-h-11 items-center font-semibold text-brand-800 underline-offset-2 hover:underline"
+                    >
+                      {t('console.riderAdmin.viewDocument')}
+                    </a>
+                  ) : (
+                    <span className="ml-auto text-xs text-ink-muted">
+                      {t('console.admin.kyc.documentUnavailable')}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <DetailRows
+            rows={[
+              { label: t('console.admin.kyc.address'), value: rider.addressText },
+              {
+                label: t('console.admin.kyc.licenseExpiry'),
+                value: safeDay(fmt, rider.licenseExpiry),
+              },
+              {
+                label: t('console.riderAdmin.citizenship'),
+                value: rider.citizenshipNumberMasked ?? t('common.none'),
+              },
+              {
+                label: t('console.riderAdmin.license'),
+                value: rider.licenseNumberMasked ?? t('common.none'),
+              },
+            ]}
           />
-          <ActionButton
-            danger
-            label={t('console.riderAdmin.reject')}
-            onClick={() => setDecision('reject')}
+          <RevealField
+            rider={rider}
+            field="citizenshipNumber"
+            masked={rider.citizenshipNumberMasked}
           />
-        </div>
-      ) : null}
-      {decision === 'approve' ? (
-        <DecisionConfirm
-          title={t('console.riderAdmin.confirmApproveTitle', { name: rider.fullName })}
-          help={t('console.riderAdmin.confirmApproveHelp')}
-          confirmLabel={t('console.riderAdmin.approve')}
-          reason="optional"
-          onCancel={() => setDecision(null)}
-          onConfirm={async ({ reason }) => {
-            await getApiClient().operations.adminApproveRiderKyc({
-              path: { id: rider.riderId },
-              body: optionalReasonBody(reason),
-            });
-            setDecision(null);
-            await onChanged(t('console.riderAdmin.savedApproved', { name: rider.fullName }));
-          }}
-        />
-      ) : null}
-      {decision === 'reject' ? (
-        <div className="space-y-3">
-          <FilterSelect
-            id="kyc-reason-code"
-            label={t('console.riderAdmin.rejectReasonCode')}
-            value={reasonCode}
-            options={KYC_REASON_CODES.map((code) => ({
-              value: code,
-              label: t(`console.riderAdmin.reasonCode.${code}`),
-            }))}
-            onChange={(value) => setReasonCode(value as KycReasonCode)}
-          />
-          <DecisionConfirm
-            danger
-            title={t('console.riderAdmin.confirmRejectTitle', { name: rider.fullName })}
-            help={t('console.admin.kyc.confirmRejectHelp')}
-            confirmLabel={t('console.riderAdmin.reject')}
-            reason="required"
-            onCancel={() => setDecision(null)}
-            onConfirm={async ({ reason }) => {
-              await getApiClient().operations.adminRejectRiderKyc({
-                path: { id: rider.riderId },
-                body: { reason, reasonCode },
-              });
-              setDecision(null);
-              await onChanged(t('console.riderAdmin.savedRejected', { name: rider.fullName }));
-            }}
-          />
-        </div>
-      ) : null}
+          <RevealField rider={rider} field="licenseNumber" masked={rider.licenseNumberMasked} />
+          {rider.kycStatus === 'pending' ? (
+            <div className="flex flex-wrap gap-2">
+              <ActionButton
+                label={t('console.riderAdmin.approve')}
+                onClick={() => setDecision('approve')}
+              />
+              <ActionButton
+                danger
+                label={t('console.riderAdmin.reject')}
+                onClick={() => setDecision('reject')}
+              />
+            </div>
+          ) : null}
+          {decision === 'approve' ? (
+            <DecisionConfirm
+              title={t('console.riderAdmin.confirmApproveTitle', { name: rider.fullName })}
+              help={t('console.riderAdmin.confirmApproveHelp')}
+              confirmLabel={t('console.riderAdmin.approve')}
+              reason="optional"
+              onCancel={() => setDecision(null)}
+              onConfirm={async ({ reason }) => {
+                await getApiClient().operations.adminApproveRiderKyc({
+                  path: { id: rider.riderId },
+                  body: optionalReasonBody(reason),
+                });
+                setDecision(null);
+                await onChanged(t('console.riderAdmin.savedApproved', { name: rider.fullName }));
+              }}
+            />
+          ) : null}
+          {decision === 'reject' ? (
+            <div className="space-y-3">
+              <FilterSelect
+                id="kyc-reason-code"
+                label={t('console.riderAdmin.rejectReasonCode')}
+                value={reasonCode}
+                options={KYC_REASON_CODES.map((code) => ({
+                  value: code,
+                  label: t(`console.riderAdmin.reasonCode.${code}`),
+                }))}
+                onChange={(value) => setReasonCode(value as KycReasonCode)}
+              />
+              <DecisionConfirm
+                danger
+                title={t('console.riderAdmin.confirmRejectTitle', { name: rider.fullName })}
+                help={t('console.admin.kyc.confirmRejectHelp')}
+                confirmLabel={t('console.riderAdmin.reject')}
+                reason="required"
+                onCancel={() => setDecision(null)}
+                onConfirm={async ({ reason }) => {
+                  await getApiClient().operations.adminRejectRiderKyc({
+                    path: { id: rider.riderId },
+                    body: { reason, reasonCode },
+                  });
+                  setDecision(null);
+                  await onChanged(t('console.riderAdmin.savedRejected', { name: rider.fullName }));
+                }}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

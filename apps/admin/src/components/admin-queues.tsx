@@ -13,12 +13,7 @@ import {
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { ErrorState } from './states';
-import {
-  ActionButton,
-  DecisionConfirm,
-  LoadMoreButton,
-  useAdminSection,
-} from './admin-shared';
+import { ActionButton, DecisionConfirm, LoadMoreButton, useAdminSection } from './admin-shared';
 import type { Translator } from '../lib/i18n';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
@@ -80,10 +75,34 @@ function QueueHealthRail({ snapshot }: { snapshot: AdminQueues }) {
   const fmt = useMoneyFormatters();
   const q = snapshot.queues;
   const rows = [
-    { key: 'stale', title: t('console.sheet.tabStale'), count: q.staleReadyOrders.count + q.failedDeliveries.count, tone: 'bg-[#dc2626]', pill: 'danger' as PillTone },
-    { key: 'kyc', title: t('console.sheet.tabKyc'), count: q.riderKyc.count, tone: 'bg-[#f59e0b]', pill: 'warn' as PillTone },
-    { key: 'cod', title: t('console.sheet.tabCod'), count: q.riderPayouts.count, tone: 'bg-[#f59e0b]', pill: 'warn' as PillTone },
-    { key: 'refunds', title: t('console.sheet.tabRefunds'), count: q.refunds.count + q.returns.count, tone: 'bg-brand-700', pill: 'muted' as PillTone },
+    {
+      key: 'stale',
+      title: t('console.sheet.tabStale'),
+      count: q.staleReadyOrders.count + q.failedDeliveries.count,
+      tone: 'bg-[#dc2626]',
+      pill: 'danger' as PillTone,
+    },
+    {
+      key: 'kyc',
+      title: t('console.sheet.tabKyc'),
+      count: q.riderKyc.count,
+      tone: 'bg-[#f59e0b]',
+      pill: 'warn' as PillTone,
+    },
+    {
+      key: 'cod',
+      title: t('console.sheet.tabCod'),
+      count: q.riderPayouts.count,
+      tone: 'bg-[#f59e0b]',
+      pill: 'warn' as PillTone,
+    },
+    {
+      key: 'refunds',
+      title: t('console.sheet.tabRefunds'),
+      count: q.refunds.count + q.returns.count,
+      tone: 'bg-brand-700',
+      pill: 'muted' as PillTone,
+    },
   ];
   const max = Math.max(...rows.map((row) => row.count), 1);
   return (
@@ -188,8 +207,7 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
       : cards
           .filter((card) => TAB_KEYS[candidate].includes(card.key))
           .reduce((sum, card) => sum + card.count, 0);
-  const visible =
-    tab === 'all' ? cards : cards.filter((card) => TAB_KEYS[tab].includes(card.key));
+  const visible = tab === 'all' ? cards : cards.filter((card) => TAB_KEYS[tab].includes(card.key));
   const total = snapshot === null ? 0 : worklistTotal(snapshot);
 
   const toggle = (key: string) =>
@@ -281,7 +299,9 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
                       <th scope="col">{t('console.sheet.colAge')}</th>
                       <th scope="col">{t('console.sheet.colReason')}</th>
                       <th scope="col">{t('console.sheet.colOwner')}</th>
-                      <th scope="col" className="text-right">{t('console.sheet.colAction')}</th>
+                      <th scope="col" className="text-right">
+                        {t('console.sheet.colAction')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -306,7 +326,9 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
                           <td className="font-medium">
                             {title} · {fmt.digits(String(card.count))}
                           </td>
-                          <td className="whitespace-nowrap font-semibold text-accent-700">{age ?? '—'}</td>
+                          <td className="whitespace-nowrap font-semibold text-accent-700">
+                            {age ?? '—'}
+                          </td>
                           <td className="max-w-64 text-ink-muted">
                             {t(`console.admin.queues.queue.${card.key}.help`)}
                           </td>

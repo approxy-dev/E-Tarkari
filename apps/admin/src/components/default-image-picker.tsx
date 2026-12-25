@@ -75,10 +75,7 @@ export function DefaultImagePicker({
         {t('console.defaultImages.title')}
       </button>
       {open ? (
-        <div
-          id={panelId}
-          className="mt-3 rounded-xl border border-line bg-surface p-4 shadow-card"
-        >
+        <div id={panelId} className="mt-3 rounded-xl border border-line bg-surface p-4 shadow-card">
           <p className="text-sm text-ink-muted">{t('console.defaultImages.hint')}</p>
           <label className="mt-3 block">
             <span className="sr-only">{t('console.defaultImages.searchLabel')}</span>

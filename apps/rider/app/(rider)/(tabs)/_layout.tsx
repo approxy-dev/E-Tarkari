@@ -14,13 +14,7 @@ import { theme } from '../../../src/lib/theme';
  * View-drawn (components/icons) — no icon font, so they never render
  * as tofu on device.
  */
-function TabIcon({
-  focused,
-  children,
-}: {
-  focused: boolean;
-  children: React.ReactNode;
-}) {
+function TabIcon({ focused, children }: { focused: boolean; children: React.ReactNode }) {
   return (
     <View style={{ alignItems: 'center' }}>
       <View

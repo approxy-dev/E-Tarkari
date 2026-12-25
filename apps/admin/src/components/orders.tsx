@@ -6,11 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import {
-  ORDER_POLL_INTERVAL_MS,
-  shouldPoll,
-  type StoreOrderSummary,
-} from '../lib/orders';
+import { ORDER_POLL_INTERVAL_MS, shouldPoll, type StoreOrderSummary } from '../lib/orders';
 import { secondaryButtonClassName } from './auth-shell';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
@@ -105,9 +101,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
     {
       key: 'onTheWay',
       label: t('console.sheet.onTheWay'),
-      orders: filtered.filter((order) =>
-        ['rider_assigned', 'picked_up'].includes(order.status),
-      ),
+      orders: filtered.filter((order) => ['rider_assigned', 'picked_up'].includes(order.status)),
     },
   ];
 
@@ -248,9 +242,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
                       className="block rounded-[10px] border border-line bg-white p-4 shadow-card transition hover:border-brand-600/50"
                     >
                       <span className="flex items-baseline justify-between gap-3">
-                        <span className="font-bold">
-                          #{fmt.digits(order.orderNumber)}
-                        </span>
+                        <span className="font-bold">#{fmt.digits(order.orderNumber)}</span>
                         <span className="font-bold">{fmt.moneySheet(order.total)}</span>
                       </span>
                       <span className="mt-1 block truncate text-sm">{order.recipientName}</span>
@@ -292,8 +284,7 @@ export function Orders() {
   if (user?.role === 'admin') return <AdminOrdersBoard />;
   if (panel !== null || store === null) return panel;
 
-  const tabClass = (active: boolean) =>
-    `sheet-tab ${active ? 'sheet-tab-active' : ''}`;
+  const tabClass = (active: boolean) => `sheet-tab ${active ? 'sheet-tab-active' : ''}`;
 
   return (
     <div className="space-y-5">

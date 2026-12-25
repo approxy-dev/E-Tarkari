@@ -1,5 +1,9 @@
 import { useFonts } from 'expo-font';
-import { Baloo2_600SemiBold, Baloo2_700Bold, Baloo2_800ExtraBold } from '@expo-google-fonts/baloo-2';
+import {
+  Baloo2_600SemiBold,
+  Baloo2_700Bold,
+  Baloo2_800ExtraBold,
+} from '@expo-google-fonts/baloo-2';
 import {
   Mukta_400Regular,
   Mukta_600SemiBold,

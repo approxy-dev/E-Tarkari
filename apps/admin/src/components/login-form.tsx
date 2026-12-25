@@ -169,10 +169,7 @@ export function LoginForm() {
         ) : null}
         {wrongRole ? <ErrorBanner error={t('console.auth.wrongRole')} /> : null}
         <ErrorBanner error={error} />
-        <ol
-          className="flex items-center gap-3 text-sm"
-          aria-label={t('console.auth.loginTitle')}
-        >
+        <ol className="flex items-center gap-3 text-sm" aria-label={t('console.auth.loginTitle')}>
           <li
             aria-current={step.kind === 'credentials' ? 'step' : undefined}
             className="flex shrink-0 items-center gap-2 whitespace-nowrap"
@@ -183,7 +180,9 @@ export function LoginForm() {
                 step.kind === 'credentials' ? 'bg-brand-600' : 'bg-brand-200'
               }`}
             />
-            <span className={step.kind === 'credentials' ? 'font-semibold text-ink' : 'text-ink-muted'}>
+            <span
+              className={step.kind === 'credentials' ? 'font-semibold text-ink' : 'text-ink-muted'}
+            >
               {1}. {t('console.auth.credentialsStep')}
             </span>
           </li>

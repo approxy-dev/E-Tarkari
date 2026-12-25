@@ -46,7 +46,12 @@ export async function fetchAdminBoardOrders(): Promise<BoardOrder[]> {
           orders: page.items,
         };
       } catch {
-        return { storeId: store.id, storeNameEn: store.nameEn, storeNameNe: store.nameNe, orders: [] };
+        return {
+          storeId: store.id,
+          storeNameEn: store.nameEn,
+          storeNameNe: store.nameNe,
+          orders: [],
+        };
       }
     }),
   );
@@ -106,8 +111,7 @@ export function AdminOrdersBoard() {
   const stores = [...new Map(active.map((o) => [o.storeId, o])).values()];
   const visible = active.filter(
     (order) =>
-      (storeFilter === '' || order.storeId === storeFilter) &&
-      (!staleOnly || isStale(order, now)),
+      (storeFilter === '' || order.storeId === storeFilter) && (!staleOnly || isStale(order, now)),
   );
 
   return (
@@ -120,7 +124,11 @@ export function AdminOrdersBoard() {
         })}
         actions={
           <>
-            <div className="flex rounded-lg border border-line bg-white p-1" role="group" aria-label={t('console.sheet.board')}>
+            <div
+              className="flex rounded-lg border border-line bg-white p-1"
+              role="group"
+              aria-label={t('console.sheet.board')}
+            >
               {(['board', 'table'] as const).map((candidate) => (
                 <button
                   key={candidate}
@@ -171,7 +179,9 @@ export function AdminOrdersBoard() {
       />
       <ErrorState error={error} onRetry={() => void load()} />
       {orders === null ? (
-        error === null ? <LoadingState message={t('console.orders.loading')} /> : null
+        error === null ? (
+          <LoadingState message={t('console.orders.loading')} />
+        ) : null
       ) : view === 'table' ? (
         <div className="console-card overflow-x-auto">
           <table className="min-w-[760px]">
@@ -181,8 +191,12 @@ export function AdminOrdersBoard() {
                 <th scope="col">{t('console.sheet.colCustomerZone')}</th>
                 <th scope="col">{t('console.sheet.colStore')}</th>
                 <th scope="col">{t('console.sheet.colStatus')}</th>
-                <th scope="col" className="text-right">{t('console.sheet.colAmount')}</th>
-                <th scope="col" className="text-right">{t('console.sheet.colAction')}</th>
+                <th scope="col" className="text-right">
+                  {t('console.sheet.colAmount')}
+                </th>
+                <th scope="col" className="text-right">
+                  {t('console.sheet.colAction')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -222,7 +236,9 @@ export function AdminOrdersBoard() {
           ) : null}
         </div>
       ) : (
-        <div className={`grid items-start gap-4 ${selected ? 'xl:grid-cols-[minmax(0,1fr)_400px]' : ''}`}>
+        <div
+          className={`grid items-start gap-4 ${selected ? 'xl:grid-cols-[minmax(0,1fr)_400px]' : ''}`}
+        >
           <div className="grid items-start gap-4 md:grid-cols-3">
             {COLUMNS.map((column) => {
               const columnOrders = visible.filter((order) => boardColumn(order.status) === column);
@@ -426,7 +442,10 @@ function OrderDrawer({
         </div>
         <ErrorState error={error} />
         {saved ? (
-          <p role="status" className="rounded-lg bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900">
+          <p
+            role="status"
+            className="rounded-lg bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
+          >
             {t('console.sheet.assigned')}
           </p>
         ) : null}
@@ -436,7 +455,10 @@ function OrderDrawer({
               <h3 className="text-sm font-semibold">{t('console.sheet.items')}</h3>
               <ul className="mt-2 divide-y divide-line/70">
                 {detail.items.map((item) => (
-                  <li key={item.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                  <li
+                    key={item.id}
+                    className="flex items-baseline justify-between gap-3 py-2 text-sm"
+                  >
                     <span>
                       {pickLocalized(locale, item.productNameEn, item.productNameNe)}{' '}
                       <span className="text-ink-muted">×{fmt.digits(item.quantity)}</span>
@@ -447,7 +469,8 @@ function OrderDrawer({
               </ul>
               <p className="flex items-baseline justify-between border-t border-line pt-3 font-bold">
                 <span>
-                  {t('console.sheet.totalCod')} ({t(`console.orders.paymentMethod.${detail.paymentMethod}`)})
+                  {t('console.sheet.totalCod')} (
+                  {t(`console.orders.paymentMethod.${detail.paymentMethod}`)})
                 </span>
                 <span>{fmt.moneySheet(detail.total)}</span>
               </p>
@@ -488,7 +511,11 @@ function OrderDrawer({
             {riders.length === 0 ? (
               <p className="mt-2 text-sm text-ink-muted">{t('console.sheet.noOnlineRiders')}</p>
             ) : (
-              <div className="mt-3 space-y-2" role="radiogroup" aria-label={t('console.sheet.assignRider')}>
+              <div
+                className="mt-3 space-y-2"
+                role="radiogroup"
+                aria-label={t('console.sheet.assignRider')}
+              >
                 {riders.slice(0, 4).map((rider) => (
                   <label
                     key={rider.riderId}

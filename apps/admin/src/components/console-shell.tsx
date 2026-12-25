@@ -35,9 +35,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 /** Minimal stroke icons (SVG, never emoji) keyed by section id. */
 const NAV_ICON_PATHS: Record<string, string> = {
   dashboard: 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5',
-  orders: 'M3 4h2l2.4 12.2a1.5 1.5 0 001.5 1.1h8.9a1.5 1.5 0 001.5-1.2L21 8H6M9 21a1 1 0 100-2 1 1 0 000 2zM18 21a1 1 0 100-2 1 1 0 000 2z',
+  orders:
+    'M3 4h2l2.4 12.2a1.5 1.5 0 001.5 1.1h8.9a1.5 1.5 0 001.5-1.2L21 8H6M9 21a1 1 0 100-2 1 1 0 000 2zM18 21a1 1 0 100-2 1 1 0 000 2z',
   queues: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16M10 13v3h4v-3',
-  stores: 'M4 10l1.5-5h13L20 10M4 10v10h16V10M9 20v-6h6v6M4 10a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0',
+  stores:
+    'M4 10l1.5-5h13L20 10M4 10v10h16V10M9 20v-6h6v6M4 10a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0',
   offers: 'M4 4h7l9 9-7 7-9-9zM8 8h.01',
   'flash-deals': 'M13 2L4 14h6l-1 8 9-12h-6z',
   kyc: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.8 2.5 2.8 5.2',
@@ -46,7 +48,8 @@ const NAV_ICON_PATHS: Record<string, string> = {
   users: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 21c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6',
   refunds: 'M4 5v5h5M4.5 10a8 8 0 111.6 6.3M20 19v-5h-5',
   payouts: 'M3 7h18v11H3zM3 10.5h18M7 15h4',
-  settlements: 'M12 3v18M16.5 6.2c-.7-1-2.4-1.6-4.5-1.6-2.8 0-4.7 1.3-4.7 3.3 0 4.4 9.6 2.3 9.6 6.4 0 2-2.1 3.3-4.9 3.3-2.2 0-4-.8-4.8-2',
+  settlements:
+    'M12 3v18M16.5 6.2c-.7-1-2.4-1.6-4.5-1.6-2.8 0-4.7 1.3-4.7 3.3 0 4.4 9.6 2.3 9.6 6.4 0 2-2.1 3.3-4.9 3.3-2.2 0-4-.8-4.8-2',
   categories: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   banners: 'M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4M9 9h.01',
   settings:
@@ -56,7 +59,8 @@ const NAV_ICON_PATHS: Record<string, string> = {
   catalog: 'M5 4h13v16H5zM5 4v16M9 8h5M9 12h5',
   inventory: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
   sales: 'M4 19L9 12l4 3 7-9M15 6h5v5',
-  staff: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.8 2.5 2.8 5.2',
+  staff:
+    'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.8 2.5 2.8 5.2',
   'store-settings':
     'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1',
   notifications: 'M6 16v-5a6 6 0 0112 0v5l2 3H4zM10 21a2 2 0 004 0',

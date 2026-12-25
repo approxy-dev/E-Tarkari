@@ -231,7 +231,9 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
   const overdueTotal = overdueHolding
     .reduce((sum, rider) => sum + (Number(rider.codHeld) || 0), 0)
     .toFixed(2);
-  const dueTotal = dueHolding.reduce((sum, rider) => sum + (Number(rider.codHeld) || 0), 0).toFixed(2);
+  const dueTotal = dueHolding
+    .reduce((sum, rider) => sum + (Number(rider.codHeld) || 0), 0)
+    .toFixed(2);
   const visible = holding.filter((rider) => {
     const matchesSearch =
       search.trim() === '' ||
@@ -265,7 +267,11 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
           },
           {
             label: t('console.sheet.overdue'),
-            value: <span className={summary.codOverdue > 0 ? 'text-danger-700' : undefined}>{fmt.moneySheet(overdueTotal)}</span>,
+            value: (
+              <span className={summary.codOverdue > 0 ? 'text-danger-700' : undefined}>
+                {fmt.moneySheet(overdueTotal)}
+              </span>
+            ),
             delta: t('console.dashboard.codOverdueRiders', {
               count: fmt.digits(String(summary.codOverdue)),
             }),
@@ -280,7 +286,9 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
         ]}
       />
       <section className="console-card overflow-hidden">
-        <h2 className="console-section-title px-5 pb-3 pt-5">{t('console.sheet.ridersHoldingCash')}</h2>
+        <h2 className="console-section-title px-5 pb-3 pt-5">
+          {t('console.sheet.ridersHoldingCash')}
+        </h2>
         <div className="flex flex-wrap items-center gap-2.5 border-t border-line px-5 py-3.5">
           <label className="sr-only" htmlFor="cod-search">
             {t('console.sheet.searchRiderCode')}
@@ -297,7 +305,10 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
           {(
             [
               ['all', `${t('console.sheet.all')} (${fmt.digits(String(holding.length))})`],
-              ['overdue', `${t('console.sheet.overdue')} (${fmt.digits(String(overdueHolding.length))})`],
+              [
+                'overdue',
+                `${t('console.sheet.overdue')} (${fmt.digits(String(overdueHolding.length))})`,
+              ],
               ['due', `${t('console.sheet.dueToday')} (${fmt.digits(String(dueHolding.length))})`],
               ['track', `${t('console.sheet.onTrack')} (${fmt.digits(String(dueHolding.length))})`],
             ] as const
@@ -327,10 +338,14 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
                 <th scope="col">{t('console.riderAdmin.col.rider')}</th>
                 <th scope="col">{t('console.sheet.colCode')}</th>
                 <th scope="col">{t('console.sheet.colZone')}</th>
-                <th scope="col" className="text-right">{t('console.sheet.colHeld')}</th>
+                <th scope="col" className="text-right">
+                  {t('console.sheet.colHeld')}
+                </th>
                 <th scope="col">{t('console.sheet.colDue')}</th>
                 <th scope="col">{t('console.sheet.colStatus')}</th>
-                <th scope="col" className="text-right">{t('console.sheet.colAction')}</th>
+                <th scope="col" className="text-right">
+                  {t('console.sheet.colAction')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -354,7 +369,11 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
                         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#e6e9e1]">
                           <span
                             className={`block h-full rounded-full ${
-                              rider.codOverdue ? 'bg-[#dc2626]' : pct > 60 ? 'bg-[#f59e0b]' : 'bg-brand-600'
+                              rider.codOverdue
+                                ? 'bg-[#dc2626]'
+                                : pct > 60
+                                  ? 'bg-[#f59e0b]'
+                                  : 'bg-brand-600'
                             }`}
                             style={{ width: `${pct}%` }}
                           />
@@ -367,7 +386,9 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
                     </td>
                     <td>
                       <SheetPill tone={rider.codOverdue ? 'danger' : 'warn'}>
-                        {rider.codOverdue ? t('console.sheet.overdue') : t('console.sheet.dueToday')}
+                        {rider.codOverdue
+                          ? t('console.sheet.overdue')
+                          : t('console.sheet.dueToday')}
                       </SheetPill>
                     </td>
                     <td className="text-right">
@@ -599,204 +620,216 @@ export function AdminPayouts() {
         </p>
       ) : tab === 'deposits' ? (
         <p className="console-card p-5 text-sm">
-          <Link href="/rider-admin?tab=cod" className="font-semibold text-brand-800 hover:underline">
+          <Link
+            href="/rider-admin?tab=cod"
+            className="font-semibold text-brand-800 hover:underline"
+          >
             {t('console.sheet.tabDepositHistory')} →
           </Link>
         </p>
       ) : (
         <>
-      <div className="flex flex-wrap items-center gap-4">
-        <FilterSelect
-          id="payout-status-filter"
-          label={t('console.admin.payouts.statusFilter')}
-          value={statusFilter}
-          options={[
-            { value: '', label: t('console.admin.common.filterAll') },
-            ...PAYOUT_STATUSES.map((status) => ({
-              value: status,
-              label: t(`console.admin.payouts.status.${status}`),
-            })),
-          ]}
-          onChange={(value) => setStatusFilter(value as '' | PayoutStatus)}
-        />
-        <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
-      </div>
-      <ErrorState error={loadError} onRetry={() => void reload()} />
-      {payouts === null && loadError === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.admin.common.loading')}
-        </p>
-      ) : null}
-      {payouts !== null && payouts.length === 0 ? (
-        <p className="console-card p-5 text-sm text-ink-muted">
-          {t('console.admin.payouts.empty')}
-        </p>
-      ) : null}
-      <ul className="space-y-3">
-        {(payouts ?? []).map((payout) => {
-          const isDetail = detail !== null && detail.id === payout.id;
-          return (
-            <li key={payout.id} className="console-card p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold">
-                    {fmt.money(payout.amount)}
-                    {' · '}
-                    {t(`console.admin.payouts.type.${payout.type}`)}
-                  </p>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {t('console.admin.payouts.rider')}
-                    {': '}
-                    {riderName(payout.riderId)}
-                    {' · '}
-                    {t('console.admin.payouts.earningsCount', {
-                      count: fmt.digits(String(payout.earningsCount)),
-                    })}
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t('console.admin.payouts.requestedAt', {
-                      time: fmt.timestamp(payout.requestedAt),
-                    })}
-                  </p>
-                </div>
-                <StatusBadge
-                  tone={
-                    payout.status === 'paid'
-                      ? 'ok'
-                      : payout.status === 'rejected' || payout.status === 'cancelled'
-                        ? 'danger'
-                        : 'warn'
-                  }
-                >
-                  {t(`console.admin.payouts.status.${payout.status}`)}
-                </StatusBadge>
-              </div>
-              <div className="mt-3">
-                <DetailRows
-                  rows={[
-                    {
-                      label: t('console.admin.common.status'),
-                      value:
-                        payout.method !== null
-                          ? t(`console.admin.payouts.method.${payout.method}`)
-                          : t('common.none'),
-                    },
-                    {
-                      label: t('console.admin.payouts.accountMasked'),
-                      value:
-                        payout.accountRefMasked ??
-                        (payout.method === 'cash'
-                          ? t('console.admin.payouts.accountCash')
-                          : t('common.none')),
-                    },
-                    ...(payout.reference !== null
-                      ? [{ label: t('console.admin.common.reference'), value: payout.reference }]
-                      : []),
-                    ...(payout.note !== null
-                      ? [{ label: t('console.admin.payouts.note'), value: payout.note }]
-                      : []),
-                  ]}
-                />
-                <p className="mt-1 text-xs text-ink-muted">
-                  {t('console.admin.common.maskedNote')}
-                </p>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <ActionButton
-                  label={t(
-                    isDetail ? 'console.admin.common.hideDetails' : 'console.admin.common.details',
-                  )}
-                  onClick={() => {
-                    if (isDetail) setDetail(null);
-                    else void openDetail(payout.id);
-                  }}
-                />
-                {!isRemittance(payout) && payoutDecidable(payout.status) ? (
-                  <>
-                    <ActionButton
-                      label={t('console.admin.payouts.process')}
-                      onClick={() => setDecision({ kind: 'process', payout })}
+          <div className="flex flex-wrap items-center gap-4">
+            <FilterSelect
+              id="payout-status-filter"
+              label={t('console.admin.payouts.statusFilter')}
+              value={statusFilter}
+              options={[
+                { value: '', label: t('console.admin.common.filterAll') },
+                ...PAYOUT_STATUSES.map((status) => ({
+                  value: status,
+                  label: t(`console.admin.payouts.status.${status}`),
+                })),
+              ]}
+              onChange={(value) => setStatusFilter(value as '' | PayoutStatus)}
+            />
+            <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
+          </div>
+          <ErrorState error={loadError} onRetry={() => void reload()} />
+          {payouts === null && loadError === null ? (
+            <p role="status" className="text-sm text-ink-muted">
+              {t('console.admin.common.loading')}
+            </p>
+          ) : null}
+          {payouts !== null && payouts.length === 0 ? (
+            <p className="console-card p-5 text-sm text-ink-muted">
+              {t('console.admin.payouts.empty')}
+            </p>
+          ) : null}
+          <ul className="space-y-3">
+            {(payouts ?? []).map((payout) => {
+              const isDetail = detail !== null && detail.id === payout.id;
+              return (
+                <li key={payout.id} className="console-card p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-bold">
+                        {fmt.money(payout.amount)}
+                        {' · '}
+                        {t(`console.admin.payouts.type.${payout.type}`)}
+                      </p>
+                      <p className="mt-1 text-sm text-ink-muted">
+                        {t('console.admin.payouts.rider')}
+                        {': '}
+                        {riderName(payout.riderId)}
+                        {' · '}
+                        {t('console.admin.payouts.earningsCount', {
+                          count: fmt.digits(String(payout.earningsCount)),
+                        })}
+                      </p>
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {t('console.admin.payouts.requestedAt', {
+                          time: fmt.timestamp(payout.requestedAt),
+                        })}
+                      </p>
+                    </div>
+                    <StatusBadge
+                      tone={
+                        payout.status === 'paid'
+                          ? 'ok'
+                          : payout.status === 'rejected' || payout.status === 'cancelled'
+                            ? 'danger'
+                            : 'warn'
+                      }
+                    >
+                      {t(`console.admin.payouts.status.${payout.status}`)}
+                    </StatusBadge>
+                  </div>
+                  <div className="mt-3">
+                    <DetailRows
+                      rows={[
+                        {
+                          label: t('console.admin.common.status'),
+                          value:
+                            payout.method !== null
+                              ? t(`console.admin.payouts.method.${payout.method}`)
+                              : t('common.none'),
+                        },
+                        {
+                          label: t('console.admin.payouts.accountMasked'),
+                          value:
+                            payout.accountRefMasked ??
+                            (payout.method === 'cash'
+                              ? t('console.admin.payouts.accountCash')
+                              : t('common.none')),
+                        },
+                        ...(payout.reference !== null
+                          ? [
+                              {
+                                label: t('console.admin.common.reference'),
+                                value: payout.reference,
+                              },
+                            ]
+                          : []),
+                        ...(payout.note !== null
+                          ? [{ label: t('console.admin.payouts.note'), value: payout.note }]
+                          : []),
+                      ]}
                     />
-                    <ActionButton
-                      danger
-                      label={t('console.admin.payouts.reject')}
-                      onClick={() => setDecision({ kind: 'reject', payout })}
-                    />
-                  </>
-                ) : null}
-              </div>
-              {decision !== null && decision.payout.id === payout.id ? (
-                <DecisionConfirm
-                  title={t(
-                    decision.kind === 'process'
-                      ? 'console.admin.payouts.confirmProcessTitle'
-                      : 'console.admin.payouts.confirmRejectTitle',
-                    { amount: fmt.money(payout.amount) },
-                  )}
-                  help={t(
-                    decision.kind === 'process'
-                      ? 'console.admin.payouts.confirmProcessHelp'
-                      : 'console.admin.payouts.confirmRejectHelp',
-                  )}
-                  confirmLabel={t(
-                    decision.kind === 'process'
-                      ? 'console.admin.payouts.process'
-                      : 'console.admin.payouts.reject',
-                  )}
-                  danger={decision.kind === 'reject'}
-                  reason={decision.kind === 'reject' ? 'required' : 'none'}
-                  reference={decision.kind === 'process' ? 'optional' : undefined}
-                  onConfirm={decide}
-                  onCancel={() => setDecision(null)}
-                />
-              ) : null}
-              {detailErrorFor === payout.id && !isDetail ? (
-                <div className="mt-4">
-                  <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
-                </div>
-              ) : null}
-              {isDetail && detail !== null ? (
-                <div className="mt-4 space-y-2 border-t border-line pt-4">
-                  <h3 className="font-bold">{t('console.admin.payouts.earningsTitle')}</h3>
-                  <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
-                  {detail.earnings.length === 0 ? (
-                    <p className="text-sm text-ink-muted">
-                      {t('console.admin.payouts.earningsEmpty')}
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {t('console.admin.common.maskedNote')}
                     </p>
-                  ) : (
-                    <ul className="space-y-1 text-sm">
-                      {detail.earnings.map((earning) => (
-                        <li key={earning.id} className="flex flex-wrap gap-x-3">
-                          <span>
-                            {t('console.admin.payouts.earningOrder', {
-                              number: fmt.digits(earning.orderNumber),
-                            })}
-                          </span>
-                          <span className="font-semibold">{fmt.money(earning.totalAmount)}</span>
-                          <span className="text-ink-muted">
-                            {t(`console.admin.payouts.earningStatus.${earning.status}`)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      <LoadMoreButton
-        nextCursor={nextCursor}
-        loading={loadingMore}
-        onLoadMore={() => {
-          if (nextCursor === null) return;
-          setLoadingMore(true);
-          void load(nextCursor)
-            .catch((caught: unknown) => setLoadError(renderApiError(caught, locale)))
-            .finally(() => setLoadingMore(false));
-        }}
-      />
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <ActionButton
+                      label={t(
+                        isDetail
+                          ? 'console.admin.common.hideDetails'
+                          : 'console.admin.common.details',
+                      )}
+                      onClick={() => {
+                        if (isDetail) setDetail(null);
+                        else void openDetail(payout.id);
+                      }}
+                    />
+                    {!isRemittance(payout) && payoutDecidable(payout.status) ? (
+                      <>
+                        <ActionButton
+                          label={t('console.admin.payouts.process')}
+                          onClick={() => setDecision({ kind: 'process', payout })}
+                        />
+                        <ActionButton
+                          danger
+                          label={t('console.admin.payouts.reject')}
+                          onClick={() => setDecision({ kind: 'reject', payout })}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                  {decision !== null && decision.payout.id === payout.id ? (
+                    <DecisionConfirm
+                      title={t(
+                        decision.kind === 'process'
+                          ? 'console.admin.payouts.confirmProcessTitle'
+                          : 'console.admin.payouts.confirmRejectTitle',
+                        { amount: fmt.money(payout.amount) },
+                      )}
+                      help={t(
+                        decision.kind === 'process'
+                          ? 'console.admin.payouts.confirmProcessHelp'
+                          : 'console.admin.payouts.confirmRejectHelp',
+                      )}
+                      confirmLabel={t(
+                        decision.kind === 'process'
+                          ? 'console.admin.payouts.process'
+                          : 'console.admin.payouts.reject',
+                      )}
+                      danger={decision.kind === 'reject'}
+                      reason={decision.kind === 'reject' ? 'required' : 'none'}
+                      reference={decision.kind === 'process' ? 'optional' : undefined}
+                      onConfirm={decide}
+                      onCancel={() => setDecision(null)}
+                    />
+                  ) : null}
+                  {detailErrorFor === payout.id && !isDetail ? (
+                    <div className="mt-4">
+                      <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
+                    </div>
+                  ) : null}
+                  {isDetail && detail !== null ? (
+                    <div className="mt-4 space-y-2 border-t border-line pt-4">
+                      <h3 className="font-bold">{t('console.admin.payouts.earningsTitle')}</h3>
+                      <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
+                      {detail.earnings.length === 0 ? (
+                        <p className="text-sm text-ink-muted">
+                          {t('console.admin.payouts.earningsEmpty')}
+                        </p>
+                      ) : (
+                        <ul className="space-y-1 text-sm">
+                          {detail.earnings.map((earning) => (
+                            <li key={earning.id} className="flex flex-wrap gap-x-3">
+                              <span>
+                                {t('console.admin.payouts.earningOrder', {
+                                  number: fmt.digits(earning.orderNumber),
+                                })}
+                              </span>
+                              <span className="font-semibold">
+                                {fmt.money(earning.totalAmount)}
+                              </span>
+                              <span className="text-ink-muted">
+                                {t(`console.admin.payouts.earningStatus.${earning.status}`)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          <LoadMoreButton
+            nextCursor={nextCursor}
+            loading={loadingMore}
+            onLoadMore={() => {
+              if (nextCursor === null) return;
+              setLoadingMore(true);
+              void load(nextCursor)
+                .catch((caught: unknown) => setLoadError(renderApiError(caught, locale)))
+                .finally(() => setLoadingMore(false));
+            }}
+          />
         </>
       )}
     </div>

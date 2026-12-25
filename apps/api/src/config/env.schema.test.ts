@@ -244,9 +244,9 @@ describe('validateEnv failures', () => {
   });
 
   it('refuses an https REST URL as REDIS_URL, which would 429 every login', () => {
-    expect(() =>
-      validateEnv({ ...prodBase, REDIS_URL: 'https://example.upstash.io' }),
-    ).toThrow(/REDIS_URL.*rediss:\/\//);
+    expect(() => validateEnv({ ...prodBase, REDIS_URL: 'https://example.upstash.io' })).toThrow(
+      /REDIS_URL.*rediss:\/\//,
+    );
     expect(
       validateEnv({ ...prodBase, REDIS_URL: 'rediss://default:secret@example.upstash.io:6379' })
         .REDIS_URL,

@@ -133,7 +133,11 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
         </View>
       </View>
       {earnings.state.status === 'ready' ? (
-        <WeeklyBars earnings={earnings.state.data.items} today={today} ratingLine={`${Number(profile.ratingAvg).toFixed(1)} · ${t('mobile.riderTrips', { count: profile.totalDeliveries })}`} />
+        <WeeklyBars
+          earnings={earnings.state.data.items}
+          today={today}
+          ratingLine={`${Number(profile.ratingAvg).toFixed(1)} · ${t('mobile.riderTrips', { count: profile.totalDeliveries })}`}
+        />
       ) : null}
     </View>
   );

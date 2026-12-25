@@ -66,7 +66,10 @@ export function BrandHeader({ centered = false }: { centered?: boolean } = {}) {
     <View style={[styles.brand, centered && styles.brandCentered]}>
       <BrandLogo size={centered ? 118 : 64} />
       <View style={[styles.brandText, centered && styles.brandTextCentered]}>
-        <Text style={[styles.brandName, centered && styles.brandTaglineCentered]} accessibilityRole="header">
+        <Text
+          style={[styles.brandName, centered && styles.brandTaglineCentered]}
+          accessibilityRole="header"
+        >
           {t(APP_NAME_KEY)}
         </Text>
         <Text style={[styles.brandTagline, centered && styles.brandTaglineCentered]}>

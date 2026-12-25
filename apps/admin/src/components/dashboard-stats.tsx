@@ -38,9 +38,7 @@ interface DayPoint {
 function dayLabel(locale: string, day: string, style: 'short' | 'axis'): string {
   return new Intl.DateTimeFormat(locale === 'ne' ? 'ne-NP' : 'en-NP', {
     timeZone: 'UTC',
-    ...(style === 'axis'
-      ? { day: 'numeric', month: 'short' }
-      : { weekday: 'short' }),
+    ...(style === 'axis' ? { day: 'numeric', month: 'short' } : { weekday: 'short' }),
   }).format(new Date(`${day}T00:00:00.000Z`));
 }
 
@@ -84,9 +82,16 @@ function WeekChart({
             style={{ top: `${(line / 4) * 82}%` }}
           />
         ))}
-        <div className="relative flex h-52 items-end gap-2 sm:gap-4" role="img" aria-label={barTitle(week[week.length - 1] ?? week[0]!)}>
+        <div
+          className="relative flex h-52 items-end gap-2 sm:gap-4"
+          role="img"
+          aria-label={barTitle(week[week.length - 1] ?? week[0]!)}
+        >
           {week.map((point, index) => (
-            <div key={point.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
+            <div
+              key={point.day}
+              className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+            >
               <span className="max-w-full truncate text-xs font-semibold text-ink">
                 {valueLabel(point)}
               </span>
@@ -143,7 +148,9 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
         api.operations.listRiderAdminRiders({ query: { limit: 1 } }),
         api.operations.getAdminQueues(),
         fetchAdminBoardOrders(),
-        ...days.map((day) => api.operations.getAdminOverviewReport({ query: { from: day, to: day } })),
+        ...days.map((day) =>
+          api.operations.getAdminOverviewReport({ query: { from: day, to: day } }),
+        ),
       ]);
       const week = days.map((day, index) => ({
         day,
@@ -188,7 +195,11 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
   const ordersDelta = pctDelta(ops.today.ordersPlaced, data.yesterday.orders);
   const gmvDelta = pctDelta(Number(ops.today.gmv) || 0, Number(data.yesterday.gmv) || 0);
   const hour = Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kathmandu', hour: '2-digit', hour12: false }).format(now),
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kathmandu',
+      hour: '2-digit',
+      hour12: false,
+    }).format(now),
   );
   const greeting = t(
     hour < 12
@@ -244,7 +255,9 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
     {
       key: 'cod',
       title: t('console.sheet.codVariance'),
-      sub: t('console.dashboard.codOverdueRiders', { count: fmt.digits(String(riders.codOverdue)) }),
+      sub: t('console.dashboard.codOverdueRiders', {
+        count: fmt.digits(String(riders.codOverdue)),
+      }),
       action: t('console.sheet.resolve'),
       href: '/payouts',
       show: riders.codOverdue > 0,
@@ -350,7 +363,11 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
         <section className="console-card p-5">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="console-section-title">{t('console.sheet.orders7d')}</h2>
-            <div className="flex rounded-lg bg-[#eceee8] p-1" role="group" aria-label={t('console.sheet.orders7d')}>
+            <div
+              className="flex rounded-lg bg-[#eceee8] p-1"
+              role="group"
+              aria-label={t('console.sheet.orders7d')}
+            >
               {(['volume', 'gmv'] as const).map((candidate) => (
                 <button
                   key={candidate}
@@ -358,7 +375,9 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                   aria-pressed={mode === candidate}
                   onClick={() => setMode(candidate)}
                   className={`min-h-8 rounded-md px-3.5 py-1 text-sm font-semibold transition ${
-                    mode === candidate ? 'bg-white text-ink shadow-card' : 'text-ink-muted hover:text-ink'
+                    mode === candidate
+                      ? 'bg-white text-ink shadow-card'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   {t(candidate === 'volume' ? 'console.sheet.volume' : 'console.sheet.gmv')}
@@ -382,7 +401,10 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
           />
         </section>
 
-        <section className="console-card overflow-hidden" aria-label={t('console.sheet.needsAttention')}>
+        <section
+          className="console-card overflow-hidden"
+          aria-label={t('console.sheet.needsAttention')}
+        >
           <div className="flex items-baseline justify-between gap-3 px-5 pb-3 pt-5">
             <h2 className="console-section-title">
               {t('console.sheet.needsAttention')}{' '}
@@ -390,18 +412,33 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                 {t('console.sheet.openCount', { count: fmt.digits(String(exceptionTotal)) })}
               </span>
             </h2>
-            <Link href="/queues" className="shrink-0 text-sm font-semibold text-brand-800 hover:underline">
+            <Link
+              href="/queues"
+              className="shrink-0 text-sm font-semibold text-brand-800 hover:underline"
+            >
               {t('console.sheet.allQueues')} →
             </Link>
           </div>
           {attention.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-ink-muted">{t('console.dashboard.allClearAction')}</p>
+            <p className="px-5 pb-5 text-sm text-ink-muted">
+              {t('console.dashboard.allClearAction')}
+            </p>
           ) : (
             <ul className="divide-y divide-line border-t border-line">
               {attention.map((row) => (
                 <li key={row.key} className="flex items-center gap-3 px-5 py-3.5">
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-brand-900">
-                    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-brand-900"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-5 w-5"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    >
                       <circle cx="12" cy="12" r="9" />
                       <path d="M12 7v5l3 2" />
                     </svg>
@@ -432,7 +469,11 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
             {t('console.sheet.openBoard')} →
           </Link>
         </div>
-        <div className="sheet-tabs mt-3 px-5" role="tablist" aria-label={t('console.sheet.liveOrders')}>
+        <div
+          className="sheet-tabs mt-3 px-5"
+          role="tablist"
+          aria-label={t('console.sheet.liveOrders')}
+        >
           {(
             [
               ['all', t('console.sheet.all')],
@@ -463,8 +504,12 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                 <th scope="col">{t('console.sheet.colStore')}</th>
                 <th scope="col">{t('console.sheet.colRider')}</th>
                 <th scope="col">{t('console.sheet.colStatus')}</th>
-                <th scope="col" className="text-right">{t('console.sheet.colAmount')}</th>
-                <th scope="col" className="text-right">{t('console.sheet.colAction')}</th>
+                <th scope="col" className="text-right">
+                  {t('console.sheet.colAmount')}
+                </th>
+                <th scope="col" className="text-right">
+                  {t('console.sheet.colAction')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -476,9 +521,7 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                     <td>{order.recipientName}</td>
                     <td>{pickLocalized(locale, order.storeNameEn, order.storeNameNe)}</td>
                     <td className="text-ink-muted">
-                      {order.status === 'ready_for_pickup'
-                        ? t('console.sheet.unassigned')
-                        : '—'}
+                      {order.status === 'ready_for_pickup' ? t('console.sheet.unassigned') : '—'}
                     </td>
                     <td>
                       <SheetPill tone={statusPillTone(order.status, orderStale)}>
@@ -706,7 +749,9 @@ export function StoreQueueStats({
                   <th scope="col">{t('console.sheet.colOrder')}</th>
                   <th scope="col">{t('console.sheet.colItems')}</th>
                   <th scope="col">{t('console.sheet.colTotalRs')}</th>
-                  <th scope="col" className="text-right">{t('console.sheet.colAction')}</th>
+                  <th scope="col" className="text-right">
+                    {t('console.sheet.colAction')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -768,15 +813,23 @@ export function StoreQueueStats({
               </tbody>
             </table>
             {pending.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-ink-muted">{t('console.sheet.noPendingOrders')}</p>
+              <p className="px-5 py-6 text-sm text-ink-muted">
+                {t('console.sheet.noPendingOrders')}
+              </p>
             ) : null}
           </div>
         </section>
 
-        <section className="console-card overflow-hidden" aria-label={t('console.sheet.inventoryAlerts')}>
+        <section
+          className="console-card overflow-hidden"
+          aria-label={t('console.sheet.inventoryAlerts')}
+        >
           <div className="flex items-baseline justify-between gap-3 px-5 pb-3 pt-5">
             <h2 className="console-section-title">{t('console.sheet.inventoryAlerts')}</h2>
-            <Link href="/inventory" className="text-sm font-semibold text-brand-800 hover:underline">
+            <Link
+              href="/inventory"
+              className="text-sm font-semibold text-brand-800 hover:underline"
+            >
               {t('console.sheet.inventory')} →
             </Link>
           </div>

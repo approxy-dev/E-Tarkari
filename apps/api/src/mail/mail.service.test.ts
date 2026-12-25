@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../config/config.module.js';
-import { MAIL_SEND_TIMEOUT_MS, MailService, maskEmail, parseFrom, renderOtpEmail } from './mail.service.js';
+import {
+  MAIL_SEND_TIMEOUT_MS,
+  MailService,
+  maskEmail,
+  parseFrom,
+  renderOtpEmail,
+} from './mail.service.js';
 
 function config(overrides: Record<string, unknown> = {}): AppConfig {
   return {
@@ -88,7 +94,12 @@ describe('MailService', () => {
     );
     httpFail.setFetchForTest((async () => ({ ok: false, status: 401 }) as Response) as never);
     await expect(
-      httpFail.sendOtp({ email: 'u@example.com', code: '123456', purpose: 'login', language: 'en' }),
+      httpFail.sendOtp({
+        email: 'u@example.com',
+        code: '123456',
+        purpose: 'login',
+        language: 'en',
+      }),
     ).resolves.toEqual({ sent: false, reason: 'provider' });
 
     const timedOut = new MailService(
@@ -98,7 +109,12 @@ describe('MailService', () => {
       throw new DOMException('timed out', 'TimeoutError');
     }) as never);
     await expect(
-      timedOut.sendOtp({ email: 'u@example.com', code: '123456', purpose: 'login', language: 'en' }),
+      timedOut.sendOtp({
+        email: 'u@example.com',
+        code: '123456',
+        purpose: 'login',
+        language: 'en',
+      }),
     ).resolves.toEqual({ sent: false, reason: 'provider' });
   });
 

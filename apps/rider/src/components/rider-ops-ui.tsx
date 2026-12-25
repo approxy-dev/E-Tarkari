@@ -337,12 +337,12 @@ function OfferCard({ offer, nowMs }: { offer: RiderAssignmentOffer; nowMs: numbe
         <View style={styles.buttonCell}>
           <BigButton
             label={
-                accepting
-                  ? t('mobile.riderOfferAccepting')
-                  : t('mobile.riderAcceptTotal', {
-                      amount: formatCardMoney(offer.riderFeeEstimate, locale),
-                    })
-              }
+              accepting
+                ? t('mobile.riderOfferAccepting')
+                : t('mobile.riderAcceptTotal', {
+                    amount: formatCardMoney(offer.riderFeeEstimate, locale),
+                  })
+            }
             tone="accent"
             busy={accepting}
             disabled={busyAction !== null}

@@ -35,9 +35,7 @@ export function SheetStats({ stats }: { stats: SheetStat[] }) {
             <p className="sheet-stat-label">{stat.label}</p>
             <p className="sheet-stat-value">{stat.value}</p>
             {stat.delta ? (
-              <p
-                className={`mt-0.5 text-sm font-medium ${DELTA_TONES[stat.deltaTone ?? 'ok']}`}
-              >
+              <p className={`mt-0.5 text-sm font-medium ${DELTA_TONES[stat.deltaTone ?? 'ok']}`}>
                 {stat.delta}
               </p>
             ) : null}
@@ -45,7 +43,11 @@ export function SheetStats({ stats }: { stats: SheetStat[] }) {
           </>
         );
         return stat.href ? (
-          <a key={stat.label} href={stat.href} className="sheet-stat block transition hover:bg-surface-muted/60">
+          <a
+            key={stat.label}
+            href={stat.href}
+            className="sheet-stat block transition hover:bg-surface-muted/60"
+          >
             {body}
           </a>
         ) : (
