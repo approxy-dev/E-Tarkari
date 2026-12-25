@@ -312,10 +312,7 @@ export default function CartScreen() {
                   />
                   <MoneyRow
                     label={t('web.cart.itemsCount', {
-                      count: formatCount(
-                        cart.items.reduce((units, line) => units + Number(line.quantity), 0),
-                        locale,
-                      ),
+                      count: formatCount(cart.itemCount, locale),
                     })}
                     value={formatCardMoney(cart.subtotal, locale)}
                   />
