@@ -390,6 +390,18 @@ only, T11.10).
 - [ ] Nightly dump cron + off-provider bucket + retention
       lifecycle (14 daily + 4 weekly); encryption-key backup
       stored separately from dumps.
+      Implemented 2026-12-25 for the Render+Neon pilot as
+      `.github/workflows/backup.yml` (02:30 Asia/Kathmandu,
+      `pg_dump -Fc` of Neon into the private R2 bucket under
+      `backups/daily/`, Sunday copies to `backups/weekly/`, prune
+      14/28 days, sha256 sidecar, `pg_restore --list` sanity check).
+      Owner step remaining: add the five repository secrets named
+      in the workflow header (`NEON_BACKUP_DATABASE_URL`,
+      `R2_ENDPOINT`, `R2_PRIVATE_BUCKET`, `R2_ACCESS_KEY_ID`,
+      `R2_SECRET_ACCESS_KEY` — a fresh bucket-scoped R2 token, never
+      the chat-exposed one), run it once via workflow_dispatch, and
+      confirm the first object lands in R2. Until then the nightly
+      run fails loudly by design.
 - [ ] Partition cron installed monthly with alerting on non-zero
       exit; first run's output recorded.
 - [ ] Quarterly restore drill scheduled; each drill's timing and

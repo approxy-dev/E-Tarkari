@@ -1,0 +1,118 @@
+name: Nightly database backup
+
+# Production pilot (Render + Neon + R2): nightly logical dump of the
+# Neon database into the PRIVATE R2 bucket, per
+# docs/runbooks/data-protection.md section 1 (14 daily + 4 weekly).
+# This is the provider-escape copy; Neon PITR remains the primary.
+#
+# Required repository secrets (Settings > Secrets and variables >
+# Actions). Names only here; values live only in GitHub/Neon/Cloudflare:
+#   NEON_BACKUP_DATABASE_URL  Neon connection string for a role that can
+#                             dump every table (owner or a dedicated
+#                             backup role; the least-privilege
+#                             app_backend role is NOT enough). Use the
+#                             direct (non-pooler) host.
+#   R2_ENDPOINT               https://<account-id>.r2.cloudflarestorage.com
+#   R2_PRIVATE_BUCKET         private bucket name (etarkari-private)
+#   R2_ACCESS_KEY_ID          R2 token scoped to that bucket only
+#   R2_SECRET_ACCESS_KEY      ditto; never reuse the chat-exposed token
+#                             (see the R2 rotation sheet in the goal files)
+# Until those secrets exist this workflow fails loudly on purpose:
+# a silent no-backup state is worse than a red run.
+
+on:
+  schedule:
+    # 20:45 UTC = 02:30 Asia/Kathmandu, matching the self-hosted cron.
+    - cron: "45 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEON_BACKUP_DATABASE_URL: ${{ secrets.NEON_BACKUP_DATABASE_URL }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # pg_dump client newer than the server is supported; 17 dumps
+      # Neon PostgreSQL 15/16/17. Bump when Neon moves past 17.
+      PG_IMAGE: postgres:17-alpine
+    steps:
+      - name: Fail fast when secrets are missing
+        run: |
+          missing=""
+          for name in NEON_BACKUP_DATABASE_URL R2_ENDPOINT \
+                      R2_PRIVATE_BUCKET AWS_ACCESS_KEY_ID \
+                      AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see workflow header)"
+            exit 1
+          fi
+
+      - name: Dump Neon database (custom format)
+        run: |
+          stamp="$(date -u +%Y%m%d-%H%M%S)"
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          echo "DUMP=etarkari-$stamp.dump" >> "$GITHUB_ENV"
+          # URL passes via environment, never argv or logs.
+          docker run --rm -e DATABASE_URL="$NEON_BACKUP_DATABASE_URL" \
+            "$PG_IMAGE" \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"' \
+            > "etarkari-$stamp.dump"
+          # A truncated dump must never be uploaded as a good one.
+          test -s "etarkari-$stamp.dump"
+          docker run --rm -i "$PG_IMAGE" pg_restore --list \
+            < "etarkari-$stamp.dump" > /dev/null
+          sha256sum "etarkari-$stamp.dump" | tee "etarkari-$stamp.dump.sha256"
+          ls -lh "etarkari-$stamp.dump"
+
+      - name: Upload to private R2 bucket
+        run: |
+          aws s3 cp "$DUMP" "s3://$R2_PRIVATE_BUCKET/backups/daily/$DUMP" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          aws s3 cp "$DUMP.sha256" \
+            "s3://$R2_PRIVATE_BUCKET/backups/daily/$DUMP.sha256" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          # Sunday (UTC) dumps also land in weekly/ for the 4-week copy.
+          if [ "$(date -u +%u)" = "7" ]; then
+            aws s3 cp "$DUMP" "s3://$R2_PRIVATE_BUCKET/backups/weekly/$DUMP" \
+              --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          fi
+          aws s3api head-object --bucket "$R2_PRIVATE_BUCKET" \
+            --key "backups/daily/$DUMP" --endpoint-url "$R2_ENDPOINT" \
+            --query ContentLength --output text
+          echo "Backup uploaded: backups/daily/$DUMP"
+
+      - name: Prune old backups (14 daily + 4 weekly)
+        run: |
+          prune() {
+            prefix="$1"; keep_days="$2"
+            cutoff="$(date -u -d "-$keep_days days" +%Y%m%d)"
+            aws s3api list-objects-v2 --bucket "$R2_PRIVATE_BUCKET" \
+              --prefix "$prefix" --endpoint-url "$R2_ENDPOINT" \
+              --query 'Contents[].Key' --output text | tr '\t' '\n' |
+            while read -r key; do
+              [ -n "$key" ] || continue
+              # Keys embed etarkari-YYYYMMDD-HHMMSS.dump[.sha256]
+              day="$(printf '%s' "$key" | sed -n 's/.*etarkari-\([0-9]\{8\}\)-.*/\1/p')"
+              if [ -n "$day" ] && [ "$day" -lt "$cutoff" ]; then
+                echo "Pruning $key"
+                aws s3 rm "s3://$R2_PRIVATE_BUCKET/$key" \
+                  --endpoint-url "$R2_ENDPOINT" --only-show-errors
+              fi
+            done
+          }
+          prune "backups/daily/" 14
+          prune "backups/weekly/" 28

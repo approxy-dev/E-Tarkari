@@ -1,0 +1,54 @@
+name: Uptime check
+
+# External probe of the live Render pilot (docs/runbooks/
+# observability.md section 5). A failed run emails the repo owner
+# via GitHub's default workflow notifications.
+#
+# Cadence is deliberately 6-hourly, not 5-minutely: Render free web
+# services spin down after ~15 idle minutes and share 750
+# instance-hours/month across all three services. Pinging all three
+# often enough to keep them awake would burn the free allowance
+# mid-month. 6-hourly catches a prolonged outage without keeping
+# anything awake; each probe tolerates the free-tier cold start.
+# When the pilot moves to always-on hosting, switch to a 1-5 minute
+# external monitor (UptimeRobot/Better Stack) per the runbook and
+# retire or tighten this workflow.
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-check
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe API, web and admin
+        run: |
+          fail=0
+          probe() {
+            name="$1"; url="$2"; expect="$3"
+            # Cold start on Render free can take ~1 minute; retry.
+            code="$(curl -s -o /tmp/body -w '%{http_code}' \
+              --max-time 90 --retry 3 --retry-delay 20 \
+              --retry-all-errors "$url" || echo 000)"
+            echo "$name $url -> $code (expect $expect)"
+            case " $expect " in
+              *" $code "*) ;;
+              *) echo "::error::$name unhealthy: $url returned $code"
+                 head -c 500 /tmp/body; echo; fail=1 ;;
+            esac
+          }
+          probe "api-health" "https://etarkari-api.onrender.com/health" "200"
+          probe "api-ready"  "https://etarkari-api.onrender.com/ready"  "200"
+          probe "web"        "https://etarkari-web.onrender.com/"       "200 307"
+          probe "admin"      "https://etarkari-admin.onrender.com/"     "200 307"
+          exit "$fail"

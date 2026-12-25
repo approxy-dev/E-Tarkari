@@ -260,6 +260,19 @@ state lives on the worker — the summary says so
       set on the worker; test alert received (seed drift in staging or
       temporarily lower `ALERT_LOW_STOCK_COUNT` to 1).
 - [ ] Uptime monitors on the four targets (§5) alerting the same channel.
+      Interim implementation 2026-12-25: `.github/workflows/uptime.yml`
+      probes the four live Render targets (`etarkari-api` `/health` +
+      `/ready`, `etarkari-web` `/`, `etarkari-admin` `/`) every
+      6 hours with cold-start-tolerant retries; a red run emails the
+      repo owner. 6-hourly is deliberate on Render free (750 shared
+      instance-hours/month; frequent pings would keep all three
+      services awake and exhaust it). Replace with a 1–5 minute
+      external monitor when hosting is always-on. Sentry DSNs
+      verified present (names only) in Render env on 2026-12-25:
+      `SENTRY_DSN` + `SENTRY_ENVIRONMENT` on etarkari-api,
+      `NEXT_PUBLIC_SENTRY_DSN` + `NEXT_PUBLIC_SENTRY_ENVIRONMENT`
+      on etarkari-web and etarkari-admin; a test event in Sentry is
+      still the owner's to confirm.
 - [ ] Log retention/forwarder decision made (§4).
 - [ ] Thresholds reviewed for pilot scale (`ALERT_LOW_STOCK_COUNT`,
       `ALERT_QUEUE_DEPTH`, cooldown).
