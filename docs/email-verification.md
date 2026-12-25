@@ -71,8 +71,14 @@ the fallback for local dev and any future host that allows it.
    rejected.
 3. **Create the API key.** Top-right menu → **SMTP & API** →
    **API Keys** tab → **Generate a new API key**, name it
-   `etarkari-api`. Copy the key (shown once). Do **not** paste it
-   in chat or git.
+   `etarkari-api`. Copy the key (shown once). It must start with
+   **`xkeysib-`**. Brevo also issues SMTP keys starting
+   `xsmtpsib-` on the SMTP tab — those only work for the SMTP
+   relay and Brevo's HTTPS API rejects them with 401 "Key not
+   found", so no OTP email leaves (verified live 2026-12-25:
+   register code never arrived for exactly this reason). If your
+   copied key starts with `xsmtpsib-`, you are on the wrong tab.
+   Do **not** paste the key in chat or git.
 4. **Paste it into Render only.** Render dashboard →
    **etarkari-api** → **Environment** → **Add Environment
    Variable**: key `BREVO_API_KEY`, value = the copied key. Check

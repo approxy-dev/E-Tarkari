@@ -136,7 +136,9 @@ services:
       # outbound SMTP ports (587/465/25), so Gmail SMTP here hangs
       # ~120s and no OTP ever leaves — do not rely on SMTP_* on
       # Render. BREVO_API_KEY comes from brevo.com (free plan,
-      # 300 emails/day) -> SMTP & API -> API Keys; EMAIL_FROM must be
+      # 300 emails/day) -> SMTP & API -> API Keys and MUST start
+      # with xkeysib- (an xsmtpsib- SMTP key gets Brevo 401 and no
+      # OTP leaves; verified live 2026-12-25). EMAIL_FROM must be
       # a sender verified in that Brevo account (Senders & IP ->
       # Senders -> Add a sender, click the verification email; a
       # single Gmail address is enough, no domain needed). Paste the
