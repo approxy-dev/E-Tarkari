@@ -1,3 +1,4 @@
+import { useRouter, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -28,6 +29,7 @@ import {
   type PublicStore,
 } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
+import { guestSnapshotFromCatalog } from '../lib/guest-cart';
 import { BADGE_MAX_FONT_SCALE, CHIP_MAX_FONT_SCALE } from '../lib/responsive';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 import { HeartIcon } from './icons';
@@ -244,7 +246,8 @@ export function FavoriteButton({
   onError?: (message: string) => void;
 }) {
   const { t, locale } = useApp();
-  const { favorites, toggleFavorite } = useCustomer();
+  const { favorites, toggleFavorite, isGuest } = useCustomer();
+  const router = useRouter();
   const favorited = favorites.ids.has(productId);
   const pending = favorites.pending.has(productId);
   const label = favorited
@@ -257,6 +260,12 @@ export function FavoriteButton({
       accessibilityState={{ selected: favorited, disabled: pending, busy: pending }}
       disabled={pending}
       onPress={() => {
+        // Favorites sync to the account; guests log in first
+        // (browsing and cart stay open without an account).
+        if (isGuest) {
+          router.push('/(auth)/login' as Href);
+          return;
+        }
         toggleFavorite(productId).catch((error: unknown) => {
           onError?.(renderApiError(error, locale).message || t('mobile.favoriteFailed'));
         });
@@ -345,6 +354,8 @@ export function ProductCard({
         storeId: product.storeId,
         variantId: variant.id,
         quantity: variant.minOrderQty,
+        productId: product.id,
+        snapshot: guestSnapshotFromCatalog(product, variant),
       });
       onNotice(
         outcome === 'queued'

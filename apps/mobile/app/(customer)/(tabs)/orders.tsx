@@ -9,6 +9,7 @@ import {
   LoadingState,
   Notice,
 } from '../../../src/components/discovery-ui';
+import { GuestPrompt } from '../../../src/components/guest-prompt';
 import { OrderCard } from '../../../src/components/orders-ui';
 import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
@@ -33,7 +34,7 @@ const PAGE_SIZE = 20;
  * ordering). Rows render in API order, never re-sorted.
  */
 export default function OrdersScreen() {
-  const { t, locale } = useApp();
+  const { t, locale, sessionStatus } = useApp();
   const router = useRouter();
   const [filter, setFilter] = useState<OrderFilter>('all');
 
@@ -46,6 +47,7 @@ export default function OrdersScreen() {
       return { items: page.items, nextCursor: page.nextCursor };
     },
     locale,
+    { enabled: sessionStatus === 'signed-in' },
   );
 
   const items: CustomerOrderSummary[] =
@@ -89,6 +91,7 @@ export default function OrdersScreen() {
     </View>
   );
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (list.state.status === 'loading') {
     return (
       <View style={styles.screen}>

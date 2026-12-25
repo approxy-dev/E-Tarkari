@@ -14,7 +14,6 @@ import { CartLines, PriceChangeBanner, localizedCount } from './cart-lines';
 import { primaryButtonClass, secondaryButtonClass } from './discovery-states';
 import { CartIcon } from './icons';
 import { useI18n } from './i18n-provider';
-import { useSession } from './session-provider';
 import { useToast } from './toast-provider';
 
 /**
@@ -27,28 +26,16 @@ import { useToast } from './toast-provider';
  * and closing returns focus to the opener (T8.08, `lib/focus-trap`),
  * body scroll locks while open. The overlay itself is not focusable —
  * it is a mouse affordance; keyboard dismissal is Esc/close.
- * Anonymous visitors never see it — the header button routes them
- * to login with `next` back to the cart page, because the API
- * cart is customer-only and there is no guest cart to show.
+ * Guests see their device-local guest cart here too; only the
+ * checkout action asks for login (with `next` back to checkout,
+ * where the guest cart has merged into the account cart).
  */
 export function CartNav() {
   const { locale, t } = useI18n();
-  const { status } = useSession();
   const { badgeCount, openDrawer } = useCart();
   const linkClass =
     'relative flex h-11 w-11 items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
 
-  if (status === 'anonymous') {
-    return (
-      <Link
-        href={loginPath(locale, localePath(locale, '/cart'))}
-        aria-label={t('web.nav.cart')}
-        className={linkClass}
-      >
-        <CartIcon className="h-[22px] w-[22px]" />
-      </Link>
-    );
-  }
   return (
     <button
       type="button"
@@ -120,7 +107,7 @@ export function CartStoreSwitcher({
 /** Clear (abandon) one store cart, with an inline confirm step. */
 export function ClearCartButton({ cart }: { cart: CartListItem }) {
   const { t } = useI18n();
-  const { applyCart, refresh } = useCart();
+  const { applyCart, refresh, isGuest, clearGuest } = useCart();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -143,6 +130,12 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
         type="button"
         disabled={busy}
         onClick={() => {
+          if (isGuest) {
+            clearGuest(cart.storeId);
+            toast.push(t('web.cart.cleared'), 'success');
+            setConfirming(false);
+            return;
+          }
           setBusy(true);
           void getApiClient()
             .operations.clearCart({ query: { storeId: cart.storeId } })
@@ -177,8 +170,17 @@ export function ClearCartButton({ cart }: { cart: CartListItem }) {
 
 export function CartDrawer() {
   const { locale, t } = useI18n();
-  const { status, carts, error, drawerOpen, closeDrawer, selectedStoreId, selectStore, refresh } =
-    useCart();
+  const {
+    status,
+    carts,
+    error,
+    drawerOpen,
+    closeDrawer,
+    selectedStoreId,
+    selectStore,
+    refresh,
+    isGuest,
+  } = useCart();
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -310,12 +312,22 @@ export function CartDrawer() {
         {selected !== null && status === 'ready' ? (
           <div className="space-y-2 border-t border-line px-5 py-4">
             <Link
-              href={`${localePath(locale, '/checkout')}?store=${selected.storeId}`}
+              href={
+                isGuest
+                  ? loginPath(
+                      locale,
+                      `${localePath(locale, '/checkout')}?store=${selected.storeId}`,
+                    )
+                  : `${localePath(locale, '/checkout')}?store=${selected.storeId}`
+              }
               onClick={closeDrawer}
               className={`${primaryButtonClass} block text-center`}
             >
-              {t('web.cart.checkout')}
+              {isGuest ? t('web.cart.loginToCheckout') : t('web.cart.checkout')}
             </Link>
+            {isGuest ? (
+              <p className="text-center text-[13px] text-ink-muted">{t('web.cart.guestNote')}</p>
+            ) : null}
             <Link
               href={localePath(locale, '/cart')}
               onClick={closeDrawer}

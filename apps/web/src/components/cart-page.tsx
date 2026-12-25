@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { getApiClient } from '../lib/api';
+import { loginPath } from '../lib/auth';
 import { nonEmptyCarts, type CartListItem } from '../lib/cart';
 import { freeDeliveryProgress } from '../lib/redesign';
 import { localizedName } from '../lib/catalog';
@@ -26,6 +27,7 @@ function FreeDeliveryBar({ cart }: { cart: CartListItem }) {
   const { locale, t } = useI18n();
   const [threshold, setThreshold] = useState<string | null>(null);
   useEffect(() => {
+    if (cart.store.slug === '') return;
     let cancelled = false;
     getApiClient()
       .operations.getStoreBySlug({ path: { slug: cart.store.slug } })
@@ -66,15 +68,17 @@ function FreeDeliveryBar({ cart }: { cart: CartListItem }) {
 }
 
 /**
- * Cart page (T8.05): every store cart the customer holds, each
- * editable in place with its own subtotal and checkout entry —
- * checkout is per store, so each cart checks out separately and
- * the others stay untouched. Refresh recovers the carts from the
- * API; nothing cart-shaped lives in browser storage.
+ * Cart page (T8.05 + guest browsing): every store cart the
+ * shopper holds, each editable in place with its own subtotal and
+ * checkout entry — checkout is per store, so each cart checks out
+ * separately and the others stay untouched. Signed-in carts
+ * recover from the API on refresh; guest carts live on the device
+ * and re-hydrate price/stock from the public catalog, with login
+ * asked only at checkout.
  */
 export function CartPage() {
   const { locale, t } = useI18n();
-  const { status, carts, error, refresh } = useCart();
+  const { status, carts, error, refresh, isGuest } = useCart();
   const { location } = useLocation();
 
   useEffect(() => {
@@ -173,7 +177,7 @@ export function CartPage() {
                     <div className="mt-3">
                       <PriceChangeBanner cart={cart} />
                     </div>
-                    {cart.store.status === 'approved' ? (
+                    {cart.store.status === 'approved' && cart.store.slug !== '' ? (
                       <Link
                         href={localePath(locale, `/stores/${cart.store.slug}`)}
                         className="mt-4 flex min-h-14 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-3 shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -261,12 +265,24 @@ export function CartPage() {
                       </li>
                     </ul>
                     <Link
-                      href={`${localePath(locale, '/checkout')}?store=${cart.storeId}`}
+                      href={
+                        isGuest
+                          ? loginPath(
+                              locale,
+                              `${localePath(locale, '/checkout')}?store=${cart.storeId}`,
+                            )
+                          : `${localePath(locale, '/checkout')}?store=${cart.storeId}`
+                      }
                       className="mt-5 flex h-[52px] w-full items-center justify-center rounded-lg bg-brand-deep px-6 text-base font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
                     >
-                      {t('web.cart.checkout')}
+                      {isGuest ? t('web.cart.loginToCheckout') : t('web.cart.checkout')}
                       {' →'}
                     </Link>
+                    {isGuest ? (
+                      <p className="mt-3 text-center text-[13px] text-ink-muted">
+                        {t('web.cart.guestNote')}
+                      </p>
+                    ) : null}
                     <p className="mt-3 text-center text-[13px] text-ink-muted">
                       {'✓ '}
                       {t('web.home.trustFresh')}

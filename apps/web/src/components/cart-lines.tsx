@@ -22,9 +22,11 @@ import { useToast } from './toast-provider';
  * Cart line editing (T8.05), shared by the drawer, the cart page
  * and (read-only) the checkout summary.
  *
- * Every edit goes to the API and syncs from its whole-cart
+ * Signed-in edits go to the API and sync from its whole-cart
  * envelope — no optimistic quantities, so the stepper can never
  * show a quantity the server refused (stock drained, cap hit).
+ * Guest lines (`guest:` ids) edit the device-local cart under the
+ * same snapshot rules.
  * Targets come from `cartLineStep`, which picks PATCH-acceptable
  * quantities even for lines whose stock drained after adding.
  * Failures toast the localised error and refetch, resyncing the
@@ -41,7 +43,7 @@ export function CartLines({
   variant?: 'list' | 'table';
 }) {
   const { locale, t } = useI18n();
-  const { applyCart, refresh } = useCart();
+  const { applyCart, refresh, isGuest, setGuestQuantity, removeGuest } = useCart();
   const toast = useToast();
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
 
@@ -62,6 +64,10 @@ export function CartLines({
 
   const setQuantity = (line: CartLine, quantity: string | null) => {
     if (quantity === null) return;
+    if (isGuest) {
+      if (!setGuestQuantity(line.id, quantity)) void refresh();
+      return;
+    }
     void mutate(line.id, () =>
       getApiClient().operations.patchCartItem({ path: { id: line.id }, body: { quantity } }),
     );
@@ -69,6 +75,11 @@ export function CartLines({
 
   const remove = (line: CartLine) => {
     const name = localizedName(line.productNameEn, line.productNameNe, locale);
+    if (isGuest) {
+      removeGuest(line.id);
+      toast.push(t('web.cart.removedItem', { name }), 'success');
+      return;
+    }
     void mutate(
       line.id,
       () => getApiClient().operations.removeCartItem({ path: { id: line.id } }),

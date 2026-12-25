@@ -314,11 +314,14 @@ describe('catalog URL contract', () => {
 });
 
 describe('favorite / cart gates', () => {
-  it('loading waits, anonymous logs in, authenticated acts', () => {
+  it('favorites gate anonymous to login; cart acts for guests', () => {
     expect(favoriteAction('loading')).toBe('wait');
     expect(favoriteAction('anonymous')).toBe('login');
     expect(favoriteAction('authenticated')).toBe('act');
-    expect(cartAction('anonymous')).toBe('login');
+    // Guest browsing: add-to-cart works without an account (the
+    // device-local guest cart); login is asked at checkout.
+    expect(cartAction('loading')).toBe('wait');
+    expect(cartAction('anonymous')).toBe('act');
     expect(cartAction('authenticated')).toBe('act');
   });
 });

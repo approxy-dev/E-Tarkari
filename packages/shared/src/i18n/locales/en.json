@@ -1020,7 +1020,11 @@
       "freeDeliveryProgress": "Add {amount} more for free delivery",
       "freeDeliveryUnlocked": "You have free delivery from this store",
       "packageOf": "Package {index} of {total}",
-      "promoHint": "Have a promo code? Apply it at checkout — offers are checked there before you pay."
+      "promoHint": "Have a promo code? Apply it at checkout — offers are checked there before you pay.",
+      "guestNote": "You are browsing as a guest. Your cart is saved on this device — log in at checkout and it comes with you.",
+      "loginToCheckout": "Log in to check out",
+      "guestMerged": "Your guest cart was added to your account cart.",
+      "guestMergeFailed": "{count} item(s) from your guest cart could not be added (stock or availability changed). They are still saved on this device."
     },
     "payments": {
       "payNow": "Pay with {method}",
@@ -4547,6 +4551,9 @@
     "riderCodBlockedPackages": "COD overdue: deposit your cash to unlock packages again.",
     "riderWelcomeBack": "Welcome back, Partner",
     "riderLoginSubtitle": "Enter your email to log in",
+    "guestTitle": "Log in to continue",
+    "guestBody": "You can browse stores and fill your cart as a guest. Log in when you are ready to check out, track orders or see your account.",
+    "browseAsGuest": "Browse as guest",
     "riderRegisterSubtitle": "Enter your email and mobile number to register",
     "riderNewPartner": "New to E-Rider?",
     "riderRegisterAsPartner": "Register as partner",

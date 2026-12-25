@@ -51,6 +51,22 @@ import {
   type CartReplayConflict,
   type CheckoutDraft,
 } from './offline';
+import { useApp } from './app-provider';
+import { renderApiError } from './errors';
+import {
+  addGuestLine,
+  clearGuestStore,
+  guestCarts,
+  guestMergePlan,
+  hydrateGuestLines,
+  parseGuestCart,
+  removeGuestLine,
+  serializeGuestCart,
+  setGuestLineQuantity,
+  GUEST_CART_STORAGE_KEY,
+  type GuestCartLine,
+  type GuestCartSnapshot,
+} from './guest-cart';
 import { getPersistentStore } from './persistent-store';
 import type { PhotoPicker } from './photo-picker';
 
@@ -58,7 +74,12 @@ import type { PhotoPicker } from './photo-picker';
  * Customer-group state: the chosen location pin, favorite product
  * ids (T10.03), and the cart/checkout draft (T10.04) — the things
  * customer screens must agree on. Mounted by the (customer)
- * layout so rider/auth never pay for it.
+ * layout so rider/auth never pay for it. Guests (signed-out)
+ * browse with a device-local guest cart (lib/guest-cart): no
+ * account reads fire, favorites/orders/account ask for login at
+ * their screens, and on sign-in guest lines merge into the
+ * server cart (refusals surface as cart sync conflicts and stay
+ * stored for the next sign-in).
  *
  * - Location: web persists in localStorage, native through the
  *   AsyncStorage persistent-store seam (location.ts). Precise
@@ -114,6 +135,8 @@ interface CustomerState {
   toggleFavorite: (productId: string) => Promise<boolean>;
   noteFavorites: (ids: readonly string[]) => void;
   carts: readonly CartListItem[];
+  /** True while the shown carts are the device-local guest cart. */
+  isGuest: boolean;
   cartsStatus: CartsStatus;
   cartsError: unknown;
   /** True while the shown carts are the saved copy, not a fresh read. */
@@ -127,6 +150,9 @@ interface CustomerState {
     storeId: string;
     variantId: string;
     quantity: string;
+    /** Guest snapshot (required signed-out; ignored signed-in). */
+    productId?: string;
+    snapshot?: GuestCartSnapshot;
   }) => Promise<'applied' | 'queued'>;
   /**
    * One cart mutation, online or queued offline (T10.09).
@@ -190,6 +216,10 @@ function webSessionStorage(): WebStorage | null {
 }
 
 export function CustomerProvider({ children }: { children: ReactNode }) {
+  const { sessionStatus, locale } = useApp();
+  const isGuest = sessionStatus === 'signed-out';
+  const isGuestRef = useRef(isGuest);
+  isGuestRef.current = isGuest;
   const [location, setLocationState] = useState<ChosenLocation | null>(() =>
     parseStoredLocation(webStorage()?.getItem(LOCATION_STORAGE_KEY) ?? null),
   );
@@ -207,6 +237,11 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     () => readCache.get('carts') !== null,
   );
   const [cartsError, setCartsError] = useState<unknown>(null);
+  const [guestLines, setGuestLines] = useState<GuestCartLine[]>([]);
+  const [guestLoaded, setGuestLoaded] = useState(false);
+  const guestLinesRef = useRef<GuestCartLine[]>([]);
+  guestLinesRef.current = guestLines;
+  const mergingGuestRef = useRef(false);
   const [cartQueue, setCartQueue] = useState<CartMutation[]>([]);
   const cartQueueRef = useRef<CartMutation[]>([]);
   const replayingRef = useRef(false);
@@ -270,7 +305,77 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const persistGuest = useCallback((lines: GuestCartLine[]) => {
+    setGuestLines(lines);
+    void (
+      lines.length === 0
+        ? getPersistentStore().removeItem(GUEST_CART_STORAGE_KEY)
+        : getPersistentStore().setItem(GUEST_CART_STORAGE_KEY, serializeGuestCart(lines))
+    ).catch(() => undefined);
+  }, []);
+
+  // Sign-out: account state must not leak into the guest session
+  // (favorites hearts, unread badge, server carts). The guest
+  // cart itself is device-local and stays.
+  useEffect(() => {
+    if (sessionStatus !== 'signed-out') return;
+    dispatchFavorites({ type: 'loaded', ids: [] });
+    setCarts([]);
+    setUnreadCount(null);
+    setCartSyncConflicts([]);
+    setAcknowledgedPrices(new Set());
+  }, [sessionStatus]);
+
+  // Hydrate the stored guest cart once (persistent-store seam).
+  useEffect(() => {
+    let cancelled = false;
+    void getPersistentStore()
+      .getItem(GUEST_CART_STORAGE_KEY)
+      .then((stored) => {
+        if (cancelled) return;
+        setGuestLines(parseGuestCart(stored));
+        setGuestLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setGuestLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Re-judge guest snapshots against the public catalog. */
+  const hydrateGuest = useCallback(async (): Promise<void> => {
+    const lines = guestLinesRef.current;
+    if (lines.length === 0) return;
+    const productIds = [...new Set(lines.map((line) => line.productId))];
+    let next = lines;
+    await Promise.all(
+      productIds.map(async (productId) => {
+        try {
+          const product = await getApiClient().operations.getPublicProduct({
+            path: { id: productId },
+          });
+          next = hydrateGuestLines(next, product);
+        } catch (caught) {
+          if (renderApiError(caught, locale).code === 'NOT_FOUND') {
+            next = next.map((line) =>
+              line.productId === productId
+                ? { ...line, snapshot: { ...line.snapshot, availableUnits: '0' } }
+                : line,
+            );
+          }
+        }
+      }),
+    );
+    if (next !== lines) persistGuest(next);
+  }, [locale, persistGuest]);
+
   const refreshCarts = useCallback(async (): Promise<void> => {
+    if (isGuestRef.current) {
+      await hydrateGuest();
+      return;
+    }
     try {
       const result = await getApiClient().operations.listCarts();
       setCarts(result.carts);
@@ -285,7 +390,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       setCartsStatus((previous) => (previous === 'ready' ? 'ready' : 'error'));
       throw error;
     }
-  }, []);
+  }, [hydrateGuest]);
 
   const applyCartResponse = useCallback(
     (response: CartResponse) => {
@@ -308,6 +413,11 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   // favorites tab surfaces its own classified error); carts
   // failure lands in cartsStatus for the cart tab/checkout.
   useEffect(() => {
+    if (isGuest) {
+      void hydrateGuest();
+      return;
+    }
+    if (sessionStatus !== 'signed-in') return;
     let cancelled = false;
     getApiClient()
       .operations.listFavorites({ query: { limit: 100 } })
@@ -324,7 +434,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshCarts]);
+  }, [refreshCarts, isGuest, sessionStatus, hydrateGuest]);
 
   const refreshUnreadCount = useCallback(async (): Promise<void> => {
     const mine = ++unreadSeq.current;
@@ -347,6 +457,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   // Badge refresh: mount, 60s poll while foregrounded, and on
   // return to foreground (a push may have landed meanwhile).
   useEffect(() => {
+    if (sessionStatus !== 'signed-in') return;
     void refreshUnreadCount();
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void refreshUnreadCount();
@@ -358,9 +469,12 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [refreshUnreadCount]);
+  }, [refreshUnreadCount, sessionStatus]);
 
   const toggleFavorite = useCallback(async (productId: string): Promise<boolean> => {
+    // Favorites are account-bound; the heart routes guests to
+    // login before calling this. Never fire an account write.
+    if (isGuestRef.current) return false;
     const before = favoritesRef.current;
     if (before.pending.has(productId)) return before.ids.has(productId);
     const favoritedBefore = before.ids.has(productId);
@@ -472,6 +586,35 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
 
   const mutateCart = useCallback(
     async (mutation: CartMutation): Promise<'applied' | 'queued'> => {
+      if (isGuestRef.current) {
+        // Guest lines edit locally under snapshot rules; a refused
+        // target renders the same OUT_OF_STOCK copy a server
+        // refusal would.
+        const refused = () => {
+          throw { code: 'OUT_OF_STOCK', messageKey: 'errors.OUT_OF_STOCK', statusCode: 409 };
+        };
+        switch (mutation.kind) {
+          case 'update': {
+            const next = setGuestLineQuantity(
+              guestLinesRef.current,
+              mutation.itemId,
+              mutation.quantity,
+            );
+            if (next === null) refused();
+            else persistGuest(next);
+            return 'applied';
+          }
+          case 'remove':
+            persistGuest(removeGuestLine(guestLinesRef.current, mutation.itemId));
+            return 'applied';
+          case 'clear':
+            persistGuest(clearGuestStore(guestLinesRef.current, mutation.storeId));
+            return 'applied';
+          case 'add':
+            // Adds carry a snapshot and go through addToCart.
+            return refused();
+        }
+      }
       if (offlineRef.current) {
         // Declared offline: the mutation provably never sent, so
         // even a quantity-relative add may queue safely.
@@ -494,18 +637,74 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
         throw error;
       }
     },
-    [applyCartResponse, executeCartMutation, persistQueue],
+    [applyCartResponse, executeCartMutation, persistQueue, persistGuest],
   );
 
   const addToCart = useCallback(
-    async (input: { storeId: string; variantId: string; quantity: string }) => {
+    async (input: {
+      storeId: string;
+      variantId: string;
+      quantity: string;
+      productId?: string;
+      snapshot?: GuestCartSnapshot;
+    }) => {
+      if (isGuestRef.current) {
+        if (input.productId === undefined || input.snapshot === undefined) {
+          throw { code: 'OUT_OF_STOCK', messageKey: 'errors.OUT_OF_STOCK', statusCode: 409 };
+        }
+        // Re-judge price/stock/rules against the public catalog
+        // (feed cards carry none); transport failure falls back to
+        // the caller's snapshot so offline guest adds still work.
+        let judged: Omit<GuestCartLine, 'addedAt'> = {
+          storeId: input.storeId,
+          productId: input.productId,
+          variantId: input.variantId,
+          quantity: input.quantity,
+          snapshot: input.snapshot,
+        };
+        try {
+          const product = await getApiClient().operations.getPublicProduct({
+            path: { id: input.productId },
+          });
+          const hydrated = hydrateGuestLines(
+            [{ ...judged, addedAt: new Date().toISOString() }],
+            product,
+          )[0];
+          if (hydrated === undefined || hydrated.snapshot.availableUnits === '0') {
+            throw { code: 'OUT_OF_STOCK', messageKey: 'errors.OUT_OF_STOCK', statusCode: 409 };
+          }
+          judged = hydrated;
+        } catch (caught) {
+          if (renderApiError(caught, locale).code === 'NOT_FOUND') throw caught;
+          if (
+            typeof caught === 'object' &&
+            caught !== null &&
+            (caught as { code?: string }).code === 'OUT_OF_STOCK'
+          ) {
+            throw caught;
+          }
+        }
+        const result = addGuestLine(guestLinesRef.current, judged);
+        if (!result.ok) {
+          throw { code: 'OUT_OF_STOCK', messageKey: 'errors.OUT_OF_STOCK', statusCode: 409 };
+        }
+        persistGuest(result.lines);
+        return 'applied' as const;
+      }
       const baseQuantity =
         cartsRef.current
           .find((cart) => cart.storeId === input.storeId)
           ?.items.find((item) => item.variantId === input.variantId)?.quantity ?? '0';
-      return mutateCart({ kind: 'add', ...input, baseQuantity, queuedAtMs: Date.now() });
+      return mutateCart({
+        kind: 'add',
+        storeId: input.storeId,
+        variantId: input.variantId,
+        quantity: input.quantity,
+        baseQuantity,
+        queuedAtMs: Date.now(),
+      });
     },
-    [mutateCart],
+    [mutateCart, persistGuest, locale],
   );
 
   const dismissCartSyncConflicts = useCallback(() => setCartSyncConflicts([]), []);
@@ -522,6 +721,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   // Hydrate queue + draft once (AsyncStorage on native,
   // localStorage on web — persistent-store.ts).
   useEffect(() => {
+    if (sessionStatus !== 'signed-in') return;
     let cancelled = false;
     void (async () => {
       const [queueRaw, draftRaw] = await Promise.all([
@@ -547,7 +747,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [persistQueue, replayQueue]);
+  }, [persistQueue, replayQueue, sessionStatus]);
 
   // Replay on reconnect (and on mount when already online with a
   // hydrated queue). Suspect does not replay: one failure is not
@@ -565,6 +765,54 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     // Mount-only: hydrated queue from a previous session.
   }, [replayQueue]);
 
+  // Login merge: replay guest lines into the server cart once per
+  // sign-in. Refusals stay stored for the next sign-in and surface
+  // in the cart tab as sync conflicts (same banner as offline
+  // replay), never silently dropped.
+  useEffect(() => {
+    if (sessionStatus !== 'signed-in' || !guestLoaded || mergingGuestRef.current) return;
+    const lines = guestLinesRef.current;
+    if (lines.length === 0) return;
+    mergingGuestRef.current = true;
+    void (async () => {
+      const refused: CartReplayConflict[] = [];
+      for (const step of guestMergePlan(lines)) {
+        try {
+          await getApiClient().operations.addCartItem({ body: step });
+        } catch (caught) {
+          refused.push({
+            mutation: {
+              kind: 'add',
+              storeId: step.storeId,
+              variantId: step.variantId,
+              quantity: step.quantity,
+              baseQuantity: '0',
+              queuedAtMs: Date.now(),
+            },
+            code: renderApiError(caught, locale).code,
+          });
+        }
+      }
+      const refusedKeys = new Set(
+        refused.map((conflict) =>
+          conflict.mutation.kind === 'add'
+            ? `${conflict.mutation.storeId}:${conflict.mutation.variantId}`
+            : '',
+        ),
+      );
+      persistGuest(
+        guestLinesRef.current.filter((line) =>
+          refusedKeys.has(`${line.storeId}:${line.variantId}`),
+        ),
+      );
+      if (refused.length > 0) {
+        setCartSyncConflicts((previous) => [...previous, ...refused]);
+      }
+      mergingGuestRef.current = false;
+      await refreshCarts().catch(() => undefined);
+    })();
+  }, [sessionStatus, guestLoaded, guestLines, persistGuest, refreshCarts, locale]);
+
   const acknowledgePrices = useCallback((cart: CartListItem) => {
     const fingerprint = priceChangeFingerprint(cart);
     if (fingerprint === '') return;
@@ -581,11 +829,16 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const displayedCarts = useMemo(
+    () => (isGuest ? guestCarts(guestLines) : carts),
+    [isGuest, guestLines, carts],
+  );
+
   const cartCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const cart of carts) counts[cart.storeId] = cart.itemCount;
+    for (const cart of displayedCarts) counts[cart.storeId] = cart.itemCount;
     return counts;
-  }, [carts]);
+  }, [displayedCarts]);
 
   const value = useMemo<CustomerState>(
     () => ({
@@ -595,14 +848,15 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       favorites,
       toggleFavorite,
       noteFavorites,
-      carts,
-      cartsStatus,
-      cartsError,
-      cartsFromCache,
+      carts: displayedCarts,
+      isGuest,
+      cartsStatus: isGuest ? (guestLoaded ? 'ready' : 'loading') : cartsStatus,
+      cartsError: isGuest ? null : cartsError,
+      cartsFromCache: isGuest ? false : cartsFromCache,
       refreshCarts,
       applyCartResponse,
       cartCounts,
-      cartTotal: cartBadgeCount(carts),
+      cartTotal: cartBadgeCount(displayedCarts),
       addToCart,
       mutateCart,
       pendingCartMutations: cartQueue,
@@ -629,7 +883,9 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       favorites,
       toggleFavorite,
       noteFavorites,
-      carts,
+      displayedCarts,
+      isGuest,
+      guestLoaded,
       cartsStatus,
       cartsError,
       cartsFromCache,

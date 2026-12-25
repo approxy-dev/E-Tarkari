@@ -23,6 +23,7 @@ import { PrimaryButton, SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
+import { guestSnapshotFromCatalog } from '../../../src/lib/guest-cart';
 import {
   defaultVariant,
   formatCardMoney,
@@ -177,6 +178,8 @@ function ProductDetail({
         storeId: product.storeId,
         variantId: variant.id,
         quantity: stepper.quantity,
+        productId: product.id,
+        snapshot: guestSnapshotFromCatalog(product, variant, product.store),
       });
       setNotice({
         message:

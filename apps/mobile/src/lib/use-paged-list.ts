@@ -39,6 +39,8 @@ export interface PagedListOptions {
   /** Read-cache key for the first page only (offline.ts allowlist). */
   cacheKey?: string;
   cacheTtlMs?: number;
+  /** False parks the list in loading without firing (guest screens). */
+  enabled?: boolean;
 }
 
 export function usePagedList<T>(
@@ -103,9 +105,10 @@ export function usePagedList<T>(
       });
   }, []);
 
+  const enabled = options.enabled ?? true;
   useEffect(() => {
-    firstPage('load');
-  }, [key, firstPage]);
+    if (enabled) firstPage('load');
+  }, [key, firstPage, enabled]);
 
   // Adopt the persisted first page if hydration lands after an
   // offline first-load failure (see use-resource.ts).

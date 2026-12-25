@@ -365,7 +365,11 @@ export function favoriteAction(status: SessionStatus): GatedAction {
 }
 
 export function cartAction(status: SessionStatus): GatedAction {
-  return favoriteAction(status);
+  // Guest browsing: anonymous adds go to the device-local guest
+  // cart; login is asked only at checkout. Favorites stay
+  // account-bound (they sync across devices), so they keep the
+  // login gate above.
+  return status === 'loading' ? 'wait' : 'act';
 }
 
 // ---- store header presentation ---------------------------------------------------

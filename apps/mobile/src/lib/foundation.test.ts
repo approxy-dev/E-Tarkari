@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { normalizeApiBaseUrl } from './api-base';
 import { decideConfigGate, type AppConfig } from './config-gate';
 import { classifyErrorKind, isRetryableKind, renderApiError } from './errors';
-import { GROUP_HOME, homeGroupForRole, requiredGroup } from './routing';
+import { GROUP_HOME, homeGroupForRole, requiredGroup, routeRedirect } from './routing';
 import {
   SessionRefreshCoordinator,
   bearerSessionFetch,
@@ -143,8 +143,19 @@ describe('role routing decision', () => {
     expect(requiredGroup('loading', 'customer')).toBe('wait');
   });
 
-  it('signed-out belongs in auth', () => {
-    expect(requiredGroup('signed-out', null)).toBe('(auth)');
+  it('signed-out guests default to the customer group', () => {
+    expect(requiredGroup('signed-out', null)).toBe('(customer)');
+  });
+
+  it('guests may browse or visit auth; signed-in users are pinned', () => {
+    expect(routeRedirect('signed-out', null, '(customer)')).toBeNull();
+    expect(routeRedirect('signed-out', null, '(auth)')).toBeNull();
+    expect(routeRedirect('signed-out', null, 'unsupported')).toBe('/(customer)');
+    expect(routeRedirect('signed-out', null, undefined)).toBe('/(customer)');
+    expect(routeRedirect('signed-in', 'customer', '(auth)')).toBe('/(customer)');
+    expect(routeRedirect('signed-in', 'customer', '(customer)')).toBeNull();
+    expect(routeRedirect('signed-in', 'rider', '(customer)')).toBe('/unsupported');
+    expect(routeRedirect('loading', null, '(auth)')).toBeNull();
   });
 
   it('customer app admits customers only; rider/staff are unsupported', () => {

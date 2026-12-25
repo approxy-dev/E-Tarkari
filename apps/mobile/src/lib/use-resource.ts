@@ -36,6 +36,8 @@ export interface ResourceOptions {
   /** Read-cache key (offline.ts allowlist); omit to never cache. */
   cacheKey?: string;
   cacheTtlMs?: number;
+  /** False parks the resource in loading without firing (guest screens). */
+  enabled?: boolean;
 }
 
 export function useResource<T>(
@@ -89,9 +91,10 @@ export function useResource<T>(
       });
   }, []);
 
+  const enabled = options.enabled ?? true;
   useEffect(() => {
-    run('load');
-  }, [key, run]);
+    if (enabled) run('load');
+  }, [key, run, enabled]);
 
   // The persisted cache hydrates asynchronously on cold start;
   // if it lands after this screen's first load failed offline,

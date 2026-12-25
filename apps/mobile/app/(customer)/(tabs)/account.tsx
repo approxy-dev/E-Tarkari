@@ -6,6 +6,7 @@ import { Text } from '../../../src/components/text';
 import { AccountNavRow } from '../../../src/components/account-ui';
 import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice, SectionTitle } from '../../../src/components/discovery-ui';
+import { GuestPrompt } from '../../../src/components/guest-prompt';
 import { BrandLogo, LanguageToggle, SecondaryButton } from '../../../src/components/ui';
 import { badgeLabel, maskPhone } from '../../../src/lib/account';
 import { appVersion, getApiClient } from '../../../src/lib/api';
@@ -38,6 +39,7 @@ export default function CustomerAccountScreen() {
     clearExistingAccountNotice,
     pushPromptState,
     requestPushPermission,
+    sessionStatus,
   } = useApp();
   const { unreadCount, refreshUnreadCount } = useCustomer();
   const router = useRouter();
@@ -92,6 +94,8 @@ export default function CustomerAccountScreen() {
       setRefreshing(false);
     }
   };
+
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
 
   return (
     <ScrollView

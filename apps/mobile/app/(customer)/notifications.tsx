@@ -2,6 +2,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/text';
+import { GuestPrompt } from '../../src/components/guest-prompt';
 import { NotificationRow } from '../../src/components/account-ui';
 import {
   Chip,
@@ -44,7 +45,7 @@ type Row = { kind: 'group'; key: NotificationGroupKey } | { kind: 'item'; item: 
  * counterpart of web T8.07's inbox.
  */
 export default function NotificationsScreen() {
-  const { t, locale, user } = useApp();
+  const { t, locale, user, sessionStatus } = useApp();
   const { unreadCount, refreshUnreadCount, noteNotificationRead, noteAllNotificationsRead } =
     useCustomer();
   const router = useRouter();
@@ -98,9 +99,10 @@ export default function NotificationsScreen() {
   );
 
   useEffect(() => {
+    if (sessionStatus !== 'signed-in') return;
     void load(filter, null);
     void refreshUnreadCount();
-  }, [filter, load, refreshUnreadCount]);
+  }, [filter, load, refreshUnreadCount, sessionStatus]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -224,6 +226,7 @@ export default function NotificationsScreen() {
     </View>
   );
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (items === null && error === null) {
     return (
       <View style={styles.screen}>

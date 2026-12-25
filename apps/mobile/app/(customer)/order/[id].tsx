@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/components/text';
+import { GuestPrompt } from '../../../src/components/guest-prompt';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
 import { PackageTimelineCard } from '../../../src/components/commerce-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
@@ -59,7 +60,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
  * screen says it was shown once at placement.
  */
 export default function OrderDetailScreen() {
-  const { t, locale } = useApp();
+  const { t, locale, sessionStatus } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
   const orderId = params.id;
@@ -188,12 +189,13 @@ export default function OrderDetailScreen() {
 
   // Initial load.
   useEffect(() => {
+    if (sessionStatus !== 'signed-in') return;
     etags.current = { detail: null, tracking: null };
     setOrder(null);
     setTracking(null);
     setLoadError(null);
     void pollOnce();
-  }, [pollOnce]);
+  }, [pollOnce, sessionStatus]);
 
   // Ancillary sections once delivered (review/return panels).
   const status = order?.status;
@@ -268,6 +270,7 @@ export default function OrderDetailScreen() {
     }
   };
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (order === null) {
     return (
       <View style={styles.screen}>

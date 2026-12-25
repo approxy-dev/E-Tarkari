@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/text';
+import { GuestPrompt } from '../../src/components/guest-prompt';
 import { AddressCard } from '../../src/components/account-ui';
 import { AddressForm, Card, CardTitle } from '../../src/components/checkout-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';
@@ -32,7 +33,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
  * `judgeAddressForm`, reused unchanged.
  */
 export default function AddressesScreen() {
-  const { t, locale } = useApp();
+  const { t, locale, sessionStatus } = useApp();
   const { location } = useCustomer();
   const [addresses, setAddresses] = useState<Address[] | null>(null);
   const [error, setError] = useState<RenderedApiError | null>(null);
@@ -56,8 +57,8 @@ export default function AddressesScreen() {
   }, [locale]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (sessionStatus === 'signed-in') void load();
+  }, [load, sessionStatus]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -148,6 +149,7 @@ export default function AddressesScreen() {
     }
   };
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (addresses === null && error === null) {
     return (
       <View style={styles.screen}>

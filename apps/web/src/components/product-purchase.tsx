@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { getApiClient } from '../lib/api';
-import { loginPath } from '../lib/auth';
 import {
   cartAction,
   defaultVariant,
@@ -35,9 +34,9 @@ import { useToast } from './toast-provider';
  * page (full radio list). Selection is local state; adding is
  * wired to the real cart API (`POST /me/cart/items`, T4.04) —
  * success syncs the cart state and opens the drawer (T8.05).
- * Anonymous adds are login-gated with `next` back
- * to this page (the selection itself does not survive the login
- * round-trip; the cart does, once added). A closed store still
+ * Anonymous adds go to the device-local guest cart (login is
+ * asked only at checkout, and the guest cart merges into the
+ * account cart then). A closed store still
  * accepts cart adds, matching the API — checkout is where
  * `STORE_CLOSED` is judged, and the store header says so.
  */
@@ -57,7 +56,7 @@ export function ProductPurchase({
   const { status } = useSession();
   const router = useRouter();
   const toast = useToast();
-  const { applyCart, openDrawer } = useCart();
+  const { applyCart, openDrawer, addGuest } = useCart();
   const productName = localizedName(product.nameEn, product.nameNe, locale);
   const [variantId, setVariantId] = useState<string | null>(
     () => defaultVariant(product)?.id ?? null,
@@ -89,16 +88,46 @@ export function ProductPurchase({
 
   const addToCart = async (buyNow = false) => {
     if (gate === 'wait' || adding || !state.orderable) return;
-    if (gate === 'login') {
-      router.push(loginPath(locale, `${window.location.pathname}${window.location.search}`));
-      return;
-    }
     setAdding(true);
     try {
-      const cart = await getApiClient().operations.addCartItem({
-        body: { storeId, variantId: variant.id, quantity: state.quantity },
-      });
-      await applyCart(cart);
+      if (status === 'anonymous') {
+        const added = await addGuest({
+          storeId,
+          productId: product.id,
+          variantId: variant.id,
+          quantity: state.quantity,
+          snapshot: {
+            productNameEn: product.nameEn,
+            productNameNe: product.nameNe,
+            variantNameEn: variant.nameEn,
+            variantNameNe: variant.nameNe,
+            storeNameEn: '',
+            storeNameNe: '',
+            storeSlug: null,
+            storeOpenNow: null,
+            unit: variant.unit,
+            unitPrice: variant.price,
+            priceAtAdd: variant.price,
+            regularPrice: variant.regularPrice,
+            mrp: variant.mrp,
+            imageUrl: product.imageUrl,
+            minOrderQty: variant.minOrderQty,
+            qtyStep: variant.qtyStep,
+            maxOrderQty: variant.maxOrderQty,
+            availableUnits: variant.availableUnits,
+            allowFractional: variant.allowFractional,
+          },
+        });
+        if (!added) {
+          toast.push(t('web.catalog.outOfStock'), 'error');
+          return;
+        }
+      } else {
+        const cart = await getApiClient().operations.addCartItem({
+          body: { storeId, variantId: variant.id, quantity: state.quantity },
+        });
+        await applyCart(cart);
+      }
       toast.push(t('web.catalog.addedToCart', { name: productName }), 'success');
       if (buyNow) {
         router.push(`${localePath(locale, '/checkout')}?store=${storeId}`);
@@ -258,7 +287,6 @@ export function ProductPurchase({
                 type="button"
                 onClick={() => void addToCart()}
                 disabled={adding || gate === 'wait'}
-                title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
                 className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-deep px-6 text-base font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CartIcon className="h-5 w-5 shrink-0" />
@@ -290,7 +318,6 @@ export function ProductPurchase({
                 type="button"
                 onClick={() => void addToCart()}
                 disabled={adding || gate === 'wait'}
-                title={gate === 'login' ? t('web.catalog.loginToAdd') : undefined}
                 className={`${primaryButtonClass} w-full`}
               >
                 {adding ? t('web.catalog.adding') : t('web.catalog.addToCart')}

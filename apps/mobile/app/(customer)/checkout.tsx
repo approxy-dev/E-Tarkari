@@ -13,6 +13,7 @@ import {
   TextField,
 } from '../../src/components/checkout-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';
+import { GuestPrompt } from '../../src/components/guest-prompt';
 import { SavedDataNote } from '../../src/components/offline-banner';
 import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from '../../src/components/ui';
 import { CheckIcon, HomeIcon } from '../../src/components/icons';
@@ -81,7 +82,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
  * (`requestPushPermission('first-order')`, T10.02).
  */
 export default function CheckoutScreen() {
-  const { t, locale, config: appConfig, requestPushPermission } = useApp();
+  const { t, locale, config: appConfig, requestPushPermission, sessionStatus } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ storeId?: string }>();
   const {
@@ -174,12 +175,14 @@ export default function CheckoutScreen() {
   }, [locale]);
 
   useEffect(() => {
+    // Guests see the login prompt; no account reads fire for them.
+    if (sessionStatus !== 'signed-in') return;
     void refreshCarts().catch(() => undefined);
     void loadAddresses();
     void loadConfig();
     void loadWallet();
-    // Mount-only bootstrap; the loaders are stable callbacks.
-  }, []);
+    // Bootstrap per sign-in; the loaders are stable callbacks.
+  }, [sessionStatus]);
 
   const quoteInputs: QuoteInputs | null = useMemo(() => {
     if (cart === null || cart.cart === null) return null;
@@ -496,6 +499,7 @@ export default function CheckoutScreen() {
     }
   };
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (cartsStatus === 'loading' && carts.length === 0) {
     return (
       <View style={styles.screen}>

@@ -11,6 +11,7 @@ import {
   Notice,
   RemoteImage,
 } from '../../../src/components/discovery-ui';
+import { GuestPrompt } from '../../../src/components/guest-prompt';
 import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -29,7 +30,7 @@ const PAGE_SIZE = 20;
  * on the next refresh (and is hidden at once when unfavorited).
  */
 export default function FavoritesScreen() {
-  const { t, locale } = useApp();
+  const { t, locale, sessionStatus } = useApp();
   const { favorites, noteFavorites } = useCustomer();
   const router = useRouter();
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
@@ -41,7 +42,7 @@ export default function FavoritesScreen() {
         query: { ...(cursor ? { cursor } : {}), limit: PAGE_SIZE },
       }),
     locale,
-    { cacheKey: 'favorites' },
+    { cacheKey: 'favorites', enabled: sessionStatus === 'signed-in' },
   );
 
   // Merge page ids into the shared heart state.
@@ -66,6 +67,7 @@ export default function FavoritesScreen() {
     </View>
   );
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (list.state.status === 'loading') {
     return (
       <View style={styles.screen}>

@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/components/text';
+import { GuestPrompt } from '../../../src/components/guest-prompt';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
@@ -28,7 +29,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
  * honestly that the code cannot be shown again.
  */
 export default function ConfirmationScreen() {
-  const { t, locale, config } = useApp();
+  const { t, locale, config, sessionStatus } = useApp();
   const router = useRouter();
   const params = useLocalSearchParams<{ orderId: string }>();
   const orderId = params.orderId;
@@ -43,7 +44,7 @@ export default function ConfirmationScreen() {
   // Without the in-memory placement (refresh/deep link/replay),
   // load the order so the screen still confirms what exists.
   useEffect(() => {
-    if (placed !== null) return;
+    if (placed !== null || sessionStatus !== 'signed-in') return;
     let cancelled = false;
     setLoadError(null);
     getApiClient()
@@ -57,7 +58,7 @@ export default function ConfirmationScreen() {
     return () => {
       cancelled = true;
     };
-  }, [placed, orderId, locale, attempt]);
+  }, [placed, orderId, locale, attempt, sessionStatus]);
 
   const leave = (href: Href) => {
     // The code has been shown; drop the in-memory handoff so it
@@ -66,6 +67,7 @@ export default function ConfirmationScreen() {
     router.replace(href);
   };
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (placed === null && detail === null) {
     return (
       <View style={styles.screen}>

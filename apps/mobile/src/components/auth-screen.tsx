@@ -51,7 +51,8 @@ import { theme, TOUCH_TARGET } from '../lib/theme';
  *
  * A stored session restores on cold start and the root guard routes
  * past these screens; they show for signed-out and expired
- * sessions.
+ * sessions. Guests may skip straight to browsing (customer app
+ * only) — login is asked at checkout, not at the door.
  */
 export function AuthScreen({ purpose }: { purpose: AuthMode }) {
   const { t, locale, signIn, sessionExpiredNotice, clearSessionExpiredNotice } = useApp();
@@ -235,6 +236,13 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
                     {isLogin ? t('web.auth.registerTitle') : t('auth.login')}
                   </Text>
                 </Pressable>
+                {APP_ROLE === 'customer' ? (
+                  <SecondaryButton
+                    label={t('mobile.browseAsGuest')}
+                    onPress={() => router.replace('/(customer)' as Href)}
+                    disabled={busy}
+                  />
+                ) : null}
               </>
             ) : (
               <>

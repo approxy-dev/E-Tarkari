@@ -2,6 +2,7 @@ import { localizeDigits } from '@etarkari/shared/i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/text';
+import { GuestPrompt } from '../../src/components/guest-prompt';
 import { DangerZone } from '../../src/components/account-ui';
 import { Card, CardTitle, OptionRow, TextField } from '../../src/components/checkout-ui';
 import { Badge, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';
@@ -29,7 +30,7 @@ import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
  * T8.07's profile page.
  */
 export default function ProfileScreen() {
-  const { t, locale } = useApp();
+  const { t, locale, sessionStatus } = useApp();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -44,8 +45,8 @@ export default function ProfileScreen() {
   }, [locale]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (sessionStatus === 'signed-in') void load();
+  }, [load, sessionStatus]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -56,6 +57,7 @@ export default function ProfileScreen() {
     }
   };
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (profile === null && error === null) {
     return (
       <View style={styles.screen}>

@@ -34,8 +34,10 @@ import { useResource } from '../../../src/lib/use-resource';
  * Cart tab (T10.04): per-store carts in API order, line steppers
  * on the min/max/step grid, remove, clear (confirmed inline),
  * server stock/price-change warnings with price acknowledgement,
- * and checkout per store. Every figure is the server's; mutations
- * merge the whole-cart envelope back through the provider.
+ * and checkout per store. Signed-in figures are the server's;
+ * mutations merge the whole-cart envelope back through the
+ * provider. Guests edit their device-local cart here and log in
+ * only at checkout (the guest cart merges on sign-in).
  */
 export default function CartScreen() {
   const { t, locale } = useApp();
@@ -53,6 +55,7 @@ export default function CartScreen() {
     acknowledgedPrices,
     acknowledgePrices,
     location,
+    isGuest,
   } = useCustomer();
   const [refreshing, setRefreshing] = useState(false);
   const [busyLineId, setBusyLineId] = useState<string | null>(null);
@@ -173,6 +176,7 @@ export default function CartScreen() {
         )}
       </View>
       <Notice notice={notice} />
+      {isGuest ? <InfoBanner message={t('web.cart.guestNote')} /> : null}
       {cartsFromCache ? <SavedDataNote /> : null}
       {pendingCartMutations.length > 0 ? (
         <InfoBanner message={t('mobile.cartPendingSync', { count: pendingCartMutations.length })} />
@@ -325,9 +329,13 @@ export default function CartScreen() {
                   <Text style={styles.note}>{t('web.cart.subtotalNote')}</Text>
                   {usable.length > 1 ? (
                     <PrimaryButton
-                      label={`${t('web.cart.checkout')} — ${formatCardMoney(cart.subtotal, locale)} →`}
+                      label={`${isGuest ? t('web.cart.loginToCheckout') : t('web.cart.checkout')} — ${formatCardMoney(cart.subtotal, locale)} →`}
                       onPress={() =>
-                        router.push(`/(customer)/checkout?storeId=${cart.storeId}` as Href)
+                        router.push(
+                          (isGuest
+                            ? '/(auth)/login'
+                            : `/(customer)/checkout?storeId=${cart.storeId}`) as Href,
+                        )
                       }
                     />
                   ) : null}
@@ -360,9 +368,13 @@ export default function CartScreen() {
       {singleCart !== undefined ? (
         <StickyActionBar>
           <PrimaryButton
-            label={`${t('web.cart.checkout')} — ${formatCardMoney(singleCart.subtotal, locale)} →`}
+            label={`${isGuest ? t('web.cart.loginToCheckout') : t('web.cart.checkout')} — ${formatCardMoney(singleCart.subtotal, locale)} →`}
             onPress={() =>
-              router.push(`/(customer)/checkout?storeId=${singleCart.storeId}` as Href)
+              router.push(
+                (isGuest
+                  ? '/(auth)/login'
+                  : `/(customer)/checkout?storeId=${singleCart.storeId}`) as Href,
+              )
             }
           />
         </StickyActionBar>

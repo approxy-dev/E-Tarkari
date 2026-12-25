@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import Image from 'next/image';
 import { apiBaseUrl, getApiClient } from '../lib/api';
-import { loginPath } from '../lib/auth';
 import { formatCardMoney, resolveImageUrl } from '../lib/discovery';
 import { localePath } from '../lib/i18n';
 import type { FeedProduct, FlashDeal } from '../lib/redesign';
@@ -19,6 +18,9 @@ import { useToast } from './toast-provider';
  * `@etarkari/ui` ProductCard wired to the real cart. The feed carries
  * the cheapest variant, so Add adds one unit of it; the API still
  * judges min/step/stock and any refusal toasts its localised reason.
+ * Guests add to the device-local guest cart (re-judged against the
+ * public product read in the cart provider); login waits for
+ * checkout.
  * Tapping the photo opens the canonical product page under its store
  * (slug resolved via the /products/<id> redirect when unknown here).
  */
@@ -27,7 +29,7 @@ export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?
   const router = useRouter();
   const toast = useToast();
   const { status } = useSession();
-  const { applyCart, openDrawer } = useCart();
+  const { applyCart, openDrawer, addGuest } = useCart();
   const [adding, setAdding] = useState(false);
 
   const name = locale === 'ne' ? product.nameNe : product.nameEn;
@@ -38,17 +40,50 @@ export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?
   const price = deal?.dealPrice ?? product.price;
 
   const add = async () => {
-    if (adding) return;
-    if (status === 'anonymous') {
-      router.push(loginPath(locale, localePath(locale, '/')));
-      return;
-    }
+    if (adding || status === 'loading') return;
     setAdding(true);
     try {
-      const cart = await getApiClient().operations.addCartItem({
-        body: { storeId: product.storeId, variantId: product.variantId, quantity: '1' },
-      });
-      await applyCart(cart);
+      if (status === 'anonymous') {
+        const added = await addGuest({
+          storeId: product.storeId,
+          productId: product.productId,
+          variantId: product.variantId,
+          quantity: '1',
+          snapshot: {
+            productNameEn: product.nameEn,
+            productNameNe: product.nameNe,
+            variantNameEn: product.variantNameEn,
+            variantNameNe: product.variantNameNe,
+            storeNameEn: product.storeNameEn,
+            storeNameNe: product.storeNameNe,
+            storeSlug: null,
+            storeOpenNow: null,
+            // Feed cards carry no unit/rules; the provider re-judges
+            // against the public product read before storing, and
+            // these defaults only stand if that read is unreachable.
+            unit: 'piece',
+            unitPrice: price,
+            priceAtAdd: price,
+            regularPrice: product.regularPrice,
+            mrp: null,
+            imageUrl: product.imageUrl,
+            minOrderQty: '1',
+            qtyStep: '1',
+            maxOrderQty: null,
+            availableUnits: '1',
+            allowFractional: false,
+          },
+        });
+        if (!added) {
+          toast.push(t('web.catalog.outOfStock'), 'error');
+          return;
+        }
+      } else {
+        const cart = await getApiClient().operations.addCartItem({
+          body: { storeId: product.storeId, variantId: product.variantId, quantity: '1' },
+        });
+        await applyCart(cart);
+      }
       toast.push(t('web.catalog.addedToCart', { name }), 'success');
       openDrawer(product.storeId);
     } catch (error) {

@@ -2,6 +2,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/text';
+import { GuestPrompt } from '../../src/components/guest-prompt';
 import { LedgerRow } from '../../src/components/account-ui';
 import { Card, CardTitle, OptionRow, TextField } from '../../src/components/checkout-ui';
 import {
@@ -45,7 +46,7 @@ const PAGE_SIZE = 20;
  * counterpart of web T8.07's wallet page.
  */
 export default function WalletScreen() {
-  const { t, locale } = useApp();
+  const { t, locale, sessionStatus } = useApp();
   const router = useRouter();
   const [balance, setBalance] = useState<string | null>(null);
   const [entries, setEntries] = useState<WalletLedgerEntry[] | null>(null);
@@ -89,8 +90,8 @@ export default function WalletScreen() {
   );
 
   useEffect(() => {
-    void load(null);
-  }, [load]);
+    if (sessionStatus === 'signed-in') void load(null);
+  }, [load, sessionStatus]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -120,6 +121,7 @@ export default function WalletScreen() {
     </View>
   );
 
+  if (sessionStatus === 'signed-out') return <GuestPrompt />;
   if (entries === null && error === null) {
     return (
       <View style={styles.screen}>

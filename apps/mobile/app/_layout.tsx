@@ -16,7 +16,7 @@ import {
   loadExpoNotificationsModule,
   subscribeNotificationTaps,
 } from '../src/lib/expo-push-provider';
-import { GROUP_HOME, requiredGroup } from '../src/lib/routing';
+import { requiredGroup, routeRedirect } from '../src/lib/routing';
 import { theme } from '../src/lib/theme';
 
 /**
@@ -59,10 +59,11 @@ function RootNavigator() {
   useEffect(() => {
     if (gate.kind !== 'proceed' || required === 'wait') return;
     if (!languageChosen && sessionStatus === 'signed-out') return;
-    if (currentGroup !== required) {
-      router.replace(GROUP_HOME[required] as Href);
-    }
-  }, [gate.kind, required, currentGroup, languageChosen, sessionStatus, router]);
+    // Guests may sit in (customer) browsing or (auth) logging in;
+    // signed-in users are pinned to their role group.
+    const redirect = routeRedirect(sessionStatus, user?.role ?? null, currentGroup);
+    if (redirect !== null) router.replace(redirect as Href);
+  }, [gate.kind, required, currentGroup, languageChosen, sessionStatus, user, router]);
 
   // Push taps: subscribe once for the app's lifetime. With
   // expo-notifications absent this is a no-op (phase10-notes §5);

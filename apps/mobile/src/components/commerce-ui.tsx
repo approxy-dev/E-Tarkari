@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
+import type { GuestCartSnapshot } from '../lib/guest-cart';
 import {
   formatCardMoney,
   formatDistanceValue,
@@ -33,7 +34,13 @@ function useAddToCart(onNotice: (message: string, isError: boolean) => void) {
   const { t, locale } = useApp();
   const { addToCart } = useCustomer();
   const [addingId, setAddingId] = useState<string | null>(null);
-  const add = async (input: { storeId: string; variantId: string; name: string }) => {
+  const add = async (input: {
+    storeId: string;
+    variantId: string;
+    name: string;
+    productId: string;
+    snapshot: GuestCartSnapshot;
+  }) => {
     if (addingId !== null) return;
     setAddingId(input.variantId);
     try {
@@ -41,6 +48,8 @@ function useAddToCart(onNotice: (message: string, isError: boolean) => void) {
         storeId: input.storeId,
         variantId: input.variantId,
         quantity: '1',
+        productId: input.productId,
+        snapshot: input.snapshot,
       });
       onNotice(
         outcome === 'queued'
@@ -143,7 +152,38 @@ export function FeedProductCard({
         </View>
         <CompactAddButton
           name={name}
-          onPress={() => void add({ storeId: product.storeId, variantId: product.variantId, name })}
+          onPress={() =>
+            void add({
+              storeId: product.storeId,
+              variantId: product.variantId,
+              name,
+              productId: product.productId,
+              // Feed cards carry no unit/rules; the provider
+              // re-judges against the public product read before
+              // storing a guest line.
+              snapshot: {
+                productNameEn: product.nameEn,
+                productNameNe: product.nameNe,
+                variantNameEn: product.variantNameEn,
+                variantNameNe: product.variantNameNe,
+                storeNameEn: product.storeNameEn,
+                storeNameNe: product.storeNameNe,
+                storeSlug: null,
+                storeOpenNow: null,
+                unit: 'piece',
+                unitPrice: product.price,
+                priceAtAdd: product.price,
+                regularPrice: product.regularPrice,
+                mrp: null,
+                imageUrl: product.imageUrl,
+                minOrderQty: '1',
+                qtyStep: '1',
+                maxOrderQty: null,
+                availableUnits: '1',
+                allowFractional: false,
+              },
+            })
+          }
           busy={addingId === product.variantId}
         />
       </View>
@@ -202,7 +242,35 @@ export function FlashDealCard({
         </View>
         <CompactAddButton
           name={name}
-          onPress={() => void add({ storeId: deal.storeId, variantId: deal.variantId, name })}
+          onPress={() =>
+            void add({
+              storeId: deal.storeId,
+              variantId: deal.variantId,
+              name,
+              productId: deal.productId,
+              snapshot: {
+                productNameEn: deal.nameEn,
+                productNameNe: deal.nameNe,
+                variantNameEn: deal.variantNameEn,
+                variantNameNe: deal.variantNameNe,
+                storeNameEn: deal.storeNameEn,
+                storeNameNe: deal.storeNameNe,
+                storeSlug: null,
+                storeOpenNow: null,
+                unit: 'piece',
+                unitPrice: deal.dealPrice,
+                priceAtAdd: deal.dealPrice,
+                regularPrice: deal.regularPrice,
+                mrp: null,
+                imageUrl: deal.imageUrl,
+                minOrderQty: '1',
+                qtyStep: '1',
+                maxOrderQty: null,
+                availableUnits: '1',
+                allowFractional: false,
+              },
+            })
+          }
           busy={addingId === deal.variantId}
           disabled={deal.stockRemaining !== null && deal.stockRemaining <= 0}
         />
