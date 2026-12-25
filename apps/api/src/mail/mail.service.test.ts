@@ -102,6 +102,18 @@ describe('MailService', () => {
     ).resolves.toEqual({ sent: false, reason: 'provider' });
   });
 
+  it('refuses an xsmtpsib- SMTP key without calling Brevo (401 live 2026-12-25)', async () => {
+    const mail = new MailService(
+      config({ BREVO_API_KEY: 'xsmtpsib-example', EMAIL_FROM: 'approxydev@gmail.com' }),
+    );
+    const fetchFn = vi.fn(async () => ({ ok: true, status: 201 }) as Response);
+    mail.setFetchForTest(fetchFn as never);
+    await expect(
+      mail.sendOtp({ email: 'u@example.com', code: '123456', purpose: 'signup', language: 'en' }),
+    ).resolves.toEqual({ sent: false, reason: 'provider' });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
   it('caps a hung SMTP send at the mail timeout instead of hanging the request', async () => {
     expect(MAIL_SEND_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
     vi.useFakeTimers();

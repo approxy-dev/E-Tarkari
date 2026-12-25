@@ -117,6 +117,20 @@ export class MailService {
     text: string;
     purpose: string;
   }): Promise<MailOutcome> {
+    // Brevo issues two look-alike keys: API keys (xkeysib-, for this
+    // HTTPS call) and SMTP keys (xsmtpsib-, relay only). An SMTP key
+    // here gets a bare 401 "Key not found" and no email leaves —
+    // verified live 2026-12-25. Name it in the log instead of
+    // leaving the next operator to guess; boot is not refused, so a
+    // wrong paste degrades OTP only, never the whole API.
+    if ((this.config.BREVO_API_KEY as string).startsWith('xsmtpsib-')) {
+      this.logger.error(
+        `Email OTP send failed for purpose=${input.purpose}: provider_error ` +
+          'brevo_key_is_smtp_key (BREVO_API_KEY must be an xkeysib- API key ' +
+          'from Brevo SMTP & API -> API Keys, not an xsmtpsib- SMTP key)',
+      );
+      return { sent: false, reason: 'provider' };
+    }
     const from = this.from();
     const sender = from ? parseFrom(from) : null;
     if (!sender) {
