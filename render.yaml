@@ -128,16 +128,30 @@ services:
       - key: TOTP_ISSUER
         value: E-Tarkari
       # Verification: registration requires email + mobile, the code
-      # goes to the email only (Gmail SMTP), login is by email.
-      # Phone-code channels (WhatsApp below, SMS/Sparrow) stay
-      # dormant behind config; no phone-code UI is selected now.
-      # SMTP_PASS is the Gmail app password (never the
-      # account password) — enter it only in Render env / secure
-      # entry, same for WHATSAPP_ACCESS_TOKEN.
+      # goes to the email only, login is by email. Phone-code
+      # channels (WhatsApp below, SMS/Sparrow) stay dormant behind
+      # config; no phone-code UI is selected now.
+      #
+      # Email provider: Brevo HTTPS API (primary). Render FREE blocks
+      # outbound SMTP ports (587/465/25), so Gmail SMTP here hangs
+      # ~120s and no OTP ever leaves — do not rely on SMTP_* on
+      # Render. BREVO_API_KEY comes from brevo.com (free plan,
+      # 300 emails/day) -> SMTP & API -> API Keys; EMAIL_FROM must be
+      # a sender verified in that Brevo account (Senders & IP ->
+      # Senders -> Add a sender, click the verification email; a
+      # single Gmail address is enough, no domain needed). Paste the
+      # key ONLY into Render env, never chat/git. Full steps:
+      # docs/email-verification.md. SMTP_* below stays as the
+      # fallback for hosts that allow SMTP (local/VPS); when
+      # BREVO_API_KEY is set it wins and SMTP is not used.
       - key: EMAIL_VERIFICATION_ENABLED
         value: "true"
       - key: SMS_VERIFICATION_ENABLED
         value: "false"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: "E-Tarkari <approxydev@gmail.com>"
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

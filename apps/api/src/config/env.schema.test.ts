@@ -243,6 +243,16 @@ describe('validateEnv failures', () => {
     expect(() => validateEnv(withoutRedis)).toThrow(/REDIS_URL/);
   });
 
+  it('refuses an https REST URL as REDIS_URL, which would 429 every login', () => {
+    expect(() =>
+      validateEnv({ ...prodBase, REDIS_URL: 'https://example.upstash.io' }),
+    ).toThrow(/REDIS_URL.*rediss:\/\//);
+    expect(
+      validateEnv({ ...prodBase, REDIS_URL: 'rediss://default:secret@example.upstash.io:6379' })
+        .REDIS_URL,
+    ).toContain('rediss://');
+  });
+
   it('refuses production with insecure cookies', () => {
     expect(() => validateEnv({ ...prodBase, COOKIE_SECURE: 'false' })).toThrow(/COOKIE_SECURE/);
   });
@@ -787,10 +797,30 @@ describe('email-only verification boot', () => {
     expect(env.SMTP_PORT).toBe(587);
   });
 
-  it('refuses production email verification without SMTP credentials', () => {
+  it('refuses production email verification without any mail provider', () => {
     expect(() => validateEnv({ ...prodBase, SMTP_USER: '', SMTP_PASS: '', SMTP_FROM: '' })).toThrow(
-      /SMTP_USER/,
+      /BREVO_API_KEY[\s\S]*SMTP_USER/,
     );
+  });
+
+  it('accepts production email verification on Brevo alone, no SMTP', () => {
+    const env = validateEnv({
+      ...prodBase,
+      SMTP_USER: '',
+      SMTP_PASS: '',
+      SMTP_FROM: '',
+      BREVO_API_KEY: 'example-brevo-key',
+      EMAIL_FROM: 'E-Tarkari <approxydev@gmail.com>',
+    });
+    expect(env.BREVO_API_KEY).toBe('example-brevo-key');
+    expect(env.SMTP_USER).toBeUndefined();
+  });
+
+  it('refuses a Brevo key with no sender, and a malformed EMAIL_FROM', () => {
+    expect(() =>
+      validateEnv({ ...prodBase, SMTP_FROM: '', BREVO_API_KEY: 'example-brevo-key' }),
+    ).toThrow(/EMAIL_FROM/);
+    expect(() => validateEnv({ EMAIL_FROM: 'not-an-address' })).toThrow(/EMAIL_FROM/);
   });
 
   it('refuses both channels disabled', () => {
