@@ -46,8 +46,8 @@ describe('brand footer', () => {
 describe('brand assets', () => {
   it('ships every referenced logo/icon file, non-empty', () => {
     for (const file of [
-      'brand/logo-primary.png',
-      'brand/logo-mark.png',
+      'brand/logo-primary.svg',
+      'brand/logo-mark.svg',
       'brand/favicon-32.png',
       'brand/favicon-48.png',
       'brand/apple-touch-icon.png',
@@ -93,6 +93,13 @@ describe('brand assets', () => {
     };
     for (const file of ['brand/logo-mark.png', 'brand/logo-primary.png']) {
       expect(cornerAlpha(file), file).toBe(0);
+    }
+    // Exact-logo rule: SVG surfaces embed Boss's provided pixels
+    // (data-URI PNG), never a vector redraw of the pin.
+    for (const file of ['brand/logo-mark.svg', 'brand/logo-primary.svg', 'brand/logo-pin.svg']) {
+      const svg = readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
+      expect(svg, file).toContain('data:image/png;base64,');
+      expect(svg, file).not.toContain('<path');
     }
     for (const file of ['brand/favicon-32.png', 'brand/icon-192.png', 'brand/og-image.png']) {
       expect(cornerAlpha(file), file).toBe(255);

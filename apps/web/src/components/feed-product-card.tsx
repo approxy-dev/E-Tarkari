@@ -36,7 +36,7 @@ export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?
   const otherName = locale === 'ne' ? product.nameEn : product.nameNe;
   const variantName = locale === 'ne' ? product.variantNameNe : product.variantNameEn;
   const storeName = locale === 'ne' ? product.storeNameNe : product.storeNameEn;
-  const imageUrl = resolveImageUrl(product.imageUrl, apiBaseUrl()) ?? '/brand/logo-mark.png';
+  const imageUrl = resolveImageUrl(product.imageUrl, apiBaseUrl()) ?? '/brand/logo-mark.svg';
   const price = deal?.dealPrice ?? product.price;
 
   const add = async () => {

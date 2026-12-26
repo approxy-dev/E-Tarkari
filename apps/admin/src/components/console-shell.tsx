@@ -234,7 +234,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
       <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5 px-3 pt-1">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white p-0.5">
           <Image
-            src="/brand/logo-mark.png"
+            src="/brand/logo-mark.svg"
             alt={t('console.brand.logoAlt')}
             width={256}
             height={256}

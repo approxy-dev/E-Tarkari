@@ -73,7 +73,7 @@ export function AuthShell({
         <header className="relative flex items-center gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white p-1">
             <Image
-              src="/brand/logo-mark.png"
+              src="/brand/logo-mark.svg"
               alt={t('console.brand.logoAlt')}
               width={256}
               height={256}

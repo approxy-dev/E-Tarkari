@@ -150,7 +150,12 @@ def main() -> None:
     for app in ("web", "admin"):
         base = f"apps/{app}/public/brand"
         save(fit(customer, 512, 512), f"{base}/logo-mark.png")
+        # SVG wrappers embed the exact provided pixels and can travel
+        # through text-only pushes, so live surfaces never fall back to
+        # an older binary logo.
+        save_svg_wrapper(customer, f"{base}/logo-mark.svg", 392)
         save(primary_lockup(customer), f"{base}/logo-primary.png")
+        save_svg_wrapper(primary_lockup(customer), f"{base}/logo-primary.svg", 1440)
         save(tile(customer, 32, CREAM, 0.04), f"{base}/favicon-32.png")
         save(tile(customer, 48, CREAM, 0.04), f"{base}/favicon-48.png")
         save(tile(customer, 180, CREAM, 0.10), f"{base}/apple-touch-icon.png")

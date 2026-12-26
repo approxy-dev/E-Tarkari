@@ -90,7 +90,7 @@ describe('compact small-screen console header (2026-12-15 audit)', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'console-shell.tsx'), 'utf8');
     expect(source).toContain("aria-label={t('console.shell.storePicker')}");
     // Exact-design sheet: logo mark tile in the dark-green sidebar.
-    expect(source).toContain('/brand/logo-mark.png');
+    expect(source).toContain('/brand/logo-mark.svg');
     expect(source).toContain('#0a4a26');
   });
 });

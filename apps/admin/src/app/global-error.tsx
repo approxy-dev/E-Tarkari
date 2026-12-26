@@ -36,7 +36,7 @@ export default function GlobalError({
           >
             {/* Plain img: next/image needs the app shell this boundary replaces. */}
             <img
-              src="/brand/logo-primary.png"
+              src="/brand/logo-primary.svg"
               alt={en('console.brand.logoAlt')}
               width={168}
               height={48}

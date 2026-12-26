@@ -22,7 +22,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
       className="mx-auto w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-card"
     >
       <Image
-        src="/brand/logo-primary.png"
+        src="/brand/logo-primary.svg"
         alt={t('console.brand.logoAlt')}
         width={168}
         height={48}
@@ -56,7 +56,7 @@ export function ConsoleNotFoundPanel() {
   return (
     <section className="mx-auto w-full max-w-xl rounded-xl border border-line bg-surface p-6 shadow-card">
       <Image
-        src="/brand/logo-primary.png"
+        src="/brand/logo-primary.svg"
         alt={t('console.brand.logoAlt')}
         width={168}
         height={48}
