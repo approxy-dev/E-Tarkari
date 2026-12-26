@@ -44,7 +44,7 @@ import { SavedNote, StatusBadge } from './store-section';
 
 type MfaMode = 'idle' | 'proof' | 'enroll-first' | 'enroll-rotate' | 'done';
 
-const cardClassName = 'space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card';
+const cardClassName = 'space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card';
 
 export function ProfileSection() {
   const { locale, t, setLocale } = useI18n();
@@ -104,14 +104,11 @@ export function ProfileSection() {
   if (user === null || !isConsoleRole(user.role)) return null;
   if (!allowed) {
     return (
-      <section className="console-card p-6">
+      <section className="rounded-[18px] border border-line bg-surface shadow-card p-6">
         <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
-          {t('console.shell.forbiddenHelp')}
-        </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -289,7 +286,6 @@ export function ProfileSection() {
                 },
               ]}
             />
-            <p className="text-xs text-ink-muted">{t('console.profile.phoneHint')}</p>
             <form onSubmit={(event) => void saveProfile(event)} noValidate className="space-y-4">
               <ErrorBanner error={saveError} />
               <SavedNote show={saved} message={t('console.profile.saved')} />
@@ -346,7 +342,11 @@ export function ProfileSection() {
                   </select>
                 </Field>
               </div>
-              <button type="submit" disabled={saving} className={primaryButtonClassName}>
+              <button
+                type="submit"
+                disabled={saving}
+                className={`${primaryButtonClassName} sm:w-auto`}
+              >
                 {t(saving ? 'console.profile.saving' : 'common.save')}
               </button>
             </form>
@@ -354,185 +354,188 @@ export function ProfileSection() {
         )}
       </section>
 
-      <section className={cardClassName}>
-        <div>
-          <h2 className="text-lg font-bold">{t('console.profile.password.title')}</h2>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t('console.profile.password.help')}
-          </p>
-        </div>
-        <form onSubmit={(event) => void changePassword(event)} noValidate className="space-y-4">
-          <ErrorBanner error={passwordError} />
-          <SavedNote show={passwordSaved} message={t('console.profile.password.saved')} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="profile-current-password"
-              label={t('console.profile.password.current')}
-              error={passwordFieldErrors.currentPassword}
-            >
-              <input
-                id="profile-current-password"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                className={inputClassName}
-              />
-            </Field>
-            <Field
-              id="profile-new-password"
-              label={t('console.auth.newPassword')}
-              hint={t('console.auth.passwordHelp')}
-              error={passwordFieldErrors.newPassword}
-            >
-              <input
-                id="profile-new-password"
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                className={inputClassName}
-              />
-            </Field>
-            <Field id="profile-confirm-password" label={t('console.auth.confirmPassword')}>
-              <input
-                id="profile-confirm-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                className={inputClassName}
-              />
-            </Field>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <section className={cardClassName}>
+          <div>
+            <h2 className="text-lg font-bold">{t('console.profile.password.title')}</h2>
           </div>
-          <button type="submit" disabled={changingPassword} className={primaryButtonClassName}>
-            {t(
-              changingPassword
-                ? 'console.profile.password.submitting'
-                : 'console.profile.password.submit',
-            )}
-          </button>
-        </form>
-      </section>
-
-      <section className={cardClassName}>
-        <div>
-          <h2 className="text-lg font-bold">{t('console.profile.mfa.title')}</h2>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t(
-              mfa === 'required'
-                ? 'console.profile.mfa.adminStatus'
-                : 'console.profile.mfa.storeStatus',
-            )}
-          </p>
-        </div>
-        <SavedNote show={mfaMode === 'done'} message={t('console.profile.mfa.done')} />
-
-        {mfaMode === 'idle' || mfaMode === 'done' ? (
-          <div className="flex flex-wrap gap-2">
-            {mfa === 'optional-unknown' ? (
-              <button
-                type="button"
-                className={secondaryButtonClassName}
-                onClick={() => {
-                  setMfaStartBody({});
-                  setMfaAttempt((attempt) => attempt + 1);
-                  setMfaMode('enroll-first');
-                }}
-              >
-                {t('console.profile.mfa.firstTime')}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={secondaryButtonClassName}
-              onClick={() => setMfaMode('proof')}
-            >
-              {t('console.profile.mfa.rotate')}
-            </button>
-          </div>
-        ) : mfaMode === 'proof' ? (
-          <form onSubmit={startRotation} noValidate className="space-y-4">
-            <p className="max-w-prose text-sm text-ink-muted">
-              {t('console.profile.mfa.rotateHelp')}
-            </p>
-            <ErrorBanner error={mfaError} />
+          <form onSubmit={(event) => void changePassword(event)} noValidate className="space-y-4">
+            <ErrorBanner error={passwordError} />
+            <SavedNote show={passwordSaved} message={t('console.profile.password.saved')} />
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="profile-mfa-password" label={t('console.auth.password')}>
+              <Field
+                id="profile-current-password"
+                label={t('console.profile.password.current')}
+                error={passwordFieldErrors.currentPassword}
+              >
                 <input
-                  id="profile-mfa-password"
+                  id="profile-current-password"
                   type="password"
                   autoComplete="current-password"
-                  value={mfaPassword}
-                  onChange={(event) => setMfaPassword(event.target.value)}
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
                   className={inputClassName}
                 />
               </Field>
-              {mfaUseRecovery ? (
-                <Field
-                  id="profile-mfa-recovery"
-                  label={t('console.auth.recoveryCode')}
-                  hint={t('console.auth.recoveryHelp')}
-                >
-                  <input
-                    id="profile-mfa-recovery"
-                    autoComplete="one-time-code"
-                    value={mfaRecoveryCode}
-                    onChange={(event) => setMfaRecoveryCode(event.target.value)}
-                    className={`${inputClassName} font-mono`}
-                  />
-                </Field>
-              ) : (
-                <Field id="profile-mfa-code" label={t('console.auth.totpCode')}>
-                  <input
-                    id="profile-mfa-code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={mfaCode}
-                    onChange={(event) => setMfaCode(event.target.value)}
-                    className={`${inputClassName} text-center font-mono text-lg tracking-widest`}
-                  />
-                </Field>
-              )}
+              <Field
+                id="profile-new-password"
+                label={t('console.auth.newPassword')}
+                hint={t('console.auth.passwordHelp')}
+                error={passwordFieldErrors.newPassword}
+              >
+                <input
+                  id="profile-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  className={inputClassName}
+                />
+              </Field>
+              <Field id="profile-confirm-password" label={t('console.auth.confirmPassword')}>
+                <input
+                  id="profile-confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  className={inputClassName}
+                />
+              </Field>
             </div>
             <button
-              type="button"
-              className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
-              onClick={() => setMfaUseRecovery((current) => !current)}
+              type="submit"
+              disabled={changingPassword}
+              className={`${primaryButtonClassName} sm:w-auto`}
             >
-              {t(mfaUseRecovery ? 'console.auth.useTotpCode' : 'console.auth.useRecoveryCode')}
+              {t(
+                changingPassword
+                  ? 'console.profile.password.submitting'
+                  : 'console.profile.password.submit',
+              )}
             </button>
+          </form>
+        </section>
+
+        <section className={cardClassName}>
+          <div>
+            <h2 className="text-lg font-bold">{t('console.profile.mfa.title')}</h2>
+            <p className="mt-1 max-w-prose text-sm text-ink-muted">
+              {t(
+                mfa === 'required'
+                  ? 'console.profile.mfa.adminStatus'
+                  : 'console.profile.mfa.storeStatus',
+              )}
+            </p>
+          </div>
+          <SavedNote show={mfaMode === 'done'} message={t('console.profile.mfa.done')} />
+
+          {mfaMode === 'idle' || mfaMode === 'done' ? (
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={secondaryButtonClassName}>
-                {t('console.profile.mfa.startRotate')}
-              </button>
-              <button type="button" className={secondaryButtonClassName} onClick={cancelEnroll}>
-                {t('common.cancel')}
+              {mfa === 'optional-unknown' ? (
+                <button
+                  type="button"
+                  className={secondaryButtonClassName}
+                  onClick={() => {
+                    setMfaStartBody({});
+                    setMfaAttempt((attempt) => attempt + 1);
+                    setMfaMode('enroll-first');
+                  }}
+                >
+                  {t('console.profile.mfa.firstTime')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={secondaryButtonClassName}
+                onClick={() => setMfaMode('proof')}
+              >
+                {t('console.profile.mfa.rotate')}
               </button>
             </div>
-          </form>
-        ) : (
-          <MfaEnroll
-            key={mfaAttempt}
-            required={false}
-            startBody={mfaMode === 'enroll-rotate' ? mfaStartBody : undefined}
-            title={t(
-              mfaMode === 'enroll-rotate'
-                ? 'console.profile.mfa.rotate'
-                : 'console.profile.mfa.firstTime',
-            )}
-            help={t(
-              mfaMode === 'enroll-rotate'
-                ? 'console.profile.mfa.rotateHelp'
-                : 'console.profile.mfa.firstTimeHelp',
-            )}
-            continueLabel={t('console.profile.mfa.continue')}
-            skipLabel={t('common.cancel')}
-            onComplete={finishEnroll}
-            onSkip={cancelEnroll}
-          />
-        )}
-      </section>
+          ) : mfaMode === 'proof' ? (
+            <form onSubmit={startRotation} noValidate className="space-y-4">
+              <p className="max-w-prose text-sm text-ink-muted">
+                {t('console.profile.mfa.rotateHelp')}
+              </p>
+              <ErrorBanner error={mfaError} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="profile-mfa-password" label={t('console.auth.password')}>
+                  <input
+                    id="profile-mfa-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={mfaPassword}
+                    onChange={(event) => setMfaPassword(event.target.value)}
+                    className={inputClassName}
+                  />
+                </Field>
+                {mfaUseRecovery ? (
+                  <Field
+                    id="profile-mfa-recovery"
+                    label={t('console.auth.recoveryCode')}
+                    hint={t('console.auth.recoveryHelp')}
+                  >
+                    <input
+                      id="profile-mfa-recovery"
+                      autoComplete="one-time-code"
+                      value={mfaRecoveryCode}
+                      onChange={(event) => setMfaRecoveryCode(event.target.value)}
+                      className={`${inputClassName} font-mono`}
+                    />
+                  </Field>
+                ) : (
+                  <Field id="profile-mfa-code" label={t('console.auth.totpCode')}>
+                    <input
+                      id="profile-mfa-code"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={mfaCode}
+                      onChange={(event) => setMfaCode(event.target.value)}
+                      className={`${inputClassName} text-center font-mono text-lg tracking-widest`}
+                    />
+                  </Field>
+                )}
+              </div>
+              <button
+                type="button"
+                className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
+                onClick={() => setMfaUseRecovery((current) => !current)}
+              >
+                {t(mfaUseRecovery ? 'console.auth.useTotpCode' : 'console.auth.useRecoveryCode')}
+              </button>
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className={secondaryButtonClassName}>
+                  {t('console.profile.mfa.startRotate')}
+                </button>
+                <button type="button" className={secondaryButtonClassName} onClick={cancelEnroll}>
+                  {t('common.cancel')}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <MfaEnroll
+              key={mfaAttempt}
+              required={false}
+              startBody={mfaMode === 'enroll-rotate' ? mfaStartBody : undefined}
+              title={t(
+                mfaMode === 'enroll-rotate'
+                  ? 'console.profile.mfa.rotate'
+                  : 'console.profile.mfa.firstTime',
+              )}
+              help={t(
+                mfaMode === 'enroll-rotate'
+                  ? 'console.profile.mfa.rotateHelp'
+                  : 'console.profile.mfa.firstTimeHelp',
+              )}
+              continueLabel={t('console.profile.mfa.continue')}
+              skipLabel={t('common.cancel')}
+              onComplete={finishEnroll}
+              onSkip={cancelEnroll}
+            />
+          )}
+        </section>
+      </div>
     </div>
   );
 }

@@ -75,9 +75,8 @@ export function DefaultImagePicker({
         {t('console.defaultImages.title')}
       </button>
       {open ? (
-        <div id={panelId} className="mt-3 rounded-xl border border-line bg-surface p-4 shadow-card">
-          <p className="text-sm text-ink-muted">{t('console.defaultImages.hint')}</p>
-          <label className="mt-3 block">
+        <div id={panelId} className="console-card mt-3 bg-brand-cream p-3 sm:p-4">
+          <label className="block">
             <span className="sr-only">{t('console.defaultImages.searchLabel')}</span>
             <input
               type="search"
@@ -89,7 +88,7 @@ export function DefaultImagePicker({
           </label>
           {failed ? (
             <div className="mt-3">
-              <p role="alert" className="text-sm text-red-700">
+              <p role="alert" className="text-sm text-danger-700">
                 {t('console.defaultImages.loadError')}
               </p>
               <button
@@ -108,7 +107,9 @@ export function DefaultImagePicker({
               {t('console.defaultImages.loading')}
             </p>
           ) : visible.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-muted">{t('console.defaultImages.noResults')}</p>
+            <p className="mt-3 rounded-[18px] border border-dashed border-line bg-white p-6 text-center text-sm text-ink-muted">
+              {t('console.defaultImages.noResults')}
+            </p>
           ) : (
             <ul className="mt-3 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4 lg:max-h-[28rem] lg:grid-cols-6 xl:grid-cols-8">
               {visible.map((image) => {
@@ -120,7 +121,7 @@ export function DefaultImagePicker({
                       type="button"
                       aria-pressed={selected}
                       onClick={() => onSelect(image)}
-                      className={`relative block min-h-11 w-full overflow-hidden rounded-lg border text-left transition ${
+                      className={`relative block min-h-11 w-full overflow-hidden rounded-[14px] border bg-white text-left transition ${
                         selected
                           ? 'border-brand-600 ring-2 ring-brand-600'
                           : 'border-line hover:border-brand-600/60'
@@ -152,8 +153,10 @@ export function DefaultImagePicker({
             </ul>
           )}
           {selectedName !== null ? (
-            <p role="status" className="mt-2 text-xs text-ink-muted">
-              {t('console.defaultImages.selected')}: {selectedName}
+            <p role="status" className="mt-3">
+              <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                {t('console.defaultImages.selected')}: {selectedName}
+              </span>
             </p>
           ) : null}
         </div>

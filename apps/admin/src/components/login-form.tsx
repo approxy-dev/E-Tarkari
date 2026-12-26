@@ -149,7 +149,7 @@ export function LoginForm() {
     >
       <div className="space-y-4">
         {status === 'authenticated' ? (
-          <div className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm">
+          <div className="rounded-lg border border-brand-600/30 bg-brand-50 px-4 py-3 text-sm">
             <p>{t('console.auth.alreadySignedIn')}</p>
             <Link
               href="/dashboard"
@@ -162,45 +162,32 @@ export function LoginForm() {
         {expired && status !== 'authenticated' ? (
           <p
             role="status"
-            className="rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+            className="rounded-lg border border-accent-600/30 bg-accent-50 px-4 py-3 text-sm font-medium text-ink"
           >
             {t('console.states.sessionExpired')}
           </p>
         ) : null}
         {wrongRole ? <ErrorBanner error={t('console.auth.wrongRole')} /> : null}
         <ErrorBanner error={error} />
-        <ol className="flex items-center gap-3 text-sm" aria-label={t('console.auth.loginTitle')}>
+        <ol className="flex flex-wrap gap-2 text-sm" aria-label={t('console.auth.loginTitle')}>
           <li
             aria-current={step.kind === 'credentials' ? 'step' : undefined}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
+            className={`inline-flex min-h-9 items-center gap-2 rounded-full px-3 py-1.5 font-semibold ${
+              step.kind === 'credentials' ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-900'
+            }`}
           >
-            <span
-              aria-hidden="true"
-              className={`h-2.5 w-2.5 rounded-full ${
-                step.kind === 'credentials' ? 'bg-brand-600' : 'bg-brand-200'
-              }`}
-            />
-            <span
-              className={step.kind === 'credentials' ? 'font-semibold text-ink' : 'text-ink-muted'}
-            >
-              {1}. {t('console.auth.credentialsStep')}
-            </span>
+            <span aria-hidden="true">{1}</span>
+            {t('console.auth.credentialsStep')}
           </li>
-          <li aria-hidden="true" className="h-px flex-1 bg-line" />
           <li
             aria-current={step.kind === 'totp' ? 'step' : undefined}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap"
+            className={`inline-flex min-h-9 items-center gap-2 rounded-full px-3 py-1.5 font-semibold ${
+              step.kind === 'totp' ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink-muted'
+            }`}
           >
-            <span
-              aria-hidden="true"
-              className={`h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-line ${
-                step.kind === 'totp' ? 'bg-brand-600' : 'bg-white'
-              }`}
-            />
-            <span className={step.kind === 'totp' ? 'font-semibold text-ink' : 'text-ink-muted'}>
-              {2}. {t('console.auth.mfaStep')}{' '}
-              <span className="text-ink-muted">({t('console.auth.mfaAdmins')})</span>
-            </span>
+            <span aria-hidden="true">{2}</span>
+            {t('console.auth.mfaStep')}
+            <span className="text-xs opacity-80">({t('console.auth.mfaAdmins')})</span>
           </li>
         </ol>
         {step.kind === 'credentials' ? (
@@ -246,21 +233,15 @@ export function LoginForm() {
               {t(busy ? 'console.auth.signingIn' : 'console.auth.continue')}
               <span aria-hidden="true">→</span>
             </button>
-            <div className="flex items-center justify-between text-sm">
-              <Link
-                href="/reset-password"
-                className="inline-flex min-h-11 items-center px-1 text-ink-muted underline-offset-2 hover:underline"
-              >
-                {t('console.auth.forgotPassword')}
-              </Link>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
               <Link
                 href="/reset-password"
                 className="inline-flex min-h-11 items-center px-1 font-medium text-brand-800 underline-offset-2 hover:underline"
               >
-                {t('console.auth.useRecoveryCodeShort')}
+                {t('console.auth.forgotPassword')}
               </Link>
             </div>
-            <p className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">
+            <p className="rounded-lg bg-brand-50 px-4 py-3 text-[13px] leading-relaxed text-ink-muted">
               {t('console.auth.firstTimeStaff')}
             </p>
             <p className="text-center text-sm text-ink-muted">
@@ -276,7 +257,7 @@ export function LoginForm() {
         ) : (
           <form className="space-y-4" onSubmit={(event) => void submitTotp(event)} noValidate>
             <div>
-              <h2 className="text-lg font-bold">{t('console.auth.totpTitle')}</h2>
+              <h2 className="font-display text-xl font-bold">{t('console.auth.totpTitle')}</h2>
               <p className="mt-1 text-sm text-ink-muted">
                 {t(useRecovery ? 'console.auth.recoveryHelp' : 'console.auth.totpHelp')}
               </p>
@@ -291,13 +272,13 @@ export function LoginForm() {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                className={`${inputClassName} text-center font-mono text-lg tracking-widest`}
+                className={`${inputClassName} text-center font-mono text-xl tracking-[0.3em]`}
               />
             </Field>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.verifying' : 'console.auth.verify')}
             </button>
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
               <button
                 type="button"
                 className="inline-flex min-h-11 items-center px-1 font-medium text-brand-800 underline"

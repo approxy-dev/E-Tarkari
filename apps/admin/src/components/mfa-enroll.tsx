@@ -71,7 +71,7 @@ function QrCode({ text, label }: { text: string; label: string }) {
       role="img"
       aria-label={label}
       viewBox={`0 0 ${size} ${size}`}
-      className="h-52 w-52 rounded-lg border border-line bg-white p-1"
+      className="aspect-square h-auto w-full max-w-52 rounded-[14px] border border-line bg-white p-1"
       shapeRendering="crispEdges"
     >
       <rect width={size} height={size} fill="#ffffff" />
@@ -181,9 +181,11 @@ export function MfaEnroll({
           <h2 className="text-lg font-bold">{t('console.enroll.recoveryTitle')}</h2>
           <p className="mt-1 text-sm text-ink-muted">{t('console.enroll.recoveryHelp')}</p>
         </div>
-        <ul className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-muted p-4 font-mono text-sm">
+        <ul className="grid grid-cols-1 gap-2 rounded-[14px] border border-line bg-brand-cream p-4 font-mono text-sm min-[380px]:grid-cols-2">
           {recoveryCodes.map((recoveryCode) => (
-            <li key={recoveryCode}>{recoveryCode}</li>
+            <li key={recoveryCode} className="break-all">
+              {recoveryCode}
+            </li>
           ))}
         </ul>
         <div className="flex flex-wrap gap-2">
@@ -203,7 +205,7 @@ export function MfaEnroll({
             type="checkbox"
             checked={savedConfirmed}
             onChange={(event) => setSavedConfirmed(event.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-brand-600"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-brand-700"
           />
           <span>{t('console.enroll.savedConfirm')}</span>
         </label>
@@ -248,12 +250,12 @@ export function MfaEnroll({
             label={t('console.enroll.secretLabel')}
             hint={t('console.enroll.secretHelp')}
           >
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 id="enroll-secret"
                 readOnly
                 value={secret.replace(/(.{4})/g, '$1 ').trim()}
-                className={`${inputClassName} font-mono text-sm`}
+                className={`${inputClassName} min-w-0 flex-1 basis-48 font-mono text-sm`}
                 onFocus={(event) => event.target.select()}
               />
               <button

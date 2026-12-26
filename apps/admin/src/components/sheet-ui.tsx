@@ -3,10 +3,10 @@
 import type { ReactNode } from 'react';
 
 /**
- * Sheet primitives (Boss admin sheets, exact pass): joined stat
- * strip, status pill with dot, underline tabs. One definition so
- * dashboard / orders / KYC / rider 360 / queues / payouts / store
- * console all measure the same.
+ * Sheet primitives (Stitch): separate white stat cards, status pill
+ * with dot, page header. One definition so dashboard / orders / KYC /
+ * rider 360 / queues / payouts / store console all measure the same.
+ * Delta lines render as chips, not paragraphs.
  */
 
 export interface SheetStat {
@@ -35,18 +35,24 @@ export function SheetStats({ stats }: { stats: SheetStat[] }) {
             <p className="sheet-stat-label">{stat.label}</p>
             <p className="sheet-stat-value">{stat.value}</p>
             {stat.delta ? (
-              <p className={`mt-0.5 text-sm font-medium ${DELTA_TONES[stat.deltaTone ?? 'ok']}`}>
-                {stat.delta}
+              <p className="mt-2">
+                <span
+                  className={`inline-flex max-w-full items-center rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold ${DELTA_TONES[stat.deltaTone ?? 'ok']}`}
+                >
+                  <span className="min-w-0 break-words">{stat.delta}</span>
+                </span>
               </p>
             ) : null}
-            {stat.sub ? <p className="mt-0.5 text-sm text-ink-muted">{stat.sub}</p> : null}
+            {stat.sub ? (
+              <p className="mt-2 break-words text-[13px] leading-5 text-ink-muted">{stat.sub}</p>
+            ) : null}
           </>
         );
         return stat.href ? (
           <a
             key={stat.label}
             href={stat.href}
-            className="sheet-stat block transition hover:bg-surface-muted/60"
+            className="sheet-stat block transition hover:border-brand-600/40 hover:bg-brand-50/50"
           >
             {body}
           </a>
@@ -81,15 +87,15 @@ const DOT_TONES: Record<PillTone, string> = {
 export function SheetPill({ tone, children }: { tone: PillTone; children: ReactNode }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${PILL_TONES[tone]}`}
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${PILL_TONES[tone]}`}
     >
-      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DOT_TONES[tone]}`} />
-      {children}
+      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT_TONES[tone]}`} />
+      <span className="min-w-0 truncate">{children}</span>
     </span>
   );
 }
 
-/** Page header exactly as drawn: 28px title, muted sub, actions right. */
+/** Page header: Baloo title, one muted line, actions right (wrap below on phones). */
 export function SheetHeader({
   title,
   subtitle,
@@ -100,12 +106,16 @@ export function SheetHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
         <h1 className="console-page-title">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
+        {subtitle ? (
+          <p className="mt-1 max-w-2xl break-words text-sm text-ink-muted">{subtitle}</p>
+        ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>
+      ) : null}
     </header>
   );
 }

@@ -29,7 +29,7 @@ export function LanguageSwitcher() {
   return (
     <nav
       aria-label={t('console.a11y.languageSwitcher')}
-      className="flex items-center gap-0.5 rounded-[10px] bg-[#eceee8] p-1 text-sm"
+      className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-white p-1 text-sm shadow-card"
     >
       {LOCALES.map((target) => {
         const active = target === locale;
@@ -41,23 +41,10 @@ export function LanguageSwitcher() {
             aria-pressed={active}
             aria-label={t(`web.languageNames.${target}`)}
             onClick={() => choose(target)}
-            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
-              active ? 'bg-white text-ink shadow-card' : 'text-ink-muted hover:text-ink'
+            className={`inline-flex min-h-9 items-center rounded-full px-3.5 py-1 font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+              active ? 'bg-brand-600 text-white' : 'text-ink-muted hover:text-ink'
             }`}
           >
-            {target === 'en' ? (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" />
-              </svg>
-            ) : null}
             <span aria-hidden="true">{target === 'en' ? 'EN' : 'नेपाली'}</span>
           </button>
         );

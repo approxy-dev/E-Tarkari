@@ -103,18 +103,15 @@ export function Sales() {
 
   return (
     <div className="space-y-5">
-      <header>
-        <p className="console-eyebrow">{t('console.navGroups.money')}</p>
-        <h1 className="console-page-title mt-0.5">{t('console.sales.title')}</h1>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.sales.subtitle', {
-            name: pickLocalized(locale, store.nameEn, store.nameNe),
-          })}
-        </p>
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="console-page-title">{t('console.sales.title')}</h1>
+        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+          {pickLocalized(locale, store.nameEn, store.nameNe)}
+        </span>
       </header>
 
       <form onSubmit={submit} noValidate className="space-y-3">
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-2 [&>*]:min-w-0">
           <Field id="sales-from" label={t('console.sales.from')}>
             <input
               id="sales-from"
@@ -133,10 +130,7 @@ export function Sales() {
               className={inputClassName}
             />
           </Field>
-          <button
-            type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-          >
+          <button type="submit" className="sheet-btn-primary min-h-11">
             {t('console.sales.apply')}
           </button>
           {(['last7', 'last30', 'last90'] as Preset[]).map((preset) => (
@@ -158,7 +152,6 @@ export function Sales() {
             </button>
           ) : null}
         </div>
-        <p className="text-xs text-ink-muted">{t('console.sales.rangeHelp')}</p>
         {rangeError !== null ? (
           <p role="alert" className="text-sm font-medium text-danger-700">
             {rangeError}
@@ -179,35 +172,41 @@ export function Sales() {
               from: fmt.day(report.from),
               to: fmt.day(report.to),
             })}
-            className="console-card p-5"
+            className="console-card p-4 sm:p-5"
           >
-            <h2 className="text-base font-bold">
+            <h2 className="console-section-title">
               {t('console.sales.totalsTitle', {
                 from: fmt.day(report.from),
                 to: fmt.day(report.to),
               })}
             </h2>
-            <dl className="mt-3 grid gap-4 sm:grid-cols-3">
-              <div>
-                <dt className="text-xs text-ink-muted">{t('console.sales.revenue')}</dt>
-                <dd className="text-xl font-bold text-brand-900">{fmt.money(totals.revenue)}</dd>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-[18px] bg-brand-cream px-4 py-3">
+                <dt className="sheet-stat-label">{t('console.sales.revenue')}</dt>
+                <dd className="mt-1 break-words text-2xl font-extrabold text-accent-700">
+                  {fmt.money(totals.revenue)}
+                </dd>
               </div>
-              <div>
-                <dt className="text-xs text-ink-muted">{t('console.sales.deliveredOrders')}</dt>
-                <dd className="text-xl font-bold">{fmt.digits(String(totals.deliveredOrders))}</dd>
+              <div className="rounded-[18px] bg-brand-cream px-4 py-3">
+                <dt className="sheet-stat-label">{t('console.sales.deliveredOrders')}</dt>
+                <dd className="mt-1 break-words text-2xl font-extrabold text-brand-900">
+                  {fmt.digits(String(totals.deliveredOrders))}
+                </dd>
               </div>
-              <div>
-                <dt className="text-xs text-ink-muted">{t('console.sales.ordersPlaced')}</dt>
-                <dd className="text-xl font-bold">{fmt.digits(String(totals.ordersPlaced))}</dd>
+              <div className="rounded-[18px] bg-brand-cream px-4 py-3">
+                <dt className="sheet-stat-label">{t('console.sales.ordersPlaced')}</dt>
+                <dd className="mt-1 break-words text-2xl font-extrabold text-brand-900">
+                  {fmt.digits(String(totals.ordersPlaced))}
+                </dd>
               </div>
             </dl>
           </section>
 
           {report.daily.length > 1 ? (
-            <section aria-label={t('console.sales.dailyTitle')} className="console-card p-5">
+            <section aria-label={t('console.sales.dailyTitle')} className="console-card p-4 sm:p-5">
               <h2 className="console-section-title">{t('console.sales.dailyTitle')}</h2>
               <div
-                className="mt-5 flex h-40 items-end gap-2"
+                className="mt-5 flex h-40 items-end gap-2 overflow-x-auto pb-1"
                 role="img"
                 aria-label={t('console.sales.dailyTitle')}
               >
@@ -216,7 +215,7 @@ export function Sales() {
                   return (
                     <div
                       key={day.date}
-                      className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2"
+                      className="flex h-full min-w-10 flex-1 flex-col items-center justify-end gap-2"
                     >
                       <span className="max-w-full truncate text-[11px] font-semibold text-ink-muted">
                         {fmt.money(day.revenue)}
@@ -245,14 +244,12 @@ export function Sales() {
           ) : null}
 
           <section aria-label={t('console.sales.topProductsTitle')} className="space-y-3">
-            <h2 className="text-base font-bold">{t('console.sales.topProductsTitle')}</h2>
+            <h2 className="console-section-title">{t('console.sales.topProductsTitle')}</h2>
             {report.topProducts.length === 0 ? (
-              <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
-                {t('console.sales.topEmpty')}
-              </p>
+              <EmptyState>{t('console.sales.topEmpty')}</EmptyState>
             ) : (
               <div className="console-card overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[560px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-ink-muted">
                       <th scope="col" className="px-4 py-2 font-medium">
@@ -280,12 +277,12 @@ export function Sales() {
                             {pickLocalized(locale, product.variantNameEn, product.variantNameNe)}
                           </span>
                         </td>
-                        <td className="px-4 py-2">
+                        <td className="whitespace-nowrap px-4 py-2">
                           {fmt.digits(formatQuantity(product.quantity))}{' '}
                           {t(`units.${product.unit}`)}
                         </td>
                         <td className="px-4 py-2">{fmt.digits(String(product.orders))}</td>
-                        <td className="px-4 py-2 text-right font-medium">
+                        <td className="whitespace-nowrap px-4 py-2 text-right font-bold text-accent-700">
                           {fmt.money(product.revenue)}
                         </td>
                       </tr>
@@ -297,12 +294,12 @@ export function Sales() {
           </section>
 
           <section aria-label={t('console.sales.dailyTitle')} className="space-y-3">
-            <h2 className="text-base font-bold">{t('console.sales.dailyTitle')}</h2>
+            <h2 className="console-section-title">{t('console.sales.dailyTitle')}</h2>
             {dailyNewestFirst.length === 0 ? (
               <EmptyState>{t('console.sales.dailyEmpty')}</EmptyState>
             ) : (
               <div className="console-card overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[560px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs text-ink-muted">
                       <th scope="col" className="px-4 py-2 font-medium">
@@ -322,10 +319,12 @@ export function Sales() {
                   <tbody>
                     {dailyNewestFirst.map((day) => (
                       <tr key={day.date} className="border-b border-line last:border-0">
-                        <td className="px-4 py-2 font-medium">{fmt.day(day.date)}</td>
+                        <td className="whitespace-nowrap px-4 py-2 font-semibold">
+                          {fmt.day(day.date)}
+                        </td>
                         <td className="px-4 py-2">{fmt.digits(String(day.ordersPlaced))}</td>
                         <td className="px-4 py-2">{fmt.digits(String(day.deliveredOrders))}</td>
-                        <td className="px-4 py-2 text-right font-medium">
+                        <td className="whitespace-nowrap px-4 py-2 text-right font-bold text-accent-700">
                           {fmt.money(day.revenue)}
                         </td>
                       </tr>

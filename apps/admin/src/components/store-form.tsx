@@ -230,18 +230,14 @@ export function StoreForm({
   ) => {
     const labelKey = purpose === 'store_logo' ? 'logo' : 'banner';
     return (
-      <Field
-        id={`store-${field}`}
-        label={t(`console.store.fields.${labelKey}`)}
-        hint={t('console.store.fields.imageHint')}
-      >
+      <Field id={`store-${field}`} label={t(`console.store.fields.${labelKey}`)}>
         <div className="flex flex-wrap items-center gap-3">
           {preview !== null ? (
             // Plain img: uploaded image on an unknown host (local preview or API URL).
             <img
               src={resolveImageUrl(preview) ?? undefined}
               alt={t(`console.store.fields.${labelKey}Alt`)}
-              className="h-14 w-14 rounded-lg border border-line bg-white object-contain"
+              className="h-14 w-14 shrink-0 rounded-[14px] border border-line bg-white object-contain"
             />
           ) : null}
           <label className={`${secondaryButtonClassName} cursor-pointer`}>
@@ -274,7 +270,7 @@ export function StoreForm({
           draft[purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage'] !== null ? (
             <button
               type="button"
-              className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-danger-700 transition hover:bg-danger-50"
               onClick={() => {
                 set(field, null);
                 set(purpose === 'store_logo' ? 'logoDefaultImage' : 'bannerDefaultImage', null);
@@ -305,19 +301,19 @@ export function StoreForm({
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} noValidate className="space-y-6">
+    <form onSubmit={(event) => void submit(event)} noValidate className="space-y-5">
       <ErrorBanner error={error} />
       {saved ? (
         <p
           role="status"
-          className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
+          className="rounded-[18px] border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
         >
           {t('console.store.saved')}
         </p>
       ) : null}
-      <fieldset disabled={readOnly || busy} className="space-y-6">
+      <fieldset disabled={readOnly || busy} className="space-y-5">
         <section className="space-y-4">
-          <h3 className="text-base font-bold">{t('console.store.sections.basics')}</h3>
+          <h3 className="console-section-title">{t('console.store.sections.basics')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             {textField('nameEn', { maxLength: 255 })}
             {textField('nameNe', { maxLength: 255 })}
@@ -325,13 +321,9 @@ export function StoreForm({
           <Field
             id="store-slug"
             label={t('console.store.fields.slug')}
-            hint={
-              slugLocked
-                ? t('console.store.fields.slugLockedHint')
-                : draft.slug.trim() === ''
-                  ? `${t('console.store.fields.slugHint')} ${t('console.store.fields.slugPreview', { slug: slugPreview(draft.nameEn) })}`
-                  : t('console.store.fields.slugPreview', { slug: draft.slug.trim() })
-            }
+            hint={t('console.store.fields.slugPreview', {
+              slug: draft.slug.trim() === '' ? slugPreview(draft.nameEn) : draft.slug.trim(),
+            })}
             error={fieldError('slug')}
           >
             <input
@@ -376,7 +368,7 @@ export function StoreForm({
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-base font-bold">{t('console.store.sections.contact')}</h3>
+          <h3 className="console-section-title">{t('console.store.sections.contact')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             {textField('phone', { type: 'tel', inputMode: 'tel', autoComplete: 'tel' })}
             {textField('email', { type: 'email', inputMode: 'email', autoComplete: 'email' })}
@@ -390,8 +382,8 @@ export function StoreForm({
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-base font-bold">{t('console.store.sections.location')}</h3>
-          <div className="flex flex-wrap items-end gap-3">
+          <h3 className="console-section-title">{t('console.store.sections.location')}</h3>
+          <div className="flex flex-wrap items-end gap-3 [&>*]:min-w-0">
             <Field id="store-city" label={t('console.store.fields.cityPreset')}>
               <select
                 id="store-city"
@@ -430,39 +422,31 @@ export function StoreForm({
           <div className="grid gap-4 sm:grid-cols-2">
             {textField('latitude', {
               inputMode: 'decimal',
-              hint: t('console.store.fields.pinHint'),
             })}
             {textField('longitude', { inputMode: 'decimal' })}
           </div>
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-base font-bold">{t('console.store.sections.delivery')}</h3>
+          <h3 className="console-section-title">{t('console.store.sections.delivery')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             {textField('minOrderAmount', { inputMode: 'decimal' })}
             {textField('freeDeliveryAbove', { inputMode: 'decimal' })}
             {textField('maxDeliveryDistanceM', { inputMode: 'numeric' })}
             {textField('avgPrepMinutes', { inputMode: 'numeric' })}
           </div>
-          <div className="rounded-lg border border-line bg-surface-muted px-4 py-3">
-            <p className="text-sm font-medium">
+          <div>
+            <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
               {t('console.store.fields.commission')}
               {store !== null
                 ? `: ${t('console.store.fields.commissionValue', { rate: store.commissionRate })}`
                 : null}
-            </p>
-            <p className="mt-1 text-xs text-ink-muted">
-              {t(
-                mode === 'create'
-                  ? 'console.store.fields.commissionCreateHelp'
-                  : 'console.store.fields.commissionHelp',
-              )}
-            </p>
+            </span>
           </div>
         </section>
 
         <section className="space-y-4">
-          <h3 className="text-base font-bold">{t('console.store.sections.images')}</h3>
+          <h3 className="console-section-title">{t('console.store.sections.images')}</h3>
           {imageError !== null ? (
             <p role="alert" className="text-sm font-medium text-danger-700">
               {imageError}
@@ -475,7 +459,11 @@ export function StoreForm({
         </section>
       </fieldset>
       {!readOnly ? (
-        <button type="submit" disabled={busy} className={primaryButtonClassName}>
+        <button
+          type="submit"
+          disabled={busy}
+          className={`${primaryButtonClassName} sm:w-auto sm:min-w-56`}
+        >
           {t(
             busy
               ? mode === 'create'

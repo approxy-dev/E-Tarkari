@@ -15,7 +15,7 @@ import { usePendingOrders } from './pending-orders';
 import { AdminOrdersBoard } from './admin-orders-board';
 import { ReturnsReview } from './returns-review';
 import { useSession } from './session-provider';
-import { SheetHeader, SheetPill } from './sheet-ui';
+import { SheetPill } from './sheet-ui';
 import { useStoreSection } from './store-section';
 
 /**
@@ -109,7 +109,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
         <div
-          className="flex rounded-lg border border-line bg-white p-1"
+          className="flex rounded-full border border-line bg-white p-1"
           role="group"
           aria-label={t('console.sheet.board')}
         >
@@ -119,7 +119,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
               type="button"
               aria-pressed={view === candidate}
               onClick={() => setView(candidate)}
-              className={`min-h-9 rounded-md px-4 py-1.5 text-sm font-semibold transition ${
+              className={`min-h-9 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                 view === candidate ? 'bg-brand-900 text-white' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -130,7 +130,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
         <button type="button" onClick={() => void load()} className={secondaryButtonClassName}>
           <span aria-hidden="true">↻</span> {t('console.sheet.refresh')}
         </button>
-        <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
+        <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm">
           <input
             type="checkbox"
             checked={soundEnabled}
@@ -140,7 +140,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
           {t(soundEnabled ? 'console.orders.soundOn' : 'console.orders.soundOff')}
         </label>
         {updatedAt !== null ? (
-          <span className="text-xs text-ink-muted">
+          <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
             {t('console.orders.lastUpdated', { time: fmt.timestamp(updatedAt.toISOString()) })}
           </span>
         ) : null}
@@ -177,20 +177,14 @@ function OrderQueue({ storeId }: { storeId: string }) {
                       {t('console.orders.placedAt', { time: fmt.timestamp(order.placedAt) })}
                     </span>
                   </td>
-                  <td>{order.recipientName}</td>
-                  <td>
+                  <td className="max-w-48 truncate">{order.recipientName}</td>
+                  <td className="whitespace-nowrap">
                     {order.itemCount === 1
                       ? t('console.orders.itemsCountOne')
                       : t('console.orders.itemsCount', { count: order.itemCount })}
                   </td>
                   <td>
-                    <span
-                      className={
-                        order.paymentMethod === 'cod'
-                          ? 'font-bold text-accent-700'
-                          : 'text-ink-muted'
-                      }
-                    >
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink whitespace-nowrap">
                       {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
                     </span>
                     <span className="block text-xs text-ink-muted">
@@ -200,7 +194,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
                   <td>
                     <OrderStatusBadge status={order.status} />
                   </td>
-                  <td className="whitespace-nowrap text-right font-bold text-brand-900">
+                  <td className="whitespace-nowrap text-right font-bold text-accent-700">
                     {fmt.money(order.total)}
                   </td>
                   <td>
@@ -209,7 +203,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
                       aria-label={t('console.orders.openOrder', {
                         number: order.orderNumber,
                       })}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-bold text-brand-800 transition hover:bg-brand-50"
+                      className="sheet-btn-secondary min-h-11 whitespace-nowrap"
                     >
                       {t('console.admin.common.details')}
                     </Link>
@@ -225,7 +219,7 @@ function OrderQueue({ storeId }: { storeId: string }) {
             <section
               key={group.key}
               aria-label={group.label}
-              className="min-h-[380px] rounded-xl border border-line bg-[#eef0ea]/70 p-3"
+              className="md:min-h-[380px] rounded-[18px] border border-line bg-brand-cream p-3"
             >
               <h2 className="flex items-center gap-2 px-1.5 pb-3 pt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
                 {group.label}
@@ -239,19 +233,24 @@ function OrderQueue({ storeId }: { storeId: string }) {
                     <Link
                       href={`/orders/${order.id}`}
                       aria-label={t('console.orders.openOrder', { number: order.orderNumber })}
-                      className="block rounded-[10px] border border-line bg-white p-4 shadow-card transition hover:border-brand-600/50"
+                      className="block rounded-[18px] border border-line bg-white p-4 shadow-card transition hover:border-brand-600/50"
                     >
                       <span className="flex items-baseline justify-between gap-3">
                         <span className="font-bold">#{fmt.digits(order.orderNumber)}</span>
-                        <span className="font-bold">{fmt.moneySheet(order.total)}</span>
+                        <span className="whitespace-nowrap font-bold text-accent-700">
+                          {fmt.moneySheet(order.total)}
+                        </span>
                       </span>
                       <span className="mt-1 block truncate text-sm">{order.recipientName}</span>
-                      <span className="block truncate text-sm text-ink-muted">
-                        {order.itemCount === 1
-                          ? t('console.orders.itemsCountOne')
-                          : t('console.orders.itemsCount', { count: order.itemCount })}
-                        {' · '}
-                        {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                          {order.itemCount === 1
+                            ? t('console.orders.itemsCountOne')
+                            : t('console.orders.itemsCount', { count: order.itemCount })}
+                        </span>
+                        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                          {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
+                        </span>
                       </span>
                       <span className="mt-3 flex items-center justify-between gap-2">
                         <SheetPill tone={order.status === 'pending' ? 'warn' : 'ok'}>
@@ -288,12 +287,12 @@ export function Orders() {
 
   return (
     <div className="space-y-5">
-      <SheetHeader
-        title={t('console.orders.title')}
-        subtitle={t('console.orders.subtitle', {
-          name: pickLocalized(locale, store.nameEn, store.nameNe),
-        })}
-      />
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="console-page-title">{t('console.orders.title')}</h1>
+        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+          {pickLocalized(locale, store.nameEn, store.nameNe)}
+        </span>
+      </header>
       <nav aria-label={t('console.orders.title')} className="sheet-tabs">
         <Link
           href="/orders"

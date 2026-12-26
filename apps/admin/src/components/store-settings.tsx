@@ -61,15 +61,9 @@ export function StoreOnboarding() {
 
   if (!canCreateStore(user.role)) {
     return (
-      <section className="console-card p-6">
+      <section className="console-card p-4 sm:p-6">
         <h1 className="console-page-title">{t('console.store.createForbiddenTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
-          {t('console.store.createForbiddenHelp')}
-        </p>
-        <Link
-          href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-4 py-2.5 font-semibold transition hover:bg-brand-50"
-        >
+        <Link href="/dashboard" className="sheet-btn-secondary mt-4 min-h-11">
           {t('console.shell.backToDashboard')}
         </Link>
       </section>
@@ -87,14 +81,11 @@ export function StoreOnboarding() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header>
         <h1 className="console-page-title">{t('console.store.createTitle')}</h1>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.store.createSubtitle')}
-        </p>
       </header>
-      <section className="console-card p-6">
+      <section className="console-card p-4 sm:p-6">
         <StoreForm
           mode="create"
           initial={initial}
@@ -156,14 +147,14 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
   const configReadOnly = !canEditConfig(membership);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="console-page-title">{t('console.store.settingsTitle')}</h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            {t('console.store.settingsSubtitle', {
-              name: pickLocalized(locale, store.nameEn, store.nameNe),
-            })}
+          <p className="mt-2">
+            <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+              {pickLocalized(locale, store.nameEn, store.nameNe)}
+            </span>
           </p>
         </div>
         {user !== null && isConsoleRole(user.role) && canCreateStore(user.role) ? (
@@ -181,16 +172,16 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
       />
 
       {membership === 'staff' ? (
-        <p className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">
+        <p className="rounded-[18px] border border-line bg-brand-cream px-4 py-3 text-sm font-medium text-ink-muted">
           {t('console.store.readOnlyNotice')}
         </p>
       ) : membership === 'manager' ? (
-        <p className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">
+        <p className="rounded-[18px] border border-line bg-brand-cream px-4 py-3 text-sm font-medium text-ink-muted">
           {t('console.store.managerNotice')}
         </p>
       ) : null}
 
-      <section className="console-card p-6">
+      <section className="console-card p-4 sm:p-6">
         <StoreForm
           key={store.id}
           mode="edit"
@@ -202,14 +193,14 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
       </section>
 
       {loadError !== null ? (
-        <section className="console-card p-6">
+        <section className="console-card p-4 sm:p-6">
           <ErrorState error={loadError} onRetry={() => void load()} />
         </section>
       ) : config === null ? (
         <LoadingState message={t('console.store.loading')} />
       ) : (
         <>
-          <section className="console-card p-6">
+          <section className="console-card p-4 sm:p-6">
             <HoursEditor
               storeId={store.id}
               initial={config.hours}
@@ -219,10 +210,10 @@ function StoreSettingsInner({ initialStore }: { initialStore: Store }) {
               }
             />
           </section>
-          <section className="console-card p-6">
+          <section className="console-card p-4 sm:p-6">
             <TiersEditor storeId={store.id} initial={config.tiers} readOnly={configReadOnly} />
           </section>
-          <section className="console-card p-6">
+          <section className="console-card p-4 sm:p-6">
             <ZonesEditor storeId={store.id} initial={config.zones} readOnly={configReadOnly} />
           </section>
         </>
@@ -239,15 +230,9 @@ export function StoreSettings() {
   const section = sectionById('store-settings');
   if (section === null || !canAccessSection(section, user.role, membership)) {
     return (
-      <section className="console-card p-6">
+      <section className="console-card p-4 sm:p-6">
         <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
-          {t('console.shell.forbiddenHelp')}
-        </p>
-        <Link
-          href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-        >
+        <Link href="/dashboard" className="mt-4 sheet-btn-primary min-h-11">
           {t('console.shell.backToDashboard')}
         </Link>
       </section>
@@ -257,16 +242,10 @@ export function StoreSettings() {
   if (selectedStore === null) {
     const isOwner = canCreateStore(user.role);
     return (
-      <section className="console-card p-6">
+      <section className="console-card p-4 sm:p-6">
         <h1 className="console-page-title">{t('console.store.noStoreTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
-          {t(isOwner ? 'console.store.noStoreHelp' : 'console.store.noStoreStaffHelp')}
-        </p>
         {isOwner ? (
-          <Link
-            href="/new-store"
-            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-          >
+          <Link href="/new-store" className="mt-4 sheet-btn-primary min-h-11">
             {t('console.dashboard.createStore')}
           </Link>
         ) : null}

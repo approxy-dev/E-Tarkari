@@ -180,7 +180,11 @@ export function RegisterForm() {
           </form>
         ) : step === 'details' ? (
           <form className="space-y-4" onSubmit={(event) => void submitDetails(event)} noValidate>
-            <p className="text-sm text-ink-muted">{t('web.auth.codeSentToEmail', { email })}</p>
+            <p>
+              <span className="console-chip break-all">
+                {t('web.auth.codeSentToEmail', { email })}
+              </span>
+            </p>
             <Field
               id="register-name"
               label={t('console.auth.fullName')}
@@ -241,13 +245,13 @@ export function RegisterForm() {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                className={`${inputClassName} text-center font-mono text-lg tracking-widest`}
+                className={`${inputClassName} text-center font-mono text-xl tracking-[0.3em]`}
               />
             </Field>
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.creatingAccount' : 'console.auth.createAccount')}
             </button>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-ink-muted underline"

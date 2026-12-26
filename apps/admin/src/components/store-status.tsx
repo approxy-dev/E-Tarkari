@@ -18,9 +18,9 @@ import { useI18n } from './i18n-provider';
  */
 const STATE_STYLES: Record<StoreOpenState, string> = {
   open: 'border-brand-600/40 bg-brand-50',
-  pending: 'border-accent-500/50 bg-accent-50',
-  outsideHours: 'border-accent-500/50 bg-accent-50',
-  toggleOff: 'border-line bg-surface-muted',
+  pending: 'border-line bg-brand-cream',
+  outsideHours: 'border-line bg-brand-cream',
+  toggleOff: 'border-line bg-brand-cream',
   rejected: 'border-danger-600/40 bg-danger-50',
   suspended: 'border-danger-600/40 bg-danger-50',
   closedByAdmin: 'border-danger-600/40 bg-danger-50',
@@ -59,13 +59,13 @@ export function StoreStatusBanner({
   };
 
   return (
-    <section aria-live="polite" className={`rounded-xl border p-5 ${STATE_STYLES[state]}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section
+      aria-live="polite"
+      className={`rounded-[18px] border p-4 sm:p-5 ${STATE_STYLES[state]}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">{t(`console.store.status.${state}Title`)}</h2>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t(`console.store.status.${state}Help`)}
-          </p>
         </div>
         {canToggle && store.status === 'approved' ? (
           <div className="text-right">
@@ -73,11 +73,7 @@ export function StoreStatusBanner({
               type="button"
               disabled={busy}
               onClick={() => void toggle()}
-              className={
-                store.isOpen
-                  ? secondaryButtonClassName
-                  : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60'
-              }
+              className={store.isOpen ? secondaryButtonClassName : 'sheet-btn-primary min-h-11'}
             >
               {t(
                 busy
@@ -89,9 +85,6 @@ export function StoreStatusBanner({
                     : 'console.store.status.openStore',
               )}
             </button>
-            <p className="mt-1 max-w-56 text-xs text-ink-muted">
-              {t('console.store.status.toggleHelp')}
-            </p>
           </div>
         ) : null}
       </div>

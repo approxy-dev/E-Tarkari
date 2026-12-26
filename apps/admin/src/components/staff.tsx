@@ -37,7 +37,7 @@ import {
 } from './auth-shell';
 import { ErrorState } from './states';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { useSession } from './session-provider';
 import { SavedNote, StatusBadge, useStoreSection } from './store-section';
 
@@ -98,7 +98,7 @@ function CreatedGuidance({ member, onDismiss }: { member: StaffMember; onDismiss
   return (
     <section
       role="status"
-      className="rounded-xl border border-brand-600/40 bg-brand-50 p-5 shadow-card"
+      className="rounded-[18px] border border-brand-600/40 bg-brand-50 p-5 shadow-card"
     >
       <h2 className="text-lg font-bold">
         {t(
@@ -120,7 +120,7 @@ function CreatedGuidance({ member, onDismiss }: { member: StaffMember; onDismiss
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           onClick={() => void copy()}
         >
           {t('console.staff.copySteps')}
@@ -178,13 +178,12 @@ function StaffForm({
 
   return (
     <form
-      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+      className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
       onSubmit={(event) => void submit(event)}
       noValidate
     >
       <div>
         <h2 className="text-lg font-bold">{t('console.staff.formTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">{t('console.staff.formHelp')}</p>
       </div>
       <ErrorBanner error={error} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -226,7 +225,7 @@ function StaffForm({
           {STAFF_ROLES.map((role) => (
             <label
               key={role}
-              className={`cursor-pointer rounded-lg border px-4 py-2.5 text-sm font-semibold transition ${
+              className={`inline-flex min-h-11 cursor-pointer items-center rounded-full border px-4 py-2.5 text-sm font-semibold transition ${
                 draft.role === role
                   ? 'border-brand-600 bg-brand-50 text-brand-900'
                   : 'border-line bg-white text-ink hover:bg-brand-50'
@@ -257,7 +256,7 @@ function StaffForm({
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {t(busy ? 'console.staff.creating' : 'console.staff.create')}
         </button>
@@ -313,7 +312,7 @@ function ConfirmPanel({
       role="alertdialog"
       aria-label={title}
       onKeyDown={onKeyDown}
-      className="mt-3 rounded-lg border border-line bg-surface-muted p-4"
+      className="mt-3 rounded-[14px] border border-line bg-brand-cream p-4"
     >
       <p className="text-sm font-semibold">{title}</p>
       <p className="mt-1 max-w-prose text-sm text-ink-muted">{help}</p>
@@ -325,7 +324,7 @@ function ConfirmPanel({
           className={
             danger
               ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-              : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+              : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
           }
         >
           {confirmLabel}
@@ -443,25 +442,23 @@ export function Staff() {
         <div>
           <p className="console-eyebrow">{t('console.navGroups.people')}</p>
           <h1 className="console-page-title">{t('console.staff.title')}</h1>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t('console.staff.subtitle', {
-              name: pickLocalized(locale, store.nameEn, store.nameNe),
-            })}
-          </p>
-          {counts !== null && counts.total > 0 ? (
-            <p className="mt-1 text-sm font-medium text-ink-muted">
-              {t('console.staff.summary', {
-                total: fmt.digits(String(counts.total)),
-                managers: fmt.digits(String(counts.managers)),
-                staff: fmt.digits(String(counts.staff)),
-              })}
-            </p>
-          ) : null}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <MetaChip>{pickLocalized(locale, store.nameEn, store.nameNe)}</MetaChip>
+            {counts !== null && counts.total > 0 ? (
+              <MetaChip tone="ok">
+                {t('console.staff.summary', {
+                  total: fmt.digits(String(counts.total)),
+                  managers: fmt.digits(String(counts.managers)),
+                  staff: fmt.digits(String(counts.staff)),
+                })}
+              </MetaChip>
+            ) : null}
+          </div>
         </div>
         {canManage && !adding ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
             onClick={() => {
               setSavedMessage(null);
               setCreated(null);
@@ -474,7 +471,7 @@ export function Staff() {
       </header>
 
       {!canManage ? (
-        <p className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
+        <p className="rounded-[14px] border border-line bg-brand-cream px-4 py-3 text-sm text-ink-muted">
           {t('console.staff.readOnlyNotice')}
         </p>
       ) : null}
@@ -501,7 +498,7 @@ export function Staff() {
           </p>
         ) : null
       ) : members.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
           {t('console.staff.empty')}
         </p>
       ) : (
@@ -511,20 +508,25 @@ export function Staff() {
             const confirming =
               confirm !== null && confirm.userId === member.userId ? confirm.kind : null;
             return (
-              <li key={member.userId} className="console-card p-4">
+              <li
+                key={member.userId}
+                className="rounded-[18px] border border-line bg-surface shadow-card p-4"
+              >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <span className="font-bold">{member.fullName}</span>
+                  <span className="min-w-0 break-words font-bold">{member.fullName}</span>
                   <StatusBadge tone={member.role === 'manager' ? 'ok' : 'muted'}>
                     {t(`console.roles.${member.role}`)}
                   </StatusBadge>
                   <StatusBadge tone={staffStatusTone(member.userStatus)}>
                     {t(`console.staff.status.${member.userStatus}`)}
                   </StatusBadge>
-                  <span className="ml-auto text-sm text-ink-muted">
-                    {t('console.staff.addedOn', { date: fmt.timestamp(member.createdAt) })}
-                  </span>
                 </div>
-                <p className="mt-1 text-sm text-ink-muted">{fmt.digits(member.phone)}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <MetaChip>{fmt.digits(member.phone)}</MetaChip>
+                  <MetaChip>
+                    {t('console.staff.addedOn', { date: fmt.timestamp(member.createdAt) })}
+                  </MetaChip>
+                </div>
                 {canManage ? (
                   confirming === 'role' ? (
                     <ConfirmPanel
@@ -575,7 +577,7 @@ export function Staff() {
                       </button>
                       <button
                         type="button"
-                        className="rounded-lg border border-danger-600/40 bg-white px-3 py-2 text-sm font-medium text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex min-h-10 items-center justify-center rounded-lg border border-danger-600/40 bg-white px-3 py-2 text-sm font-semibold text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-60"
                         disabled={busy}
                         onClick={() => {
                           setSavedMessage(null);
@@ -593,7 +595,7 @@ export function Staff() {
         </ul>
       )}
 
-      <section className="console-card p-5">
+      <section className="rounded-[18px] border border-line bg-surface shadow-card p-5">
         <h2 className="text-lg font-bold">{t('console.staff.firstLoginTitle')}</h2>
         <FirstLoginSteps phone="98XXXXXXXX" />
         <p className="mt-2 max-w-prose text-sm text-ink-muted">

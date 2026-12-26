@@ -30,20 +30,50 @@ import { useI18n } from './i18n-provider';
 
 export function LoadingState({ message }: { message: string }) {
   return (
-    <div role="status" aria-label={message} className="space-y-3">
+    <div role="status" aria-label={message} className="space-y-4">
       <span className="sr-only">{message}</span>
-      <div aria-hidden="true" className="h-24 animate-pulse rounded-xl bg-brand-50" />
-      <div aria-hidden="true" className="h-24 animate-pulse rounded-xl bg-brand-50" />
-      <div aria-hidden="true" className="h-24 w-2/3 animate-pulse rounded-xl bg-brand-50" />
+      <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((index) => (
+          <div
+            key={index}
+            className="h-28 animate-pulse rounded-xl border border-line/70 bg-white p-4 shadow-card motion-reduce:animate-none"
+          >
+            <div className="h-3 w-2/3 rounded-full bg-brand-100" />
+            <div className="mt-4 h-8 w-1/2 rounded-lg bg-brand-50" />
+          </div>
+        ))}
+      </div>
+      <div
+        aria-hidden="true"
+        className="h-40 animate-pulse rounded-xl border border-line/70 bg-white shadow-card motion-reduce:animate-none"
+      />
     </div>
   );
 }
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-sm text-ink-muted">
-      {children}
-    </p>
+    <div className="rounded-xl border border-dashed border-line bg-surface px-5 py-10 text-center shadow-card">
+      <span
+        aria-hidden="true"
+        className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-brand-50 text-brand-700"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-6 w-6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8" />
+        </svg>
+      </span>
+      <p className="mx-auto mt-3 max-w-md break-words text-sm font-medium text-ink-muted">
+        {children}
+      </p>
+    </div>
   );
 }
 
@@ -64,13 +94,17 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="space-y-2 rounded-xl border border-danger-600/40 bg-danger-50 px-5 py-4 text-sm text-danger-700"
+      className="space-y-2 break-words rounded-xl border border-danger-600/30 bg-white px-5 py-4 text-sm shadow-card"
     >
-      <p className="font-semibold">{t(`console.states.error.${error.kind}.title`)}</p>
-      <p>{error.message}</p>
-      <p className="text-ink-muted">{hint}</p>
+      <p className="font-display text-base font-bold text-danger-700">
+        {t(`console.states.error.${error.kind}.title`)}
+      </p>
+      <p className="text-ink">{error.message}</p>
+      <p>
+        <span className="console-chip bg-danger-50 text-danger-700">{hint}</span>
+      </p>
       {error.requestId ? (
-        <p className="text-xs opacity-80">
+        <p className="text-xs text-ink-muted">
           {t('console.shell.reference', { id: error.requestId })}
         </p>
       ) : null}

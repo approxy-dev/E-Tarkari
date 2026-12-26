@@ -20,7 +20,7 @@ import { canAccessSection, sectionById } from '../lib/nav';
 import { AdminPageHeader, LoadMoreButton } from './admin-shared';
 import { ErrorBanner, secondaryButtonClassName } from './auth-shell';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { useSession } from './session-provider';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { StatusBadge } from './store-section';
@@ -110,14 +110,11 @@ export function Notifications() {
   const role: ConsoleRole = user.role;
   if (!allowed) {
     return (
-      <section className="console-card p-6">
+      <section className="rounded-[18px] border border-line bg-surface shadow-card p-6">
         <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
-          {t('console.shell.forbiddenHelp')}
-        </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -208,12 +205,14 @@ export function Notifications() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {unreadCount !== null ? (
-            <span className="text-sm text-ink-muted" role="status">
-              {unreadCount > 0
-                ? t('console.notifications.unreadCount', {
-                    count: fmt.digits(String(unreadCount)),
-                  })
-                : t('console.notifications.allRead')}
+            <span role="status">
+              <MetaChip tone={unreadCount > 0 ? 'danger' : 'ok'}>
+                {unreadCount > 0
+                  ? t('console.notifications.unreadCount', {
+                      count: fmt.digits(String(unreadCount)),
+                    })
+                  : t('console.notifications.allRead')}
+              </MetaChip>
             </span>
           ) : null}
           <button
@@ -232,7 +231,7 @@ export function Notifications() {
       {notice !== null ? (
         <p
           role="status"
-          className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
+          className="rounded-[14px] border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
         >
           {notice}
         </p>
@@ -260,24 +259,26 @@ export function Notifications() {
               return (
                 <li
                   key={item.id}
-                  className={`rounded-xl border bg-surface p-5 shadow-card ${
+                  className={`rounded-[18px] border bg-surface p-5 shadow-card ${
                     unread ? 'border-brand-500 bg-brand-50' : 'border-line'
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <h2
-                      className={`text-base ${unread ? 'font-bold text-brand-900' : 'font-semibold text-ink'}`}
+                      className={`min-w-0 break-words text-base ${unread ? 'font-bold text-brand-900' : 'font-semibold text-ink'}`}
                     >
                       {title}
                     </h2>
                     {unread ? (
-                      <StatusBadge tone="warn">{t('console.notifications.unread')}</StatusBadge>
+                      <StatusBadge tone="danger">{t('console.notifications.unread')}</StatusBadge>
                     ) : null}
                   </div>
                   {body !== null && body !== '' ? (
-                    <p className="mt-1 text-sm text-ink">{body}</p>
+                    <p className="mt-1 break-words text-sm text-ink">{body}</p>
                   ) : null}
-                  <p className="mt-2 text-sm text-ink-muted">{fmt.timestamp(item.createdAt)}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <MetaChip>{fmt.timestamp(item.createdAt)}</MetaChip>
+                  </div>
                   {href !== null || unread ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {href !== null ? (

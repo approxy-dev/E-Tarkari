@@ -128,7 +128,11 @@ export function ResetForm() {
           </form>
         ) : step === 'details' ? (
           <form className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>
-            <p className="text-sm text-ink-muted">{t('web.auth.codeSentToEmail', { email })}</p>
+            <p>
+              <span className="console-chip break-all">
+                {t('web.auth.codeSentToEmail', { email })}
+              </span>
+            </p>
             <Field id="reset-code" label={t('console.auth.smsCode')} error={fieldErrors.code}>
               <input
                 id="reset-code"
@@ -136,7 +140,7 @@ export function ResetForm() {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
-                className={`${inputClassName} text-center font-mono text-lg tracking-widest`}
+                className={`${inputClassName} text-center font-mono text-xl tracking-[0.3em]`}
               />
             </Field>
             <Field
@@ -171,7 +175,7 @@ export function ResetForm() {
             <button type="submit" disabled={busy} className={primaryButtonClassName}>
               {t(busy ? 'console.auth.resetting' : 'console.auth.resetSubmit')}
             </button>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
                 className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-ink-muted underline"
@@ -195,8 +199,24 @@ export function ResetForm() {
           <div className="space-y-4">
             <p
               role="status"
-              className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm"
+              className="flex items-center gap-3 rounded-lg border border-brand-600/30 bg-brand-50 px-4 py-3.5 text-sm font-semibold text-brand-900"
             >
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 13l4 4L19 7" />
+                </svg>
+              </span>
               {t('console.auth.resetDone')}
             </p>
             <Link href="/login" className={`${primaryButtonClassName} block text-center`}>
@@ -204,14 +224,16 @@ export function ResetForm() {
             </Link>
           </div>
         )}
-        <p className="text-center text-sm text-ink-muted">
-          <Link
-            href="/login"
-            className="inline-flex min-h-11 items-center px-1 font-semibold text-brand-800 underline"
-          >
-            {t('console.auth.backToLogin')}
-          </Link>
-        </p>
+        {step !== 'done' ? (
+          <p className="text-center text-sm text-ink-muted">
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 items-center px-1 font-semibold text-brand-800 underline"
+            >
+              {t('console.auth.backToLogin')}
+            </Link>
+          </p>
+        ) : null}
       </div>
     </AuthShell>
   );

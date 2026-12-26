@@ -6,7 +6,6 @@ import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import {
   RETURN_STATUSES,
-  canDecideOrders,
   canPerformReturnAction,
   returnActionsForStatus,
   validateOptionalNote,
@@ -163,17 +162,12 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold">{t('console.returns.title')}</h2>
-        <p className="text-sm text-ink-muted">
-          {t('console.returns.subtitle', { name: storeName })}
-        </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="console-section-title">{t('console.returns.title')}</h2>
+        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+          {storeName}
+        </span>
       </div>
-      {!canDecideOrders(membership) ? (
-        <p className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">
-          {t('console.returns.actions.decideStaffNote')}
-        </p>
-      ) : null}
       <div className="flex flex-wrap gap-2" role="group" aria-label={t('console.returns.title')}>
         <button
           type="button"
@@ -212,23 +206,29 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                 <StatusBadge tone={STATUS_TONES[item.status]}>
                   {t(`console.returns.status.${item.status}`)}
                 </StatusBadge>
-                <span className="text-sm text-ink-muted">
+                <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
                   {t(`console.returns.reason.${item.reason}`)}
                 </span>
-                <span className="text-sm text-ink-muted">
+                <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
                   {t(`console.returns.resolution.${item.resolution}`)}
                 </span>
-                <span className="ml-auto font-bold text-brand-900">{fmt.money(item.amount)}</span>
+                <span className="ml-auto whitespace-nowrap font-bold text-accent-700">
+                  {fmt.money(item.amount)}
+                </span>
               </div>
-              <p className="mt-1 text-xs text-ink-muted">
-                {item.customer.fullName}
-                {' · '}
-                {item.itemCount === 1
-                  ? t('console.returns.itemsCountOne')
-                  : t('console.returns.itemsCount', { count: item.itemCount })}
-                {' · '}
-                {fmt.timestamp(item.createdAt)}
-              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                  {item.customer.fullName}
+                </span>
+                <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                  {item.itemCount === 1
+                    ? t('console.returns.itemsCountOne')
+                    : t('console.returns.itemsCount', { count: item.itemCount })}
+                </span>
+                <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                  {fmt.timestamp(item.createdAt)}
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => void open(item.id)}
@@ -250,22 +250,29 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
               ) : null}
               {openId === item.id && detail !== null && detail.id === item.id ? (
                 <div className="mt-4 space-y-4 border-t border-line pt-4">
-                  <p className="text-sm">
-                    <span className="font-medium">{detail.customer.fullName}</span>
-                    {' · '}
-                    <a href={`tel:${detail.customer.phone}`} className="text-brand-900 underline">
-                      {detail.customer.phone}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {detail.customer.fullName}
+                    </span>
+                    <a
+                      href={`tel:${detail.customer.phone}`}
+                      className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-9 text-brand-800"
+                    >
+                      {fmt.digits(detail.customer.phone)}
                     </a>
-                  </p>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.returns.photosCount', { count: detail.photos.length })}
+                    </span>
+                  </div>
                   {detail.description !== null ? (
-                    <p className="text-sm text-ink-muted">
+                    <p className="break-words rounded-[14px] bg-brand-cream px-3 py-2 text-sm text-ink">
                       {t('console.returns.description')}: {detail.description}
                     </p>
                   ) : null}
                   <ul className="space-y-1 text-sm">
                     {detail.items.map((line) => (
                       <li key={line.orderItemId} className="flex flex-wrap gap-x-3">
-                        <span className="font-medium">
+                        <span className="min-w-0 break-words font-medium">
                           {pickLocalized(locale, line.productNameEn, line.productNameNe)}
                           {' — '}
                           {pickLocalized(locale, line.variantNameEn, line.variantNameNe)}
@@ -278,15 +285,14 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                           {t('console.returns.deliveredQty')}:{' '}
                           {fmt.quantityWithBase(line.quantityFulfilled, line.unit)}
                         </span>
-                        <span className="ml-auto font-semibold">{fmt.money(line.amount)}</span>
+                        <span className="ml-auto whitespace-nowrap font-bold text-accent-700">
+                          {fmt.money(line.amount)}
+                        </span>
                       </li>
                     ))}
                   </ul>
-                  <p className="text-xs text-ink-muted">
-                    {t('console.returns.photosCount', { count: detail.photos.length })}
-                  </p>
                   {detail.reviewNote !== null ? (
-                    <p className="text-sm text-ink-muted">
+                    <p className="break-words rounded-[14px] bg-brand-cream px-3 py-2 text-sm text-ink">
                       {t('console.returns.reviewNote')}: {detail.reviewNote}
                     </p>
                   ) : null}
@@ -326,11 +332,6 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                         {fieldError}
                       </p>
                     ) : null}
-                    {returnActionsForStatus(detail.status).includes('complete') ? (
-                      <p className="text-xs text-ink-muted">
-                        {t('console.returns.actions.completeHelp')}
-                      </p>
-                    ) : null}
                     <div className="flex flex-wrap gap-2">
                       {returnActionsForStatus(detail.status)
                         .filter((action) =>
@@ -343,7 +344,7 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                               type="button"
                               disabled={busy}
                               onClick={() => setShowReject(true)}
-                              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50 disabled:opacity-60"
+                              className="sheet-btn-danger min-h-11"
                             >
                               {t('console.returns.actions.reject')}
                             </button>
@@ -355,8 +356,8 @@ export function ReturnsReview({ storeId, storeName }: { storeId: string; storeNa
                               onClick={() => void act(action)}
                               className={
                                 action === 'reject'
-                                  ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-60'
-                                  : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+                                  ? 'sheet-btn-danger min-h-11 border-danger-600 bg-danger-600 text-white hover:bg-danger-700'
+                                  : 'sheet-btn-primary min-h-11'
                               }
                             >
                               {action === 'reject'

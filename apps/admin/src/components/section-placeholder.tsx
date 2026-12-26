@@ -21,14 +21,11 @@ export function SectionPlaceholder({ sectionId }: { sectionId: string }) {
 
   if (!canAccessSection(section, user.role, membership)) {
     return (
-      <section className="console-card p-6">
+      <section className="rounded-[18px] border border-line bg-surface shadow-card p-6">
         <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
-          {t('console.shell.forbiddenHelp')}
-        </p>
         <Link
           href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
         >
           {t('console.shell.backToDashboard')}
         </Link>
@@ -38,14 +35,11 @@ export function SectionPlaceholder({ sectionId }: { sectionId: string }) {
 
   const label = t(`console.nav.${section.id}`);
   return (
-    <section className="console-card p-6">
+    <section className="rounded-[18px] border border-line bg-surface shadow-card p-6">
       <h1 className="console-page-title">{label}</h1>
-      <h2 className="mt-4 text-lg font-semibold">
+      <h2 className="mt-4 break-words text-lg font-semibold">
         {t('console.shell.placeholderTitle', { section: label })}
       </h2>
-      <p className="mt-2 max-w-prose text-sm text-ink-muted">
-        {t('console.shell.placeholderHelp')}
-      </p>
       <Link
         href="/dashboard"
         className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-4 py-2.5 font-semibold transition hover:bg-brand-50"

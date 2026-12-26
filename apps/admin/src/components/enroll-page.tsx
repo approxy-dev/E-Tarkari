@@ -38,7 +38,10 @@ export function EnrollPage() {
           onSkip={() => router.replace('/dashboard')}
         />
       ) : (
-        <p role="status" className="text-sm text-ink-muted">
+        <p
+          role="status"
+          className="rounded-[14px] bg-brand-cream px-4 py-6 text-center text-sm text-ink-muted"
+        >
           {t('console.shell.loadingSession')}
         </p>
       )}

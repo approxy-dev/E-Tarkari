@@ -163,19 +163,14 @@ function OfferForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-5 rounded-xl border border-brand-600/30 bg-brand-50 p-5 shadow-card"
+      className="console-card space-y-5 border-brand-600/30 bg-brand-cream p-4 sm:p-5"
     >
       <div>
-        <h2 className="text-lg font-bold">
+        <h2 className="console-section-title">
           {t(mode === 'create' ? 'console.offers.formTitleCreate' : 'console.offers.formTitleEdit')}
         </h2>
-        {mode === 'create' ? (
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t('console.offers.formHelpCreate')}
-          </p>
-        ) : null}
         {showMaterialWarning ? (
-          <p className="mt-2 max-w-prose rounded-lg border border-accent-500/40 bg-accent-50 px-3 py-2 text-sm text-accent-700">
+          <p className="mt-3 rounded-[18px] border border-line bg-white px-4 py-3 text-sm font-medium text-ink">
             {t('console.offers.materialEditWarning')}
           </p>
         ) : null}
@@ -215,7 +210,6 @@ function OfferForm({
           </Field>
           {textField('code', 'console.offers.fields.code', {
             maxLength: 40,
-            hint: t('console.offers.hints.code'),
           })}
           <Field id="offer-discountType" label={t('console.offers.fields.discountType')}>
             <select
@@ -245,29 +239,24 @@ function OfferForm({
           {draft.discountType !== 'free_delivery'
             ? textField('maxDiscountAmount', 'console.offers.fields.maxDiscountAmount', {
                 inputMode: 'decimal',
-                hint: t('console.offers.hints.maxDiscountAmount'),
               })
             : null}
           {textField('minOrderAmount', 'console.offers.fields.minOrderAmount', {
             inputMode: 'decimal',
-            hint: t('console.offers.hints.minOrderAmount'),
           })}
           {textField('startsAt', 'console.offers.fields.startsAt', { type: 'datetime-local' })}
           {textField('endsAt', 'console.offers.fields.endsAt', { type: 'datetime-local' })}
           {textField('usageLimitTotal', 'console.offers.fields.usageLimitTotal', {
             inputMode: 'numeric',
-            hint: t('console.offers.hints.usageLimitTotal'),
           })}
           {textField('usageLimitPerUser', 'console.offers.fields.usageLimitPerUser', {
             inputMode: 'numeric',
-            hint: t('console.offers.hints.usageLimitPerUser'),
           })}
         </div>
 
         <Field
           id="offer-targetKind"
           label={t('console.offers.targetsLabel')}
-          hint={t('console.offers.targetsHelp')}
           error={fieldError('targetIds')}
         >
           <select
@@ -293,11 +282,13 @@ function OfferForm({
         </Field>
         {draft.targetKind !== 'all' ? (
           <div className="space-y-2">
-            <p role="status" className="text-sm font-medium">
-              {t('console.offers.selectedTargets', { count: draft.targetIds.length })}
+            <p role="status">
+              <span className="inline-flex max-w-full items-center rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-ink">
+                {t('console.offers.selectedTargets', { count: draft.targetIds.length })}
+              </span>
             </p>
             {targetOptions.length === 0 && orphanTargets.length === 0 ? (
-              <p className="text-sm text-ink-muted">
+              <p className="rounded-[18px] border border-dashed border-line bg-white p-5 text-center text-sm text-ink-muted">
                 {t(
                   draft.targetKind === 'products'
                     ? 'console.offers.noProducts'
@@ -305,10 +296,10 @@ function OfferForm({
                 )}
               </p>
             ) : (
-              <ul className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-line bg-white p-3">
+              <ul className="max-h-64 space-y-1 overflow-y-auto rounded-[18px] border border-line bg-white p-3">
                 {orphanTargets.map((id) => (
                   <li key={id}>
-                    <label className="flex items-center gap-2 text-sm">
+                    <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
                       <input
                         type="checkbox"
                         checked
@@ -321,7 +312,7 @@ function OfferForm({
                 ))}
                 {targetOptions.map((option) => (
                   <li key={option.id}>
-                    <label className="flex items-center gap-2 text-sm">
+                    <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
                       <input
                         type="checkbox"
                         checked={draft.targetIds.includes(option.id)}
@@ -339,8 +330,8 @@ function OfferForm({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <label className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
             <input
               type="checkbox"
               checked={draft.firstOrderOnly}
@@ -349,7 +340,7 @@ function OfferForm({
             />
             {t('console.offers.fields.firstOrderOnly')}
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
             <input
               type="checkbox"
               checked={draft.isActive}
@@ -359,13 +350,9 @@ function OfferForm({
             {t('console.offers.fields.isActive')}
           </label>
         </div>
-        <p className="text-xs text-ink-muted">{t('console.offers.hints.isActive')}</p>
 
         <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
+          <button type="submit" className="sheet-btn-primary min-h-11">
             {t(mode === 'create' ? 'console.offers.createOffer' : 'console.offers.saveOffer')}
           </button>
           <button type="button" onClick={onCancel} className={secondaryButtonClassName}>
@@ -567,20 +554,17 @@ export function Offers() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="console-eyebrow">{t('console.navGroups.operations')}</p>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="console-page-title">{t('console.offers.title')}</h1>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t('console.offers.subtitle', {
-              name: pickLocalized(locale, store.nameEn, store.nameNe),
-            })}
-          </p>
+          <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+            {pickLocalized(locale, store.nameEn, store.nameNe)}
+          </span>
         </div>
         {canWrite && editing === null ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="sheet-btn-primary min-h-11"
             onClick={() => {
               setSavedMessage(null);
               setEditing('new');
@@ -592,7 +576,7 @@ export function Offers() {
       </header>
 
       {!canWrite ? (
-        <p className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
+        <p className="rounded-[18px] border border-line bg-brand-cream px-4 py-3 text-sm font-medium text-ink-muted">
           {t('console.offers.readOnlyNotice')}
         </p>
       ) : null}
@@ -601,7 +585,7 @@ export function Offers() {
       {pickerFailed && canWrite ? (
         <p
           role="alert"
-          className="rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+          className="rounded-[18px] border border-danger-600/40 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-700"
         >
           {t('console.offers.pickerLoadFailed')}
         </p>
@@ -667,7 +651,7 @@ export function Offers() {
             return (
               <li key={offer.id} className="console-card p-4">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <span className="font-bold">
+                  <span className="min-w-0 break-words font-bold">
                     {pickLocalized(locale, offer.titleEn, offer.titleNe)}
                   </span>
                   <ApprovalBadge approval={offer.approval} />
@@ -677,46 +661,52 @@ export function Offers() {
                   <StatusBadge tone={windowState === 'live' ? 'warn' : 'muted'}>
                     {t(`console.offers.window.${windowState}`)}
                   </StatusBadge>
-                  <span className="ml-auto font-bold text-accent-700">{discountText(offer)}</span>
+                  <span className="ml-auto whitespace-nowrap font-bold text-accent-700">
+                    {discountText(offer)}
+                  </span>
                 </div>
-                <p className="mt-2 text-sm text-ink-muted">
-                  {offer.code === null
-                    ? t('console.offers.autoApplied')
-                    : t('console.offers.codeLabel', { code: offer.code })}
-                  {' · '}
-                  {t(`console.offers.appliesTo.${offer.appliesTo}`)}
-                  {offer.targets.length > 0
-                    ? ` (${t('console.offers.targetsCount', { count: offer.targets.length })})`
-                    : ''}
-                  {' · '}
-                  {offer.minOrderAmount === '0.00'
-                    ? t('console.offers.noMinOrder')
-                    : t('console.offers.minOrder', { amount: fmt.money(offer.minOrderAmount) })}
-                  {offer.firstOrderOnly ? ` · ${t('console.offers.firstOrderOnly')}` : ''}
-                </p>
-                <p className="mt-1 text-xs text-ink-muted">
-                  {t('console.offers.validWindow', {
-                    from: fmt.timestamp(offer.startsAt),
-                    to: fmt.timestamp(offer.endsAt),
-                  })}
-                  {' · '}
-                  {offer.usageLimitTotal === null
-                    ? t('console.offers.usage', { used: offer.usedCount })
-                    : t('console.offers.usageOfTotal', {
-                        used: offer.usedCount,
-                        total: offer.usageLimitTotal,
-                      })}
-                  {' · '}
-                  {offer.usageLimitPerUser === null
-                    ? t('console.offers.perUserUnlimited')
-                    : t('console.offers.perUser', { count: offer.usageLimitPerUser })}
-                </p>
-                {offer.approval === 'pending' ? (
-                  <p className="mt-2 text-sm text-accent-700">{t('console.offers.pendingHelp')}</p>
-                ) : null}
-                {offer.approval === 'rejected' ? (
-                  <p className="mt-2 text-sm text-danger-700">{t('console.offers.rejectedHelp')}</p>
-                ) : null}
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-accent-700">
+                    {offer.code === null
+                      ? t('console.offers.autoApplied')
+                      : t('console.offers.codeLabel', { code: offer.code })}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {t(`console.offers.appliesTo.${offer.appliesTo}`)}
+                    {offer.targets.length > 0
+                      ? ` (${t('console.offers.targetsCount', { count: offer.targets.length })})`
+                      : ''}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {offer.minOrderAmount === '0.00'
+                      ? t('console.offers.noMinOrder')
+                      : t('console.offers.minOrder', { amount: fmt.money(offer.minOrderAmount) })}
+                  </span>
+                  {offer.firstOrderOnly ? (
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.offers.firstOrderOnly')}
+                    </span>
+                  ) : null}
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {t('console.offers.validWindow', {
+                      from: fmt.timestamp(offer.startsAt),
+                      to: fmt.timestamp(offer.endsAt),
+                    })}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {offer.usageLimitTotal === null
+                      ? t('console.offers.usage', { used: offer.usedCount })
+                      : t('console.offers.usageOfTotal', {
+                          used: offer.usedCount,
+                          total: offer.usageLimitTotal,
+                        })}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {offer.usageLimitPerUser === null
+                      ? t('console.offers.perUserUnlimited')
+                      : t('console.offers.perUser', { count: offer.usageLimitPerUser })}
+                  </span>
+                </div>
                 {canWrite ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
@@ -739,12 +729,9 @@ export function Offers() {
                               title: pickLocalized(locale, offer.titleEn, offer.titleNe),
                             })}
                           </span>
-                          <span className="w-full text-sm text-ink-muted">
-                            {t('console.offers.confirmDeactivateHelp')}
-                          </span>
                           <button
                             type="button"
-                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60"
+                            className="sheet-btn-danger min-h-11 border-danger-600 bg-danger-600 text-white hover:bg-danger-700"
                             disabled={busy}
                             onClick={() => void toggleActive(offer)}
                           >

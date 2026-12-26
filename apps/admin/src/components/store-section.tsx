@@ -42,15 +42,10 @@ export function useStoreSection(sectionId: string): {
     return {
       store: null,
       panel: (
-        <section className="console-card p-6">
+        <section className="console-card p-4 sm:p-6">
           <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
-          <p className="mt-2 max-w-prose text-sm text-ink-muted">
-            {t('console.shell.forbiddenHelp')}
-          </p>
-          <Link
-            href="/dashboard"
-            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-          >
+
+          <Link href="/dashboard" className="mt-4 sheet-btn-primary min-h-11">
             {t('console.shell.backToDashboard')}
           </Link>
         </section>
@@ -63,16 +58,11 @@ export function useStoreSection(sectionId: string): {
     return {
       store: null,
       panel: (
-        <section className="console-card p-6">
+        <section className="console-card p-4 sm:p-6">
           <h1 className="console-page-title">{t('console.store.noStoreTitle')}</h1>
-          <p className="mt-2 max-w-prose text-sm text-ink-muted">
-            {t(isOwner ? 'console.store.noStoreHelp' : 'console.store.noStoreStaffHelp')}
-          </p>
+
           {isOwner ? (
-            <Link
-              href="/new-store"
-              className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-            >
+            <Link href="/new-store" className="mt-4 sheet-btn-primary min-h-11">
               {t('console.dashboard.createStore')}
             </Link>
           ) : null}
@@ -90,7 +80,7 @@ export function SavedNote({ show, message }: { show: boolean; message: string })
   return (
     <p
       role="status"
-      className="rounded-lg border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
+      className="rounded-[18px] border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
     >
       {message}
     </p>
@@ -124,7 +114,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${BADGE_TONES[tone]}`}
+      className={`inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${BADGE_TONES[tone]}`}
     >
       <span
         aria-hidden="true"

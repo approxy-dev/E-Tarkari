@@ -17,7 +17,7 @@ import {
 import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
-import { SettlementStatusBadge, useMoneyFormatters } from './money-shared';
+import { MetaChip, SettlementStatusBadge, useMoneyFormatters } from './money-shared';
 import { AdminSettlements } from './admin-settlements';
 import { useSession } from './session-provider';
 import { StatusBadge, useStoreSection } from './store-section';
@@ -47,11 +47,19 @@ function MoneyBreakdown({ settlement }: { settlement: Settlement }) {
     { label: t('console.settlements.net'), value: fmt.money(settlement.netAmount), strong: true },
   ];
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-5">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-[14px] bg-brand-cream px-4 py-3 text-sm sm:grid-cols-5">
       {rows.map((row) => (
         <div key={row.label}>
           <dt className="text-xs text-ink-muted">{row.label}</dt>
-          <dd className={row.strong ? 'font-bold text-brand-900' : 'font-medium'}>{row.value}</dd>
+          <dd
+            className={
+              row.strong
+                ? 'whitespace-nowrap font-bold text-accent-700'
+                : 'whitespace-nowrap font-medium'
+            }
+          >
+            {row.value}
+          </dd>
         </div>
       ))}
     </dl>
@@ -62,32 +70,46 @@ function SettlementMeta({ settlement }: { settlement: Settlement }) {
   const { t } = useI18n();
   const fmt = useMoneyFormatters();
   return (
-    <div className="space-y-1 text-sm text-ink-muted">
-      <p>
-        {settlement.periodStart !== null && settlement.periodEnd !== null
-          ? t('console.settlements.period', {
-              from: fmt.day(settlement.periodStart),
-              to: fmt.day(settlement.periodEnd),
-            })
-          : t('console.settlements.periodUnknown')}
-        {' · '}
-        {settlement.ordersCount === 1
-          ? t('console.settlements.ordersCountOne')
-          : t('console.settlements.ordersCount', { count: settlement.ordersCount })}
-        {' · '}
-        {t('console.settlements.createdAt', { time: fmt.timestamp(settlement.createdAt) })}
-        {settlement.processedAt !== null
-          ? ` · ${t('console.settlements.processedAt', { time: fmt.timestamp(settlement.processedAt) })}`
-          : ''}
-      </p>
-      {settlement.reference !== null ? (
-        <p>{t('console.settlements.reference', { reference: settlement.reference })}</p>
-      ) : null}
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        <MetaChip>
+          {settlement.periodStart !== null && settlement.periodEnd !== null
+            ? t('console.settlements.period', {
+                from: fmt.day(settlement.periodStart),
+                to: fmt.day(settlement.periodEnd),
+              })
+            : t('console.settlements.periodUnknown')}
+        </MetaChip>
+        <MetaChip>
+          {settlement.ordersCount === 1
+            ? t('console.settlements.ordersCountOne')
+            : t('console.settlements.ordersCount', {
+                count: fmt.digits(String(settlement.ordersCount)),
+              })}
+        </MetaChip>
+        <MetaChip>
+          {t('console.settlements.createdAt', { time: fmt.timestamp(settlement.createdAt) })}
+        </MetaChip>
+        {settlement.processedAt !== null ? (
+          <MetaChip>
+            {t('console.settlements.processedAt', {
+              time: fmt.timestamp(settlement.processedAt),
+            })}
+          </MetaChip>
+        ) : null}
+        {settlement.reference !== null ? (
+          <MetaChip>
+            {t('console.settlements.reference', { reference: settlement.reference })}
+          </MetaChip>
+        ) : null}
+      </div>
       {settlement.note !== null ? (
-        <p>{t('console.settlements.note', { note: settlement.note })}</p>
+        <p className="break-words text-sm text-ink-muted">
+          {t('console.settlements.note', { note: settlement.note })}
+        </p>
       ) : null}
       {settlement.failureReason !== null ? (
-        <p className="text-danger-700">
+        <p className="break-words text-sm text-danger-700">
           {t('console.settlements.failureReason', { reason: settlement.failureReason })}
         </p>
       ) : null}
@@ -141,17 +163,14 @@ function SettlementsList({
       <header>
         <p className="console-eyebrow">{t('console.navGroups.money')}</p>
         <h1 className="console-page-title mt-0.5">{t('console.settlements.title')}</h1>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.settlements.subtitle', { name: storeName })}
-        </p>
-        <p className="mt-2 text-sm font-medium">
-          {t('console.settlements.commissionRate', {
-            rate: fmt.digits(trimDecimal(commissionRate)),
-          })}
-        </p>
-        <p className="max-w-prose text-xs text-ink-muted">
-          {t('console.settlements.commissionRateHelp')} {t('console.settlements.moneyHelp')}
-        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <MetaChip>{storeName}</MetaChip>
+          <MetaChip tone="ok">
+            {t('console.settlements.commissionRate', {
+              rate: fmt.digits(trimDecimal(commissionRate)),
+            })}
+          </MetaChip>
+        </div>
       </header>
 
       <ErrorState
@@ -194,11 +213,11 @@ function SettlementsList({
           {settlements.map((settlement) => (
             <li
               key={settlement.id}
-              className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card"
+              className="space-y-3 rounded-[18px] border border-line bg-surface p-4 shadow-card"
             >
               <div className="flex flex-wrap items-center gap-3">
                 <SettlementStatusBadge status={settlement.status} />
-                <span className="ml-auto font-bold text-brand-900">
+                <span className="ml-auto whitespace-nowrap font-bold text-accent-700">
                   {fmt.money(settlement.netAmount)}
                 </span>
               </div>
@@ -206,7 +225,7 @@ function SettlementsList({
               <MoneyBreakdown settlement={settlement} />
               <Link
                 href={`/settlements/${settlement.id}`}
-                className="inline-block rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink transition hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-600/50"
+                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold text-ink transition hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-600/50"
               >
                 {t('console.settlements.viewDetail')}
               </Link>
@@ -282,10 +301,10 @@ function SettlementDetailView({
         ) : null
       ) : (
         <>
-          <section className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card">
+          <section className="space-y-3 rounded-[18px] border border-line bg-surface p-4 shadow-card">
             <div className="flex flex-wrap items-center gap-3">
               <SettlementStatusBadge status={detail.status} />
-              <span className="ml-auto font-bold text-brand-900">
+              <span className="ml-auto whitespace-nowrap font-bold text-accent-700">
                 {fmt.money(detail.netAmount)}
               </span>
             </div>
@@ -301,14 +320,17 @@ function SettlementDetailView({
           <section aria-label={t('console.settlements.itemsTitle')} className="space-y-3">
             <h2 className="text-base font-bold">{t('console.settlements.itemsTitle')}</h2>
             {detail.items.length === 0 ? (
-              <p className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted shadow-card">
+              <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
                 {t('console.settlements.itemsEmpty')}
               </p>
             ) : (
               <>
                 <ul className="space-y-2">
                   {detail.items.map((item) => (
-                    <li key={item.id} className="console-card p-4">
+                    <li
+                      key={item.id}
+                      className="rounded-[18px] border border-line bg-surface shadow-card p-4"
+                    >
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="font-bold">
                           {t('console.settlements.itemOrder', {
@@ -318,18 +340,25 @@ function SettlementDetailView({
                         {item.releasedAt !== null ? (
                           <StatusBadge tone="warn">{t('console.settlements.released')}</StatusBadge>
                         ) : null}
-                        <span className="ml-auto font-bold text-brand-900">
+                        <span className="ml-auto whitespace-nowrap font-bold text-accent-700">
                           {fmt.money(item.netAmount)}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-ink-muted">
-                        {item.deliveredAt !== null
-                          ? `${t('console.settlements.deliveredAt', { time: fmt.timestamp(item.deliveredAt) })} · `
-                          : ''}
-                        {t('console.settlements.gross')} {fmt.money(item.grossAmount)}
-                        {' · '}
-                        {t('console.settlements.commission')} {fmt.money(item.commissionAmount)}
-                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {item.deliveredAt !== null ? (
+                          <MetaChip>
+                            {t('console.settlements.deliveredAt', {
+                              time: fmt.timestamp(item.deliveredAt),
+                            })}
+                          </MetaChip>
+                        ) : null}
+                        <MetaChip>
+                          {t('console.settlements.gross')} {fmt.money(item.grossAmount)}
+                        </MetaChip>
+                        <MetaChip>
+                          {t('console.settlements.commission')} {fmt.money(item.commissionAmount)}
+                        </MetaChip>
+                      </div>
                     </li>
                   ))}
                 </ul>

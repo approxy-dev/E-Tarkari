@@ -81,7 +81,7 @@ describe('tap targets (2026-12-15 audit)', () => {
     const source = readFileSync(path.join(COMPONENTS_DIR, 'catalog.tsx'), 'utf8');
     expect(source).not.toContain('className="text-sm font-medium text-brand-800 underline"');
     expect(source).not.toContain('className="text-sm font-medium text-danger-700 underline"');
-    expect(source).toContain('inline-flex min-h-11 items-center px-1 text-sm font-medium');
+    expect(source).toContain('inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold');
   });
 });
 
