@@ -14518,9 +14518,9 @@ export interface operations {
     };
   };
   /**
-   * Delete the signed-in customer’s account
+   * Delete the signed-in customer’s or rider’s account
    *
-   * Anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. Order history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. Cookie-authenticated callers must send the CSRF header.
+   * Anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. For a rider it also expires KYC and destroys the rider identity numbers and documents, as admin anonymisation does. Order and financial history is kept for accounting. The same phone can register again afterwards. A customer is blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. A rider is blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, `cod_outstanding`) while a delivery or package reservation is live or earnings, a payout or COD cash is unsettled. Cookie-authenticated callers must send the CSRF header.
    */
   deleteAccount: {
     parameters: {
@@ -14553,7 +14553,7 @@ export interface operations {
         };
       };
       /**
-       * `ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open.
+       * `ACCOUNT_HAS_ACTIVE_ORDERS`: a customer order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open, or a rider delivery/reservation/earning/payout/COD balance is unsettled.
        */
       409: {
         content: {
