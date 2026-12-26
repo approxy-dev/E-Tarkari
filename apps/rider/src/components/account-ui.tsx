@@ -301,11 +301,6 @@ export function RiderDeletionRequestCard() {
   }, [load]);
 
   const phase = deletionRequestPhase(request);
-  const consequences = [
-    t('mobile.riderDeletionConsequenceAdmin'),
-    t('mobile.riderDeletionConsequenceBlockers'),
-    t('mobile.riderDeletionConsequenceRecords'),
-  ];
 
   const send = async () => {
     if (busy !== null) return;
@@ -372,19 +367,6 @@ export function RiderDeletionRequestCard() {
             <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionPendingTitle')}</Text>
             <Badge label={t('console.riderAdmin.deletionStatus.pending')} tone="orange" />
           </View>
-          <Text style={styles.cardLine}>{t('mobile.riderDeletionPendingHelp')}</Text>
-          {request.createdAt !== '' ? (
-            <Text style={styles.cardMuted}>
-              {t('mobile.riderDeletionRequestedOn', {
-                date: formatAccountDate(request.createdAt, locale),
-              })}
-            </Text>
-          ) : null}
-          {request.reason !== null ? (
-            <Text style={styles.cardMuted}>
-              {t('mobile.riderDeletionYourReason', { reason: request.reason })}
-            </Text>
-          ) : null}
           {error !== null ? <ErrorBanner message={error} /> : null}
           {confirmingCancel ? (
             <View style={styles.deletionBlock}>
@@ -417,7 +399,6 @@ export function RiderDeletionRequestCard() {
             <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionApprovedTitle')}</Text>
             <Badge label={t('console.riderAdmin.deletionStatus.approved')} tone="green" />
           </View>
-          <Text style={styles.cardLine}>{t('mobile.riderDeletionApprovedHelp')}</Text>
         </View>
       ) : (
         <View style={styles.deletionBlock}>
@@ -427,7 +408,6 @@ export function RiderDeletionRequestCard() {
                 <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionRejectedTitle')}</Text>
                 <Badge label={t('console.riderAdmin.deletionStatus.rejected')} tone="orange" />
               </View>
-              <Text style={styles.cardLine}>{t('mobile.riderDeletionRejectedHelp')}</Text>
               {request.rejectionReason !== null ? (
                 <Text style={styles.cardMuted}>
                   {t('mobile.riderDeletionRejectedReason', { reason: request.rejectionReason })}
@@ -436,12 +416,6 @@ export function RiderDeletionRequestCard() {
             </View>
           ) : null}
           <Text style={styles.cardLine}>{t('mobile.riderDeletionDescription')}</Text>
-          {consequences.map((line) => (
-            <Text key={line} style={styles.cardMuted}>
-              {'• '}
-              {line}
-            </Text>
-          ))}
           {error !== null ? <ErrorBanner message={error} /> : null}
           {!formOpen ? (
             <Pressable
@@ -455,8 +429,6 @@ export function RiderDeletionRequestCard() {
             </Pressable>
           ) : (
             <View style={styles.deletionBlock}>
-              <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionConfirmTitle')}</Text>
-              <Text style={styles.cardLine}>{t('mobile.riderDeletionConfirmHelp')}</Text>
               <Text style={styles.fieldLabel}>{t('mobile.riderDeletionReasonLabel')}</Text>
               <TextInput
                 value={reason}

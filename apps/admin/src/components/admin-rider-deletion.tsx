@@ -50,27 +50,30 @@ import { SavedNote, StatusBadge } from './store-section';
 /** Server-named blockers, localised by code, prose verbatim. */
 export function DeletionBlockerList({
   blockers,
-  title,
 }: {
   blockers: readonly DeletionBlocker[];
   title?: string;
 }) {
   const { t } = useI18n();
   if (blockers.length === 0) return null;
+  const seen = new Set<string>();
+  const labels = blockers
+    .map((blocker) =>
+      blocker.code !== null && KNOWN_BLOCKER_CODES.has(blocker.code)
+        ? t(`console.riderAdmin.deletionBlocker.${blocker.code}`)
+        : (blocker.message ?? blocker.code ?? ''),
+    )
+    .filter((label) => label !== '' && !seen.has(label) && seen.add(label));
   return (
-    <div className="mt-3 rounded-xl border border-accent-600/40 bg-accent-50 p-3">
-      <p className="text-sm font-bold text-accent-800">
-        {title ?? t('console.riderAdmin.deletionBlockersTitle')}
-      </p>
-      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink">
-        {blockers.map((blocker, index) => (
-          <li key={`${blocker.code ?? blocker.message ?? index}`}>
-            {blocker.code !== null && KNOWN_BLOCKER_CODES.has(blocker.code)
-              ? t(`console.riderAdmin.deletionBlocker.${blocker.code}`)
-              : (blocker.message ?? blocker.code)}
-          </li>
-        ))}
-      </ul>
+    <div className="mt-3 flex flex-wrap gap-2">
+      {labels.map((label) => (
+        <span
+          key={label}
+          className="rounded-full border border-accent-600/40 bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800"
+        >
+          {label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -103,9 +106,6 @@ export function RiderDeletionRequestsSection() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.deletionTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.riderAdmin.deletionSubtitle')}
-        </p>
       </div>
       <SavedNote show={saved !== null} message={saved ?? ''} />
       <ErrorState error={error} onRetry={() => void load()} />
@@ -127,35 +127,13 @@ export function RiderDeletionRequestsSection() {
                   <div>
                     <p className="font-bold">{item.riderName}</p>
                     <p className="mt-1 text-sm text-ink-muted">
-                      {fmt.digits(item.phone)}
-                      {item.createdAt !== ''
-                        ? ` · ${t('console.riderAdmin.deletionRequestedOn', {
-                            time: fmt.timestamp(item.createdAt),
-                          })}`
-                        : ''}
-                    </p>
-                    <p className="mt-1 text-sm">
-                      <span className="font-semibold">
-                        {t('console.riderAdmin.deletionReason')}
-                        {': '}
-                      </span>
-                      {item.reason ?? t('console.riderAdmin.deletionNoReason')}
-                    </p>
+                      {fmt.digits(item.phone)}</p>
                   </div>
                   <StatusBadge tone="warn">
                     {t('console.riderAdmin.deletionStatus.pending')}
                   </StatusBadge>
                 </div>
-                <DeletionBlockerList
-                  blockers={moveBlockers}
-                  title={t('console.riderAdmin.deletionMoveBlockersTitle')}
-                />
-                {laterBlockers.length > 0 ? (
-                  <DeletionBlockerList
-                    blockers={laterBlockers}
-                    title={t('console.riderAdmin.deletionPermanentBlockersNote')}
-                  />
-                ) : null}
+                <DeletionBlockerList blockers={[...moveBlockers, ...laterBlockers]} />
                 <div className="mt-4 flex flex-wrap gap-2">
                   <ActionButton
                     label={t('console.riderAdmin.deletionApprove')}
@@ -169,11 +147,6 @@ export function RiderDeletionRequestsSection() {
                     onClick={() => setDecision({ kind: 'reject', item })}
                   />
                 </div>
-                {!approvable ? (
-                  <p className="mt-2 text-sm font-medium text-accent-800">
-                    {t('console.riderAdmin.deletionApproveBlocked')}
-                  </p>
-                ) : null}
                 {decision !== null && decision.item.id === item.id ? (
                   <DecisionConfirm
                     title={t(
@@ -249,9 +222,6 @@ export function TemporaryDeletedRidersSection() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.temporaryDeletedTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.riderAdmin.temporaryDeletedSubtitle')}
-        </p>
       </div>
       <SavedNote show={saved !== null} message={saved ?? ''} />
       <ErrorState error={error} onRetry={() => void load()} />
@@ -271,22 +241,7 @@ export function TemporaryDeletedRidersSection() {
                   <div>
                     <p className="font-bold">{rider.fullName}</p>
                     <p className="mt-1 text-sm text-ink-muted">
-                      {fmt.digits(rider.phone)}
-                      {rider.temporaryDeletedAt !== null
-                        ? ` · ${t('console.riderAdmin.temporaryDeletedAt', {
-                            time: fmt.timestamp(rider.temporaryDeletedAt),
-                          })}`
-                        : ''}
-                    </p>
-                    {rider.reason !== null ? (
-                      <p className="mt-1 text-sm">
-                        <span className="font-semibold">
-                          {t('console.riderAdmin.temporaryDeleteReason')}
-                          {': '}
-                        </span>
-                        {rider.reason}
-                      </p>
-                    ) : null}
+                      {fmt.digits(rider.phone)}</p>
                   </div>
                   <StatusBadge tone="danger">
                     {t('console.riderAdmin.tabs.temporaryDeleted')}
@@ -306,11 +261,6 @@ export function TemporaryDeletedRidersSection() {
                     onClick={() => setDecision({ kind: 'permanent', rider })}
                   />
                 </div>
-                {!deletable ? (
-                  <p className="mt-2 text-sm font-medium text-accent-800">
-                    {t('console.riderAdmin.permanentDeleteBlocked')}
-                  </p>
-                ) : null}
                 {decision !== null && decision.rider.id === rider.id ? (
                   <DecisionConfirm
                     title={t(
@@ -414,9 +364,6 @@ export function RiderAccountActions({
   return (
     <section className="console-card space-y-3 p-5">
       <h3 className="console-section-title">{t('console.riderAdmin.accountActionsTitle')}</h3>
-      <p className="max-w-prose text-sm text-ink-muted">
-        {t('console.riderAdmin.accountActionsHelp')}
-      </p>
       {accountStatus !== null ? (
         <p className="text-sm">
           <span className="font-semibold">{t('console.riderAdmin.accountStatusLabel')}: </span>
@@ -447,17 +394,19 @@ export function RiderAccountActions({
           onClick={() => setDecision('temporary-delete')}
         />
       </div>
-      {working ? (
-        <p className="text-sm font-medium text-accent-800">
-          {t('console.riderAdmin.moveToTemporaryDeletedBlockedWorking')}
-        </p>
-      ) : null}
-      {codHeld ? (
-        <p className="text-sm text-ink-muted">
-          {t('console.riderAdmin.permanentDeleteBlockedCod', {
-            amount: fmt.money(rider.codHeld),
-          })}
-        </p>
+      {working || codHeld ? (
+        <div className="flex flex-wrap gap-2">
+          {working ? (
+            <span className="rounded-full border border-accent-600/40 bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800">
+              {t('console.riderAdmin.deletionBlocker.working')}
+            </span>
+          ) : null}
+          {codHeld ? (
+            <span className="rounded-full border border-accent-600/40 bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800">
+              {t('console.riderAdmin.deletionBlocker.cod_remaining')} · {fmt.money(rider.codHeld)}
+            </span>
+          ) : null}
+        </div>
       ) : null}
       {decision === 'deactivate' || decision === 'reactivate' ? (
         <DecisionConfirm

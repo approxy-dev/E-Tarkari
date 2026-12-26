@@ -414,27 +414,9 @@ export function AdminUsers() {
                 )}
               </div>
               {temporaryRow !== undefined ? (
-                <>
-                  <p className="mt-2 text-sm text-ink-muted">
-                    {t('console.riderAdmin.temporaryDeletedNote')}
-                  </p>
-                  <DeletionBlockerList blockers={temporaryRow.blockers} />
-                  {!canPermanentlyDelete(temporaryRow.blockers) ? (
-                    <p className="mt-2 text-sm font-medium text-accent-800">
-                      {t('console.riderAdmin.permanentDeleteBlocked')}
-                    </p>
-                  ) : null}
-                </>
+                <DeletionBlockerList blockers={temporaryRow.blockers} />
               ) : pendingRequest !== undefined ? (
-                <>
-                  <p className="mt-2 text-sm text-ink-muted">
-                    {t('console.riderAdmin.deletionPendingNote')}
-                  </p>
-                  <DeletionBlockerList
-                    blockers={moveBlockers}
-                    title={t('console.riderAdmin.deletionMoveBlockersTitle')}
-                  />
-                </>
+                <DeletionBlockerList blockers={moveBlockers} />
               ) : null}
               {actions.protectedAccount ? (
                 <p className="mt-2 text-sm text-ink-muted">
