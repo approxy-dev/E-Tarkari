@@ -38,7 +38,7 @@ import {
   useAdminSection,
 } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { useSession } from './session-provider';
 import { SavedNote, StatusBadge } from './store-section';
 
@@ -225,7 +225,6 @@ export function AdminUsers() {
         <Field
           id="user-search"
           label={t('console.admin.users.searchLabel')}
-          hint={t('console.admin.users.searchHelp')}
           error={searchError ?? undefined}
         >
           <input
@@ -235,7 +234,7 @@ export function AdminUsers() {
             onChange={(event) => setSearchInput(event.target.value)}
             placeholder={t('console.admin.users.searchPlaceholder')}
             aria-invalid={searchError !== null}
-            className={`${inputClassName} w-72`}
+            className={`${inputClassName} w-full max-w-72`}
           />
         </Field>
         <button type="submit" className={secondaryButtonClassName}>
@@ -276,7 +275,7 @@ export function AdminUsers() {
         </p>
       ) : null}
       {users !== null && users.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
           {t('console.admin.users.empty')}
         </p>
       ) : null}
@@ -294,26 +293,29 @@ export function AdminUsers() {
             pendingRequest === undefined ? [] : temporaryMoveBlockers(pendingRequest.blockers);
           const isDetail = detail !== null && detail.id === account.id;
           return (
-            <li key={account.id} className="console-card p-5">
+            <li
+              key={account.id}
+              className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold">{account.fullName}</p>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {t(`console.roles.${account.role}`)}
-                    {' · '}
-                    {fmt.digits(account.phoneMasked)}
-                    {' · '}
-                    {account.lastLoginAt !== null
-                      ? t('console.admin.users.lastLogin', {
-                          time: fmt.timestamp(account.lastLoginAt),
-                        })
-                      : t('console.admin.users.neverLoggedIn')}
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t('console.admin.common.createdAt', {
-                      time: fmt.timestamp(account.createdAt),
-                    })}
-                  </p>
+                <div className="min-w-0">
+                  <p className="break-words font-bold">{account.fullName}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <MetaChip tone="ok">{t(`console.roles.${account.role}`)}</MetaChip>
+                    <MetaChip>{fmt.digits(account.phoneMasked)}</MetaChip>
+                    <MetaChip>
+                      {account.lastLoginAt !== null
+                        ? t('console.admin.users.lastLogin', {
+                            time: fmt.timestamp(account.lastLoginAt),
+                          })
+                        : t('console.admin.users.neverLoggedIn')}
+                    </MetaChip>
+                    <MetaChip>
+                      {t('console.admin.common.createdAt', {
+                        time: fmt.timestamp(account.createdAt),
+                      })}
+                    </MetaChip>
+                  </div>
                 </div>
                 <StatusBadge
                   tone={
@@ -419,9 +421,9 @@ export function AdminUsers() {
                 <DeletionBlockerList blockers={moveBlockers} />
               ) : null}
               {actions.protectedAccount ? (
-                <p className="mt-2 text-sm text-ink-muted">
-                  {t('console.admin.users.protectedNote')}
-                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <MetaChip>{t('console.admin.users.protectedNote')}</MetaChip>
+                </div>
               ) : null}
 
               {decision !== null && decision.user.id === account.id ? (
@@ -540,12 +542,13 @@ export function AdminUsers() {
                   {detail.stores.length > 0 ? (
                     <div>
                       <h4 className="text-sm font-bold">{t('console.admin.users.storesTitle')}</h4>
-                      <ul className="mt-1 space-y-1 text-sm">
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
                         {detail.stores.map((store) => (
                           <li key={store.id}>
-                            {pickLocalized(locale, store.nameEn, store.nameNe)}
-                            {' · '}
-                            {t(`console.admin.stores.status.${store.status}`)}
+                            <MetaChip>
+                              {pickLocalized(locale, store.nameEn, store.nameNe)} ·{' '}
+                              {t(`console.admin.stores.status.${store.status}`)}
+                            </MetaChip>
                           </li>
                         ))}
                       </ul>
@@ -554,14 +557,14 @@ export function AdminUsers() {
                   {detail.staffOf.length > 0 ? (
                     <div>
                       <h4 className="text-sm font-bold">{t('console.admin.users.staffOfTitle')}</h4>
-                      <ul className="mt-1 space-y-1 text-sm">
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
                         {detail.staffOf.map((link) => (
                           <li key={link.storeId}>
-                            {pickLocalized(locale, link.storeNameEn, link.storeNameNe)}
-                            {' · '}
-                            {t(`console.roles.${link.role}`)}
-                            {' · '}
-                            {t(`console.admin.stores.status.${link.storeStatus}`)}
+                            <MetaChip>
+                              {pickLocalized(locale, link.storeNameEn, link.storeNameNe)} ·{' '}
+                              {t(`console.roles.${link.role}`)} ·{' '}
+                              {t(`console.admin.stores.status.${link.storeStatus}`)}
+                            </MetaChip>
                           </li>
                         ))}
                       </ul>
@@ -570,15 +573,19 @@ export function AdminUsers() {
                   {detail.rider !== null ? (
                     <div>
                       <h4 className="text-sm font-bold">{t('console.admin.users.riderTitle')}</h4>
-                      <p className="mt-1 text-sm">
-                        {t(`console.admin.kyc.kycStatus.${detail.rider.kycStatus}`)}
-                        {' · '}
-                        {t(`console.admin.kyc.vehicleType.${detail.rider.vehicleType}`)}
-                        {' · '}
-                        {t('console.admin.kyc.deliveries', {
-                          count: fmt.digits(String(detail.rider.totalDeliveries)),
-                        })}
-                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <MetaChip>
+                          {t(`console.admin.kyc.kycStatus.${detail.rider.kycStatus}`)}
+                        </MetaChip>
+                        <MetaChip>
+                          {t(`console.admin.kyc.vehicleType.${detail.rider.vehicleType}`)}
+                        </MetaChip>
+                        <MetaChip>
+                          {t('console.admin.kyc.deliveries', {
+                            count: fmt.digits(String(detail.rider.totalDeliveries)),
+                          })}
+                        </MetaChip>
+                      </div>
                     </div>
                   ) : null}
                 </div>

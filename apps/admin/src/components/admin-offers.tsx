@@ -11,10 +11,9 @@ import {
   type Offer,
   type OfferApproval,
 } from '../lib/store-money';
-import { ErrorState } from './states';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import {
   ActionButton,
-  AdminPageHeader,
   DecisionConfirm,
   FilterSelect,
   LoadMoreButton,
@@ -122,12 +121,8 @@ export function AdminOffers() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.operations')}
-        title={t('console.admin.offers.title')}
-        subtitle={t('console.admin.offers.subtitle')}
-      />
-      <div className="flex flex-wrap items-center gap-4">
+      <h1 className="console-page-title">{t('console.admin.offers.title')}</h1>
+      <div className="flex flex-wrap items-center gap-3 [&>*]:min-w-0">
         <FilterSelect
           id="offer-approval-filter"
           label={t('console.offers.approvalFilter')}
@@ -152,63 +147,60 @@ export function AdminOffers() {
           ]}
           onChange={(value) => setScopeFilter(value as '' | 'platform' | 'store')}
         />
-        <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
       <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {offers === null && loadError === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.admin.common.loading')}
-        </p>
+        <LoadingState message={t('console.admin.common.loading')} />
       ) : null}
       {offers !== null && offers.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
-          {t('console.admin.offers.empty')}
-        </p>
+        <EmptyState>{t('console.admin.offers.empty')}</EmptyState>
       ) : null}
       <ul className="space-y-3">
         {(offers ?? []).map((offer) => {
           const title = pickLocalized(locale, offer.titleEn, offer.titleNe);
-          const description = pickLocalized(locale, offer.descriptionEn, offer.descriptionNe);
           return (
-            <li key={offer.id} className="console-card p-5">
+            <li key={offer.id} className="console-card p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold">{title}</p>
-                  <p className="mt-1 font-semibold text-accent-700">{discountText(offer)}</p>
-                  {description !== null && description !== '' ? (
-                    <p className="mt-1 max-w-prose text-sm text-ink-muted">{description}</p>
-                  ) : null}
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {t(`console.admin.offers.scope.${offer.scope}`)}
-                    {' · '}
-                    {t('console.admin.offers.fundedBy')}
-                    {': '}
-                    {t(`console.admin.offers.fundedByValue.${offer.fundedBy}`)}
-                    {' · '}
-                    {offer.code !== null
-                      ? t('console.offers.codeLabel', { code: offer.code })
-                      : t('console.offers.autoApplied')}
-                    {' · '}
-                    {t('console.offers.validWindow', {
-                      from: fmt.timestamp(offer.startsAt),
-                      to: fmt.timestamp(offer.endsAt),
-                    })}
-                  </p>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {t('console.offers.minOrder', { amount: fmt.money(offer.minOrderAmount) })}
-                    {' · '}
-                    {t('console.offers.usage', { used: fmt.digits(String(offer.usedCount)) })}
-                    {offer.firstOrderOnly ? ` · ${t('console.offers.firstOrderOnly')}` : ''}
-                  </p>
-                  {!offer.isActive ? (
-                    <p className="mt-1 text-sm font-medium text-accent-700">
-                      {t('console.admin.offers.inactiveNote')}
-                    </p>
-                  ) : null}
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t('console.admin.common.createdAt', { time: fmt.timestamp(offer.createdAt) })}
-                  </p>
+                <div className="min-w-0">
+                  <p className="break-words font-bold">{title}</p>
+                  <p className="mt-1 font-bold text-accent-700">{discountText(offer)}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t(`console.admin.offers.scope.${offer.scope}`)}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.admin.offers.fundedBy')}:{' '}
+                      {t(`console.admin.offers.fundedByValue.${offer.fundedBy}`)}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-accent-700">
+                      {offer.code !== null
+                        ? t('console.offers.codeLabel', { code: offer.code })
+                        : t('console.offers.autoApplied')}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.offers.validWindow', {
+                        from: fmt.timestamp(offer.startsAt),
+                        to: fmt.timestamp(offer.endsAt),
+                      })}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.offers.minOrder', { amount: fmt.money(offer.minOrderAmount) })}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.offers.usage', { used: fmt.digits(String(offer.usedCount)) })}
+                    </span>
+                    {offer.firstOrderOnly ? (
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                        {t('console.offers.firstOrderOnly')}
+                      </span>
+                    ) : null}
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.admin.common.createdAt', {
+                        time: fmt.timestamp(offer.createdAt),
+                      })}
+                    </span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <ApprovalBadge approval={offer.approval} />

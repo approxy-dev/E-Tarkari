@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { fontVariables } from '../lib/fonts';
 import { I18nProvider } from '../components/i18n-provider';
 import { SessionProvider } from '../components/session-provider';
-import { fontVariables } from '../lib/fonts';
 import { translatorFor } from '../lib/i18n';
 import './globals.css';
 
@@ -12,6 +12,7 @@ import './globals.css';
  * preference after mount (see lib/i18n). The console is never indexed.
  */
 const t = translatorFor('en');
+
 
 export const metadata: Metadata = {
   title: t('console.meta.title'),
@@ -30,12 +31,12 @@ export const metadata: Metadata = {
 };
 
 /** Brand primary, so browser chrome matches the header. */
-export const viewport: Viewport = { themeColor: '#0B5D2E' };
+export const viewport: Viewport = { themeColor: '#0B5D2E', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={fontVariables}>
-      <body className="bg-surface-muted text-ink">
+      <body className="min-h-screen bg-surface-muted text-ink">
         <I18nProvider>
           <SessionProvider>{children}</SessionProvider>
         </I18nProvider>

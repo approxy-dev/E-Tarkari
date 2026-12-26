@@ -16,10 +16,9 @@ import {
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
-import { ErrorState } from './states';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import {
   ActionButton,
-  AdminPageHeader,
   DecisionConfirm,
   DetailRows,
   FilterSelect,
@@ -138,7 +137,6 @@ function CommissionEditor({
         <Field
           id={`commission-${store.id}`}
           label={t('console.admin.stores.commission')}
-          hint={t('console.admin.stores.commissionHelp')}
           error={fieldError ?? undefined}
         >
           <input
@@ -240,12 +238,8 @@ export function AdminStores() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.operations')}
-        title={t('console.admin.stores.title')}
-        subtitle={t('console.admin.stores.subtitle')}
-      />
-      <div className="flex flex-wrap items-center gap-4">
+      <h1 className="console-page-title">{t('console.admin.stores.title')}</h1>
+      <div className="flex flex-wrap items-center gap-3">
         <FilterSelect
           id="store-status-filter"
           label={t('console.admin.stores.statusFilter')}
@@ -259,45 +253,43 @@ export function AdminStores() {
           ]}
           onChange={(value) => setStatusFilter(value as '' | StoreStatus)}
         />
-        <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
       <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {stores === null && loadError === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.admin.common.loading')}
-        </p>
+        <LoadingState message={t('console.admin.common.loading')} />
       ) : null}
       {stores !== null && stores.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
-          {t('console.admin.stores.empty')}
-        </p>
+        <EmptyState>{t('console.admin.stores.empty')}</EmptyState>
       ) : null}
       <ul className="space-y-3">
         {(stores ?? []).map((store) => {
           const name = pickLocalized(locale, store.nameEn, store.nameNe);
           return (
-            <li key={store.id} className="console-card p-5">
+            <li key={store.id} className="console-card p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold">{name}</p>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {t('console.admin.stores.owner')}
-                    {': '}
-                    {store.owner.fullName}
-                    {' · '}
-                    {fmt.digits(maskPhone(store.owner.phone))}
-                    {' · '}
-                    {store.productCount === 1
-                      ? t('console.admin.stores.productsOne')
-                      : t('console.admin.stores.products', {
-                          count: fmt.digits(String(store.productCount)),
-                        })}
-                    {' · '}
-                    {t('console.admin.stores.staff', {
-                      count: fmt.digits(String(store.staffCount)),
-                    })}
-                  </p>
+                <div className="min-w-0">
+                  <p className="break-words font-bold">{name}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.admin.stores.owner')}: {store.owner.fullName}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {fmt.digits(maskPhone(store.owner.phone))}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {store.productCount === 1
+                        ? t('console.admin.stores.productsOne')
+                        : t('console.admin.stores.products', {
+                            count: fmt.digits(String(store.productCount)),
+                          })}
+                    </span>
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.admin.stores.staff', {
+                        count: fmt.digits(String(store.staffCount)),
+                      })}
+                    </span>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge tone={STATUS_TONES[store.status]}>

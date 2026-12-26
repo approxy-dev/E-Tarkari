@@ -24,7 +24,7 @@ import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './
 import { ErrorState } from './states';
 import { DecisionConfirm, FilterSelect, LoadMoreButton, useAdminSection } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { SavedNote, StatusBadge } from './store-section';
 import { SheetHeader, SheetPill } from './sheet-ui';
 
@@ -102,7 +102,6 @@ function RiderCommissionEditor({
   return (
     <div className="mt-4 space-y-2">
       <h3 className="text-sm font-bold">{t('console.admin.kyc.commissionTitle')}</h3>
-      <p className="max-w-prose text-sm text-ink-muted">{t('console.admin.kyc.commissionHelp')}</p>
       <ErrorBanner error={error} />
       {fieldError !== null ? (
         <p role="alert" className="text-sm font-medium text-danger-700">
@@ -277,17 +276,8 @@ export function AdminKyc() {
     <div className="space-y-5">
       <SheetHeader
         title={t('console.nav.kyc')}
-        subtitle={t('console.sheet.kycSubtitle', {
-          count: fmt.digits(String(riders?.length ?? 0)),
-        })}
         actions={
           <>
-            <span className="hidden items-center gap-2 text-sm text-ink-muted xl:inline-flex">
-              <kbd className="rounded border border-line bg-white px-1.5 py-0.5 text-[11px]">
-                {t('console.sheet.jkKeys')}
-              </kbd>
-              {t('console.sheet.nextPending')}
-            </span>
             <div className="flex items-center gap-2">
               <FilterSelect
                 id="kyc-status-filter"
@@ -317,16 +307,21 @@ export function AdminKyc() {
         </p>
       ) : null}
       {riders !== null && riders.length === 0 ? (
-        <p className="console-card p-5 text-sm text-ink-muted">{t('console.admin.kyc.empty')}</p>
+        <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
+          {t('console.admin.kyc.empty')}
+        </p>
       ) : null}
       {riders !== null && riders.length > 0 && selectedRider !== null ? (
         <div className="grid items-start gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
           <div className="space-y-5">
-            <section className="console-card overflow-hidden" aria-label={t('console.sheet.queue')}>
-              <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
+            <section
+              className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden"
+              aria-label={t('console.sheet.queue')}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-4">
                 <h2 className="console-section-title">{t('console.sheet.queue')}</h2>
                 <div
-                  className="flex rounded-lg bg-[#eceee8] p-1"
+                  className="flex rounded-full bg-brand-cream p-1"
                   role="group"
                   aria-label={t('console.sheet.queue')}
                 >
@@ -334,7 +329,7 @@ export function AdminKyc() {
                     type="button"
                     aria-pressed={!flaggedOnly}
                     onClick={() => setFlaggedOnly(false)}
-                    className={`min-h-8 rounded-md px-3 py-1 text-sm font-semibold ${!flaggedOnly ? 'bg-white shadow-card' : 'text-ink-muted'}`}
+                    className={`min-h-9 rounded-full px-3 py-1 text-sm font-semibold ${!flaggedOnly ? 'bg-white shadow-card' : 'text-ink-muted'}`}
                   >
                     {t('console.sheet.all')} ({fmt.digits(String(riders.length))})
                   </button>
@@ -342,7 +337,7 @@ export function AdminKyc() {
                     type="button"
                     aria-pressed={flaggedOnly}
                     onClick={() => setFlaggedOnly(true)}
-                    className={`min-h-8 rounded-md px-3 py-1 text-sm font-semibold ${flaggedOnly ? 'bg-white shadow-card' : 'text-ink-muted'}`}
+                    className={`min-h-9 rounded-full px-3 py-1 text-sm font-semibold ${flaggedOnly ? 'bg-white shadow-card' : 'text-ink-muted'}`}
                   >
                     {t('console.sheet.flagged')} ({fmt.digits(String(flaggedCount))})
                   </button>
@@ -393,7 +388,7 @@ export function AdminKyc() {
                   );
                 })}
               </ul>
-              <p className="border-t border-line px-5 py-3.5 text-sm text-ink-muted">
+              <p className="border-t border-line px-5 py-3.5 text-center text-xs font-medium text-ink-muted">
                 {t('console.sheet.showingPending', {
                   shown: fmt.digits(String(Math.min(queueRiders.length, 6))),
                   total: fmt.digits(String(riders.length)),
@@ -402,7 +397,7 @@ export function AdminKyc() {
             </section>
 
             <section
-              className="console-card overflow-hidden"
+              className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden"
               aria-label={t('console.sheet.riskChecks')}
             >
               <h2 className="console-section-title px-5 pb-3 pt-4">
@@ -411,10 +406,10 @@ export function AdminKyc() {
               <ul className="divide-y divide-line border-t border-line">
                 {selectedRider.missingRequiredDocuments.map((doc) => (
                   <li key={doc} className="flex items-center gap-3 px-5 py-3.5 text-sm">
-                    <span aria-hidden="true" className="text-[#d97706]">
+                    <span aria-hidden="true" className="shrink-0 font-bold text-danger-700">
                       ⚠
                     </span>
-                    <span className="flex-1">
+                    <span className="min-w-0 flex-1 break-words">
                       {t('console.sheet.missingDocCheck', {
                         doc: t(`console.admin.kyc.docType.${doc}`),
                       })}
@@ -456,14 +451,19 @@ export function AdminKyc() {
               { type: 'selfie', label: t('console.admin.kyc.docType.selfie') },
             ];
             return (
-              <article className="console-card overflow-hidden">
+              <article className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden">
                 <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-4 pt-5">
-                  <div>
-                    <h2 className="text-[19px] font-bold tracking-[-0.01em]">
-                      {rider.user.fullName} ·{' '}
-                      {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} ·{' '}
-                      {fmt.digits(maskPhone(rider.user.phone))}
+                  <div className="min-w-0">
+                    <h2 className="break-words text-[19px] font-bold tracking-[-0.01em]">
+                      {rider.user.fullName}
                     </h2>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <MetaChip>
+                        {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} ·{' '}
+                        {rider.vehicleNumber}
+                      </MetaChip>
+                      <MetaChip>{fmt.digits(maskPhone(rider.user.phone))}</MetaChip>
+                    </div>
                     {flags > 0 ? (
                       <p className="mt-2">
                         <SheetPill tone="warn">
@@ -478,7 +478,7 @@ export function AdminKyc() {
                       </p>
                     )}
                   </div>
-                  <div className="text-right">
+                  <div className="min-w-0 sm:text-right">
                     <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
@@ -555,13 +555,13 @@ export function AdminKyc() {
                     return (
                       <figure key={type}>
                         <figcaption className="console-eyebrow">{label}</figcaption>
-                        <div className="relative mt-2 flex h-64 items-center justify-center overflow-hidden rounded-[10px] border border-line bg-[#eef2ec]">
+                        <div className="relative mt-2 flex h-56 items-center justify-center overflow-hidden rounded-[14px] border border-line bg-brand-cream sm:h-64">
                           {doc && signedUrlUsable(doc) && doc.signedUrl !== null ? (
                             // Signed KYC URL: short-lived, never stored; plain img by design.
                             <img
                               src={resolveImageUrl(doc.signedUrl ?? '') ?? undefined}
                               alt={label}
-                              className="max-h-full object-contain transition-transform"
+                              className="max-h-full max-w-full object-contain transition-transform"
                               style={{ transform: `scale(${scale / 100})` }}
                             />
                           ) : (
@@ -573,7 +573,7 @@ export function AdminKyc() {
                             <button
                               type="button"
                               aria-label="-"
-                              className="min-h-8 min-w-8 rounded-md hover:bg-surface-muted"
+                              className="min-h-10 min-w-10 rounded-md hover:bg-surface-muted"
                               onClick={() =>
                                 setZoom((current) => ({
                                   ...current,
@@ -589,7 +589,7 @@ export function AdminKyc() {
                             <button
                               type="button"
                               aria-label="+"
-                              className="min-h-8 min-w-8 rounded-md hover:bg-surface-muted"
+                              className="min-h-10 min-w-10 rounded-md hover:bg-surface-muted"
                               onClick={() =>
                                 setZoom((current) => ({
                                   ...current,
@@ -602,7 +602,7 @@ export function AdminKyc() {
                           </span>
                         </div>
                         {doc ? (
-                          <p className="mt-2 flex items-center gap-2 text-sm">
+                          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
                             <StatusBadge
                               tone={
                                 doc.status === 'approved'
@@ -681,14 +681,11 @@ export function AdminKyc() {
                         [t('console.sheet.submitted'), fmt.timestamp(rider.createdAt)],
                       ].map(([label, value]) => (
                         <div key={label} className="flex gap-4">
-                          <dt className="w-28 shrink-0 text-ink-muted">{label}</dt>
-                          <dd className="font-medium">{value}</dd>
+                          <dt className="w-24 shrink-0 text-ink-muted sm:w-28">{label}</dt>
+                          <dd className="min-w-0 break-words font-medium">{value}</dd>
                         </div>
                       ))}
                     </dl>
-                    <p className="mt-3 text-xs text-ink-muted">
-                      {t('console.admin.common.maskedNote')}
-                    </p>
                     {detailErrorFor === rider.id && !isDetail ? (
                       <div className="mt-3">
                         <ErrorState error={detailError} onRetry={() => void openDetail(rider.id)} />
@@ -707,7 +704,7 @@ export function AdminKyc() {
                       ).map(([name, label]) => (
                         <label
                           key={name}
-                          className="flex min-h-10 cursor-pointer items-center gap-3 text-sm"
+                          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[14px] bg-brand-cream px-3 py-2 text-sm"
                         >
                           <input
                             type="checkbox"

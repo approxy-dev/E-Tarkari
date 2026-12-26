@@ -38,7 +38,7 @@ import { isAcceptableStoreImage, uploadPutTarget, type Store } from '../lib/stor
 import { resolveImageUrl } from '../lib/default-images';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { DefaultImagePicker } from './default-image-picker';
-import { ErrorState, LoadingState } from './states';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import { useI18n } from './i18n-provider';
 import { useSession } from './session-provider';
 import { SavedNote, StatusBadge, useStoreSection } from './store-section';
@@ -213,7 +213,7 @@ function ProductForm({
   );
 
   const checkbox = (field: keyof ProductDraft & string) => (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
       <input
         type="checkbox"
         checked={Boolean(draft[field])}
@@ -231,9 +231,9 @@ function ProductForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-6 rounded-xl border border-brand-600/30 bg-brand-50 p-4"
+      className="rounded-[18px] border border-brand-600/30 bg-brand-cream p-4 space-y-5"
     >
-      <h2 className="text-base font-bold">
+      <h2 className="console-section-title">
         {t(
           mode === 'create'
             ? 'console.catalog.productForm.createTitle'
@@ -241,7 +241,7 @@ function ProductForm({
         )}
       </h2>
       <ErrorBanner error={error} />
-      <fieldset disabled={busy} className="space-y-6">
+      <fieldset disabled={busy} className="space-y-5">
         <section className="space-y-4">
           <h3 className="font-bold">{t('console.catalog.productForm.basics')}</h3>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -301,16 +301,10 @@ function ProductForm({
             {textArea('descriptionNe', 5000)}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {textField('searchKeywords', {
-              maxLength: 500,
-              hint: t('console.catalog.productForm.searchKeywordsHint'),
-            })}
-            {textField('origin', {
-              maxLength: 100,
-              hint: t('console.catalog.productForm.originHint'),
-            })}
+            {textField('searchKeywords')}
+            {textField('origin')}
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <div className="flex flex-wrap gap-2">
             {checkbox('isOrganic')}
             {checkbox('isPerishable')}
             {checkbox('isActive')}
@@ -322,12 +316,9 @@ function ProductForm({
           <div className="grid gap-4 sm:grid-cols-3">
             {textField('shelfLifeDays', { inputMode: 'numeric' })}
             {textField('returnWindowHours', { inputMode: 'numeric' })}
-            {textField('sortOrder', {
-              inputMode: 'numeric',
-              hint: mode === 'create' ? t('console.catalog.productForm.sortOrderHint') : undefined,
-            })}
+            {textField('sortOrder', { inputMode: 'numeric' })}
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <div className="flex flex-wrap gap-2">
             {checkbox('isRefundable')}
             {checkbox('isReturnable')}
           </div>
@@ -358,7 +349,7 @@ function ProductForm({
                 <img
                   src={resolveImageUrl(draft.image.url) ?? undefined}
                   alt={t('console.catalog.productForm.imageAlt')}
-                  className="h-14 w-14 rounded-lg border border-line bg-white object-cover"
+                  className="h-14 w-14 shrink-0 rounded-[14px] border border-line bg-white object-cover"
                 />
               ) : null}
               <label className={`${secondaryButtonClassName} cursor-pointer`}>
@@ -390,7 +381,7 @@ function ProductForm({
               {draft.image !== null ? (
                 <button
                   type="button"
-                  className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
+                  className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-danger-700 transition hover:bg-danger-50"
                   onClick={() => set('image', null)}
                 >
                   {t('console.catalog.productForm.removeImage')}
@@ -418,13 +409,13 @@ function ProductForm({
                     <img
                       src={resolveImageUrl(image.url) ?? undefined}
                       alt={t('console.catalog.productForm.imageAlt')}
-                      className="h-14 w-14 rounded-lg border border-line bg-white object-cover"
+                      className="h-14 w-14 shrink-0 rounded-[14px] border border-line bg-white object-cover"
                     />
                   ) : null}
                   <button
                     type="button"
                     aria-label={t('console.catalog.productForm.removeImage')}
-                    className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
+                    className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-danger-700 transition hover:bg-danger-50"
                     onClick={() =>
                       setDraft((current) => ({
                         ...current,
@@ -458,11 +449,7 @@ function ProductForm({
         </section>
       </fieldset>
       <div className="flex flex-wrap gap-3">
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className="sheet-btn-primary min-h-11">
           {t(
             busy
               ? mode === 'create'
@@ -569,7 +556,7 @@ function VariantForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-4 rounded-xl border border-brand-600/30 bg-white p-4"
+      className="rounded-[18px] border border-brand-600/30 bg-white p-4 space-y-4"
     >
       <h2 className="font-bold">
         {t(
@@ -631,8 +618,8 @@ function VariantForm({
           {textField('sku', { maxLength: 100 })}
           {textField('barcode', { maxLength: 100 })}
         </div>
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <label className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
             <input
               type="checkbox"
               checked={draft.allowFractional}
@@ -641,7 +628,7 @@ function VariantForm({
             />
             {t('console.catalog.variantForm.allowFractional')}
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm font-medium">
             <input
               type="checkbox"
               checked={draft.isActive}
@@ -653,11 +640,7 @@ function VariantForm({
         </div>
       </fieldset>
       <div className="flex flex-wrap gap-3">
-        <button
-          type="submit"
-          disabled={busy}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy} className="sheet-btn-primary min-h-11">
           {t(
             busy
               ? mode === 'create'
@@ -756,18 +739,18 @@ function VariantsPanel({
           <LoadingState message={t('console.catalog.loadingVariants')} />
         ) : null
       ) : variants.length === 0 ? (
-        <p className="text-sm text-ink-muted">{t('console.catalog.noVariants')}</p>
+        <EmptyState>{t('console.catalog.noVariants')}</EmptyState>
       ) : (
         <ul className="space-y-2">
           {variants.map((variant) => (
             <li
               key={variant.id}
-              className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface-muted px-4 py-3"
+              className="flex flex-wrap items-center gap-3 rounded-[18px] border border-line bg-brand-cream px-4 py-3"
             >
-              <span className="font-medium">
+              <span className="min-w-0 break-words font-medium">
                 {pickLocalized(locale, variant.nameEn, variant.nameNe)}
               </span>
-              <span className="text-sm text-ink-muted">
+              <span className="inline-flex max-w-full items-center rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-accent-700">
                 {t('console.catalog.variantSummary', {
                   price: formatMoney(variant.price, { devanagariDigits: locale === 'ne' }),
                   unit: t(`units.${variant.unit}`),
@@ -779,11 +762,11 @@ function VariantsPanel({
                 {t(variant.isActive ? 'console.catalog.active' : 'console.catalog.inactive')}
               </StatusBadge>
               {canWrite ? (
-                <span className="ml-auto flex gap-3">
+                <span className="ml-auto flex flex-wrap gap-1">
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
+                    className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50"
                     onClick={() => {
                       setEditing(variant.id);
                       setSaved(false);
@@ -794,7 +777,7 @@ function VariantsPanel({
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
+                    className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-danger-700 transition hover:bg-danger-50"
                     onClick={() => void toggleActive(variant)}
                   >
                     {t(
@@ -966,21 +949,18 @@ function CatalogInner({
   const filtered = query.trim() !== '' || categoryId !== '';
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="console-eyebrow">{t('console.navGroups.operations')}</p>
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h1 className="console-page-title">{t('console.catalog.title')}</h1>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">
-            {t('console.catalog.subtitle', {
-              name: pickLocalized(locale, store.nameEn, store.nameNe),
-            })}
-          </p>
+          <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+            {pickLocalized(locale, store.nameEn, store.nameNe)}
+          </span>
         </div>
         {canWrite && editing === null ? (
           <button
             type="button"
-            className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white shadow-card transition hover:bg-brand-700"
+            className="sheet-btn-primary min-h-11"
             onClick={() => {
               setEditing('new');
               setSaved(false);
@@ -992,7 +972,7 @@ function CatalogInner({
       </header>
 
       {!canWrite ? (
-        <p className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-muted">
+        <p className="rounded-[18px] border border-line bg-brand-cream px-4 py-3 text-sm font-medium text-ink-muted">
           {t('console.catalog.readOnlyNotice')}
         </p>
       ) : null}
@@ -1021,7 +1001,7 @@ function CatalogInner({
 
       <section className="console-card space-y-4 p-5 sm:p-6">
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="flex flex-wrap items-end gap-3 [&>*]:min-w-0 [&>*]:flex-1 sm:[&>*]:flex-none"
           onSubmit={(event) => {
             event.preventDefault();
             setQuery(searchInput);
@@ -1064,49 +1044,49 @@ function CatalogInner({
         ) : products === null ? (
           <LoadingState message={t('console.catalog.loading')} />
         ) : products.length === 0 ? (
-          <p className="text-sm text-ink-muted">
+          <EmptyState>
             {t(filtered ? 'console.catalog.emptyFiltered' : 'console.catalog.empty')}
-          </p>
+          </EmptyState>
         ) : (
           <>
             <ul className="space-y-3">
               {products.map((product) => (
                 <li
                   key={product.id}
-                  className="space-y-3 rounded-xl border border-line bg-white px-4 py-3 transition hover:border-brand-600/40 hover:bg-brand-50/40"
+                  className="space-y-3 rounded-[18px] border border-line bg-white px-4 py-3 transition hover:border-brand-600/40 hover:bg-brand-50/40"
                 >
                   <div className="flex flex-wrap items-center gap-3">
                     {product.imageUrl ? (
                       <img
                         src={resolveImageUrl(product.imageUrl) ?? undefined}
                         alt={t('console.catalog.productForm.imageAlt')}
-                        className="h-14 w-14 shrink-0 rounded-xl border border-line bg-white object-cover"
+                        className="h-14 w-14 shrink-0 rounded-[18px] border border-line bg-white object-cover"
                       />
                     ) : null}
-                    <div className="min-w-0">
-                      <p className="font-bold">
+                    <div className="min-w-0 flex-1 basis-52">
+                      <p className="break-words font-bold">
                         {pickLocalized(locale, product.nameEn, product.nameNe)}
                         <span className="ml-2 text-sm font-medium text-ink-muted">
                           {locale === 'ne' ? product.nameEn : product.nameNe}
                         </span>
                       </p>
-                      <p className="text-sm text-ink-muted">
-                        {categoryName(product)}
-                        {' · '}
-                        {t('console.catalog.stockUnit', { unit: t(`units.${product.baseUnit}`) })}
-                        {' · '}
-                        {product.minVariantPrice === null ? (
-                          t('console.catalog.noVariantPrice')
-                        ) : (
-                          <span className="font-semibold text-accent-700">
-                            {t('console.catalog.fromPrice', {
-                              price: formatMoney(product.minVariantPrice, {
-                                devanagariDigits: locale === 'ne',
-                              }),
-                            })}
-                          </span>
-                        )}
-                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-ink">
+                          {categoryName(product)}
+                        </span>
+                        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-ink">
+                          {t('console.catalog.stockUnit', { unit: t(`units.${product.baseUnit}`) })}
+                        </span>
+                        <span className="inline-flex max-w-full items-center rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-accent-700">
+                          {product.minVariantPrice === null
+                            ? t('console.catalog.noVariantPrice')
+                            : t('console.catalog.fromPrice', {
+                                price: formatMoney(product.minVariantPrice, {
+                                  devanagariDigits: locale === 'ne',
+                                }),
+                              })}
+                        </span>
+                      </div>
                     </div>
                     <StatusBadge tone={product.isActive ? 'ok' : 'muted'}>
                       {t(product.isActive ? 'console.catalog.active' : 'console.catalog.inactive')}
@@ -1116,11 +1096,11 @@ function CatalogInner({
                         product.inStock ? 'console.catalog.inStock' : 'console.catalog.outOfStock',
                       )}
                     </StatusBadge>
-                    <span className="ml-auto flex flex-wrap gap-3">
+                    <span className="ml-auto flex flex-wrap gap-1">
                       <button
                         type="button"
                         aria-expanded={expandedId === product.id}
-                        className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
+                        className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50"
                         onClick={() =>
                           setExpandedId((current) => (current === product.id ? null : product.id))
                         }
@@ -1136,7 +1116,7 @@ function CatalogInner({
                           <button
                             type="button"
                             disabled={busy}
-                            className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-800 underline"
+                            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-brand-800 transition hover:bg-brand-50"
                             onClick={() => {
                               setEditing(product.id);
                               setSaved(false);
@@ -1147,7 +1127,7 @@ function CatalogInner({
                           <button
                             type="button"
                             disabled={busy}
-                            className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-danger-700 underline"
+                            className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-2.5 text-sm font-semibold text-danger-700 transition hover:bg-danger-50"
                             onClick={() => setConfirmDeleteId(product.id)}
                           >
                             {t('console.catalog.deleteProduct')}
@@ -1160,7 +1140,7 @@ function CatalogInner({
                   {confirmDeleteId === product.id ? (
                     <div
                       role="alert"
-                      className="flex flex-wrap items-center gap-3 rounded-lg border border-danger-600/40 bg-danger-50 px-4 py-3 text-sm text-danger-700"
+                      className="flex flex-wrap items-center gap-3 rounded-[18px] border border-danger-600/40 bg-danger-50 px-4 py-3 text-sm text-danger-700"
                     >
                       <p>
                         {t('console.catalog.confirmDeleteProduct', {
@@ -1170,7 +1150,7 @@ function CatalogInner({
                       <button
                         type="button"
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center px-1 font-semibold underline"
+                        className="sheet-btn-danger min-h-11"
                         onClick={() => void deleteProduct(product)}
                       >
                         {t('console.catalog.confirmDelete')}
@@ -1178,7 +1158,7 @@ function CatalogInner({
                       <button
                         type="button"
                         disabled={busy}
-                        className="inline-flex min-h-11 items-center px-1 font-medium underline"
+                        className="sheet-btn-secondary min-h-11"
                         onClick={() => setConfirmDeleteId(null)}
                       >
                         {t('console.catalog.cancel')}

@@ -15,14 +15,13 @@ import { PendingOrdersProvider, usePendingOrders } from './pending-orders';
 import { useSession } from './session-provider';
 
 /**
- * Console shell (redesign Phase D, designs a1–a4): deep-green grouped
- * sidebar with Boss's logo mark, profile footer and pending-order
- * badge; cream workspace with a topbar carrying console search,
- * notifications (live unread count), Kathmandu date, store switcher
- * (store roles), language and sign-out. The session guard lives here
- * so every `(console)` route inherits it. On small screens the
- * sidebar becomes a drawer under the topbar; tap targets stay ≥40px
- * from 320px up.
+ * Console shell (Stitch, Boss 2026-12-26): dark-green grouped sidebar
+ * (Boss's exact logo in its white rounded tile — dark surfaces only),
+ * cream workspace, clean top bar with search / language / bell /
+ * sign-out. The session guard lives here so every `(console)` route
+ * inherits it. Below lg the sidebar is one overlay drawer (backdrop +
+ * Esc) under a dark-green top bar, with a 5-tab bottom nav; the nav
+ * exists once in the DOM at every width. Tap targets stay ≥40px.
  */
 export function ConsoleShell({ children }: { children: ReactNode }) {
   return (
@@ -117,6 +116,20 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -166,8 +179,22 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
 
   if (status !== 'authenticated' || user === null || !isConsoleRole(user.role)) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-4">
-        <p role="status" className="text-sm text-ink-muted">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface-muted px-4">
+        <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-white p-1.5 shadow-card">
+          <Image
+            src="/brand/logo-mark.svg"
+            alt={t('console.brand.logoAlt')}
+            width={256}
+            height={256}
+            priority
+            className="h-full w-full object-contain"
+          />
+        </span>
+        <p role="status" className="flex items-center gap-2.5 text-sm font-medium text-ink-muted">
+          <span
+            aria-hidden="true"
+            className="h-4 w-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-600 motion-reduce:animate-none"
+          />
           {t('console.shell.loadingSession')}
         </p>
       </main>
@@ -199,18 +226,6 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
     .filter((entry) => entry.sections.length > 0);
   const storeName = (store: (typeof stores)[number]) =>
     pickLocalized(locale, store.nameEn, store.nameNe);
-  const todayLabel = `${new Intl.DateTimeFormat(locale === 'ne' ? 'ne-NP' : 'en-NP', {
-    timeZone: 'Asia/Kathmandu',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(new Date())} · ${new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kathmandu',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date())} NPT`;
 
   const submitSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -231,8 +246,8 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5 px-3 pt-1">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white p-0.5">
+      <Link href="/dashboard" className="flex min-h-11 items-center gap-3 px-4 pt-1">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-white p-1 shadow-card">
           <Image
             src="/brand/logo-mark.svg"
             alt={t('console.brand.logoAlt')}
@@ -243,22 +258,22 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
           />
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-[17px] font-bold leading-tight tracking-[-0.01em] text-white">
+          <span className="block truncate font-display text-[19px] font-bold leading-tight text-white">
             {t('common.appName')}
           </span>
-          <span className="block truncate text-[10px] font-medium uppercase leading-tight tracking-[0.14em] text-brand-100/75">
+          <span className="block truncate text-xs font-medium leading-tight text-brand-100/80">
             {t(isAdmin ? 'console.brand.platformConsole' : 'console.brand.storeConsole')}
           </span>
         </span>
       </Link>
       {!isAdmin && stores.length > 0 ? (
-        <label className="mx-2 mt-4 block">
+        <label className="mx-3 mt-5 block">
           <span className="sr-only">{t('console.shell.storePicker')}</span>
           <select
             aria-label={t('console.shell.storePicker')}
             value={selectedStore?.id ?? ''}
             onChange={(event) => selectStore(event.target.value)}
-            className="min-h-11 w-full min-w-0 rounded-lg border border-white/25 bg-white/[0.07] px-3 py-2 text-sm font-semibold text-white [&>option]:text-ink"
+            className="min-h-11 w-full min-w-0 truncate rounded-lg border border-white/25 bg-white/[0.08] px-3 py-2 text-sm font-semibold text-white [&>option]:text-ink"
           >
             {stores.map((store) => (
               <option key={store.id} value={store.id}>
@@ -273,37 +288,30 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
         className="mt-3 flex-1 overflow-y-auto pb-2"
       >
         {groups.map(({ group, sections }, groupIndex) => (
-          <div key={group} className={groupIndex === 0 ? '' : 'mt-5'}>
-            {group === 'operations' ? null : (
-              <p className="px-5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-100/60">
-                {t(`console.navGroups.${group}`)}
-              </p>
-            )}
-            <ul className="space-y-0.5 px-2">
-              {sections.map((section, sectionIndex) => {
+          <div key={group} className={groupIndex === 0 ? 'mt-2' : 'mt-6'}>
+            <p className="px-5 pb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-100/60">
+              {t(`console.navGroups.${group}`)}
+            </p>
+            <ul className="space-y-1 px-3">
+              {sections.map((section) => {
                 const path = sectionPath(section);
                 const active = pathname === path || pathname.startsWith(`${path}/`);
                 const badge = badgeFor(section.id);
                 return (
                   <li key={section.id}>
-                    {group === 'operations' && sectionIndex === 1 ? (
-                      <p className="px-3 pb-1.5 pt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-100/60">
-                        {t(`console.navGroups.${group}`)}
-                      </p>
-                    ) : null}
                     <Link
                       href={path}
                       aria-current={active ? 'page' : undefined}
-                      className={`relative flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-[9px] text-[14px] transition ${
+                      className={`relative flex min-h-11 items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-[15px] transition ${
                         active
-                          ? 'bg-white/[0.13] font-semibold text-white'
-                          : 'font-medium text-brand-50/90 hover:bg-white/[0.07] hover:text-white'
+                          ? 'bg-white/[0.14] font-bold text-white'
+                          : 'font-medium text-brand-50/85 hover:bg-white/[0.07] hover:text-white'
                       }`}
                     >
                       {active ? (
                         <span
                           aria-hidden="true"
-                          className="absolute -left-2 top-1/2 h-9 w-[3px] -translate-y-1/2 bg-brand-300"
+                          className="absolute left-0 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-brand-300"
                         />
                       ) : null}
                       <NavIcon id={section.id} />
@@ -319,13 +327,9 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                                 ? t('console.shell.unreadNotifications', { count: badge })
                                 : undefined
                           }
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold leading-4 ${
-                            section.id === 'kyc'
-                              ? 'bg-brand-200/70 text-brand-900'
-                              : 'bg-[#f59e0b] text-[#3a2403]'
-                          }`}
+                          className="shrink-0 rounded-full bg-brand-300 px-2 py-0.5 text-[11px] font-bold leading-4 text-brand-900"
                         >
-                          {badge}
+                          {badge > 99 ? '99+' : badge}
                         </span>
                       ) : null}
                     </Link>
@@ -339,7 +343,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
       <div className="flex items-center gap-3 border-t border-white/15 px-4 py-3.5">
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f59e0b] text-[13px] font-bold text-[#3a2403]"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-900"
         >
           {riderInitials(user.fullName)}
         </span>
@@ -355,7 +359,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
         <Link
           href="/profile"
           aria-label={t('console.nav.profile')}
-          className="flex min-h-10 min-w-10 items-center justify-center rounded-lg text-brand-100/80 transition hover:bg-[#FAF7F0] hover:text-white"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-brand-100/80 transition hover:bg-white/10 hover:text-white"
         >
           <svg
             aria-hidden="true"
@@ -373,173 +377,245 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
     </div>
   );
 
+  // Mobile bottom nav (Stitch): the five everyday sections that this
+  // role can actually open; the drawer keeps the full grouped nav.
+  const bottomNavIds = isAdmin
+    ? ['dashboard', 'orders', 'stores', 'rider-admin', 'settings']
+    : ['dashboard', 'orders', 'catalog', 'inventory', 'store-settings'];
+  const bottomNav = bottomNavIds
+    .map((id) => nav.find((section) => section.id === id))
+    .filter((section) => section !== undefined);
+  const storeOpen = selectedStore?.isOpen === true && selectedStore.status === 'approved';
+
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-surface-muted">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-brand-700 focus:px-4 focus:py-2 focus:font-medium focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-brand-700 focus:px-4 focus:py-2 focus:font-medium focus:text-white"
       >
         {t('console.a11y.skipToContent')}
       </a>
-      <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 bg-[linear-gradient(180deg,#0a4a26_0%,#073f1f_55%,#06351a_100%)] py-4 lg:block">
+      {menuOpen ? (
+        <button
+          type="button"
+          aria-label={t('console.a11y.closeMenu')}
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-40 bg-brand-900/50 lg:hidden"
+        />
+      ) : null}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[284px] max-w-[86vw] shrink-0 bg-[linear-gradient(180deg,#0a4a26_0%,#073f1f_55%,#06351a_100%)] py-5 shadow-raised transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:w-[248px] lg:translate-x-0 lg:shadow-none ${
+          menuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
         {sidebar}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 border-b border-line bg-white">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6 lg:flex-nowrap lg:px-8">
+        <header className="sticky top-0 z-30">
+          {/* Mobile: dark-green top bar (Stitch). Desktop: cream bar. */}
+          <div className="flex items-center gap-2 bg-brand-900 px-3 py-2.5 text-white sm:px-4 lg:hidden">
             <button
               type="button"
               aria-label={t(menuOpen ? 'console.a11y.closeMenu' : 'console.a11y.openMenu')}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((open) => !open)}
-              className="flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-brand-900 text-lg text-white lg:hidden"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/10"
             >
-              <span aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                {menuOpen ? (
+                  <path d="M6 6l12 12M18 6L6 18" />
+                ) : (
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                )}
+              </svg>
             </button>
-            <form
-              onSubmit={submitSearch}
-              role="search"
-              className="order-last w-full sm:order-none sm:w-[360px] sm:shrink-0"
-            >
-              <label htmlFor="console-search" className="sr-only">
-                {t('console.shell.searchLabel')}
-              </label>
-              <span className="relative block">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M20 20l-3.5-3.5" />
-                </svg>
-                <input
-                  id="console-search"
-                  type="search"
-                  aria-keyshortcuts="Control+k"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t(
-                    isAdmin
-                      ? 'console.shell.searchPlaceholder'
-                      : 'console.shell.searchStorePlaceholder',
-                  )}
-                  className="min-h-10 w-full rounded-lg border border-line bg-white py-2 pl-10 pr-16 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30"
+            <Link href="/dashboard" className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-white p-0.5">
+                <Image
+                  src="/brand/logo-mark.svg"
+                  alt={t('console.brand.logoAlt')}
+                  width={256}
+                  height={256}
+                  priority
+                  className="h-full w-full object-contain"
                 />
-                <kbd
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-muted"
-                >
-                  {t('console.sheet.ctrlK')}
-                </kbd>
               </span>
-            </form>
-            <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-              {isAdmin ? (
-                <span className="hidden items-center gap-2 text-sm font-medium text-ink md:inline-flex">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-500" />
-                  {t('console.brand.kathmanduPilot')}
+              <span className="min-w-0">
+                <span className="block truncate font-display text-[17px] font-bold leading-tight">
+                  {t('common.appName')}
                 </span>
-              ) : selectedStore ? (
-                <span
-                  className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold md:inline-flex ${
-                    selectedStore.isOpen && selectedStore.status === 'approved'
-                      ? 'bg-brand-100 text-brand-900'
-                      : 'bg-accent-50 text-accent-700'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-2 w-2 rounded-full ${
-                      selectedStore.isOpen && selectedStore.status === 'approved'
-                        ? 'bg-brand-600'
-                        : 'bg-accent-500'
-                    }`}
-                  />
-                  {t(
-                    selectedStore.isOpen && selectedStore.status === 'approved'
-                      ? 'console.store.status.openTitle'
-                      : 'console.store.status.toggleOffTitle',
-                  )}
+                <span className="block truncate text-xs leading-tight text-brand-100/80">
+                  {t(isAdmin ? 'console.brand.platformConsole' : 'console.brand.storeConsole')}
+                </span>
+              </span>
+            </Link>
+            <Link
+              href="/notifications"
+              aria-label={
+                unread !== null && unread > 0
+                  ? t('console.shell.unreadNotifications', { count: unread })
+                  : t('console.shell.notifications')
+              }
+              className="relative flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-white/10"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d={NAV_ICON_PATHS.notifications} />
+              </svg>
+              {unread !== null && unread > 0 ? (
+                <span className="absolute right-1 top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-300 px-1 text-[11px] font-bold text-brand-900">
+                  {unread > 99 ? '99+' : unread}
                 </span>
               ) : null}
-              <span className="hidden text-sm text-ink xl:block">{todayLabel}</span>
-              <LanguageSwitcher />
-              <Link
-                href="/notifications"
-                aria-label={
-                  unread !== null && unread > 0
-                    ? t('console.shell.unreadNotifications', { count: unread })
-                    : t('console.shell.notifications')
-                }
-                className="relative flex min-h-10 min-w-10 items-center justify-center rounded-lg text-ink transition hover:bg-surface-muted"
+            </Link>
+          </div>
+          <div className="border-b border-line/70 bg-surface-muted/95 backdrop-blur">
+            <div className="flex items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
+              <form
+                onSubmit={submitSearch}
+                role="search"
+                className="min-w-0 flex-1 lg:max-w-[420px]"
               >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d={NAV_ICON_PATHS.notifications} />
-                </svg>
-                {unread !== null && unread > 0 ? (
-                  <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f59e0b] px-1 text-[11px] font-bold text-[#3a2403]">
-                    {unread}
+                <label htmlFor="console-search" className="sr-only">
+                  {t('console.shell.searchLabel')}
+                </label>
+                <span className="relative block">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="M20 20l-3.5-3.5" />
+                  </svg>
+                  <input
+                    id="console-search"
+                    type="search"
+                    aria-keyshortcuts="Control+k"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={t(
+                      isAdmin
+                        ? 'console.shell.searchPlaceholder'
+                        : 'console.shell.searchStorePlaceholder',
+                    )}
+                    className="min-h-11 w-full min-w-0 rounded-full border border-line bg-white py-2 pl-10 pr-4 text-sm text-ink shadow-card placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 lg:pr-16"
+                  />
+                  <kbd
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted lg:block"
+                  >
+                    {t('console.sheet.ctrlK')}
+                  </kbd>
+                </span>
+              </form>
+              <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+                {!isAdmin && selectedStore ? (
+                  <span
+                    className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-bold md:inline-flex ${
+                      storeOpen ? 'bg-brand-100 text-brand-900' : 'bg-accent-100 text-accent-700'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 shrink-0 rounded-full ${storeOpen ? 'bg-brand-600' : 'bg-accent-500'}`}
+                    />
+                    {t(
+                      storeOpen
+                        ? 'console.store.status.openTitle'
+                        : 'console.store.status.toggleOffTitle',
+                    )}
                   </span>
                 ) : null}
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  void logout().then(() => router.replace('/login'));
-                }}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg px-1 py-2 text-sm font-semibold text-ink transition hover:text-brand-800"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                <LanguageSwitcher />
+                <Link
+                  href="/notifications"
+                  aria-label={
+                    unread !== null && unread > 0
+                      ? t('console.shell.unreadNotifications', { count: unread })
+                      : t('console.shell.notifications')
+                  }
+                  className="relative hidden min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-white text-ink shadow-card transition hover:bg-brand-50 lg:flex"
                 >
-                  <path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9" />
-                </svg>
-                {t('console.shell.signOut')}
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d={NAV_ICON_PATHS.notifications} />
+                  </svg>
+                  {unread !== null && unread > 0 ? (
+                    <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger-600 px-1 text-[11px] font-bold text-white">
+                      {unread > 99 ? '99+' : unread}
+                    </span>
+                  ) : null}
+                </Link>
+                <button
+                  type="button"
+                  aria-label={t('console.shell.signOut')}
+                  onClick={() => {
+                    void logout().then(() => router.replace('/login'));
+                  }}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-white px-3 py-2 text-sm font-semibold text-ink shadow-card transition hover:bg-brand-50"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9" />
+                  </svg>
+                  <span className="hidden sm:inline">{t('console.shell.signOut')}</span>
+                </button>
+              </div>
             </div>
           </div>
-          {menuOpen ? (
-            <div className="max-h-[calc(100vh-4rem)] overflow-y-auto bg-brand-900 py-4 lg:hidden">
-              {sidebar}
-            </div>
-          ) : null}
         </header>
         <main
           id="main"
           tabIndex={-1}
-          className="w-full min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-7"
+          className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-3 pb-28 pt-5 focus:outline-none sm:px-6 sm:pt-6 lg:px-8 lg:pb-10 lg:pt-7"
         >
           {storesLoadFailed ? (
             <div
               role="alert"
-              className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+              className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent-600/40 bg-white px-4 py-3 text-sm text-ink shadow-card"
             >
-              <p>{t('console.shell.storesLoadFailed')}</p>
+              <p className="min-w-0 flex-1">{t('console.shell.storesLoadFailed')}</p>
               <button
                 type="button"
                 onClick={() => void reloadStores()}
-                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-2 text-sm font-semibold transition hover:bg-brand-50"
+                className="sheet-btn-secondary shrink-0"
               >
                 {t('common.retry')}
               </button>
@@ -548,6 +624,46 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {/* Mobile bottom nav (Stitch): everyday sections, thumb reach. */}
+      <nav
+        aria-label={t('console.a11y.primaryNavigation')}
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_18px_rgb(11_93_46/0.08)] lg:hidden"
+      >
+        <ul className="grid" style={{ gridTemplateColumns: `repeat(${bottomNav.length}, 1fr)` }}>
+          {bottomNav.map((section) => {
+            const path = sectionPath(section);
+            const active = pathname === path || pathname.startsWith(`${path}/`);
+            const badge = badgeFor(section.id);
+            return (
+              <li key={section.id} className="min-w-0">
+                <Link
+                  href={path}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex min-h-[60px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] leading-tight transition ${
+                    active ? 'font-bold text-brand-800' : 'font-medium text-ink-muted'
+                  }`}
+                >
+                  {active ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-4 top-0 h-[3px] rounded-b-full bg-brand-600"
+                    />
+                  ) : null}
+                  <span className="relative">
+                    <NavIcon id={section.id} />
+                    {badge > 0 ? (
+                      <span className="absolute -right-3 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white">
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="max-w-full truncate">{t(`console.nav.${section.id}`)}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </div>
   );
 }

@@ -31,7 +31,7 @@ import {
   useAdminSection,
 } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { SavedNote, StatusBadge } from './store-section';
 import { SheetHeader, SheetPill, SheetStats } from './sheet-ui';
 
@@ -97,11 +97,8 @@ function CodRemittanceForm({
   const normalizedAmount = normalizeAdminMoneyInput(amount);
 
   return (
-    <section className="console-card p-5">
+    <section className="rounded-[18px] border border-line bg-surface shadow-card p-5">
       <h2 className="text-lg font-bold">{t('console.admin.payouts.codTitle')}</h2>
-      <p className="mt-1 max-w-prose text-sm text-ink-muted">
-        {t('console.admin.payouts.codHelp')}
-      </p>
       <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={submit} noValidate>
         <Field id="cod-rider" label={t('console.admin.payouts.codRider')}>
           <select
@@ -255,15 +252,11 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
             label: t('console.sheet.codCirculation'),
             value: fmt.moneySheet(summary.codHeldTotal),
             sub: t('console.sheet.ridersHolding', { count: fmt.digits(String(holding.length)) }),
-            delta: t('console.sheet.allPilotZones'),
-            deltaTone: 'muted',
           },
           {
             label: t('console.sheet.dueBy'),
             value: fmt.moneySheet(dueTotal),
             sub: t('console.sheet.ridersHolding', { count: fmt.digits(String(dueHolding.length)) }),
-            delta: t('console.sheet.todayDepositWindow'),
-            deltaTone: 'muted',
           },
           {
             label: t('console.sheet.overdue'),
@@ -276,16 +269,14 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
               count: fmt.digits(String(summary.codOverdue)),
             }),
             deltaTone: summary.codOverdue > 0 ? 'danger' : 'muted',
-            sub: t('console.sheet.followUpRequired'),
           },
           {
             label: t('console.sheet.earningsToday'),
             value: fmt.moneySheet(summary.earningsTodayTotal),
-            sub: t('console.sheet.bankCashSettlement'),
           },
         ]}
       />
-      <section className="console-card overflow-hidden">
+      <section className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden">
         <h2 className="console-section-title px-5 pb-3 pt-5">
           {t('console.sheet.ridersHoldingCash')}
         </h2>
@@ -299,7 +290,7 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('console.sheet.searchRiderCode')}
-            className="sheet-input max-w-72"
+            className="sheet-input w-full max-w-72"
           />
           <span aria-hidden="true" className="hidden h-6 w-px bg-line sm:block" />
           {(
@@ -362,7 +353,7 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
                     <td className="text-ink-muted">{rider.vehicleNumber}</td>
                     <td>{rider.addressText}</td>
                     <td className="min-w-48">
-                      <span className="block text-right font-semibold">
+                      <span className="block whitespace-nowrap text-right font-bold text-accent-700">
                         {fmt.moneySheet(rider.codHeld)}
                       </span>
                       <span className="mt-1.5 flex items-center gap-2">
@@ -412,12 +403,11 @@ function CodSummary({ onRecordDeposit }: { onRecordDeposit: (riderId: string) =>
             </tbody>
           </table>
           {visible.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-ink-muted">{t('console.sheet.noCashHeld')}</p>
+            <p className="px-5 py-8 text-center text-sm text-ink-muted">
+              {t('console.sheet.noCashHeld')}
+            </p>
           ) : null}
         </div>
-        <p className="border-t border-line px-5 py-3.5 text-sm text-ink-muted">
-          {t('console.sheet.codPilotNote')}
-        </p>
       </section>
     </div>
   );
@@ -550,7 +540,6 @@ export function AdminPayouts() {
     <div className="space-y-5">
       <SheetHeader
         title={t('console.sheet.payoutsTitle')}
-        subtitle={t('console.sheet.payoutsSubtitle')}
         actions={
           <>
             <Link href="/reports" className="sheet-btn-secondary">
@@ -613,13 +602,13 @@ export function AdminPayouts() {
           ) : null}
         </>
       ) : tab === 'settlements' ? (
-        <p className="console-card p-5 text-sm">
+        <p className="rounded-[18px] border border-line bg-surface shadow-card p-5 text-sm">
           <Link href="/settlements" className="font-semibold text-brand-800 hover:underline">
             {t('console.sheet.tabStoreSettlements')} →
           </Link>
         </p>
       ) : tab === 'deposits' ? (
-        <p className="console-card p-5 text-sm">
+        <p className="rounded-[18px] border border-line bg-surface shadow-card p-5 text-sm">
           <Link
             href="/rider-admin?tab=cod"
             className="font-semibold text-brand-800 hover:underline"
@@ -643,7 +632,6 @@ export function AdminPayouts() {
               ]}
               onChange={(value) => setStatusFilter(value as '' | PayoutStatus)}
             />
-            <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
           </div>
           <ErrorState error={loadError} onRetry={() => void reload()} />
           {payouts === null && loadError === null ? (
@@ -652,7 +640,7 @@ export function AdminPayouts() {
             </p>
           ) : null}
           {payouts !== null && payouts.length === 0 ? (
-            <p className="console-card p-5 text-sm text-ink-muted">
+            <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
               {t('console.admin.payouts.empty')}
             </p>
           ) : null}
@@ -660,28 +648,33 @@ export function AdminPayouts() {
             {(payouts ?? []).map((payout) => {
               const isDetail = detail !== null && detail.id === payout.id;
               return (
-                <li key={payout.id} className="console-card p-5">
+                <li
+                  key={payout.id}
+                  className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="font-bold">
-                        {fmt.money(payout.amount)}
-                        {' · '}
+                    <div className="min-w-0">
+                      <p className="break-words font-bold">
+                        <span className="whitespace-nowrap text-accent-700">
+                          {fmt.money(payout.amount)}
+                        </span>{' '}
                         {t(`console.admin.payouts.type.${payout.type}`)}
                       </p>
-                      <p className="mt-1 text-sm text-ink-muted">
-                        {t('console.admin.payouts.rider')}
-                        {': '}
-                        {riderName(payout.riderId)}
-                        {' · '}
-                        {t('console.admin.payouts.earningsCount', {
-                          count: fmt.digits(String(payout.earningsCount)),
-                        })}
-                      </p>
-                      <p className="mt-1 text-xs text-ink-muted">
-                        {t('console.admin.payouts.requestedAt', {
-                          time: fmt.timestamp(payout.requestedAt),
-                        })}
-                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <MetaChip>
+                          {t('console.admin.payouts.rider')}: {riderName(payout.riderId)}
+                        </MetaChip>
+                        <MetaChip>
+                          {t('console.admin.payouts.earningsCount', {
+                            count: fmt.digits(String(payout.earningsCount)),
+                          })}
+                        </MetaChip>
+                        <MetaChip>
+                          {t('console.admin.payouts.requestedAt', {
+                            time: fmt.timestamp(payout.requestedAt),
+                          })}
+                        </MetaChip>
+                      </div>
                     </div>
                     <StatusBadge
                       tone={
@@ -726,9 +719,6 @@ export function AdminPayouts() {
                           : []),
                       ]}
                     />
-                    <p className="mt-1 text-xs text-ink-muted">
-                      {t('console.admin.common.maskedNote')}
-                    </p>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <ActionButton
@@ -791,19 +781,22 @@ export function AdminPayouts() {
                       <h3 className="font-bold">{t('console.admin.payouts.earningsTitle')}</h3>
                       <ErrorState error={detailError} onRetry={() => void openDetail(payout.id)} />
                       {detail.earnings.length === 0 ? (
-                        <p className="text-sm text-ink-muted">
+                        <p className="rounded-[14px] border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
                           {t('console.admin.payouts.earningsEmpty')}
                         </p>
                       ) : (
                         <ul className="space-y-1 text-sm">
                           {detail.earnings.map((earning) => (
-                            <li key={earning.id} className="flex flex-wrap gap-x-3">
+                            <li
+                              key={earning.id}
+                              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-brand-cream px-3 py-2"
+                            >
                               <span>
                                 {t('console.admin.payouts.earningOrder', {
                                   number: fmt.digits(earning.orderNumber),
                                 })}
                               </span>
-                              <span className="font-semibold">
+                              <span className="whitespace-nowrap font-bold text-accent-700">
                                 {fmt.money(earning.totalAmount)}
                               </span>
                               <span className="text-ink-muted">

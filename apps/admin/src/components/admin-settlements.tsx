@@ -34,7 +34,7 @@ import {
   useAdminSection,
 } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { SettlementStatusBadge, useMoneyFormatters } from './money-shared';
+import { MetaChip, SettlementStatusBadge, useMoneyFormatters } from './money-shared';
 import { SavedNote } from './store-section';
 
 /**
@@ -157,11 +157,8 @@ function CreateSettlementForm({
   };
 
   return (
-    <section className="console-card p-5">
+    <section className="rounded-[18px] border border-line bg-surface shadow-card p-5">
       <h2 className="text-lg font-bold">{t('console.admin.settlements.createTitle')}</h2>
-      <p className="mt-1 max-w-prose text-sm text-ink-muted">
-        {t('console.admin.settlements.createHelp')}
-      </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <Field id="settlement-store" label={t('console.admin.settlements.store')}>
           <select
@@ -250,19 +247,19 @@ function CreateSettlementForm({
             </div>
           </div>
           {candidates.length === 0 ? (
-            <p className="text-sm text-ink-muted">
+            <p className="rounded-[14px] border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
               {t('console.admin.settlements.candidatesEmpty')}
             </p>
           ) : (
             <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
               {candidates.map((candidate) => (
                 <li key={candidate.orderId}>
-                  <label className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm">
+                  <label className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] border border-line bg-brand-cream px-4 py-3 text-sm">
                     <input
                       type="checkbox"
                       checked={selected.has(candidate.orderId)}
                       onChange={() => toggle(candidate.orderId)}
-                      className="h-4 w-4 accent-brand-600"
+                      className="h-5 w-5 shrink-0 accent-brand-700"
                     />
                     <span className="font-semibold">
                       {t('console.admin.settlements.candidateOrder', {
@@ -292,11 +289,8 @@ function CreateSettlementForm({
             </ul>
           )}
 
-          <div className="rounded-lg border border-line bg-surface-muted p-4">
+          <div className="rounded-[14px] border border-line bg-brand-cream p-4">
             <h3 className="font-bold">{t('console.admin.settlements.summaryTitle')}</h3>
-            <p className="mt-1 text-sm text-ink-muted">
-              {t('console.admin.settlements.summaryHelp')}
-            </p>
             <div className="mt-2">
               <DetailRows
                 rows={[
@@ -328,14 +322,13 @@ function CreateSettlementForm({
                 <span className="font-semibold">
                   {t('console.admin.settlements.finalNetPreview')}:{' '}
                 </span>
-                <span className="font-bold text-brand-900">{fmt.money(preview.finalNet)}</span>{' '}
-                <span className="text-ink-muted">
-                  {t('console.admin.settlements.finalNetPreviewHelp')}
+                <span className="whitespace-nowrap font-bold text-accent-700">
+                  {fmt.money(preview.finalNet)}
                 </span>
               </p>
             ) : null}
             {totals.pendingRefundAmount !== '0.00' ? (
-              <p role="alert" className="mt-2 text-sm font-medium text-accent-700">
+              <p role="alert" className="mt-2 break-words text-sm font-medium text-danger-700">
                 {t('console.admin.settlements.pendingRefundWarning', {
                   amount: fmt.money(totals.pendingRefundAmount),
                 })}
@@ -574,7 +567,6 @@ export function AdminSettlements() {
           ]}
           onChange={(value) => setStatusFilter(value as '' | SettlementStatus)}
         />
-        <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
       <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
@@ -584,7 +576,7 @@ export function AdminSettlements() {
         </p>
       ) : null}
       {settlements !== null && settlements.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
+        <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
           {t('console.settlements.emptyFiltered')}
         </p>
       ) : null}
@@ -592,33 +584,40 @@ export function AdminSettlements() {
         {(settlements ?? []).map((settlement) => {
           const isDetail = detail !== null && detail.id === settlement.id;
           return (
-            <li key={settlement.id} className="console-card p-5">
+            <li
+              key={settlement.id}
+              className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold">
-                    {pickLocalized(locale, settlement.store.nameEn, settlement.store.nameNe)}
-                    {' · '}
-                    {fmt.money(settlement.netAmount)}
+                <div className="min-w-0">
+                  <p className="break-words font-bold">
+                    {pickLocalized(locale, settlement.store.nameEn, settlement.store.nameNe)}{' '}
+                    <span className="whitespace-nowrap text-accent-700">
+                      {fmt.money(settlement.netAmount)}
+                    </span>
                   </p>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    {settlement.periodStart !== null && settlement.periodEnd !== null
-                      ? t('console.settlements.period', {
-                          from: fmt.day(settlement.periodStart),
-                          to: fmt.day(settlement.periodEnd),
-                        })
-                      : t('console.settlements.periodUnknown')}
-                    {' · '}
-                    {settlement.ordersCount === 1
-                      ? t('console.settlements.ordersCountOne')
-                      : t('console.settlements.ordersCount', {
-                          count: fmt.digits(String(settlement.ordersCount)),
-                        })}
-                  </p>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    {t('console.admin.common.createdAt', {
-                      time: fmt.timestamp(settlement.createdAt),
-                    })}
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <MetaChip>
+                      {settlement.periodStart !== null && settlement.periodEnd !== null
+                        ? t('console.settlements.period', {
+                            from: fmt.day(settlement.periodStart),
+                            to: fmt.day(settlement.periodEnd),
+                          })
+                        : t('console.settlements.periodUnknown')}
+                    </MetaChip>
+                    <MetaChip>
+                      {settlement.ordersCount === 1
+                        ? t('console.settlements.ordersCountOne')
+                        : t('console.settlements.ordersCount', {
+                            count: fmt.digits(String(settlement.ordersCount)),
+                          })}
+                    </MetaChip>
+                    <MetaChip>
+                      {t('console.admin.common.createdAt', {
+                        time: fmt.timestamp(settlement.createdAt),
+                      })}
+                    </MetaChip>
+                  </div>
                 </div>
                 <SettlementStatusBadge status={settlement.status} />
               </div>
@@ -723,11 +722,16 @@ export function AdminSettlements() {
                   <h3 className="font-bold">{t('console.settlements.itemsTitle')}</h3>
                   <ErrorState error={detailError} onRetry={() => void openDetail(settlement.id)} />
                   {detail.items.length === 0 ? (
-                    <p className="text-sm text-ink-muted">{t('console.settlements.itemsEmpty')}</p>
+                    <p className="rounded-[14px] border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
+                      {t('console.settlements.itemsEmpty')}
+                    </p>
                   ) : (
                     <ul className="space-y-1 text-sm">
                       {detail.items.map((item) => (
-                        <li key={item.id} className="flex flex-wrap gap-x-3">
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[14px] bg-brand-cream px-3 py-2"
+                        >
                           <span className="font-semibold">
                             {t('console.settlements.itemOrder', {
                               number: fmt.digits(item.orderNumber),
@@ -743,7 +747,7 @@ export function AdminSettlements() {
                             {t('console.settlements.net')} {fmt.money(item.netAmount)}
                           </span>
                           {item.releasedAt !== null ? (
-                            <span className="font-medium text-accent-700">
+                            <span className="font-semibold text-brand-900">
                               {t('console.settlements.released')}
                             </span>
                           ) : null}

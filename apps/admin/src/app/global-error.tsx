@@ -32,7 +32,7 @@ export default function GlobalError({
         <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center px-4 py-8">
           <section
             role="alert"
-            className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card"
+            className="mx-auto w-full max-w-xl rounded-[24px] border border-line/70 bg-surface p-6 shadow-raised sm:p-8"
           >
             {/* Plain img: next/image needs the app shell this boundary replaces. */}
             <img
@@ -42,9 +42,9 @@ export default function GlobalError({
               height={48}
               className="h-12 w-auto object-contain"
             />
-            <h1 className="mt-4 text-2xl font-bold">{en('console.boundary.title')}</h1>
+            <h1 className="mt-4 font-display text-2xl font-bold">{en('console.boundary.title')}</h1>
             <p className="mt-2 max-w-prose text-sm text-ink-muted">{en('console.boundary.help')}</p>
-            <h2 className="mt-5 text-lg font-bold">{ne('console.boundary.title')}</h2>
+            <h2 className="mt-5 font-display text-lg font-bold">{ne('console.boundary.title')}</h2>
             <p className="mt-2 max-w-prose text-sm text-ink-muted">{ne('console.boundary.help')}</p>
             {error.digest ? (
               <p className="mt-2 text-xs text-ink-muted">
@@ -55,7 +55,7 @@ export default function GlobalError({
               <button
                 type="button"
                 onClick={reset}
-                className="rounded-lg bg-brand-600 px-4 py-2.5 font-semibold text-white transition hover:bg-brand-700"
+                className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
               >
                 {en('common.retry')}
                 {' · '}
@@ -63,7 +63,7 @@ export default function GlobalError({
               </button>
               <a
                 href="/dashboard"
-                className="rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink transition hover:bg-brand-50"
+                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-brand-50"
               >
                 {en('console.shell.backToDashboard')}
                 {' · '}

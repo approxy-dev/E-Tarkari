@@ -24,7 +24,7 @@ import {
 } from '../lib/rider-deletion';
 import { ActionButton, DecisionConfirm } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { SavedNote, StatusBadge } from './store-section';
 
@@ -58,21 +58,20 @@ export function DeletionBlockerList({
   if (blockers.length === 0) return null;
   const seen = new Set<string>();
   const labels = blockers
-    .map((blocker) =>
-      blocker.code !== null && KNOWN_BLOCKER_CODES.has(blocker.code)
-        ? t(`console.riderAdmin.deletionBlocker.${blocker.code}`)
-        : (blocker.message ?? blocker.code ?? ''),
-    )
-    .filter((label) => label !== '' && !seen.has(label) && seen.add(label));
+    .map((blocker) => ({
+      code: blocker.code,
+      label:
+        blocker.code !== null && KNOWN_BLOCKER_CODES.has(blocker.code)
+          ? t(`console.riderAdmin.deletionBlocker.${blocker.code}`)
+          : (blocker.message ?? blocker.code ?? ''),
+    }))
+    .filter(({ label }) => label !== '' && !seen.has(label) && seen.add(label));
   return (
-    <div className="mt-3 flex flex-wrap gap-2">
-      {labels.map((label) => (
-        <span
-          key={label}
-          className="rounded-full border border-accent-600/40 bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800"
-        >
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {labels.map(({ code, label }) => (
+        <MetaChip key={label} tone={code === 'cod_remaining' ? 'cod' : 'danger'}>
           {label}
-        </span>
+        </MetaChip>
       ))}
     </div>
   );
@@ -122,12 +121,16 @@ export function RiderDeletionRequestsSection() {
             const laterBlockers = permanentOnlyBlockers(item.blockers);
             const approvable = canApproveDeletionRequest(item.blockers);
             return (
-              <li key={item.id} className="console-card p-5">
+              <li
+                key={item.id}
+                className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-bold">{item.riderName}</p>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      {fmt.digits(item.phone)}</p>
+                  <div className="min-w-0">
+                    <p className="break-words font-bold">{item.riderName}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <MetaChip>{fmt.digits(item.phone)}</MetaChip>
+                    </div>
                   </div>
                   <StatusBadge tone="warn">
                     {t('console.riderAdmin.deletionStatus.pending')}
@@ -236,12 +239,16 @@ export function TemporaryDeletedRidersSection() {
           {items.map((rider) => {
             const deletable = canPermanentlyDelete(rider.blockers);
             return (
-              <li key={rider.id} className="console-card p-5">
+              <li
+                key={rider.id}
+                className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-bold">{rider.fullName}</p>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      {fmt.digits(rider.phone)}</p>
+                  <div className="min-w-0">
+                    <p className="break-words font-bold">{rider.fullName}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <MetaChip>{fmt.digits(rider.phone)}</MetaChip>
+                    </div>
                   </div>
                   <StatusBadge tone="danger">
                     {t('console.riderAdmin.tabs.temporaryDeleted')}
@@ -362,15 +369,18 @@ export function RiderAccountActions({
   const suspended = accountStatus === 'suspended';
 
   return (
-    <section className="console-card space-y-3 p-5">
+    <section className="rounded-[18px] border border-line bg-surface shadow-card space-y-3 p-5">
       <h3 className="console-section-title">{t('console.riderAdmin.accountActionsTitle')}</h3>
       {accountStatus !== null ? (
-        <p className="text-sm">
-          <span className="font-semibold">{t('console.riderAdmin.accountStatusLabel')}: </span>
-          {t(`console.admin.users.userStatus.${accountStatus}`)}
-          {' · '}
-          {t('console.riderAdmin.col.codHeld')}: {fmt.money(rider.codHeld)}
-        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <MetaChip tone={suspended ? 'danger' : 'ok'}>
+            {t('console.riderAdmin.accountStatusLabel')}:{' '}
+            {t(`console.admin.users.userStatus.${accountStatus}`)}
+          </MetaChip>
+          <MetaChip tone="cod">
+            {t('console.riderAdmin.col.codHeld')}: {fmt.money(rider.codHeld)}
+          </MetaChip>
+        </div>
       ) : null}
       <SavedNote show={saved !== null} message={saved ?? ''} />
       <ErrorState error={statusError} onRetry={() => void loadStatus()} />
@@ -397,14 +407,12 @@ export function RiderAccountActions({
       {working || codHeld ? (
         <div className="flex flex-wrap gap-2">
           {working ? (
-            <span className="rounded-full border border-accent-600/40 bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800">
-              {t('console.riderAdmin.deletionBlocker.working')}
-            </span>
+            <MetaChip tone="danger">{t('console.riderAdmin.deletionBlocker.working')}</MetaChip>
           ) : null}
           {codHeld ? (
-            <span className="rounded-full border border-accent-600/40 bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800">
+            <MetaChip tone="cod">
               {t('console.riderAdmin.deletionBlocker.cod_remaining')} · {fmt.money(rider.codHeld)}
-            </span>
+            </MetaChip>
           ) : null}
         </div>
       ) : null}

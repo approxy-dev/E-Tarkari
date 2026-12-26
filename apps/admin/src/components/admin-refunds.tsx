@@ -12,10 +12,9 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
-import { ErrorState } from './states';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import {
   ActionButton,
-  AdminPageHeader,
   DecisionConfirm,
   DetailRows,
   FilterSelect,
@@ -127,12 +126,8 @@ export function AdminRefunds() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.money')}
-        title={t('console.admin.refunds.title')}
-        subtitle={t('console.admin.refunds.subtitle')}
-      />
-      <div className="flex flex-wrap items-center gap-4">
+      <h1 className="console-page-title">{t('console.admin.refunds.title')}</h1>
+      <div className="flex flex-wrap items-center gap-3 [&>*]:min-w-0">
         <FilterSelect
           id="refund-status-filter"
           label={t('console.admin.refunds.statusFilter')}
@@ -146,50 +141,55 @@ export function AdminRefunds() {
           ]}
           onChange={(value) => setStatusFilter(value as '' | RefundStatus)}
         />
-        <p className="text-sm text-ink-muted">{t('console.admin.common.oldestFirst')}</p>
       </div>
       <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       {refunds === null && loadError === null ? (
-        <p role="status" className="text-sm text-ink-muted">
-          {t('console.admin.common.loading')}
-        </p>
+        <LoadingState message={t('console.admin.common.loading')} />
       ) : null}
       {refunds !== null && refunds.length === 0 ? (
-        <p className="rounded-xl border border-line bg-surface p-5 text-sm text-ink-muted shadow-card">
-          {t('console.admin.refunds.empty')}
-        </p>
+        <EmptyState>{t('console.admin.refunds.empty')}</EmptyState>
       ) : null}
       <ul className="space-y-3">
         {(refunds ?? []).map((refund) => (
-          <li key={refund.id} className="console-card p-5">
+          <li key={refund.id} className="console-card p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-bold">
-                  {fmt.money(refund.amount)}
-                  {' · '}
-                  {t('console.admin.refunds.order', {
-                    number: fmt.digits(refund.orderNumber),
-                  })}
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="whitespace-nowrap text-lg font-extrabold text-accent-700">
+                    {fmt.money(refund.amount)}
+                  </span>
+                  <span className="font-bold">
+                    {t('console.admin.refunds.order', {
+                      number: fmt.digits(refund.orderNumber),
+                    })}
+                  </span>
                 </p>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {t('console.admin.refunds.customer')}
-                  {': '}
-                  {refund.customer.fullName}
-                  {' · '}
-                  {fmt.digits(maskPhone(refund.customer.phone))}
-                </p>
-                <p className="mt-1 text-xs text-ink-muted">
-                  {t('console.admin.refunds.queuedAt', {
-                    time: fmt.timestamp(refund.createdAt),
-                  })}
-                  {refund.status === 'pending'
-                    ? ` · ${t('console.admin.refunds.age', { age: ageText(refund) })}`
-                    : ''}
-                  {refund.processedAt !== null
-                    ? ` · ${t('console.admin.refunds.processedAt', { time: fmt.timestamp(refund.processedAt) })}`
-                    : ''}
-                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {t('console.admin.refunds.customer')}: {refund.customer.fullName}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {fmt.digits(maskPhone(refund.customer.phone))}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {t('console.admin.refunds.queuedAt', {
+                      time: fmt.timestamp(refund.createdAt),
+                    })}
+                  </span>
+                  {refund.status === 'pending' ? (
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.admin.refunds.age', { age: ageText(refund) })}
+                    </span>
+                  ) : null}
+                  {refund.processedAt !== null ? (
+                    <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                      {t('console.admin.refunds.processedAt', {
+                        time: fmt.timestamp(refund.processedAt),
+                      })}
+                    </span>
+                  ) : null}
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {refundStale(refund) ? (

@@ -20,7 +20,7 @@ export default function RootError({
     reportClientError(error, 'admin-root-error');
   }, [error]);
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center px-4 py-8">
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl items-center bg-surface-muted px-4 py-8">
       <ConsoleErrorPanel onRetry={reset} digest={error.digest} />
     </main>
   );

@@ -20,7 +20,7 @@ import { ErrorBanner, Field, inputClassName } from './auth-shell';
 import { ErrorState } from './states';
 import { AdminPageHeader, DecisionConfirm, useAdminSection } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { SavedNote, StatusBadge } from './store-section';
 
 /**
@@ -89,7 +89,7 @@ export function AdminSettings() {
               <section
                 key={group}
                 aria-label={t(`console.platform.settings.groups.${group}`)}
-                className="console-card p-5"
+                className="rounded-[18px] border border-line bg-surface shadow-card p-5"
               >
                 <h2 className="console-section-title">
                   {t(`console.platform.settings.groups.${group}`)}
@@ -115,22 +115,27 @@ export function AdminSettings() {
             );
           })}
           {unknown.map((setting) => (
-            <section key={setting.key} className="console-card p-5">
+            <section
+              key={setting.key}
+              className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+            >
               <h2 className="console-section-title">
                 {t('console.platform.settings.unknownTitle', { key: setting.key })}
               </h2>
-              <p className="mt-1 max-w-prose text-sm text-ink-muted">
-                {t('console.platform.settings.unknownHelp')}
-              </p>
-              <p className="mt-2 text-sm">
-                {t('console.platform.settings.current', {
-                  value: formatSettingValue(setting.value),
-                })}
-              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <MetaChip tone="danger">{t('console.platform.settings.unknownHelp')}</MetaChip>
+                <MetaChip>
+                  {t('console.platform.settings.current', {
+                    value: formatSettingValue(setting.value),
+                  })}
+                </MetaChip>
+              </div>
             </section>
           ))}
           {byKey.size === 0 ? (
-            <p className="text-sm text-ink-muted">{t('console.platform.common.empty')}</p>
+            <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted xl:col-span-2">
+              {t('console.platform.common.empty')}
+            </p>
           ) : null}
         </div>
       )}
@@ -233,36 +238,40 @@ function SettingEditor({
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold">{label}</h3>
-          <p className="mt-1 max-w-prose text-sm text-ink-muted">{help}</p>
-          <p className="mt-1 text-xs text-ink-muted">
-            {t('console.platform.settings.current', {
-              value:
-                typeof setting.value === 'boolean'
-                  ? t(
-                      setting.value
-                        ? 'console.platform.settings.on'
-                        : 'console.platform.settings.off',
-                    )
-                  : formatSettingValue(setting.value),
-            })}
-            {' · '}
-            {t('console.platform.settings.defaultValue', {
-              value:
-                typeof setting.defaultValue === 'boolean'
-                  ? t(
-                      setting.defaultValue
-                        ? 'console.platform.settings.on'
-                        : 'console.platform.settings.off',
-                    )
-                  : formatSettingValue(setting.defaultValue),
-            })}
-            {' · '}
-            {setting.updatedAt === null
-              ? t('console.platform.settings.neverChanged')
-              : t('console.platform.settings.lastChanged', {
-                  time: fmt.timestamp(setting.updatedAt),
-                })}
-          </p>
+          <p className="mt-1 max-w-prose break-words text-sm text-ink-muted">{help}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <MetaChip tone="ok">
+              {t('console.platform.settings.current', {
+                value:
+                  typeof setting.value === 'boolean'
+                    ? t(
+                        setting.value
+                          ? 'console.platform.settings.on'
+                          : 'console.platform.settings.off',
+                      )
+                    : formatSettingValue(setting.value),
+              })}
+            </MetaChip>
+            <MetaChip>
+              {t('console.platform.settings.defaultValue', {
+                value:
+                  typeof setting.defaultValue === 'boolean'
+                    ? t(
+                        setting.defaultValue
+                          ? 'console.platform.settings.on'
+                          : 'console.platform.settings.off',
+                      )
+                    : formatSettingValue(setting.defaultValue),
+              })}
+            </MetaChip>
+            <MetaChip>
+              {setting.updatedAt === null
+                ? t('console.platform.settings.neverChanged')
+                : t('console.platform.settings.lastChanged', {
+                    time: fmt.timestamp(setting.updatedAt),
+                  })}
+            </MetaChip>
+          </div>
         </div>
         {typeof setting.value === 'boolean' ? (
           <StatusBadge tone={setting.value ? 'ok' : 'muted'}>
@@ -287,7 +296,7 @@ function SettingEditor({
               onChange={(event) =>
                 setDraft((current) => ({ ...current, bool: event.target.checked }))
               }
-              className="h-5 w-5 accent-brand-600"
+              className="h-5 w-5 shrink-0 accent-brand-700"
             />
             {t(draft.bool ? 'console.platform.settings.on' : 'console.platform.settings.off')}
           </label>
@@ -328,7 +337,7 @@ function SettingEditor({
                   setDraft((current) => ({ ...current, android: event.target.value }))
                 }
                 aria-invalid={fieldError !== null}
-                className={`${inputClassName} w-32`}
+                className={`${inputClassName} w-full max-w-32`}
               />
             </Field>
             <Field
@@ -344,7 +353,7 @@ function SettingEditor({
                   setDraft((current) => ({ ...current, ios: event.target.value }))
                 }
                 aria-invalid={fieldError !== null}
-                className={`${inputClassName} w-32`}
+                className={`${inputClassName} w-full max-w-32`}
               />
             </Field>
           </>
@@ -359,7 +368,7 @@ function SettingEditor({
                 setDraft((current) => ({ ...current, text: event.target.value }))
               }
               aria-invalid={fieldError !== null}
-              className={`${inputClassName} w-48`}
+              className={`${inputClassName} w-full max-w-48`}
             />
           </Field>
         )}
@@ -367,7 +376,7 @@ function SettingEditor({
           type="button"
           disabled={busy}
           onClick={() => void submit()}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
         >
           {t(busy ? 'console.admin.common.working' : 'console.platform.settings.save')}
         </button>

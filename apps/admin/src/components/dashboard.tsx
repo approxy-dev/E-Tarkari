@@ -77,12 +77,12 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <SheetHeader
         title={
           store ? pickLocalized(locale, store.nameEn, store.nameNe) : t('console.dashboard.title')
         }
-        subtitle={`${t('console.sheet.codOnlyPilot')} · ${t('console.dashboard.welcome', { name: user.fullName })}`}
+        subtitle={t('console.dashboard.welcome', { name: user.fullName })}
         actions={
           store ? (
             <>
@@ -104,15 +104,30 @@ export function Dashboard() {
       />
 
       {ownerWithoutStore ? (
-        <section className="console-card p-6">
-          <h2 className="text-lg font-bold">{t('console.dashboard.ownerEmptyTitle')}</h2>
-          <p className="mt-2 max-w-prose text-sm text-ink-muted">
+        <section className="console-card px-5 py-10 text-center sm:p-10">
+          <span
+            aria-hidden="true"
+            className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-7 w-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4 10l1.5-5h13L20 10M4 10v10h16V10M9 20v-6h6v6M4 10a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0" />
+            </svg>
+          </span>
+          <h2 className="mt-4 font-display text-xl font-bold">
+            {t('console.dashboard.ownerEmptyTitle')}
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
             {t('console.dashboard.ownerEmptyHelp')}
           </p>
-          <Link
-            href="/new-store"
-            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-          >
+          <Link href="/new-store" className="sheet-btn-primary mt-5 min-h-11 px-5">
             {t('console.dashboard.createStore')}
           </Link>
         </section>
@@ -121,13 +136,13 @@ export function Dashboard() {
           {hoursFailed ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-lg border border-accent-600/40 bg-accent-50 px-4 py-3 text-sm text-ink"
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-accent-600/30 bg-white px-4 py-3 text-sm text-ink shadow-card"
             >
               <p>{t('console.dashboard.hoursLoadFailed')}</p>
               <button
                 type="button"
                 onClick={() => void loadHours()}
-                className="inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium transition hover:bg-brand-50"
+                className="sheet-btn-secondary shrink-0"
               >
                 {t('common.retry')}
               </button>
@@ -148,20 +163,23 @@ export function Dashboard() {
         </>
       ) : (
         <section className="console-card p-6">
-          <p className="max-w-prose text-sm text-ink-muted">{t('console.dashboard.staffHelp')}</p>
+          <p className="max-w-prose text-sm leading-relaxed text-ink-muted">
+            {t('console.dashboard.staffHelp')}
+          </p>
         </section>
       )}
 
       {user.role === 'store_staff' && store !== null ? (
-        <section className="console-card p-6">
-          <h2 className="text-lg font-bold">{t('console.dashboard.staffStartTitle')}</h2>
-          <p className="mt-2 max-w-prose text-sm text-ink-muted">
-            {t('console.dashboard.staffStartHelp')}
-          </p>
-          <Link
-            href="/orders"
-            className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-          >
+        <section className="console-card flex flex-wrap items-center gap-4 p-5">
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-lg font-bold">
+              {t('console.dashboard.staffStartTitle')}
+            </h2>
+            <p className="mt-1 max-w-prose text-sm leading-relaxed text-ink-muted">
+              {t('console.dashboard.staffStartHelp')}
+            </p>
+          </div>
+          <Link href="/orders" className="sheet-btn-primary min-h-11 shrink-0 px-5">
             {t('console.dashboard.staffStartOrders')}
           </Link>
         </section>

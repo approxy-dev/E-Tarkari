@@ -19,7 +19,7 @@ import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { ErrorState } from './states';
 import { AdminPageHeader, useAdminSection } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 
 /**
  * Admin reports (T9.08, on T7.08 overview/riders and T5.09
@@ -124,7 +124,11 @@ export function AdminReports() {
         subtitle={t('console.platform.reports.subtitle')}
       />
 
-      <div role="tablist" aria-label={t('console.platform.reports.title')} className="flex gap-2">
+      <div
+        role="tablist"
+        aria-label={t('console.platform.reports.title')}
+        className="flex flex-wrap gap-2"
+      >
         {(['overview', 'riders', 'payments'] as Tab[]).map((candidate) => (
           <button
             key={candidate}
@@ -134,7 +138,7 @@ export function AdminReports() {
             onClick={() => setTab(candidate)}
             className={
               tab === candidate
-                ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700'
+                ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700'
                 : secondaryButtonClassName
             }
           >
@@ -143,7 +147,11 @@ export function AdminReports() {
         ))}
       </div>
 
-      <form onSubmit={submit} noValidate className="space-y-3">
+      <form
+        onSubmit={submit}
+        noValidate
+        className="space-y-3 rounded-[18px] border border-line bg-surface p-5 shadow-card"
+      >
         <div className="flex flex-wrap items-end gap-3">
           <Field id="report-from" label={t('console.platform.reports.from')}>
             <input
@@ -165,7 +173,7 @@ export function AdminReports() {
           </Field>
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.platform.reports.apply')}
           </button>
@@ -188,7 +196,6 @@ export function AdminReports() {
             </button>
           ) : null}
         </div>
-        <p className="text-xs text-ink-muted">{t('console.platform.reports.rangeHelp')}</p>
         {rangeError !== null ? (
           <p role="alert" className="text-sm font-medium text-danger-700">
             {rangeError}
@@ -217,12 +224,16 @@ export function AdminReports() {
 
 function StatGrid({ stats }: { stats: Array<{ label: string; value: string; help?: string }> }) {
   return (
-    <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {stats.map((stat) => (
-        <div key={stat.label}>
-          <dt className="text-xs text-ink-muted">{stat.label}</dt>
-          <dd className="text-xl font-bold text-brand-900">{stat.value}</dd>
-          {stat.help !== undefined ? <dd className="text-xs text-ink-muted">{stat.help}</dd> : null}
+        <div key={stat.label} className="min-w-0 rounded-[14px] bg-brand-cream px-4 py-3">
+          <dt className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            {stat.label}
+          </dt>
+          <dd className="mt-1 break-words text-xl font-bold text-brand-900">{stat.value}</dd>
+          {stat.help !== undefined ? (
+            <dd className="mt-1 text-xs text-ink-muted">{stat.help}</dd>
+          ) : null}
         </div>
       ))}
     </dl>
@@ -239,7 +250,10 @@ function ReportCard({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className="console-card p-5">
+    <section
+      aria-label={title}
+      className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+    >
       <h2 className="text-base font-bold">{title}</h2>
       {help !== undefined ? (
         <p className="mt-1 max-w-prose text-sm text-ink-muted">{help}</p>
@@ -259,11 +273,15 @@ function SimpleTable({
   emptyLabel: string;
 }) {
   if (rows.length === 0) {
-    return <p className="text-sm text-ink-muted">{emptyLabel}</p>;
+    return (
+      <p className="rounded-[14px] border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
+        {emptyLabel}
+      </p>
+    );
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+      <table className="min-w-[480px] text-left text-sm">
         <thead>
           <tr className="border-b border-line text-xs text-ink-muted">
             {headers.map((header) => (
@@ -277,7 +295,7 @@ function SimpleTable({
           {rows.map((row, rowIndex) => (
             <tr key={rowIndex} className="border-b border-line/60">
               {row.map((cell, cellIndex) => (
-                <td key={cellIndex} className="py-2 pr-4">
+                <td key={cellIndex} className="py-2 pr-4 [overflow-wrap:anywhere]">
                   {cell}
                 </td>
               ))}
@@ -304,7 +322,6 @@ function OverviewSection({ report }: { report: OverviewReport }) {
             {
               label: t('console.platform.reports.overview.gmv'),
               value: fmt.money(report.gmv),
-              help: t('console.platform.reports.overview.gmvHelp'),
             },
             {
               label: t('console.platform.reports.overview.averageOrderValue'),
@@ -352,10 +369,7 @@ function OverviewSection({ report }: { report: OverviewReport }) {
           ]}
         />
       </ReportCard>
-      <ReportCard
-        title={t('console.platform.reports.overview.ordersByStatus')}
-        help={t('console.platform.reports.overview.ordersByStatusHelp')}
-      >
+      <ReportCard title={t('console.platform.reports.overview.ordersByStatus')}>
         <SimpleTable
           headers={[
             t('console.platform.reports.overview.status'),
@@ -412,7 +426,6 @@ function RidersSection({ report }: { report: RidersReport }) {
             {
               label: t('console.platform.reports.riders.codOutstanding'),
               value: fmt.money(report.summary.codOutstanding),
-              help: t('console.platform.reports.riders.codOutstandingHelp'),
             },
             {
               label: t('console.platform.reports.riders.ridersWithCod'),
@@ -438,12 +451,14 @@ function RidersSection({ report }: { report: RidersReport }) {
           emptyLabel={t('console.platform.reports.riders.empty')}
         />
         {report.truncated ? (
-          <p className="mt-2 text-xs text-ink-muted">
-            {t('console.platform.reports.riders.truncated', {
-              shown: fmt.digits(String(report.riders.length)),
-              total: fmt.digits(String(report.ridersTotal)),
-            })}
-          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <MetaChip>
+              {t('console.platform.reports.riders.truncated', {
+                shown: fmt.digits(String(report.riders.length)),
+                total: fmt.digits(String(report.ridersTotal)),
+              })}
+            </MetaChip>
+          </div>
         ) : null}
       </ReportCard>
     </div>
@@ -588,9 +603,9 @@ function PaymentsSection({ report }: { report: PaymentsReport }) {
                   emptyLabel={t('console.platform.reports.payments.emptySection')}
                 />
                 {reconciliation.orderPaymentStatusMismatches.truncated ? (
-                  <p className="mt-2 text-xs text-ink-muted">
-                    {t('console.platform.reports.payments.truncated')}
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <MetaChip>{t('console.platform.reports.payments.truncated')}</MetaChip>
+                  </div>
                 ) : null}
               </div>
             ) : null}
@@ -617,9 +632,9 @@ function PaymentsSection({ report }: { report: PaymentsReport }) {
                   emptyLabel={t('console.platform.reports.payments.emptySection')}
                 />
                 {reconciliation.walletBalanceMismatches.truncated ? (
-                  <p className="mt-2 text-xs text-ink-muted">
-                    {t('console.platform.reports.payments.truncated')}
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <MetaChip>{t('console.platform.reports.payments.truncated')}</MetaChip>
+                  </div>
                 ) : null}
               </div>
             ) : null}
@@ -646,9 +661,9 @@ function PaymentsSection({ report }: { report: PaymentsReport }) {
                   emptyLabel={t('console.platform.reports.payments.emptySection')}
                 />
                 {reconciliation.stalePendingRefunds.truncated ? (
-                  <p className="mt-2 text-xs text-ink-muted">
-                    {t('console.platform.reports.payments.truncated')}
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <MetaChip>{t('console.platform.reports.payments.truncated')}</MetaChip>
+                  </div>
                 ) : null}
               </div>
             ) : null}

@@ -12,7 +12,7 @@ import {
   type FlashDeal,
   type FlashDealInput,
 } from '../lib/rider-admin';
-import { AdminPageHeader, FilterSelect, useAdminSection } from './admin-shared';
+import { FilterSelect, useAdminSection } from './admin-shared';
 import { ErrorBanner, Field, inputClassName, primaryButtonClassName } from './auth-shell';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
@@ -148,11 +148,7 @@ export function AdminFlashDeals() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.operations')}
-        title={t('console.flashDeals.title')}
-        subtitle={t('console.flashDeals.subtitle')}
-      />
+      <h1 className="console-page-title">{t('console.flashDeals.title')}</h1>
       <SavedNote show={saved} message={t('console.flashDeals.saved')} />
       <ErrorState error={error} onRetry={() => void load()} />
       {deals === null ? (
@@ -166,9 +162,9 @@ export function AdminFlashDeals() {
           {deals.map((deal) => {
             const state = flashDealState(deal);
             return (
-              <li key={deal.id} className="console-card p-4">
+              <li key={deal.id} className="console-card min-w-0 p-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-extrabold">
+                  <span className="min-w-0 break-words font-extrabold">
                     {pickLocalized(locale, deal.titleEn, deal.titleNe)}
                   </span>
                   <StatusBadge tone={STATE_TONES[state]}>
@@ -183,29 +179,27 @@ export function AdminFlashDeals() {
                     {t('console.flashDeals.original', { amount: fmt.money(deal.originalPrice) })}
                   </span>
                 </p>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {t('console.flashDeals.window', {
-                    start: fmt.timestamp(deal.startsAt),
-                    end: fmt.timestamp(deal.endsAt),
-                  })}
-                </p>
-                <p className="mt-1 text-sm font-semibold">
-                  {t('console.flashDeals.sold', { sold: fmt.digits(String(deal.soldCount)) })}
-                  {deal.stockLimit !== null
-                    ? ` ${t('console.flashDeals.stockOf', { limit: fmt.digits(String(deal.stockLimit)) })}`
-                    : ''}
-                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {t('console.flashDeals.window', {
+                      start: fmt.timestamp(deal.startsAt),
+                      end: fmt.timestamp(deal.endsAt),
+                    })}
+                  </span>
+                  <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                    {t('console.flashDeals.sold', { sold: fmt.digits(String(deal.soldCount)) })}
+                    {deal.stockLimit !== null
+                      ? ` ${t('console.flashDeals.stockOf', { limit: fmt.digits(String(deal.stockLimit)) })}`
+                      : ''}
+                  </span>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
-      <p className="text-xs text-ink-muted">{t('console.flashDeals.noEndApi')}</p>
-      <form
-        onSubmit={(event) => void submit(event)}
-        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
-      >
-        <h2 className="text-lg font-extrabold">{t('console.flashDeals.create')}</h2>
+      <form onSubmit={(event) => void submit(event)} className="console-card space-y-4 p-4 sm:p-5">
+        <h2 className="console-section-title">{t('console.flashDeals.create')}</h2>
         <ErrorBanner error={formError} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <FilterSelect
@@ -282,7 +276,11 @@ export function AdminFlashDeals() {
           </Field>
           {textField('stockLimit', 'console.flashDeals.stockLimit', 'numeric')}
         </div>
-        <button type="submit" disabled={busy} className={`${primaryButtonClassName} w-auto`}>
+        <button
+          type="submit"
+          disabled={busy}
+          className={`${primaryButtonClassName} sm:w-auto sm:min-w-48`}
+        >
           {t('console.flashDeals.create')}
         </button>
       </form>

@@ -19,8 +19,8 @@ import {
   type CategoryFieldErrors,
 } from '../lib/platform';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
-import { ErrorState } from './states';
-import { ActionButton, AdminPageHeader, DecisionConfirm, useAdminSection } from './admin-shared';
+import { EmptyState, ErrorState, LoadingState } from './states';
+import { ActionButton, DecisionConfirm, useAdminSection } from './admin-shared';
 import {
   PlatformImageField,
   isAcceptablePlatformImage,
@@ -97,18 +97,14 @@ export function AdminCategories() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.platform')}
-        title={t('console.platform.categories.title')}
-        subtitle={t('console.platform.categories.subtitle')}
-      />
+      <h1 className="console-page-title">{t('console.platform.categories.title')}</h1>
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       <ErrorState error={loadError} onRetry={() => void load()} />
 
       <div>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="sheet-btn-primary min-h-11"
           onClick={() => {
             setSavedMessage(null);
             setDecision(null);
@@ -131,12 +127,10 @@ export function AdminCategories() {
 
       {categories === null ? (
         loadError === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.platform.common.loading')}
-          </p>
+          <LoadingState message={t('console.platform.common.loading')} />
         ) : null
       ) : nodes.length === 0 ? (
-        <p className="text-sm text-ink-muted">{t('console.platform.common.empty')}</p>
+        <EmptyState>{t('console.platform.common.empty')}</EmptyState>
       ) : (
         <ul className="space-y-2">
           {nodes.map((node) => {
@@ -146,7 +140,9 @@ export function AdminCategories() {
               <li
                 key={category.id}
                 className="console-card p-4"
-                style={{ marginLeft: `${(node.depth - 1) * 1.5}rem` }}
+                style={{
+                  marginLeft: `min(${(node.depth - 1) * 1.5}rem, ${(node.depth - 1) * 8}vw)`,
+                }}
               >
                 <div className="flex flex-wrap items-center gap-3">
                   {category.imageUrl !== null ? (
@@ -154,24 +150,25 @@ export function AdminCategories() {
                     <img
                       src={resolveImageUrl(category.imageUrl) ?? undefined}
                       alt={name}
-                      className="h-10 w-14 rounded-lg border border-line object-cover"
+                      className="h-10 w-14 shrink-0 rounded-[14px] border border-line object-cover"
                     />
                   ) : null}
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">
-                      {name}{' '}
-                      <span className="text-xs font-medium text-ink-muted">
+                    <p className="break-words font-semibold">{name}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
                         {t('console.platform.categories.level', {
                           depth: fmt.digits(String(node.depth)),
                         })}
                       </span>
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      {category.slug}
-                      {' · '}
-                      {t('console.platform.categories.sortOrder')}{' '}
-                      {fmt.digits(String(category.sortOrder))}
-                    </p>
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink max-w-full truncate">
+                        {category.slug}
+                      </span>
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                        {t('console.platform.categories.sortOrder')}{' '}
+                        {fmt.digits(String(category.sortOrder))}
+                      </span>
+                    </div>
                   </div>
                   <StatusBadge tone={category.isActive ? 'ok' : 'muted'}>
                     {t(
@@ -363,9 +360,9 @@ function CategoryForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+      className="console-card space-y-4 p-4 sm:p-5"
     >
-      <h2 className="text-base font-bold">
+      <h2 className="console-section-title">
         {form.mode === 'create'
           ? t('console.platform.categories.createTitle')
           : t('console.platform.categories.editTitle', {
@@ -410,11 +407,6 @@ function CategoryForm({
         <Field
           id="category-slug"
           label={t('console.platform.categories.slug')}
-          hint={t(
-            form.mode === 'create'
-              ? 'console.platform.categories.slugHelpCreate'
-              : 'console.platform.categories.slugHelpEdit',
-          )}
           error={fieldError('slug')}
         >
           <input
@@ -430,7 +422,6 @@ function CategoryForm({
         <Field
           id="category-parent"
           label={t('console.platform.categories.parent')}
-          hint={t('console.platform.categories.parentHelp')}
           error={fieldError('parentId')}
         >
           <select
@@ -457,7 +448,6 @@ function CategoryForm({
         <Field
           id="category-sort"
           label={t('console.platform.categories.sortOrder')}
-          hint={t('console.platform.categories.sortHelp')}
           error={fieldError('sortOrder')}
         >
           <input
@@ -471,7 +461,10 @@ function CategoryForm({
           />
         </Field>
         <div className="flex items-end pb-2">
-          <label htmlFor="category-active" className="flex items-center gap-2 text-sm font-medium">
+          <label
+            htmlFor="category-active"
+            className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm"
+          >
             <input
               id="category-active"
               type="checkbox"
@@ -486,7 +479,6 @@ function CategoryForm({
       <PlatformImageField
         id="category-image"
         label={t('console.platform.categories.image')}
-        help={t('console.platform.categories.imageHelp')}
         preview={draft.imagePreview}
         uploading={uploading}
         error={imageError}
@@ -514,11 +506,7 @@ function CategoryForm({
         }
       />
       <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={busy || uploading}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy || uploading} className="sheet-btn-primary min-h-11">
           {t(busy ? 'console.admin.common.working' : 'common.save')}
         </button>
         <button type="button" onClick={onCancel} className={secondaryButtonClassName}>

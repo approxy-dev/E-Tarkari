@@ -68,19 +68,19 @@
   --color-danger-600: #dc2626;
   --color-danger-700: #b91c1c;
 
-  /* Semantic surfaces/text (light pilot): cream page, white cards. */
+  /* Semantic surfaces/text: cream page (#FAF7F0), white cards.
+   * `surface-muted` is the cream canvas so every section sits on it. */
   --color-surface: #ffffff;
-  /* Sheet canvas: warm off-white, a touch greyer than brand cream. */
-  --color-surface-muted: #f4f4ef;
-  --color-ink: #131a15;
-  --color-ink-muted: #5f6b61;
-  --color-line: #e2e6de;
+  --color-surface-muted: var(--et-color-cream);
+  --color-ink: var(--et-color-ink);
+  --color-ink-muted: var(--et-color-muted);
+  --color-line: var(--et-color-border);
 
-  /* Sheet shape (exact pass): 8px controls, 12px cards, hairline
-   * borders, almost no shadow — the desk is flat paper. */
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --shadow-card: 0 1px 2px rgb(16 24 18 / 0.04);
+  /* Stitch shape: 12px controls, white 18px cards, soft shadow. */
+  --radius-lg: 0.75rem;
+  --radius-xl: 1.125rem;
+  --shadow-card: 0 1px 3px rgb(11 93 46 / 0.08), 0 4px 14px rgb(11 93 46 / 0.06);
+  --shadow-raised: 0 6px 24px rgb(11 93 46 / 0.14);
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
   /*
@@ -89,14 +89,14 @@
    * <html>. Fallbacks stay Devanagari-capable for glyphs neither
    * face carries (★, ✓, ♥ render from the system font).
    */
-  /* Inter = the sheet face; Mukta directly behind it carries
-   * Devanagari (see lib/fonts.ts). Display = same grotesque. */
+  /* Mukta body + Baloo 2 display, same pairing as web/mobile;
+   * variables are set on <html> by app/layout. */
   --font-sans:
-    var(--font-inter), 'Inter', var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif,
-    system-ui, -apple-system, 'Segoe UI', sans-serif;
+    var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', sans-serif;
   --font-display:
-    var(--font-inter), 'Inter', var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif,
-    system-ui, -apple-system, 'Segoe UI', sans-serif;
+    var(--font-baloo), 'Baloo 2', var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif,
+    system-ui, sans-serif;
 }
 
 :root {
@@ -121,6 +121,8 @@ body {
   font-family: var(--font-sans);
   /* Money/counts align in columns without per-component classes. */
   font-variant-numeric: tabular-nums;
+  /* A stray wide child scrolls inside its card, never the page. */
+  overflow-x: clip;
 }
 
 @layer base {
@@ -131,6 +133,13 @@ body {
     font-family: var(--font-display);
     color: var(--color-ink);
     letter-spacing: -0.01em;
+    overflow-wrap: break-word;
+  }
+
+  img,
+  svg,
+  video {
+    max-width: 100%;
   }
 
   /* Letter-spacing breaks Devanagari conjuncts/headline joins. */
@@ -185,9 +194,10 @@ body {
     width: 100%;
   }
   thead th {
+    background: #f3f6ee;
     color: var(--color-ink-muted);
     font-size: 0.6875rem;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.07em;
     text-align: left;
     text-transform: uppercase;
@@ -207,7 +217,7 @@ body {
     transition: background-color 120ms ease;
   }
   tbody tr:hover {
-    background: #f7f8f3;
+    background: var(--color-brand-50);
   }
   ::selection {
     background: var(--color-brand-200);
@@ -215,64 +225,70 @@ body {
 }
 
 /*
- * Console design system (Boss sheets 2026-12-23): cream page, white
- * cards, hairline borders, small-caps eyebrows, dark green only for
- * sidebar/primary CTA, harvest orange only for alerts/COD. Shared
- * shapes live here so every section reads as one desk; components
- * still own their layout.
+ * Console design system (Stitch, Boss 2026-12-26): cream page, white
+ * 18px cards with soft shadow, dark green only for sidebar/header/
+ * primary CTA, harvest orange only for prices/offers, chips instead
+ * of paragraphs. Shared shapes live here so every section reads as
+ * one desk; components still own their layout.
  */
 @layer components {
   .console-card {
-    @apply rounded-xl border border-line bg-surface shadow-card;
+    @apply min-w-0 rounded-xl border border-line/70 bg-surface shadow-card;
   }
   .console-eyebrow {
-    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted;
+    @apply text-[11px] font-bold uppercase tracking-[0.12em] text-brand-700;
   }
   .console-page-title {
-    @apply text-[28px] font-bold leading-9 tracking-[-0.02em] text-ink;
+    @apply font-display text-[26px] font-bold leading-8 tracking-[-0.01em] text-ink sm:text-[30px] sm:leading-9;
   }
   .console-section-title {
-    @apply text-[17px] font-semibold tracking-[-0.01em] text-ink;
+    @apply font-display text-[19px] font-bold leading-6 tracking-[-0.01em] text-ink;
   }
-  /* Sheet buttons: 40px, 8px radius, semibold 14px. */
+  /* Small status/meta chip — replaces explanatory paragraphs. */
+  .console-chip {
+    @apply inline-flex max-w-full items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-900;
+  }
+  /* Prices/offers are the only orange text in the console. */
+  .console-price {
+    @apply font-bold text-accent-700;
+  }
+  /* Buttons: 40px+, 12px radius, semibold 14px. */
   .sheet-btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
   }
   .sheet-btn-primary {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 bg-brand-900 text-white hover:bg-brand-700;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-card transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .sheet-btn-secondary {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 border border-line bg-white text-ink hover:bg-surface-muted;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:border-brand-600/40 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .sheet-btn-danger {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 border border-danger-600/50 bg-white text-danger-700 hover:bg-danger-50;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-danger-600/50 bg-white px-4 py-2 text-sm font-semibold text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .sheet-input {
-    @apply min-h-10 w-full rounded-lg border border-line bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 disabled:opacity-60;
+    @apply min-h-11 w-full min-w-0 rounded-lg border border-line bg-white px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30 disabled:opacity-60;
   }
-  /* Joined stat strip: one card, hairline dividers (every sheet). */
+  /* Stat cards: separate white 18px cards (Stitch), 2-up on phones. */
   .sheet-stats {
-    @apply grid overflow-hidden rounded-xl border border-line bg-white shadow-card sm:grid-cols-2 xl:grid-cols-4;
+    @apply grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4;
   }
   .sheet-stat {
-    @apply border-line px-5 py-4 max-xl:odd:border-r max-xl:[&:nth-child(-n+2)]:border-b xl:border-r xl:last:border-r-0;
+    @apply min-w-0 rounded-xl border border-line/70 bg-white p-4 shadow-card sm:p-5;
   }
   .sheet-stat-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-muted;
+    @apply text-[13px] font-semibold leading-5 text-ink-muted;
   }
   .sheet-stat-value {
-    @apply mt-1 text-[30px] font-bold leading-9 tracking-[-0.02em] text-ink;
+    @apply mt-1.5 break-words font-display text-[28px] font-bold leading-8 tracking-[-0.01em] text-brand-800 sm:text-[32px] sm:leading-9;
   }
-  /* Underline tab row (queues / payouts / rider 360 sheets). */
+  /* Chip tab row: one scrollable line on phones, never wraps ragged. */
   .sheet-tabs {
-    @apply flex flex-wrap gap-x-6 gap-y-1 border-b border-line;
+    @apply flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden;
   }
   .sheet-tab {
-    @apply -mb-px inline-flex min-h-10 items-center border-b-2 border-transparent px-0.5 py-2 text-sm font-medium text-ink-muted transition hover:text-ink;
+    @apply inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-semibold text-ink-muted transition hover:border-brand-600/40 hover:text-ink;
   }
   .sheet-tab-active {
-    border-color: var(--color-brand-900);
-    font-weight: 600;
-    color: var(--color-ink);
+    @apply border-brand-600 bg-brand-600 text-white hover:text-white;
   }
 }

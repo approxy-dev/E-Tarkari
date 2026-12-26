@@ -72,7 +72,7 @@ export function PlatformImageField({
 }: {
   id: string;
   label: string;
-  help: string;
+  help?: string;
   preview: string | null;
   uploading: boolean;
   error: string | null;
@@ -84,13 +84,13 @@ export function PlatformImageField({
   const { t } = useI18n();
   return (
     <Field id={id} label={label} hint={help} error={error}>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-[14px] bg-brand-cream p-3">
         {preview !== null ? (
           // Plain img: uploaded image on an unknown host (preview or API URL).
           <img
             src={resolveImageUrl(preview) ?? undefined}
             alt={label}
-            className="h-16 w-24 rounded-lg border border-line object-cover"
+            className="h-16 w-24 shrink-0 rounded-[10px] border border-line object-cover"
           />
         ) : null}
         <input
@@ -104,7 +104,7 @@ export function PlatformImageField({
             event.target.value = '';
             if (file !== undefined) onPick(file);
           }}
-          className="text-sm text-ink file:mr-3 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-brand-50"
+          className="min-w-0 max-w-full text-sm text-ink file:mr-3 file:min-h-10 file:rounded-lg file:border file:border-line file:bg-white file:px-3 file:py-2 file:text-sm file:font-semibold hover:file:bg-brand-50"
         />
         <label className={`${secondaryButtonClassName} cursor-pointer`}>
           {t('console.defaultImages.takePhoto')}

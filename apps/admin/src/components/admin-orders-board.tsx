@@ -125,7 +125,7 @@ export function AdminOrdersBoard() {
         actions={
           <>
             <div
-              className="flex rounded-lg border border-line bg-white p-1"
+              className="flex rounded-full border border-line bg-white p-1"
               role="group"
               aria-label={t('console.sheet.board')}
             >
@@ -135,7 +135,7 @@ export function AdminOrdersBoard() {
                   type="button"
                   aria-pressed={view === candidate}
                   onClick={() => setView(candidate)}
-                  className={`min-h-9 rounded-md px-4 py-1.5 text-sm font-semibold transition ${
+                  className={`min-h-9 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${
                     view === candidate ? 'bg-brand-900 text-white' : 'text-ink-muted hover:text-ink'
                   }`}
                 >
@@ -162,7 +162,7 @@ export function AdminOrdersBoard() {
               id="board-store-filter"
               value={storeFilter}
               onChange={(event) => setStoreFilter(event.target.value)}
-              className="min-h-10 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium"
+              className="min-h-10 max-w-full rounded-full border border-line bg-white px-3 py-2 text-sm font-medium"
             >
               <option value="">{t('console.sheet.storeAll')}</option>
               {stores.map((store) => (
@@ -203,8 +203,10 @@ export function AdminOrdersBoard() {
               {visible.map((order) => (
                 <tr key={order.id}>
                   <td className="font-semibold">#{fmt.digits(order.orderNumber)}</td>
-                  <td>{order.recipientName}</td>
-                  <td>{pickLocalized(locale, order.storeNameEn, order.storeNameNe)}</td>
+                  <td className="max-w-48 truncate">{order.recipientName}</td>
+                  <td className="max-w-48 truncate">
+                    {pickLocalized(locale, order.storeNameEn, order.storeNameNe)}
+                  </td>
                   <td>
                     <SheetPill tone={statusPillTone(order.status, isStale(order, now))}>
                       {isStale(order, now)
@@ -212,9 +214,9 @@ export function AdminOrdersBoard() {
                         : t(`console.orders.status.${order.status}`)}
                     </SheetPill>
                   </td>
-                  <td className="text-right font-semibold">
+                  <td className="whitespace-nowrap text-right font-bold text-accent-700">
                     {fmt.moneySheet(order.total)}{' '}
-                    <span className="text-xs font-medium text-ink-muted">
+                    <span className="ml-1 text-xs font-semibold text-ink-muted">
                       {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
                     </span>
                   </td>
@@ -232,7 +234,9 @@ export function AdminOrdersBoard() {
             </tbody>
           </table>
           {visible.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-ink-muted">{t('console.sheet.noLiveOrders')}</p>
+            <p className="p-8 text-center text-sm text-ink-muted">
+              {t('console.sheet.noLiveOrders')}
+            </p>
           ) : null}
         </div>
       ) : (
@@ -247,7 +251,7 @@ export function AdminOrdersBoard() {
                 <section
                   key={column}
                   aria-label={t(COLUMN_LABEL[column])}
-                  className="min-h-[420px] rounded-xl border border-line bg-[#eef0ea]/70 p-3"
+                  className="md:min-h-[420px] rounded-[18px] border border-line bg-brand-cream p-3"
                 >
                   <h2 className="flex items-center gap-2 px-1.5 pb-3 pt-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
                     {t(COLUMN_LABEL[column])}
@@ -266,20 +270,26 @@ export function AdminOrdersBoard() {
                             type="button"
                             onClick={() => setSelected(order)}
                             aria-current={isSelected || undefined}
-                            className={`block w-full rounded-[10px] border bg-white p-4 text-left shadow-card transition hover:border-brand-600/50 ${
+                            className={`block w-full rounded-[18px] border bg-white p-4 text-left shadow-card transition hover:border-brand-600/50 ${
                               isSelected ? 'border-brand-900 ring-1 ring-brand-900' : 'border-line'
                             }`}
                           >
                             <span className="flex items-baseline justify-between gap-3">
                               <span className="font-bold">#{fmt.digits(order.orderNumber)}</span>
-                              <span className="font-bold">{fmt.moneySheet(order.total)}</span>
+                              <span className="whitespace-nowrap font-bold text-accent-700">
+                                {fmt.moneySheet(order.total)}
+                              </span>
                             </span>
                             <span className="mt-1 block truncate text-sm">
                               {pickLocalized(locale, order.storeNameEn, order.storeNameNe)}
                             </span>
-                            <span className="block truncate text-sm text-ink-muted">
-                              {order.recipientName} ·{' '}
-                              {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
+                            <span className="mt-2 flex flex-wrap gap-1.5">
+                              <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink max-w-full truncate">
+                                {order.recipientName}
+                              </span>
+                              <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                                {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
+                              </span>
                             </span>
                             <span className="mt-3 flex items-center justify-between gap-2">
                               {stale ? (
@@ -418,7 +428,7 @@ function OrderDrawer({
           type="button"
           onClick={onClose}
           aria-label={t('console.sheet.close')}
-          className="ml-auto flex min-h-10 min-w-10 items-center justify-center rounded-lg text-lg text-ink-muted hover:bg-surface-muted"
+          className="ml-auto flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-full text-lg text-ink-muted hover:bg-brand-cream"
         >
           ×
         </button>
@@ -426,9 +436,13 @@ function OrderDrawer({
       <div className="space-y-5 px-5 py-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-semibold">{detail?.customerName ?? order.recipientName}</p>
+            <p className="break-words font-semibold">
+              {detail?.customerName ?? order.recipientName}
+            </p>
             {detail ? (
-              <p className="mt-1 text-sm text-ink-muted">{detail.delivery.addressText}</p>
+              <p className="mt-1 break-words text-sm text-ink-muted">
+                {detail.delivery.addressText}
+              </p>
             ) : null}
             <p className="mt-1 text-sm text-ink-muted">
               {pickLocalized(locale, order.storeNameEn, order.storeNameNe)}
@@ -444,7 +458,7 @@ function OrderDrawer({
         {saved ? (
           <p
             role="status"
-            className="rounded-lg bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
+            className="rounded-[18px] border border-brand-600/40 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-900"
           >
             {t('console.sheet.assigned')}
           </p>
@@ -463,7 +477,9 @@ function OrderDrawer({
                       {pickLocalized(locale, item.productNameEn, item.productNameNe)}{' '}
                       <span className="text-ink-muted">×{fmt.digits(item.quantity)}</span>
                     </span>
-                    <span className="font-medium">{fmt.moneySheet(item.lineTotal)}</span>
+                    <span className="whitespace-nowrap font-semibold text-accent-700">
+                      {fmt.moneySheet(item.lineTotal)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -472,7 +488,9 @@ function OrderDrawer({
                   {t('console.sheet.totalCod')} (
                   {t(`console.orders.paymentMethod.${detail.paymentMethod}`)})
                 </span>
-                <span>{fmt.moneySheet(detail.total)}</span>
+                <span className="whitespace-nowrap text-accent-700">
+                  {fmt.moneySheet(detail.total)}
+                </span>
               </p>
             </section>
             <section>
@@ -509,7 +527,9 @@ function OrderDrawer({
           <section className="border-t border-line pt-4">
             <h3 className="text-sm font-semibold">{t('console.sheet.assignRider')}</h3>
             {riders.length === 0 ? (
-              <p className="mt-2 text-sm text-ink-muted">{t('console.sheet.noOnlineRiders')}</p>
+              <p className="mt-2 rounded-[18px] border border-dashed border-line bg-brand-cream p-5 text-center text-sm text-ink-muted">
+                {t('console.sheet.noOnlineRiders')}
+              </p>
             ) : (
               <div
                 className="mt-3 space-y-2"
@@ -519,7 +539,7 @@ function OrderDrawer({
                 {riders.slice(0, 4).map((rider) => (
                   <label
                     key={rider.riderId}
-                    className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5 text-sm ${
+                    className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-[18px] border px-3.5 py-2.5 text-sm ${
                       riderId === rider.riderId
                         ? 'border-brand-600 bg-brand-50/60'
                         : 'border-line bg-white'
@@ -534,7 +554,7 @@ function OrderDrawer({
                       className="h-4 w-4 accent-brand-700"
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">{rider.fullName}</span>
-                    <span className="text-ink-muted">
+                    <span className="shrink-0 whitespace-nowrap text-ink-muted">
                       {t('console.sheet.held', { amount: fmt.moneySheet(rider.codHeld) })}
                     </span>
                   </label>

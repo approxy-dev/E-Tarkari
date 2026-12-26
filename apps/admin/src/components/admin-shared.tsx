@@ -40,15 +40,28 @@ export function useAdminSection(): { allowed: boolean; panel: ReactNode } {
   return {
     allowed: false,
     panel: (
-      <section className="console-card p-6">
-        <h1 className="console-page-title">{t('console.shell.forbiddenTitle')}</h1>
-        <p className="mt-2 max-w-prose text-sm text-ink-muted">
+      <section className="console-card px-5 py-10 text-center sm:p-10">
+        <span
+          aria-hidden="true"
+          className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-700"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-7 w-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4" />
+          </svg>
+        </span>
+        <h1 className="console-page-title mt-4">{t('console.shell.forbiddenTitle')}</h1>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-muted">
           {t('console.shell.forbiddenHelp')}
         </p>
-        <Link
-          href="/dashboard"
-          className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
-        >
+        <Link href="/dashboard" className="sheet-btn-primary mt-5 min-h-11 px-5">
           {t('console.shell.backToDashboard')}
         </Link>
       </section>
@@ -68,12 +81,16 @@ export function AdminPageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
         <h1 className="console-page-title">{title}</h1>
-        <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
+        {subtitle ? (
+          <p className="mt-1 max-w-2xl break-words text-sm text-ink-muted">{subtitle}</p>
+        ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>
+      ) : null}
     </header>
   );
 }
@@ -92,15 +109,15 @@ export function FilterSelect({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <label htmlFor={id} className="text-sm font-semibold text-ink">
         {label}
       </label>
       <select
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-10 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/30"
+        className="min-h-11 max-w-full min-w-0 rounded-full border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink shadow-card focus:border-brand-600 focus:ring-2 focus:ring-brand-600/30"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -142,10 +159,10 @@ export function DetailRows({ rows }: { rows: Array<{ label: string; value: React
       {rows.map((row) => (
         <div
           key={row.label}
-          className="flex flex-wrap gap-x-2 border-b border-line/70 py-2 last:border-0"
+          className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-line/70 py-2.5 last:border-0"
         >
-          <dt className="min-w-28 font-medium text-ink-muted">{row.label}</dt>
-          <dd className="text-ink">{row.value}</dd>
+          <dt className="shrink-0 font-medium text-ink-muted">{row.label}</dt>
+          <dd className="min-w-0 break-words text-right font-semibold text-ink">{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -242,13 +259,13 @@ export function DecisionConfirm({
       role="alertdialog"
       aria-label={title}
       onKeyDown={onKeyDown}
-      className="mt-3 space-y-3 rounded-xl border border-line bg-surface-muted p-4"
+      className="mt-3 space-y-3 rounded-xl border border-line/70 bg-white p-4 shadow-card sm:p-5"
     >
       <div>
-        <p className="text-sm font-semibold">{title}</p>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">{help}</p>
-        <p className="mt-1 max-w-prose text-xs font-medium text-ink-muted">
-          {t('console.admin.common.auditNote')}
+        <p className="font-display text-base font-bold">{title}</p>
+        <p className="mt-1 max-w-prose text-sm leading-relaxed text-ink-muted">{help}</p>
+        <p className="mt-2">
+          <span className="console-chip">{t('console.admin.common.auditNote')}</span>
         </p>
       </div>
       <ErrorBanner error={error} />
@@ -314,7 +331,7 @@ export function DecisionConfirm({
           className={
             danger
               ? 'inline-flex min-h-11 items-center justify-center rounded-lg bg-danger-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-danger-700 disabled:opacity-60'
-              : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60'
+              : 'sheet-btn-primary min-h-11'
           }
         >
           {busy ? t('console.admin.common.working') : confirmLabel}
@@ -354,11 +371,7 @@ export function ActionButton({
       title={title}
       aria-disabled={disabled || undefined}
       onClick={onClick}
-      className={
-        danger
-          ? 'inline-flex min-h-11 items-center justify-center rounded-lg border border-danger-600/50 bg-white px-4 py-2 text-sm font-bold text-danger-700 transition hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50'
-          : 'inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-white px-4 py-2 text-sm font-bold text-ink transition hover:border-brand-600/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50'
-      }
+      className={danger ? 'sheet-btn-danger min-h-11' : 'sheet-btn-secondary min-h-11'}
     >
       {label}
     </button>

@@ -50,7 +50,7 @@ import {
   TemporaryDeletedRidersSection,
 } from './admin-rider-deletion';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { EmptyState, ErrorState, LoadingState } from './states';
 import { SavedNote, StatusBadge } from './store-section';
 import { SheetHeader, SheetPill, SheetStats } from './sheet-ui';
@@ -148,7 +148,7 @@ function RiderRow({
       <td>
         <span
           className={
-            locationIsStale(rider.locationAgeSeconds) ? 'font-semibold text-accent-700' : ''
+            locationIsStale(rider.locationAgeSeconds) ? 'font-semibold text-danger-700' : ''
           }
         >
           {rider.addressText ? `${rider.addressText} · ` : ''}
@@ -211,7 +211,10 @@ function RiderTable({
       {/* Mobile: stacked cards — the 820px table clipped at 390px. */}
       <ul className="space-y-3 md:hidden">
         {riders.map((rider) => (
-          <li key={rider.riderId} className="console-card p-4">
+          <li
+            key={rider.riderId}
+            className="rounded-[18px] border border-line bg-surface shadow-card p-4"
+          >
             <button
               type="button"
               onClick={() => onOpen(rider)}
@@ -237,7 +240,7 @@ function RiderTable({
                   : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
               </StatusBadge>
             </button>
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+            <dl className="mt-3 grid grid-cols-3 gap-2 rounded-[14px] bg-brand-cream px-2 py-3 text-center">
               <div>
                 <dd className="font-bold text-ink">
                   {fmt.digits(rider.commissionPct)}% + {fmt.money(rider.perDeliveryBonus)}
@@ -264,7 +267,7 @@ function RiderTable({
           </li>
         ))}
       </ul>
-      <div className="console-card hidden overflow-x-auto md:block">
+      <div className="rounded-[18px] border border-line bg-surface shadow-card hidden overflow-x-auto md:block">
         <table className="min-w-[820px]">
           <thead>
             <tr>
@@ -438,11 +441,16 @@ function RiderDetail({
                     : t(`console.admin.kyc.availability.${rider.riderStatus}`)}
               </SheetPill>
             </h2>
-            <p className="mt-1 text-sm text-ink-muted">
-              {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} · {rider.vehicleNumber} ·{' '}
-              {rider.addressText} · {fmt.digits(maskPhone(rider.phone))} ·{' '}
-              {t('console.sheet.joined', { date: safeDay(fmt, rider.createdAt) })}
-            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <MetaChip>
+                {t(`console.admin.kyc.vehicleType.${rider.vehicleType}`)} · {rider.vehicleNumber}
+              </MetaChip>
+              {rider.addressText ? <MetaChip>{rider.addressText}</MetaChip> : null}
+              <MetaChip>{fmt.digits(maskPhone(rider.phone))}</MetaChip>
+              <MetaChip>
+                {t('console.sheet.joined', { date: safeDay(fmt, rider.createdAt) })}
+              </MetaChip>
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -503,13 +511,12 @@ function RiderDetail({
           {
             label: t('console.sheet.lifetimePayout'),
             value: fmt.moneySheet(rider.earningsTotal),
-            sub: t('console.sheet.bankCashSettlement'),
           },
           {
             label: t('console.sheet.kycDocuments'),
             value: (
               <span
-                className={rider.kycStatus === 'approved' ? 'text-brand-700' : 'text-[#b45309]'}
+                className={rider.kycStatus === 'approved' ? 'text-brand-700' : 'text-danger-700'}
               >
                 {rider.kycStatus === 'approved'
                   ? t('console.sheet.verified')
@@ -525,7 +532,7 @@ function RiderDetail({
 
       {detailTab === 'overview' ? (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <section className="console-card overflow-hidden">
+          <section className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden">
             <h3 className="console-section-title px-5 pb-3 pt-5">
               {t('console.sheet.liveLocation')}
             </h3>
@@ -553,8 +560,8 @@ function RiderDetail({
                 <circle cx="250" cy="150" r="7" fill="#0b5d2e" stroke="#fff" strokeWidth="3" />
                 <circle cx="470" cy="108" r="7" fill="#d97a16" stroke="#fff" strokeWidth="3" />
               </svg>
-              <span className="absolute left-[36%] top-[52%] rounded-lg bg-white px-3 py-2 text-sm shadow-card">
-                <span className="block font-semibold">{rider.fullName}</span>
+              <span className="absolute left-[36%] top-[52%] max-w-[62%] rounded-lg bg-white px-3 py-2 text-sm shadow-card">
+                <span className="block truncate font-semibold">{rider.fullName}</span>
                 <span className="block text-xs text-ink-muted">
                   {rider.latitude !== null && rider.longitude !== null
                     ? `${t('console.sheet.lastPing', { age: age(rider.locationAgeSeconds) })} · ${rider.latitude.toFixed(4)}, ${rider.longitude.toFixed(4)}`
@@ -562,7 +569,7 @@ function RiderDetail({
                 </span>
               </span>
               {rider.currentStoreNameEn ? (
-                <span className="absolute right-[16%] top-[34%] rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow-card">
+                <span className="absolute right-[4%] top-[34%] max-w-[46%] truncate rounded-lg bg-white px-3 py-1.5 text-sm font-semibold shadow-card">
                   {rider.currentStoreNameEn}
                 </span>
               ) : null}
@@ -578,7 +585,7 @@ function RiderDetail({
                 >
                   {rider.currentOrderNumber ? '◷' : '✓'}
                 </span>
-                <span className="flex-1">
+                <span className="min-w-0 flex-1">
                   <span className="block font-semibold">
                     {rider.currentOrderNumber
                       ? `${t('console.sheet.currentPackage')} ${rider.currentOrderNumber}`
@@ -591,12 +598,14 @@ function RiderDetail({
                     {rider.currentStoreNameEn ? ` · ${rider.currentStoreNameEn}` : ''}
                   </span>
                 </span>
-                <span className="font-semibold">{fmt.moneySheet(rider.codHeld)}</span>
+                <span className="shrink-0 whitespace-nowrap font-bold text-accent-700">
+                  {fmt.moneySheet(rider.codHeld)}
+                </span>
               </li>
             </ul>
           </section>
 
-          <section className="console-card overflow-hidden">
+          <section className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden">
             <div className="flex items-center justify-between px-5 pb-3 pt-5">
               <h3 className="console-section-title">{t('console.sheet.codLedger')}</h3>
               <Link
@@ -607,7 +616,7 @@ function RiderDetail({
               </Link>
             </div>
             <div className="overflow-x-auto border-t border-line">
-              <table>
+              <table className="min-w-[420px]">
                 <thead>
                   <tr>
                     <th scope="col">{t('console.sheet.colDate')}</th>
@@ -623,69 +632,82 @@ function RiderDetail({
                       <td className="text-ink-muted">{safeDay(fmt, deposit.depositDate)}</td>
                       <td>
                         <span className="block font-medium">{deposit.method}</span>
-                        <span className="block text-xs text-ink-muted">{deposit.status}</span>
+                        <span className="block text-xs text-ink-muted">
+                          {t(`console.riderAdmin.codStatus.${deposit.status}`)}
+                        </span>
                       </td>
-                      <td className="text-right font-semibold">{fmt.moneySheet(deposit.amount)}</td>
+                      <td className="whitespace-nowrap text-right font-bold text-accent-700">
+                        {fmt.moneySheet(deposit.amount)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               {deposits.length === 0 ? (
-                <p className="px-5 py-5 text-sm text-ink-muted">{t('console.sheet.noDeposits')}</p>
+                <p className="px-5 py-8 text-center text-sm text-ink-muted">
+                  {t('console.sheet.noDeposits')}
+                </p>
               ) : (
                 <p className="flex justify-between border-t border-line px-5 py-3.5 text-sm font-semibold">
                   <span>{t('console.sheet.colBalance')}</span>
-                  <span>{fmt.moneySheet(ledgerBalance.toFixed(2))}</span>
+                  <span className="text-accent-700">
+                    {fmt.moneySheet(ledgerBalance.toFixed(2))}
+                  </span>
                 </p>
               )}
             </div>
-            <p className="border-t border-line px-5 py-3.5 text-sm text-ink-muted">
-              {t('console.sheet.codLedgerNote')}
-            </p>
           </section>
         </div>
       ) : null}
 
       {detailTab === 'deliveries' || detailTab === 'activity' ? (
-        <section className="console-card p-5 text-sm">
+        <section className="rounded-[18px] border border-line bg-surface shadow-card p-5 text-sm">
           <p className="font-semibold">
             {rider.currentOrderNumber
               ? `${t('console.sheet.currentPackage')} ${rider.currentOrderNumber}`
               : t('console.sheet.noCurrentPackage')}
           </p>
-          <p className="mt-1 text-ink-muted">
-            {t('console.sheet.completedTrips', {
-              count: fmt.digits(String(rider.totalDeliveries)),
-            })}
-            {rider.currentStoreNameEn ? ` · ${rider.currentStoreNameEn}` : ''}
-          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <MetaChip>
+              {t('console.sheet.completedTrips', {
+                count: fmt.digits(String(rider.totalDeliveries)),
+              })}
+            </MetaChip>
+            {rider.currentStoreNameEn ? <MetaChip>{rider.currentStoreNameEn}</MetaChip> : null}
+          </div>
         </section>
       ) : null}
       {detailTab === 'cod' || detailTab === 'payouts' ? (
-        <section className="console-card p-5 text-sm">
+        <section className="rounded-[18px] border border-line bg-surface shadow-card p-5 text-sm">
           <Link href="/payouts" className="font-semibold text-brand-800 hover:underline">
             {t('console.sheet.payoutsTitle')} →
           </Link>
-          <p className="mt-1 text-ink-muted">
-            {t('console.sheet.codHeld')}: {fmt.moneySheet(rider.codHeld)} ·{' '}
-            {t('console.sheet.lifetimePayout')}: {fmt.moneySheet(rider.earningsTotal)}
-          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <MetaChip tone="cod">
+              {t('console.sheet.codHeld')}: {fmt.moneySheet(rider.codHeld)}
+            </MetaChip>
+            <MetaChip>
+              {t('console.sheet.lifetimePayout')}: {fmt.moneySheet(rider.earningsTotal)}
+            </MetaChip>
+          </div>
         </section>
       ) : null}
 
       {detailTab === 'documents' ? (
-        <div className="console-card space-y-4 p-5">
+        <div className="rounded-[18px] border border-line bg-surface shadow-card space-y-4 p-5">
           <ErrorState error={detailError} onRetry={() => void loadDetail()} />
           {detail === null && detailError === null ? (
             <LoadingState message={t('console.admin.common.loading')} />
           ) : detail !== null && detail.documents.length === 0 ? (
-            <p className="mt-2 text-sm text-ink-muted">{t('console.riderAdmin.noDocuments')}</p>
+            <p className="rounded-[14px] border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
+              {t('console.riderAdmin.noDocuments')}
+            </p>
           ) : detail !== null ? (
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {detail.documents.map((doc) => (
                 <li
                   key={`${doc.docType}-${doc.createdAt}`}
-                  className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm"
+                  className="flex flex-wrap items-center gap-2 rounded-[14px] border border-line bg-brand-cream px-3 py-2 text-sm"
                 >
                   <span className="font-semibold">
                     {t(`console.admin.kyc.docType.${doc.docType}`)}
@@ -839,9 +861,6 @@ function CodDepositsTab() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.codTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.riderAdmin.codSubtitle')}
-        </p>
       </div>
       <FilterSelect
         id="cod-status"
@@ -864,7 +883,10 @@ function CodDepositsTab() {
       ) : (
         <ul className="space-y-3">
           {items.map((deposit) => (
-            <li key={deposit.id} className="console-card p-4">
+            <li
+              key={deposit.id}
+              className="rounded-[18px] border border-line bg-surface shadow-card p-4"
+            >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-extrabold">{deposit.riderName}</span>
                 <span className="font-bold text-accent-700">{fmt.money(deposit.amount)}</span>
@@ -879,23 +901,31 @@ function CodDepositsTab() {
                 >
                   {t(`console.riderAdmin.codStatus.${deposit.status}`)}
                 </StatusBadge>
-                <span className="text-sm text-ink-muted">
-                  {t(`console.riderAdmin.codMethod.${deposit.method}`)}
-                  {' · '}
-                  {t('console.riderAdmin.depositDate', { date: safeDay(fmt, deposit.depositDate) })}
-                  {deposit.reference
-                    ? ` · ${t('console.riderAdmin.reference', { reference: deposit.reference })}`
-                    : ''}
-                  {' · '}
-                  {t(
-                    deposit.hasProof
-                      ? 'console.riderAdmin.codProof'
-                      : 'console.riderAdmin.codNoProof',
-                  )}
+                <span className="flex flex-wrap gap-1.5">
+                  <MetaChip>{t(`console.riderAdmin.codMethod.${deposit.method}`)}</MetaChip>
+                  <MetaChip>
+                    {t('console.riderAdmin.depositDate', {
+                      date: safeDay(fmt, deposit.depositDate),
+                    })}
+                  </MetaChip>
+                  {deposit.reference ? (
+                    <MetaChip>
+                      {t('console.riderAdmin.reference', { reference: deposit.reference })}
+                    </MetaChip>
+                  ) : null}
+                  <MetaChip tone={deposit.hasProof ? 'ok' : 'danger'}>
+                    {t(
+                      deposit.hasProof
+                        ? 'console.riderAdmin.codProof'
+                        : 'console.riderAdmin.codNoProof',
+                    )}
+                  </MetaChip>
                 </span>
               </div>
               {deposit.rejectionReason ? (
-                <p className="mt-1 text-sm text-danger-700">{deposit.rejectionReason}</p>
+                <p className="mt-2 break-words text-sm text-danger-700">
+                  {deposit.rejectionReason}
+                </p>
               ) : null}
               {deposit.status === 'pending' ? (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -1064,9 +1094,6 @@ function CommissionTab() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.commissionTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.riderAdmin.commissionSubtitle')}
-        </p>
       </div>
       <SavedNote show={saved} message={t('console.riderAdmin.ruleSaved')} />
       <ErrorState error={error} onRetry={() => void load()} />
@@ -1077,7 +1104,10 @@ function CommissionTab() {
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {rules.map((rule) => (
-            <li key={rule.id} className="console-card p-4">
+            <li
+              key={rule.id}
+              className="rounded-[18px] border border-line bg-surface shadow-card p-4"
+            >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-extrabold">
                   {pickLocalized(locale, rule.nameEn, rule.nameNe)}
@@ -1099,7 +1129,7 @@ function CommissionTab() {
                   bonus: fmt.money(rule.perDeliveryBonus),
                 })}
               </p>
-              <p className="mt-1 text-sm text-ink-muted">
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 {[
                   rule.zoneName
                     ? t('console.riderAdmin.ruleZoneLabel', { zone: rule.zoneName })
@@ -1118,9 +1148,11 @@ function CommissionTab() {
                       })
                     : null,
                 ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
+                  .filter((label): label is string => label !== null)
+                  .map((label) => (
+                    <MetaChip key={label}>{label}</MetaChip>
+                  ))}
+              </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <ActionButton
                   label={t('console.riderAdmin.ruleEdit')}
@@ -1145,7 +1177,7 @@ function CommissionTab() {
       )}
       <form
         onSubmit={(event) => void submit(event)}
-        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
       >
         <h3 className="font-extrabold">
           {t(editingId === null ? 'console.riderAdmin.ruleCreate' : 'console.riderAdmin.ruleEdit')}
@@ -1203,14 +1235,11 @@ function ZonesTab({ zones }: { zones: RiderAdminList['zones'] }) {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-extrabold">{t('console.riderAdmin.zonesTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.riderAdmin.zonesSubtitle')}
-        </p>
       </div>
       {zones.length === 0 ? (
         <EmptyState>{t('console.riderAdmin.zonesEmpty')}</EmptyState>
       ) : (
-        <div className="console-card overflow-x-auto">
+        <div className="rounded-[18px] border border-line bg-surface shadow-card overflow-x-auto">
           <table className="min-w-[560px]">
             <thead>
               <tr>
@@ -1332,10 +1361,7 @@ export function AdminRiderAdmin() {
             className="h-full w-full object-contain"
           />
         </span>
-        <SheetHeader
-          title={t('console.sheet.rider360')}
-          subtitle={t('console.riderAdmin.subtitle')}
-        />
+        <SheetHeader title={t('console.sheet.rider360')} />
       </div>
       {summary ? (
         <SheetStats
@@ -1352,12 +1378,10 @@ export function AdminRiderAdmin() {
             {
               label: t('console.riderAdmin.stats.delivering'),
               value: fmt.digits(String(list ? deliveringCount(list.items) : 0)),
-              sub: t('console.riderAdmin.stats.deliveringHelp'),
             },
             {
               label: t('console.riderAdmin.stats.earningsToday'),
               value: fmt.moneySheet(summary.earningsTodayTotal),
-              sub: t('console.riderAdmin.stats.earningsHelp'),
             },
             {
               label: t('console.riderAdmin.stats.cod'),
@@ -1383,7 +1407,7 @@ export function AdminRiderAdmin() {
           >
             {t(`console.riderAdmin.tabs.${candidate}`)}
             {candidate === 'kyc' && summary && summary.kycPending > 0 ? (
-              <span className="ml-2 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-accent-800 ring-1 ring-inset ring-accent-600/30">
+              <span className="ml-2 rounded-full bg-danger-50 px-2 py-0.5 text-xs font-bold text-danger-700 ring-1 ring-inset ring-danger-600/30">
                 {fmt.digits(String(summary.kycPending))}
               </span>
             ) : null}
@@ -1415,9 +1439,6 @@ export function AdminRiderAdmin() {
           {tab === 'kyc' ? (
             <div>
               <h2 className="text-lg font-extrabold">{t('console.riderAdmin.kycTitle')}</h2>
-              <p className="mt-1 max-w-prose text-sm text-ink-muted">
-                {t('console.riderAdmin.kycSubtitle')}
-              </p>
             </div>
           ) : (
             <form
@@ -1427,7 +1448,7 @@ export function AdminRiderAdmin() {
                 setQuery(searchInput);
               }}
             >
-              <div className="min-w-56 flex-1">
+              <div className="min-w-0 flex-1 basis-56">
                 <Field id="rider-search" label={t('console.riderAdmin.searchLabel')}>
                   <input
                     id="rider-search"
@@ -1495,24 +1516,24 @@ export function AdminRiderAdmin() {
               </p>
               <RiderTable riders={list.items} onOpen={setSelected} />
               {tab === 'kyc' ? (
-                <ul className="space-y-1 text-sm text-ink-muted">
+                <ul className="flex flex-wrap gap-1.5">
                   {list.items
                     .filter((rider) => rider.kycSlaDueAt !== null)
                     .map((rider) => (
                       <li key={rider.riderId}>
-                        {rider.fullName}
-                        {' · '}
-                        {t('console.riderAdmin.slaDue', {
-                          time: fmt.timestamp(rider.kycSlaDueAt ?? ''),
-                        })}
-                        {rider.kycSlaBreached ? ` · ${t('console.riderAdmin.slaBreached')}` : ''}
+                        <MetaChip tone={rider.kycSlaBreached ? 'danger' : 'muted'}>
+                          {rider.fullName} ·{' '}
+                          {t('console.riderAdmin.slaDue', {
+                            time: fmt.timestamp(rider.kycSlaDueAt ?? ''),
+                          })}
+                          {rider.kycSlaBreached ? ` · ${t('console.riderAdmin.slaBreached')}` : ''}
+                        </MetaChip>
                       </li>
                     ))}
                 </ul>
               ) : null}
             </>
           )}
-          <p className="text-xs text-ink-muted">{t('console.riderAdmin.maskedNote')}</p>
         </div>
       )}
     </div>

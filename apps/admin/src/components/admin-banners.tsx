@@ -21,10 +21,9 @@ import {
   type Category,
 } from '../lib/platform';
 import { ErrorBanner, Field, inputClassName, secondaryButtonClassName } from './auth-shell';
-import { ErrorState } from './states';
+import { EmptyState, ErrorState, LoadingState } from './states';
 import {
   ActionButton,
-  AdminPageHeader,
   DecisionConfirm,
   FilterSelect,
   LoadMoreButton,
@@ -160,18 +159,14 @@ export function AdminBanners() {
 
   return (
     <div className="space-y-5">
-      <AdminPageHeader
-        eyebrow={t('console.navGroups.platform')}
-        title={t('console.platform.banners.title')}
-        subtitle={t('console.platform.banners.subtitle')}
-      />
+      <h1 className="console-page-title">{t('console.platform.banners.title')}</h1>
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
       <ErrorState error={loadError} onRetry={() => void load()} />
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-end gap-2 [&>*]:min-w-0">
         <button
           type="button"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+          className="sheet-btn-primary min-h-11"
           onClick={() => {
             setSavedMessage(null);
             setDecision(null);
@@ -220,18 +215,16 @@ export function AdminBanners() {
 
       {banners === null ? (
         loadError === null ? (
-          <p role="status" className="text-sm text-ink-muted">
-            {t('console.platform.common.loading')}
-          </p>
+          <LoadingState message={t('console.platform.common.loading')} />
         ) : null
       ) : banners.length === 0 ? (
-        <p className="text-sm text-ink-muted">
+        <EmptyState>
           {t(
             stateFilter === '' && linkFilter === ''
               ? 'console.platform.common.empty'
               : 'console.platform.banners.emptyFiltered',
           )}
-        </p>
+        </EmptyState>
       ) : (
         <ul className="space-y-2">
           {banners.map((banner) => {
@@ -244,20 +237,24 @@ export function AdminBanners() {
                     <img
                       src={resolveImageUrl(banner.imageUrl) ?? undefined}
                       alt={name}
-                      className="h-12 w-20 rounded-lg border border-line object-cover"
+                      className="h-12 w-20 shrink-0 rounded-[14px] border border-line object-cover"
                     />
                   ) : null}
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{name}</p>
-                    <p className="text-xs text-ink-muted">
-                      {t(`console.platform.banners.linkTypeOption.${banner.linkType}`)}
-                      {banner.linkTarget !== null ? ` · ${banner.linkTarget}` : ''}
-                      {' · '}
-                      {t('console.platform.banners.sortOrder')}{' '}
-                      {fmt.digits(String(banner.sortOrder))}
-                      {' · '}
-                      {windowLabel(banner)}
-                    </p>
+                    <p className="break-words font-semibold">{name}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                        {t(`console.platform.banners.linkTypeOption.${banner.linkType}`)}
+                        {banner.linkTarget !== null ? ` · ${banner.linkTarget}` : ''}
+                      </span>
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                        {t('console.platform.banners.sortOrder')}{' '}
+                        {fmt.digits(String(banner.sortOrder))}
+                      </span>
+                      <span className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink">
+                        {windowLabel(banner)}
+                      </span>
+                    </div>
                   </div>
                   <StatusBadge tone={STATE_TONES[banner.state]}>
                     {t(`console.platform.banners.state.${banner.state}`)}
@@ -451,9 +448,9 @@ function BannerForm({
     <form
       onSubmit={(event) => void submit(event)}
       noValidate
-      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+      className="console-card space-y-4 p-4 sm:p-5"
     >
-      <h2 className="text-base font-bold">
+      <h2 className="console-section-title">
         {form.mode === 'create'
           ? t('console.platform.banners.createTitle')
           : t('console.platform.banners.editTitle', {
@@ -520,11 +517,6 @@ function BannerForm({
           <Field
             id="banner-link-target"
             label={t('console.platform.banners.linkTarget')}
-            hint={t(
-              draft.linkType === 'url'
-                ? 'console.platform.banners.linkTargetHelpUrl'
-                : 'console.platform.banners.linkTargetHelpEntity',
-            )}
             error={fieldError('linkTarget')}
           >
             {draft.linkType === 'category' && categories.length > 0 ? (
@@ -558,7 +550,6 @@ function BannerForm({
         <Field
           id="banner-sort"
           label={t('console.platform.banners.sortOrder')}
-          hint={t('console.platform.banners.sortHelp')}
           error={fieldError('sortOrder')}
         >
           <input
@@ -572,7 +563,10 @@ function BannerForm({
           />
         </Field>
         <div className="flex items-end pb-2">
-          <label htmlFor="banner-active" className="flex items-center gap-2 text-sm font-medium">
+          <label
+            htmlFor="banner-active"
+            className="inline-flex max-w-full items-center rounded-full border border-line bg-brand-cream px-2.5 py-1 text-xs font-semibold text-ink min-h-10 cursor-pointer gap-2 bg-white text-sm"
+          >
             <input
               id="banner-active"
               type="checkbox"
@@ -586,7 +580,6 @@ function BannerForm({
         <Field
           id="banner-starts"
           label={t('console.platform.banners.startsAt')}
-          hint={t('console.platform.banners.windowHelp')}
           error={fieldError('startsAt')}
         >
           <input
@@ -616,7 +609,6 @@ function BannerForm({
       <PlatformImageField
         id="banner-image"
         label={t('console.platform.banners.image')}
-        help={t('console.platform.banners.imageHelp')}
         preview={draft.imagePreview}
         uploading={uploading}
         error={imageError ?? fieldError('image') ?? null}
@@ -625,11 +617,7 @@ function BannerForm({
         onRemove={() => undefined}
       />
       <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={busy || uploading}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60"
-        >
+        <button type="submit" disabled={busy || uploading} className="sheet-btn-primary min-h-11">
           {t(busy ? 'console.admin.common.working' : 'common.save')}
         </button>
         <button type="button" onClick={onCancel} className={secondaryButtonClassName}>

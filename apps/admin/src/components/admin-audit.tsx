@@ -23,7 +23,7 @@ import {
   useAdminSection,
 } from './admin-shared';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 
 /**
  * Audit-log browser (T9.08, on T7.05): newest-first keyset pages
@@ -117,7 +117,7 @@ export function AdminAudit() {
       <form
         onSubmit={apply}
         noValidate
-        className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+        className="space-y-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field id="audit-action" label={t('console.platform.audit.filterAction')}>
@@ -150,11 +150,7 @@ export function AdminAudit() {
               ))}
             </select>
           </Field>
-          <Field
-            id="audit-entity-id"
-            label={t('console.platform.audit.filterEntityId')}
-            hint={t('console.platform.audit.entityIdHelp')}
-          >
+          <Field id="audit-entity-id" label={t('console.platform.audit.filterEntityId')}>
             <input
               id="audit-entity-id"
               autoComplete="off"
@@ -163,11 +159,7 @@ export function AdminAudit() {
               className={inputClassName}
             />
           </Field>
-          <Field
-            id="audit-actor-id"
-            label={t('console.platform.audit.filterActorId')}
-            hint={t('console.platform.audit.actorIdHelp')}
-          >
+          <Field id="audit-actor-id" label={t('console.platform.audit.filterActorId')}>
             <input
               id="audit-actor-id"
               autoComplete="off"
@@ -176,11 +168,7 @@ export function AdminAudit() {
               className={inputClassName}
             />
           </Field>
-          <Field
-            id="audit-from"
-            label={t('console.platform.audit.filterFrom')}
-            hint={t('console.platform.audit.dateHelp')}
-          >
+          <Field id="audit-from" label={t('console.platform.audit.filterFrom')}>
             <input
               id="audit-from"
               type="date"
@@ -207,7 +195,7 @@ export function AdminAudit() {
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-900 px-4 py-2.5 font-bold text-white transition hover:bg-brand-700"
           >
             {t('console.platform.audit.apply')}
           </button>
@@ -224,7 +212,7 @@ export function AdminAudit() {
           </p>
         ) : null
       ) : entries.length === 0 ? (
-        <p className="text-sm text-ink-muted">
+        <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
           {t(filtered ? 'console.platform.audit.emptyFiltered' : 'console.platform.common.empty')}
         </p>
       ) : (
@@ -232,20 +220,25 @@ export function AdminAudit() {
           {entries.map((entry) => {
             const isOpen = expanded.has(entry.id);
             return (
-              <li key={entry.id} className="console-card p-4">
+              <li
+                key={entry.id}
+                className="rounded-[18px] border border-line bg-surface shadow-card p-4"
+              >
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{entry.action}</p>
-                    <p className="text-xs text-ink-muted">
-                      {entry.entityType}
-                      {entry.entityId !== null ? ` · ${entry.entityId}` : ''}
-                      {' · '}
-                      {entry.actor === null
-                        ? t('console.platform.audit.systemActor')
-                        : `${entry.actor.fullName} (${t(`console.roles.${entry.actor.role}`)}) ${entry.actor.phoneMasked}`}
-                      {' · '}
-                      {fmt.timestamp(entry.createdAt)}
-                    </p>
+                    <p className="break-all font-semibold">{entry.action}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      <MetaChip>
+                        {entry.entityType}
+                        {entry.entityId !== null ? ` · ${entry.entityId}` : ''}
+                      </MetaChip>
+                      <MetaChip>
+                        {entry.actor === null
+                          ? t('console.platform.audit.systemActor')
+                          : `${entry.actor.fullName} (${t(`console.roles.${entry.actor.role}`)}) ${fmt.digits(entry.actor.phoneMasked)}`}
+                      </MetaChip>
+                      <MetaChip>{fmt.timestamp(entry.createdAt)}</MetaChip>
+                    </div>
                   </div>
                   <ActionButton
                     label={t(
@@ -313,9 +306,11 @@ function AuditData({ title, data }: { title: string; data: Record<string, unknow
     <div>
       <h3 className="text-sm font-semibold">{title}</h3>
       {lines.length === 0 ? (
-        <p className="mt-1 text-sm text-ink-muted">{t('console.platform.audit.noData')}</p>
+        <p className="mt-1 rounded-[14px] border border-dashed border-line px-4 py-4 text-center text-sm text-ink-muted">
+          {t('console.platform.audit.noData')}
+        </p>
       ) : (
-        <dl className="mt-1 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <dl className="mt-2 grid gap-x-6 gap-y-2 rounded-[14px] bg-brand-cream px-4 py-3 text-sm sm:grid-cols-2">
           {lines.map((line, index) => (
             <div key={`${line.key}-${index}`} className="flex flex-wrap gap-x-2">
               <dt className="font-medium text-ink-muted">{line.key}</dt>

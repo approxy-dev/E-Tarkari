@@ -61,7 +61,7 @@ function WeekChart({
     <div className="mt-4 flex gap-3">
       <div
         aria-hidden="true"
-        className="flex h-52 w-10 shrink-0 flex-col justify-between pb-7 pt-1 text-right text-[11px] text-ink-muted"
+        className="hidden h-52 w-10 shrink-0 flex-col justify-between pb-7 pt-1 text-right text-[11px] text-ink-muted sm:flex"
       >
         {[1, 0.75, 0.5, 0.25, 0].map((fraction) => (
           <span key={fraction}>
@@ -83,7 +83,7 @@ function WeekChart({
           />
         ))}
         <div
-          className="relative flex h-52 items-end gap-2 sm:gap-4"
+          className="relative flex h-52 items-end gap-1.5 sm:gap-4"
           role="img"
           aria-label={barTitle(week[week.length - 1] ?? week[0]!)}
         >
@@ -92,17 +92,17 @@ function WeekChart({
               key={point.day}
               className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
             >
-              <span className="max-w-full truncate text-xs font-semibold text-ink">
+              <span className="max-w-full truncate text-[11px] font-bold text-ink sm:text-xs">
                 {valueLabel(point)}
               </span>
               <div
                 title={barTitle(point)}
-                className={`w-full max-w-16 rounded-t-[4px] ${
-                  index === week.length - 1 ? 'bg-brand-900' : 'bg-[#c3d6c6]'
+                className={`w-full max-w-16 rounded-t-lg ${
+                  index === week.length - 1 ? 'bg-brand-600' : 'bg-brand-200'
                 }`}
                 style={{ height: `${Math.max((percents[index] ?? 0) * 0.78, 1.5)}%`, minHeight: 3 }}
               />
-              <span className="whitespace-nowrap text-xs text-ink-muted">
+              <span className="max-w-full truncate text-[11px] text-ink-muted sm:text-xs">
                 {dayLabel(locale, point.day, 'axis')}
               </span>
             </div>
@@ -209,18 +209,6 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
         : 'console.sheet.goodEvening',
     { name: userName.split(' ')[0] ?? userName },
   );
-  const dateLine = `${new Intl.DateTimeFormat(locale === 'ne' ? 'ne-NP' : 'en-NP', {
-    timeZone: 'Asia/Kathmandu',
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(now)} · ${new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kathmandu',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(now)} NPT`;
 
   const exportCsv = () => {
     const rows = [
@@ -288,10 +276,10 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <SheetHeader
         title={t('console.dashboard.title')}
-        subtitle={`${greeting} · ${dateLine} · ${t('console.sheet.codOnlyPilot')}`}
+        subtitle={greeting}
         actions={
           <>
             <button type="button" onClick={exportCsv} className="sheet-btn-secondary">
@@ -320,7 +308,7 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
           },
           {
             label: t('console.sheet.gmvToday'),
-            value: fmt.moneySheet(ops.today.gmv),
+            value: <span className="console-price">{fmt.moneySheet(ops.today.gmv)}</span>,
             delta:
               gmvDelta !== null
                 ? t('console.sheet.vsYesterday', { pct: fmt.digits(gmvDelta) })
@@ -353,18 +341,17 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
               ref: fmt.digits(String(data.queues.refunds)),
             }),
             deltaTone: exceptionTotal > 0 ? 'warn' : 'muted',
-            sub: t('console.sheet.clickTriage'),
             href: '/queues',
           },
         ]}
       />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <section className="console-card p-5">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="console-section-title">{t('console.sheet.orders7d')}</h2>
             <div
-              className="flex rounded-lg bg-[#eceee8] p-1"
+              className="flex rounded-full border border-line bg-surface-muted p-1"
               role="group"
               aria-label={t('console.sheet.orders7d')}
             >
@@ -374,10 +361,8 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                   type="button"
                   aria-pressed={mode === candidate}
                   onClick={() => setMode(candidate)}
-                  className={`min-h-8 rounded-md px-3.5 py-1 text-sm font-semibold transition ${
-                    mode === candidate
-                      ? 'bg-white text-ink shadow-card'
-                      : 'text-ink-muted hover:text-ink'
+                  className={`min-h-9 rounded-full px-3.5 py-1 text-sm font-bold transition ${
+                    mode === candidate ? 'bg-brand-600 text-white' : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   {t(candidate === 'volume' ? 'console.sheet.volume' : 'console.sheet.gmv')}
@@ -408,7 +393,7 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
           <div className="flex items-baseline justify-between gap-3 px-5 pb-3 pt-5">
             <h2 className="console-section-title">
               {t('console.sheet.needsAttention')}{' '}
-              <span className="text-sm font-medium text-ink-muted">
+              <span className="console-chip align-middle">
                 {t('console.sheet.openCount', { count: fmt.digits(String(exceptionTotal)) })}
               </span>
             </h2>
@@ -420,8 +405,11 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
             </Link>
           </div>
           {attention.length === 0 ? (
-            <p className="px-5 pb-5 text-sm text-ink-muted">
-              {t('console.dashboard.allClearAction')}
+            <p className="border-t border-line px-5 py-5">
+              <span className="console-chip">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-600" />
+                {t('console.dashboard.allClearAction')}
+              </span>
             </p>
           ) : (
             <ul className="divide-y divide-line border-t border-line">
@@ -429,7 +417,7 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                 <li key={row.key} className="flex items-center gap-3 px-5 py-3.5">
                   <span
                     aria-hidden="true"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-brand-900"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-700"
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -461,7 +449,7 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
         <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pt-5">
           <h2 className="console-section-title">
             {t('console.sheet.liveOrders')}{' '}
-            <span className="text-sm font-medium text-ink-muted">
+            <span className="console-chip align-middle">
               {t('console.sheet.activeCount', { count: fmt.digits(String(active.length)) })}
             </span>
           </h2>
@@ -496,7 +484,7 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
           ))}
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-[860px]">
+          <table className="min-w-[760px]">
             <thead>
               <tr>
                 <th scope="col">{t('console.sheet.colOrder')}</th>
@@ -530,17 +518,14 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
                           : t(`console.orders.status.${order.status}`)}
                       </SheetPill>
                     </td>
-                    <td className="text-right font-semibold">
-                      {fmt.moneySheet(order.total)}{' '}
-                      <span className="text-xs font-medium text-ink-muted">
+                    <td className="whitespace-nowrap text-right">
+                      <span className="console-price">{fmt.moneySheet(order.total)}</span>{' '}
+                      <span className="console-chip px-2 py-0.5">
                         {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
                       </span>
                     </td>
                     <td className="text-right">
-                      <Link
-                        href="/orders"
-                        className="inline-flex min-h-10 items-center px-2 text-sm font-semibold text-brand-800 hover:underline"
-                      >
+                      <Link href="/orders" className="sheet-btn-secondary px-3.5">
                         {order.status === 'ready_for_pickup'
                           ? t('console.sheet.assign')
                           : t('console.sheet.details')}
@@ -552,7 +537,9 @@ export function AdminDashboardStats({ userName }: { userName: string }) {
             </tbody>
           </table>
           {liveRows.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-ink-muted">{t('console.sheet.noLiveOrders')}</p>
+            <p className="px-5 py-8 text-center text-sm font-medium text-ink-muted">
+              {t('console.sheet.noLiveOrders')}
+            </p>
           ) : null}
         </div>
       </section>
@@ -674,7 +661,7 @@ export function StoreQueueStats({
   };
 
   return (
-    <section aria-label={t('console.dashboard.storeQueueTitle')} className="space-y-5">
+    <section aria-label={t('console.dashboard.storeQueueTitle')} className="space-y-4 sm:space-y-5">
       <ErrorState error={error} onRetry={() => void load()} />
       <SheetStats
         stats={[
@@ -694,7 +681,6 @@ export function StoreQueueStats({
                 ? t('console.sheet.oldestMin', { count: fmt.digits(String(oldestPendingMin)) })
                 : undefined,
             deltaTone: 'warn',
-            sub: t('console.sheet.confirmBeforeTimeout'),
           },
           {
             label: t('console.sheet.lowOutStock'),
@@ -704,13 +690,12 @@ export function StoreQueueStats({
               low: fmt.digits(String(lowStock)),
             }),
             deltaTone: data.alerts.length > 0 ? 'warn' : 'muted',
-            sub: t('console.sheet.updateInventory'),
             href: '/inventory',
           },
           data.salesToday !== null
             ? {
                 label: t('console.sheet.salesTodayCod'),
-                value: fmt.moneySheet(data.salesToday),
+                value: <span className="console-price">{fmt.moneySheet(data.salesToday)}</span>,
                 delta: t('console.sheet.pendingPickup', {
                   amount: fmt.moneySheet(data.pendingPickupTotal),
                 }),
@@ -729,12 +714,12 @@ export function StoreQueueStats({
         ]}
       />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         <section className="console-card overflow-hidden">
           <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pb-3 pt-5">
             <h2 className="console-section-title">
               {t('console.sheet.ordersToConfirm')}{' '}
-              <span className="rounded-full bg-[#eef0ea] px-2.5 py-1 text-xs font-semibold text-ink-muted">
+              <span className="console-chip align-middle">
                 {t('console.sheet.waitingCount', { count: fmt.digits(String(pending.length)) })}
               </span>
             </h2>
@@ -743,7 +728,7 @@ export function StoreQueueStats({
             </Link>
           </div>
           <div className="overflow-x-auto border-t border-line">
-            <table className="min-w-[560px]">
+            <table className="min-w-[520px]">
               <thead>
                 <tr>
                   <th scope="col">{t('console.sheet.colOrder')}</th>
@@ -780,9 +765,9 @@ export function StoreQueueStats({
                         ? t('console.orders.itemsCountOne')
                         : t('console.orders.itemsCount', { count: order.itemCount })}
                     </td>
-                    <td>
-                      <span className="block font-semibold">{fmt.moneySheet(order.total)}</span>
-                      <span className="block text-xs text-ink-muted">
+                    <td className="whitespace-nowrap">
+                      <span className="console-price block">{fmt.moneySheet(order.total)}</span>
+                      <span className="console-chip mt-1 px-2 py-0.5">
                         {t(`console.orders.paymentMethod.${order.paymentMethod}`)}
                       </span>
                     </td>
@@ -792,7 +777,7 @@ export function StoreQueueStats({
                           type="button"
                           disabled={busyOrderId === order.id}
                           onClick={() => void accept(order.id)}
-                          className="sheet-btn border border-brand-600 bg-white font-semibold text-brand-800 hover:bg-brand-50"
+                          className="sheet-btn-primary px-4"
                         >
                           {t(
                             busyOrderId === order.id
@@ -800,11 +785,8 @@ export function StoreQueueStats({
                               : 'console.sheet.confirm',
                           )}
                         </button>
-                        <Link
-                          href={`/orders/${order.id}`}
-                          className="inline-flex min-h-10 items-center px-2 text-sm font-medium text-ink-muted hover:text-ink"
-                        >
-                          {t('console.sheet.cancel')}
+                        <Link href={`/orders/${order.id}`} className="sheet-btn-secondary px-3.5">
+                          {t('console.sheet.details')}
                         </Link>
                       </span>
                     </td>
@@ -813,7 +795,7 @@ export function StoreQueueStats({
               </tbody>
             </table>
             {pending.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-ink-muted">
+              <p className="px-5 py-8 text-center text-sm font-medium text-ink-muted">
                 {t('console.sheet.noPendingOrders')}
               </p>
             ) : null}
@@ -834,13 +816,19 @@ export function StoreQueueStats({
             </Link>
           </div>
           {data.alerts.length === 0 ? (
-            <p className="border-t border-line px-5 py-5 text-sm text-ink-muted">
-              {t('console.sheet.noAlerts')}
+            <p className="border-t border-line px-5 py-5">
+              <span className="console-chip">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-600" />
+                {t('console.sheet.noAlerts')}
+              </span>
             </p>
           ) : (
             <ul className="divide-y divide-line border-t border-line">
               {data.alerts.slice(0, 6).map((item) => (
-                <li key={item.productId} className="flex items-center gap-3 px-5 py-3.5">
+                <li
+                  key={item.productId}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5"
+                >
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">
                     {pickLocalized(locale, item.nameEn, item.nameNe)}
                   </span>

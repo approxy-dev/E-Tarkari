@@ -16,7 +16,7 @@ import { ErrorState } from './states';
 import { ActionButton, DecisionConfirm, LoadMoreButton, useAdminSection } from './admin-shared';
 import type { Translator } from '../lib/i18n';
 import { useI18n } from './i18n-provider';
-import { useMoneyFormatters } from './money-shared';
+import { MetaChip, useMoneyFormatters } from './money-shared';
 import { SavedNote } from './store-section';
 import { SheetHeader, SheetPill, type PillTone } from './sheet-ui';
 
@@ -86,7 +86,7 @@ function QueueHealthRail({ snapshot }: { snapshot: AdminQueues }) {
       key: 'kyc',
       title: t('console.sheet.tabKyc'),
       count: q.riderKyc.count,
-      tone: 'bg-[#f59e0b]',
+      tone: 'bg-brand-500',
       pill: 'warn' as PillTone,
     },
     {
@@ -106,18 +106,18 @@ function QueueHealthRail({ snapshot }: { snapshot: AdminQueues }) {
   ];
   const max = Math.max(...rows.map((row) => row.count), 1);
   return (
-    <aside aria-label={t('console.sheet.queueHealth')} className="console-card overflow-hidden">
+    <aside
+      aria-label={t('console.sheet.queueHealth')}
+      className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden"
+    >
       <h2 className="console-section-title px-5 pb-3 pt-5">{t('console.sheet.queueHealth')}</h2>
       <ul className="divide-y divide-line border-t border-line">
         {rows.map((row) => (
           <li key={row.key} className="px-5 py-4">
             <div className="flex items-baseline justify-between gap-3">
-              <p className="text-sm font-semibold">{row.title}</p>
+              <p className="min-w-0 break-words text-sm font-semibold">{row.title}</p>
               <SheetPill tone={row.pill}>{fmt.digits(String(row.count))}</SheetPill>
             </div>
-            <p className="mt-0.5 text-sm text-ink-muted">
-              {t('console.sheet.openLine', { count: fmt.digits(String(row.count)) })}
-            </p>
             <span className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-[#e6e9e1]">
               <span
                 className={`block h-full rounded-full ${row.tone}`}
@@ -150,7 +150,10 @@ function RecentActivity() {
   }, []);
   if (entries.length === 0) return null;
   return (
-    <aside aria-label={t('console.sheet.recentActivity')} className="console-card overflow-hidden">
+    <aside
+      aria-label={t('console.sheet.recentActivity')}
+      className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden"
+    >
       <div className="flex items-baseline justify-between gap-3 px-5 pb-3 pt-5">
         <h2 className="console-section-title">{t('console.sheet.recentActivity')}</h2>
         <Link href="/audit" className="text-sm font-semibold text-brand-800 hover:underline">
@@ -168,7 +171,7 @@ function RecentActivity() {
                 hour12: false,
               }).format(new Date(entry.createdAt))}
             </span>
-            <span className="min-w-0">
+            <span className="min-w-0 break-words">
               {entry.actor ? `${entry.actor.fullName} · ` : ''}
               {entry.action.replaceAll('.', ' ').replaceAll('_', ' ')}
             </span>
@@ -273,7 +276,7 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
             ))}
           </div>
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <section className="console-card overflow-hidden">
+            <section className="rounded-[18px] border border-line bg-surface shadow-card overflow-hidden">
               <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pb-3 pt-5">
                 <h2 className="console-section-title">{t('console.sheet.itemsIntervention')}</h2>
                 <span className="text-sm text-ink-muted">{t('console.sheet.sortOldest')}⌄</span>
@@ -326,10 +329,10 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
                           <td className="font-medium">
                             {title} · {fmt.digits(String(card.count))}
                           </td>
-                          <td className="whitespace-nowrap font-semibold text-accent-700">
+                          <td className="whitespace-nowrap font-semibold text-danger-700">
                             {age ?? '—'}
                           </td>
-                          <td className="max-w-64 text-ink-muted">
+                          <td className="max-w-64 break-words text-ink-muted">
                             {t(`console.admin.queues.queue.${card.key}.help`)}
                           </td>
                           <td className="text-ink-muted">
@@ -354,7 +357,7 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
                   </tbody>
                 </table>
                 {visible.length === 0 ? (
-                  <p className="px-5 py-6 text-sm text-ink-muted">
+                  <p className="px-5 py-8 text-center text-sm text-ink-muted">
                     {t('console.admin.queues.allClear')}
                   </p>
                 ) : null}
@@ -365,11 +368,16 @@ export function AdminQueueCards({ heading }: { heading: 'dashboard' | 'page' }) 
               <RecentActivity />
             </div>
           </div>
-          <p className="text-xs text-ink-muted">
-            {t('console.admin.queues.totalWaiting', { count: fmt.digits(String(total)) })}
-            {' · '}
-            {t('console.admin.queues.generatedAt', { time: fmt.timestamp(snapshot.generatedAt) })}
-          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <MetaChip>
+              {t('console.admin.queues.totalWaiting', { count: fmt.digits(String(total)) })}
+            </MetaChip>
+            <MetaChip>
+              {t('console.admin.queues.generatedAt', {
+                time: fmt.timestamp(snapshot.generatedAt),
+              })}
+            </MetaChip>
+          </div>
         </>
       ) : null}
     </section>
@@ -439,9 +447,6 @@ function ReturnsWorklist() {
     <section className="space-y-4">
       <div>
         <h2 className="console-section-title text-lg">{t('console.admin.queues.returnsTitle')}</h2>
-        <p className="mt-1 max-w-prose text-sm text-ink-muted">
-          {t('console.admin.queues.returnsHelp')}
-        </p>
       </div>
       <ErrorState error={loadError} onRetry={() => void reload()} />
       <SavedNote show={savedMessage !== null} message={savedMessage ?? ''} />
@@ -451,41 +456,48 @@ function ReturnsWorklist() {
         </p>
       ) : null}
       {items !== null && items.length === 0 ? (
-        <p className="console-card p-5 text-sm text-ink-muted">
+        <p className="rounded-[18px] border border-dashed border-line bg-surface px-5 py-8 text-center text-sm text-ink-muted">
           {t('console.admin.queues.returnsEmpty')}
         </p>
       ) : null}
       <ul className="space-y-3">
         {(items ?? []).map((item) => (
-          <li key={item.id} className="console-card p-5">
+          <li
+            key={item.id}
+            className="rounded-[18px] border border-line bg-surface shadow-card p-5"
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-bold">
+              <div className="min-w-0">
+                <p className="break-words font-bold">
                   {t('console.admin.queues.returnOrder', {
                     number: fmt.digits(item.orderNumber),
-                  })}
-                  {' · '}
-                  {fmt.money(item.amount)}
+                  })}{' '}
+                  <span className="whitespace-nowrap text-accent-700">
+                    {fmt.money(item.amount)}
+                  </span>
                 </p>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {t('console.admin.queues.returnCustomer')}
-                  {': '}
-                  {item.customer.fullName}
-                  {' · '}
-                  {t(`console.admin.queues.returnReasonValue.${item.reason}`)}
-                  {' · '}
-                  {t(`console.admin.queues.resolutionValue.${item.resolution}`)}
-                  {' · '}
-                  {t('console.admin.queues.returnPhotos', {
-                    count: fmt.digits(String(item.photoCount)),
-                  })}
-                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <MetaChip>
+                    {t('console.admin.queues.returnCustomer')}: {item.customer.fullName}
+                  </MetaChip>
+                  <MetaChip>{t(`console.admin.queues.returnReasonValue.${item.reason}`)}</MetaChip>
+                  <MetaChip>
+                    {t(`console.admin.queues.resolutionValue.${item.resolution}`)}
+                  </MetaChip>
+                  <MetaChip>
+                    {t('console.admin.queues.returnPhotos', {
+                      count: fmt.digits(String(item.photoCount)),
+                    })}
+                  </MetaChip>
+                  <MetaChip>
+                    {t('console.admin.common.createdAt', {
+                      time: fmt.timestamp(item.createdAt),
+                    })}
+                  </MetaChip>
+                </div>
                 {item.description !== null ? (
-                  <p className="mt-1 max-w-prose text-sm">{item.description}</p>
+                  <p className="mt-2 max-w-prose break-words text-sm">{item.description}</p>
                 ) : null}
-                <p className="mt-1 text-xs text-ink-muted">
-                  {t('console.admin.common.createdAt', { time: fmt.timestamp(item.createdAt) })}
-                </p>
               </div>
               {returnDecidable(item.status) ? (
                 <div className="flex flex-wrap gap-2">
