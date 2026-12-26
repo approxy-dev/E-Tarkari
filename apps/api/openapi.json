@@ -972,6 +972,19 @@
         "description": "The admin overview report for a Kathmandu date range.",
         "additionalProperties": false
       },
+      "AdminPermanentDeleteBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the rider is being permanently deleted. Optional — a default decision note is recorded when omitted — and kept in the audit log when given."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Permanently delete a rider (stage 2). Only from temporary-deleted — an active rider answers 409 `ACCOUNT_STATUS_CONFLICT`. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` naming every blocker while COD, work or money is open (`cod_outstanding`, `rider_online`, `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, …)."
+      },
       "AdminQueuesResponse": {
         "type": "object",
         "properties": {
@@ -1365,6 +1378,48 @@
         "description": "Pending refunds, with the stale subset called out.",
         "additionalProperties": false
       },
+      "AdminRestoreTemporaryDeleteBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the rider is being restored. Optional — a default decision note is recorded when omitted — and kept in the audit log when given."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Restore a temporary-deleted rider: account active again, rider stays offline until they go online themselves, old sessions stay revoked (fresh login required)."
+      },
+      "AdminRestoreTemporaryDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider user id."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "rider"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "status"
+        ],
+        "description": "The restored rider account.",
+        "additionalProperties": false
+      },
       "AdminReturnListQuery": {
         "type": "object",
         "properties": {
@@ -1403,6 +1458,195 @@
         },
         "additionalProperties": false,
         "description": "Admin return list query. Pages are oldest first (`createdAt`, then `id`) — the queue is worked front to back, like the store queue."
+      },
+      "AdminRiderDeletionRequestDecision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The deletion request id."
+          },
+          "riderUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The rejection reason, or null on approval."
+          },
+          "temporaryDeletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "On approval, when the rider entered temporary-deleted (stage 1). Null on rejection."
+          }
+        },
+        "required": [
+          "id",
+          "riderUserId",
+          "status",
+          "reviewedAt",
+          "reviewReason",
+          "temporaryDeletedAt"
+        ],
+        "description": "The decided request. Approval moves the rider to temporary-deleted (suspended, forced offline, sessions revoked, login blocked) — it does NOT permanently erase them. Permanent delete is a separate admin step from the Temporary Deleted section, once COD/work/money is clear.",
+        "additionalProperties": false
+      },
+      "AdminRiderDeletionRequestItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "riderUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "riderName": {
+            "type": "string",
+            "description": "The rider’s name. \"Deleted user\" once an approval has anonymised them."
+          },
+          "phoneMasked": {
+            "type": "string",
+            "description": "Masked to the last four digits, like the admin user list."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiderDeletionRequestStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "open_customer_orders",
+                "open_store_orders",
+                "active_delivery",
+                "reserved_package",
+                "rider_online",
+                "unpaid_earnings",
+                "open_payout",
+                "cod_outstanding",
+                "unsettled_settlement",
+                "wallet_balance",
+                "pending_refund",
+                "open_return",
+                "pending_payment"
+              ]
+            },
+            "description": "What currently blocks APPROVING this request, computed live. Approval is stage 1 (temporary delete), so only working blockers count: `rider_online` (online or busy), `active_delivery`, `reserved_package`. Remaining COD, unpaid earnings or an open payout do not block approval. Empty means approval would succeed right now. Always empty for a decided or cancelled request."
+          },
+          "permanentBlockers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "open_customer_orders",
+                "open_store_orders",
+                "active_delivery",
+                "reserved_package",
+                "rider_online",
+                "unpaid_earnings",
+                "open_payout",
+                "cod_outstanding",
+                "unsettled_settlement",
+                "wallet_balance",
+                "pending_refund",
+                "open_return",
+                "pending_payment"
+              ]
+            },
+            "description": "What would block PERMANENT delete (stage 2, from the Temporary Deleted section) right now: the full set, including `cod_outstanding`, `unpaid_earnings` and `open_payout`. Always empty for a decided or cancelled request."
+          }
+        },
+        "required": [
+          "id",
+          "riderUserId",
+          "riderName",
+          "phoneMasked",
+          "reason",
+          "status",
+          "createdAt",
+          "reviewedAt",
+          "reviewReason",
+          "blockers",
+          "permanentBlockers"
+        ],
+        "description": "One rider deletion request in the admin queue, with live blockers.",
+        "additionalProperties": false
+      },
+      "AdminRiderDeletionRequestListQuery": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderDeletionRequestStatus"
+              },
+              {
+                "description": "Only requests in this status. Omit for every status."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "description": "Admin deletion-request queue query. Newest first, at most 100 requests — a support queue worked by hand, not an export."
+      },
+      "AdminRiderDeletionRequestListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRiderDeletionRequestItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The deletion-request queue, newest first.",
+        "additionalProperties": false
       },
       "AdminRiderDetail": {
         "allOf": [
@@ -2172,6 +2416,57 @@
         "description": "One store as an admin sees it: the full store profile plus the owner and catalog/staff counts. `myRole` is `admin`.",
         "additionalProperties": false
       },
+      "AdminTemporaryDeleteBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the rider is being temporary-deleted. Optional — a default decision note is recorded when omitted — and kept in the audit log when given."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Move a rider to temporary-deleted (stage 1). Refused with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while the rider is working (`rider_online`, `active_delivery`, `reserved_package`); remaining COD/unpaid earnings/open payout do not block this stage."
+      },
+      "AdminTemporaryDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider user id."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "rider"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suspended"
+            ]
+          },
+          "temporaryDeletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "temporaryDeletedReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "status",
+          "temporaryDeletedAt",
+          "temporaryDeletedReason"
+        ],
+        "description": "The rider in temporary-deleted: suspended, forced offline, sessions revoked, login/refresh blocked, nothing erased. Restore or permanently delete from the Temporary Deleted section.",
+        "additionalProperties": false
+      },
       "AdminUserDetail": {
         "type": "object",
         "properties": {
@@ -2238,6 +2533,21 @@
           "walletBalance": {
             "type": "string",
             "description": "Wallet balance as a decimal string; \"0.00\" when no wallet exists yet."
+          },
+          "temporaryDeletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When an admin temporary-deleted this rider (stage 1, the trash section), or null. Temporary-deleted riders are excluded from the admin user list and appear under `GET /admin/temporary-deleted-riders` instead."
+          },
+          "temporaryDeletedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin reason for the temporary delete, or null."
           },
           "orderCounts": {
             "type": "object",
@@ -2312,6 +2622,8 @@
           "createdAt",
           "lastLoginAt",
           "walletBalance",
+          "temporaryDeletedAt",
+          "temporaryDeletedReason",
           "orderCounts",
           "stores",
           "staffOf",
@@ -2957,6 +3269,7 @@
               "return",
               "review",
               "rider",
+              "rider_deletion_request",
               "rider_payouts",
               "riders",
               "session",
@@ -3062,6 +3375,10 @@
               "return.reject",
               "return.request",
               "review.create",
+              "rider.deletion_request",
+              "rider.deletion_request_approve",
+              "rider.deletion_request_cancel",
+              "rider.deletion_request_reject",
               "rider.document_review",
               "rider.identity_reveal",
               "rider.kyc_approve",
@@ -3069,7 +3386,10 @@
               "rider.license_expired",
               "rider.offline",
               "rider.online",
+              "rider.permanent_delete",
               "rider.registration_submit",
+              "rider.restore_temporary_delete",
+              "rider.temporary_delete",
               "rider.update",
               "rider_payouts.insert",
               "rider_payouts.update",
@@ -6864,6 +7184,19 @@
         ],
         "additionalProperties": false,
         "description": "Onboard as a rider. The account must already hold the rider role (chosen at OTP signup, T2.12); onboarding creates the KYC profile in `pending`. Documents attach afterwards, one per docType."
+      },
+      "CreateRiderDeletionRequestBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the rider wants the account deleted. Optional, at most 500 characters, shown to the reviewing admin."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Ask an admin to delete the rider account. An empty body is a valid ask. Repeating the ask while one is pending returns the existing pending request (idempotent) instead of creating a second one or erroring."
       },
       "CreateRiderPayoutBody": {
         "type": "object",
@@ -13437,6 +13770,22 @@
         "additionalProperties": false,
         "description": "Reject a return. Terminal, and it frees the claimed quantities for a corrected claim inside the window."
       },
+      "RejectRiderDeletionRequestBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Why the request is rejected. Required, shown to the rider, and recorded in the audit log."
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "Reject a rider deletion request, with the reason the rider sees."
+      },
       "RejectRiderKycBody": {
         "type": "object",
         "properties": {
@@ -15687,6 +16036,121 @@
         ],
         "description": "The rider’s active delivery: pickup store, drop-off, items, payment and COD amount. No delivery code, no full customer name, and the customer phone is masked until pickup.",
         "additionalProperties": false
+      },
+      "RiderDeletionRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RiderDeletionRequestStatus"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason the rider gave, or null."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When an admin decided, or the rider cancelled. Null while pending."
+          },
+          "reviewReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why an admin rejected the request. Null otherwise."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "reason",
+          "createdAt",
+          "reviewedAt",
+          "reviewReason"
+        ],
+        "description": "One rider deletion request, as the rider sees their own.",
+        "additionalProperties": false
+      },
+      "RiderDeletionRequestCreated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "reason",
+          "createdAt"
+        ],
+        "description": "The pending deletion request. On an idempotent repeat this is the request that already existed, unchanged.",
+        "additionalProperties": false
+      },
+      "RiderDeletionRequestState": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderDeletionRequest"
+              },
+              {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The latest request, or null when the rider has never asked."
+              }
+            ]
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "description": "The rider’s latest deletion request, if any.",
+        "additionalProperties": false
+      },
+      "RiderDeletionRequestStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "cancelled"
+        ],
+        "description": "Where a rider deletion request stands."
       },
       "RiderDeliveryCompletion": {
         "type": "object",
@@ -18657,6 +19121,89 @@
         ],
         "additionalProperties": false,
         "description": "Suspend an `approved` store, forcing `isOpen` false in the same statement. A suspended store disappears from public discovery, the shelf and delivery quotes. Suspending from any other status is 409 `STORE_STATUS_CONFLICT` (a pending application is closed, not suspended). `reason` is required."
+      },
+      "TemporaryDeletedRiderItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The rider user id."
+          },
+          "riderName": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string",
+            "description": "Masked to the last four digits."
+          },
+          "temporaryDeletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "temporaryDeletedBy": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The admin who temporary-deleted them."
+          },
+          "temporaryDeletedReason": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Alias of `temporaryDeletedReason`, for list renderers."
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "open_customer_orders",
+                "open_store_orders",
+                "active_delivery",
+                "reserved_package",
+                "rider_online",
+                "unpaid_earnings",
+                "open_payout",
+                "cod_outstanding",
+                "unsettled_settlement",
+                "wallet_balance",
+                "pending_refund",
+                "open_return",
+                "pending_payment"
+              ]
+            },
+            "description": "What currently blocks PERMANENT delete, computed live. Empty means permanent delete would succeed right now."
+          }
+        },
+        "required": [
+          "id",
+          "riderName",
+          "phoneMasked",
+          "temporaryDeletedAt",
+          "temporaryDeletedBy",
+          "temporaryDeletedReason",
+          "reason",
+          "blockers"
+        ],
+        "description": "One rider in the Temporary Deleted section, with live permanent blockers.",
+        "additionalProperties": false
+      },
+      "TemporaryDeletedRiderListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemporaryDeletedRiderItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The Temporary Deleted section, newest first (at most 100).",
+        "additionalProperties": false
       },
       "TokenPairResponse": {
         "type": "object",
@@ -24299,14 +24846,13 @@
       },
       "delete": {
         "operationId": "deleteAccount",
-        "summary": "Delete the signed-in customer’s or rider’s account",
-        "description": "Anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. For a rider it also expires KYC and destroys the rider identity numbers and documents, as admin anonymisation does. Order and financial history is kept for accounting. The same phone can register again afterwards. A customer is blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. A rider is blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, `cod_outstanding`) while a delivery or package reservation is live or earnings, a payout or COD cash is unsettled. Cookie-authenticated callers must send the CSRF header.",
+        "summary": "Delete the signed-in customer’s account",
+        "description": "CUSTOMER ONLY. A rider cannot self-delete (403): a rider asks via `POST /me/deletion-request` and only an admin may approve, moving them to temporary-deleted first. For a customer this anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. Order and financial history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. Cookie-authenticated callers must send the CSRF header.",
         "tags": [
           "users"
         ],
         "x-roles": [
-          "customer",
-          "rider"
+          "customer"
         ],
         "security": [
           {
@@ -24360,7 +24906,7 @@
             }
           },
           "409": {
-            "description": "`ACCOUNT_HAS_ACTIVE_ORDERS`: a customer order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open, or a rider delivery/reservation/earning/payout/COD balance is unsettled.",
+            "description": "`ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24425,11 +24971,455 @@
         }
       }
     },
+    "/api/v1/me/deletion-request": {
+      "post": {
+        "operationId": "createRiderDeletionRequest",
+        "summary": "Ask an admin to delete the rider account",
+        "description": "Rider only. Creates a pending deletion request for admin review — the account is NOT deleted by asking. Idempotent: asking again while one is pending returns the existing request unchanged (201 either way). Approval moves the rider to temporary-deleted (stage 1), never straight to permanent erasure, and is refused while the rider is working (online/busy, active delivery, reserved package).",
+        "tags": [
+          "users"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiderDeletionRequestBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The pending request (new, or the existing one on a repeat ask).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeletionRequestCreated"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "status": "pending",
+                      "reason": "Example text.",
+                      "createdAt": "2026-12-14T00:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getRiderDeletionRequest",
+        "summary": "Get the rider’s latest deletion request",
+        "description": "Rider only. `{ request: null }` when the rider has never asked; otherwise the latest request with its status and, on rejection, the admin’s reason.",
+        "tags": [
+          "users"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest deletion request, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeletionRequestState"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "request": {
+                        "id": "00000000-0000-4000-8000-000000000000",
+                        "status": "pending",
+                        "reason": "Example text.",
+                        "createdAt": "2026-12-14T00:00:00.000Z",
+                        "reviewedAt": "2026-12-14T00:00:00.000Z",
+                        "reviewReason": "Example text."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelRiderDeletionRequest",
+        "summary": "Withdraw the pending deletion request",
+        "description": "Rider only. Cancels the pending request (kept as cancelled history). 404 when none is pending.",
+        "tags": [
+          "users"
+        ],
+        "x-roles": [
+          "rider"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The pending request is cancelled. No body."
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no pending deletion request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}/status": {
       "patch": {
         "operationId": "adminUpdateUserStatus",
         "summary": "Suspend or reactivate an account (admin)",
-        "description": "The reason is required and recorded in the audit log. Suspending revokes every session of the target, so their next request is 401. An admin cannot target themselves (403) or suspend another admin (403); a missing or deleted target is 404; an account still pending verification is 409 `ACCOUNT_STATUS_CONFLICT`.",
+        "description": "The reason is required and recorded in the audit log. Suspending revokes every session of the target, so their next request is 401; suspending a rider also forces them offline (the temporary deactivate — reactivating is reversible and does not flip them back online). An admin cannot target themselves (403) or suspend another admin (403); a missing or deleted target is 404; an account still pending verification, or a temporary-deleted rider (restore is its own endpoint), is 409 `ACCOUNT_STATUS_CONFLICT`.",
         "tags": [
           "admin"
         ],
@@ -24983,6 +25973,8 @@
                       "createdAt": "2026-12-14T00:00:00.000Z",
                       "lastLoginAt": "2026-12-14T00:00:00.000Z",
                       "walletBalance": "100.00",
+                      "temporaryDeletedAt": "2026-12-14T00:00:00.000Z",
+                      "temporaryDeletedReason": "Example text.",
                       "orderCounts": {
                         "asCustomer": {
                           "total": 1,
@@ -25145,7 +26137,7 @@
       "post": {
         "operationId": "adminAnonymiseUser",
         "summary": "Anonymise an account (admin)",
-        "description": "Admin-mediated erasure for any non-admin role (ADR 0023): name, phone and email scrubbed, password/MFA/recovery material removed, sessions revoked, owned stores closed, rider KYC expired with identity numbers overwritten. Order and financial rows are retained anonymised. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — `params.blockers` names every blocker comma-joined (`open_customer_orders`, `open_store_orders`, `active_delivery`, `unpaid_earnings`, `open_payout`, `cod_outstanding`, `unsettled_settlement`, `wallet_balance`, `pending_refund`, `open_return`, `pending_payment`). The reason is required and recorded in the audit log. An admin cannot target themselves or another admin (403); a missing or deleted target is 404. Cookie-authenticated callers must send the CSRF header.",
+        "description": "Admin-mediated erasure for any non-admin role (ADR 0023): name, phone and email scrubbed, password/MFA/recovery material removed, sessions revoked, owned stores closed, rider KYC expired with identity numbers overwritten. Order and financial rows are retained anonymised. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — `params.blockers` names every blocker comma-joined (`open_customer_orders`, `open_store_orders`, `active_delivery`, `unpaid_earnings`, `open_payout`, `cod_outstanding`, `unsettled_settlement`, `wallet_balance`, `pending_refund`, `open_return`, `pending_payment`, `reserved_package`, `rider_online`). For a RIDER this refuses 409 `ACCOUNT_STATUS_CONFLICT` unless they are already temporary-deleted — rider deletion is two-stage, there is no one-step erasure. The reason is required and recorded in the audit log. An admin cannot target themselves or another admin (403); a missing or deleted target is 404. Cookie-authenticated callers must send the CSRF header.",
         "tags": [
           "admin"
         ],
@@ -25273,7 +26265,1519 @@
             }
           },
           "409": {
-            "description": "`ACCOUNT_ANONYMISATION_BLOCKED`: open work/money; `params.blockers` names each blocker.",
+            "description": "`ACCOUNT_ANONYMISATION_BLOCKED`: open work/money, `params.blockers` names each blocker; `ACCOUNT_STATUS_CONFLICT`: a rider who is not temporary-deleted yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "ACCOUNT_ANONYMISATION_BLOCKED",
+                      "messageKey": "errors.ACCOUNT_ANONYMISATION_BLOCKED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-deletion-requests": {
+      "get": {
+        "operationId": "adminListRiderDeletionRequests",
+        "summary": "List rider deletion requests (admin)",
+        "description": "Newest first, optionally one `status`. Pending items carry live blockers: `blockers` stops approval (working only — `rider_online`, `active_delivery`, `reserved_package`), `permanentBlockers` would stop permanent delete (the full set, including `cod_outstanding`, `unpaid_earnings`, `open_payout`). Phone masked to last four.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/RiderDeletionRequestStatus"
+                },
+                {
+                  "description": "Only requests in this status. Omit for every status."
+                }
+              ]
+            },
+            "required": false,
+            "description": "Only requests in this status. Omit for every status.",
+            "name": "status",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deletion-request queue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderDeletionRequestListResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000000",
+                          "riderUserId": "00000000-0000-4000-8000-000000000000",
+                          "riderName": "Example",
+                          "phoneMasked": "+9779800000000",
+                          "reason": "Example text.",
+                          "status": "pending",
+                          "createdAt": "2026-12-14T00:00:00.000Z",
+                          "reviewedAt": "2026-12-14T00:00:00.000Z",
+                          "reviewReason": "Example text.",
+                          "blockers": [
+                            "open_customer_orders"
+                          ],
+                          "permanentBlockers": [
+                            "open_customer_orders"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-deletion-requests/{id}/approve": {
+      "post": {
+        "operationId": "adminApproveRiderDeletionRequest",
+        "summary": "Approve a rider deletion request (admin)",
+        "description": "Stage 1: moves the rider to temporary-deleted (suspended, forced offline, sessions revoked, login blocked, nothing erased) — NOT permanent deletion. Refused 409 `ACCOUNT_ANONYMISATION_BLOCKED` naming the working blockers while the rider is online/busy, on an active delivery or holding a reserved package; the request stays pending. Remaining COD/unpaid earnings/open payout do not block approval. A decided request is 409 `ACCOUNT_STATUS_CONFLICT`.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The deletion request id."
+            },
+            "required": true,
+            "description": "The deletion request id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The approved request; the rider is temporary-deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderDeletionRequestDecision"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "riderUserId": "00000000-0000-4000-8000-000000000000",
+                      "status": "approved",
+                      "reviewedAt": "2026-12-14T00:00:00.000Z",
+                      "reviewReason": "Example text.",
+                      "temporaryDeletedAt": "2026-12-14T00:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such deletion request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_ANONYMISATION_BLOCKED`: rider working, `params.blockers` names each; `ACCOUNT_STATUS_CONFLICT`: already decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "ACCOUNT_ANONYMISATION_BLOCKED",
+                      "messageKey": "errors.ACCOUNT_ANONYMISATION_BLOCKED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rider-deletion-requests/{id}/reject": {
+      "post": {
+        "operationId": "adminRejectRiderDeletionRequest",
+        "summary": "Reject a rider deletion request (admin)",
+        "description": "Reason required and shown to the rider. The account is unchanged. A decided request is 409 `ACCOUNT_STATUS_CONFLICT`.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The deletion request id."
+            },
+            "required": true,
+            "description": "The deletion request id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRiderDeletionRequestBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {
+                    "reason": "Example text."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rejected request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderDeletionRequestDecision"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "riderUserId": "00000000-0000-4000-8000-000000000000",
+                      "status": "approved",
+                      "reviewedAt": "2026-12-14T00:00:00.000Z",
+                      "reviewReason": "Example text.",
+                      "temporaryDeletedAt": "2026-12-14T00:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no such deletion request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_STATUS_CONFLICT`: already decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "ACCOUNT_STATUS_CONFLICT",
+                      "messageKey": "errors.ACCOUNT_STATUS_CONFLICT",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/temporary-deleted-riders": {
+      "get": {
+        "operationId": "adminListTemporaryDeletedRiders",
+        "summary": "List the Temporary Deleted section (admin)",
+        "description": "Riders in stage-1 deletion, newest first, each with the live blockers that still stop permanent delete. Restore or permanently delete from here.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Temporary Deleted section.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryDeletedRiderListResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000000",
+                          "riderName": "Example",
+                          "phoneMasked": "+9779800000000",
+                          "temporaryDeletedAt": "2026-12-14T00:00:00.000Z",
+                          "temporaryDeletedBy": "00000000-0000-4000-8000-000000000000",
+                          "temporaryDeletedReason": "Example text.",
+                          "reason": "Example text.",
+                          "blockers": [
+                            "open_customer_orders"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but this role may not use this route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/temporary-delete": {
+      "post": {
+        "operationId": "adminTemporaryDeleteRider",
+        "summary": "Temporary-delete a rider (admin, stage 1)",
+        "description": "Moves a rider to the Temporary Deleted section: suspended, forced offline, sessions revoked, login/refresh blocked, nothing erased, restorable. Refused 409 `ACCOUNT_ANONYMISATION_BLOCKED` while working (`rider_online`, `active_delivery`, `reserved_package`); remaining COD/unpaid/payout do not block this stage. Non-rider or already temporary-deleted is 409 `ACCOUNT_STATUS_CONFLICT`.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The rider user id."
+            },
+            "required": true,
+            "description": "The rider user id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTemporaryDeleteBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rider in temporary-deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTemporaryDeleteResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "role": "rider",
+                      "status": "suspended",
+                      "temporaryDeletedAt": "2026-12-14T00:00:00.000Z",
+                      "temporaryDeletedReason": "Example text."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (self-target) or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live account with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_ANONYMISATION_BLOCKED`: rider working; `ACCOUNT_STATUS_CONFLICT`: non-rider or already temporary-deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "ACCOUNT_ANONYMISATION_BLOCKED",
+                      "messageKey": "errors.ACCOUNT_ANONYMISATION_BLOCKED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/restore-temporary-delete": {
+      "post": {
+        "operationId": "adminRestoreTemporaryDeletedRider",
+        "summary": "Restore a temporary-deleted rider (admin)",
+        "description": "Account active again; rider stays offline until they go online themselves; old sessions stay revoked. A rider who is not temporary-deleted is 409 `ACCOUNT_STATUS_CONFLICT`.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The rider user id."
+            },
+            "required": true,
+            "description": "The rider user id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRestoreTemporaryDeleteBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The restored rider account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRestoreTemporaryDeleteResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "role": "rider",
+                      "status": "active"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (self-target) or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live account with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_STATUS_CONFLICT`: not temporary-deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 409,
+                      "code": "ACCOUNT_STATUS_CONFLICT",
+                      "messageKey": "errors.ACCOUNT_STATUS_CONFLICT",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body failed validation. `params.fields` names each offending field and the rule it broke.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    },
+                    {
+                      "description": "A validation failure, with `params.fields` populated.",
+                      "example": {
+                        "statusCode": 422,
+                        "code": "VALIDATION_ERROR",
+                        "messageKey": "errors.VALIDATION_ERROR",
+                        "params": {
+                          "fields": [
+                            {
+                              "field": "phone",
+                              "rule": "invalid_format"
+                            }
+                          ]
+                        },
+                        "requestId": "0f8fad5b-d9cb-469f-a165-70867728950e"
+                      }
+                    }
+                  ]
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 422,
+                      "code": "VALIDATION_ERROR",
+                      "messageKey": "errors.VALIDATION_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000",
+                      "params": {
+                        "fields": [
+                          {
+                            "field": "exampleField",
+                            "rule": "invalid_format"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for the seconds given in Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 429,
+                      "code": "RATE_LIMITED",
+                      "messageKey": "errors.RATE_LIMITED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error. The body carries a code and a request id, never detail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 500,
+                      "code": "INTERNAL_ERROR",
+                      "messageKey": "errors.INTERNAL_ERROR",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/permanent-delete": {
+      "post": {
+        "operationId": "adminPermanentDeleteRider",
+        "summary": "Permanently delete a temporary-deleted rider (admin, stage 2)",
+        "description": "Only from temporary-deleted: an active rider answers 409 `ACCOUNT_STATUS_CONFLICT` (temporary-delete first). Blocked 409 `ACCOUNT_ANONYMISATION_BLOCKED` naming every blocker while COD, work or money is open (`cod_outstanding`, `rider_online`, `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, …). When clear, the rider is anonymised (KYC scrubbed, sessions revoked, history retained anonymised) — irreversible.",
+        "tags": [
+          "admin"
+        ],
+        "x-roles": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The rider user id."
+            },
+            "required": true,
+            "description": "The rider user id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPermanentDeleteBody"
+              },
+              "examples": {
+                "example": {
+                  "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account after permanent deletion.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAnonymiseUserResponse"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000000",
+                      "role": "admin",
+                      "status": "deleted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, malformed or expired credentials.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 401,
+                      "code": "UNAUTHORIZED",
+                      "messageKey": "errors.UNAUTHORIZED",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN` (self-target) or `CSRF_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 403,
+                      "code": "FORBIDDEN",
+                      "messageKey": "errors.FORBIDDEN",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: no live account with that id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "example": {
+                    "summary": "Illustrative example generated from the schema; values are placeholders, not real data",
+                    "value": {
+                      "statusCode": 404,
+                      "code": "NOT_FOUND",
+                      "messageKey": "errors.NOT_FOUND",
+                      "requestId": "00000000-0000-4000-8000-000000000000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_ANONYMISATION_BLOCKED`: COD/work/money open; `ACCOUNT_STATUS_CONFLICT`: not temporary-deleted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -70397,6 +72901,7 @@
                 "return",
                 "review",
                 "rider",
+                "rider_deletion_request",
                 "rider_payouts",
                 "riders",
                 "session",
@@ -70520,6 +73025,10 @@
                 "return.reject",
                 "return.request",
                 "review.create",
+                "rider.deletion_request",
+                "rider.deletion_request_approve",
+                "rider.deletion_request_cancel",
+                "rider.deletion_request_reject",
                 "rider.document_review",
                 "rider.identity_reveal",
                 "rider.kyc_approve",
@@ -70527,7 +73036,10 @@
                 "rider.license_expired",
                 "rider.offline",
                 "rider.online",
+                "rider.permanent_delete",
                 "rider.registration_submit",
+                "rider.restore_temporary_delete",
+                "rider.temporary_delete",
                 "rider.update",
                 "rider_payouts.insert",
                 "rider_payouts.update",
@@ -70854,6 +73366,7 @@
                 "return",
                 "review",
                 "rider",
+                "rider_deletion_request",
                 "rider_payouts",
                 "riders",
                 "session",
@@ -70977,6 +73490,10 @@
                 "return.reject",
                 "return.request",
                 "review.create",
+                "rider.deletion_request",
+                "rider.deletion_request_approve",
+                "rider.deletion_request_cancel",
+                "rider.deletion_request_reject",
                 "rider.document_review",
                 "rider.identity_reveal",
                 "rider.kyc_approve",
@@ -70984,7 +73501,10 @@
                 "rider.license_expired",
                 "rider.offline",
                 "rider.online",
+                "rider.permanent_delete",
                 "rider.registration_submit",
+                "rider.restore_temporary_delete",
+                "rider.temporary_delete",
                 "rider.update",
                 "rider_payouts.insert",
                 "rider_payouts.update",
