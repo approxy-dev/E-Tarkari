@@ -114,6 +114,15 @@ export interface paths {
   "/api/v1/admin/rider-admin/riders/{id}/reveal-identity": {
     post: operations["revealRiderIdentity"];
   };
+  "/api/v1/admin/rider-deletion-requests": {
+    get: operations["adminListRiderDeletionRequests"];
+  };
+  "/api/v1/admin/rider-deletion-requests/{id}/approve": {
+    post: operations["adminApproveRiderDeletionRequest"];
+  };
+  "/api/v1/admin/rider-deletion-requests/{id}/reject": {
+    post: operations["adminRejectRiderDeletionRequest"];
+  };
   "/api/v1/admin/rider-payouts": {
     get: operations["listAdminRiderPayouts"];
   };
@@ -185,6 +194,9 @@ export interface paths {
   "/api/v1/admin/stores/{id}/suspend": {
     post: operations["adminSuspendStore"];
   };
+  "/api/v1/admin/temporary-deleted-riders": {
+    get: operations["adminListTemporaryDeletedRiders"];
+  };
   "/api/v1/admin/users": {
     get: operations["adminListUsers"];
   };
@@ -194,8 +206,17 @@ export interface paths {
   "/api/v1/admin/users/{id}/anonymise": {
     post: operations["adminAnonymiseUser"];
   };
+  "/api/v1/admin/users/{id}/permanent-delete": {
+    post: operations["adminPermanentDeleteRider"];
+  };
+  "/api/v1/admin/users/{id}/restore-temporary-delete": {
+    post: operations["adminRestoreTemporaryDeletedRider"];
+  };
   "/api/v1/admin/users/{id}/status": {
     patch: operations["adminUpdateUserStatus"];
+  };
+  "/api/v1/admin/users/{id}/temporary-delete": {
+    post: operations["adminTemporaryDeleteRider"];
   };
   "/api/v1/app/config": {
     get: operations["getAppConfig"];
@@ -302,6 +323,11 @@ export interface paths {
   };
   "/api/v1/me/checkout/quote": {
     post: operations["quoteCheckout"];
+  };
+  "/api/v1/me/deletion-request": {
+    get: operations["getRiderDeletionRequest"];
+    post: operations["createRiderDeletionRequest"];
+    delete: operations["cancelRiderDeletionRequest"];
   };
   "/api/v1/me/devices": {
     put: operations["registerDevice"];
@@ -1020,6 +1046,15 @@ export interface components {
       totalOrders: number;
     };
     /**
+     * Permanently delete a rider (stage 2). Only from temporary-deleted — an active rider answers 409 `ACCOUNT_STATUS_CONFLICT`. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` naming every blocker while COD, work or money is open (`cod_outstanding`, `rider_online`, `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, …).
+     */
+    AdminPermanentDeleteBody: {
+      /**
+       * Why the rider is being permanently deleted. Optional — a default decision note is recorded when omitted — and kept in the audit log when given.
+       */
+      reason?: string;
+    };
+    /**
      * One queue: how many wait, and since when the oldest has waited.
      */
     AdminQueueSummary: {
@@ -1173,6 +1208,26 @@ export interface components {
       staleCount: number;
     };
     /**
+     * Restore a temporary-deleted rider: account active again, rider stays offline until they go online themselves, old sessions stay revoked (fresh login required).
+     */
+    AdminRestoreTemporaryDeleteBody: {
+      /**
+       * Why the rider is being restored. Optional — a default decision note is recorded when omitted — and kept in the audit log when given.
+       */
+      reason?: string;
+    };
+    /**
+     * The restored rider account.
+     */
+    AdminRestoreTemporaryDeleteResponse: {
+      /**
+       * The rider user id.
+       */
+      id: string;
+      role: "rider";
+      status: "active";
+    };
+    /**
      * Admin return list query. Pages are oldest first (`createdAt`, then `id`) — the queue is worked front to back, like the store queue.
      */
     AdminReturnListQuery: {
@@ -1192,6 +1247,66 @@ export interface components {
        * Only this store’s.
        */
       storeId?: string;
+    };
+    /**
+     * The decided request. Approval moves the rider to temporary-deleted (suspended, forced offline, sessions revoked, login blocked) — it does NOT permanently erase them. Permanent delete is a separate admin step from the Temporary Deleted section, once COD/work/money is clear.
+     */
+    AdminRiderDeletionRequestDecision: {
+      /**
+       * The deletion request id.
+       */
+      id: string;
+      /**
+       * The rejection reason, or null on approval.
+       */
+      reviewReason: string | null;
+      reviewedAt: string;
+      riderUserId: string;
+      status: "approved" | "rejected";
+      /**
+       * On approval, when the rider entered temporary-deleted (stage 1). Null on rejection.
+       */
+      temporaryDeletedAt: string | null;
+    };
+    /**
+     * One rider deletion request in the admin queue, with live blockers.
+     */
+    AdminRiderDeletionRequestItem: {
+      /**
+       * What currently blocks APPROVING this request, computed live. Approval is stage 1 (temporary delete), so only working blockers count: `rider_online` (online or busy), `active_delivery`, `reserved_package`. Remaining COD, unpaid earnings or an open payout do not block approval. Empty means approval would succeed right now. Always empty for a decided or cancelled request.
+       */
+      blockers: Array<"open_customer_orders" | "open_store_orders" | "active_delivery" | "reserved_package" | "rider_online" | "unpaid_earnings" | "open_payout" | "cod_outstanding" | "unsettled_settlement" | "wallet_balance" | "pending_refund" | "open_return" | "pending_payment">;
+      createdAt: string;
+      id: string;
+      /**
+       * What would block PERMANENT delete (stage 2, from the Temporary Deleted section) right now: the full set, including `cod_outstanding`, `unpaid_earnings` and `open_payout`. Always empty for a decided or cancelled request.
+       */
+      permanentBlockers: Array<"open_customer_orders" | "open_store_orders" | "active_delivery" | "reserved_package" | "rider_online" | "unpaid_earnings" | "open_payout" | "cod_outstanding" | "unsettled_settlement" | "wallet_balance" | "pending_refund" | "open_return" | "pending_payment">;
+      /**
+       * Masked to the last four digits, like the admin user list.
+       */
+      phoneMasked: string;
+      reason: string | null;
+      reviewReason: string | null;
+      reviewedAt: string | null;
+      /**
+       * The rider’s name. "Deleted user" once an approval has anonymised them.
+       */
+      riderName: string;
+      riderUserId: string;
+      status: components["schemas"]["RiderDeletionRequestStatus"];
+    };
+    /**
+     * Admin deletion-request queue query. Newest first, at most 100 requests — a support queue worked by hand, not an export.
+     */
+    AdminRiderDeletionRequestListQuery: {
+      status?: components["schemas"]["RiderDeletionRequestStatus"];
+    };
+    /**
+     * The deletion-request queue, newest first.
+     */
+    AdminRiderDeletionRequestListResponse: {
+      items: Array<components["schemas"]["AdminRiderDeletionRequestItem"]>;
     };
     /**
      * The admin rider detail: the summary plus documents with signed URLs.
@@ -1560,6 +1675,28 @@ export interface components {
       staffCount: number;
     });
     /**
+     * Move a rider to temporary-deleted (stage 1). Refused with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while the rider is working (`rider_online`, `active_delivery`, `reserved_package`); remaining COD/unpaid earnings/open payout do not block this stage.
+     */
+    AdminTemporaryDeleteBody: {
+      /**
+       * Why the rider is being temporary-deleted. Optional — a default decision note is recorded when omitted — and kept in the audit log when given.
+       */
+      reason?: string;
+    };
+    /**
+     * The rider in temporary-deleted: suspended, forced offline, sessions revoked, login/refresh blocked, nothing erased. Restore or permanently delete from the Temporary Deleted section.
+     */
+    AdminTemporaryDeleteResponse: {
+      /**
+       * The rider user id.
+       */
+      id: string;
+      role: "rider";
+      status: "suspended";
+      temporaryDeletedAt: string;
+      temporaryDeletedReason: string;
+    };
+    /**
      * One account as admin support sees it: profile, linkage summaries and order counts. Never password/MFA/TOTP/OTP material, and no credential-existence flags either.
      */
     AdminUserDetail: {
@@ -1588,6 +1725,14 @@ export interface components {
       staffOf: Array<components["schemas"]["AdminUserStaffLink"]>;
       status: "pending_verification" | "active" | "suspended";
       stores: Array<components["schemas"]["AdminUserStoreLink"]>;
+      /**
+       * When an admin temporary-deleted this rider (stage 1, the trash section), or null. Temporary-deleted riders are excluded from the admin user list and appear under `GET /admin/temporary-deleted-riders` instead.
+       */
+      temporaryDeletedAt: string | null;
+      /**
+       * The admin reason for the temporary delete, or null.
+       */
+      temporaryDeletedReason: string | null;
       /**
        * Wallet balance as a decimal string; "0.00" when no wallet exists yet.
        */
@@ -1864,7 +2009,7 @@ export interface components {
       /**
        * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
        */
-      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.registration_submit" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+      action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.deletion_request" | "rider.deletion_request_approve" | "rider.deletion_request_cancel" | "rider.deletion_request_reject" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.permanent_delete" | "rider.registration_submit" | "rider.restore_temporary_delete" | "rider.temporary_delete" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
       /**
        * Only rows this user acted in. System rows have no actor and never match.
        */
@@ -1880,7 +2025,7 @@ export interface components {
       /**
        * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
        */
-      entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
+      entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_deletion_request" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
       /**
        * Only rows at or after this instant (ISO 8601). Inclusive.
        */
@@ -3425,6 +3570,15 @@ export interface components {
        * Vehicle the rider delivers with.
        */
       vehicleType: "bicycle" | "motorcycle" | "scooter" | "electric_bike";
+    };
+    /**
+     * Ask an admin to delete the rider account. An empty body is a valid ask. Repeating the ask while one is pending returns the existing pending request (idempotent) instead of creating a second one or erroring.
+     */
+    CreateRiderDeletionRequestBody: {
+      /**
+       * Why the rider wants the account deleted. Optional, at most 500 characters, shown to the reviewing admin.
+       */
+      reason?: string;
     };
     /**
      * Request a payout of every unpaid earning. The amount is never the client’s. Refused 422 `PAYOUT_EXCEEDS_BALANCE` when nothing is unpaid or COD cash held / an open payout leaves the bundle above the available balance — remit the cash first. First request answers 201, an idempotent replay 200.
@@ -6179,6 +6333,15 @@ export interface components {
       reason: string;
     };
     /**
+     * Reject a rider deletion request, with the reason the rider sees.
+     */
+    RejectRiderDeletionRequestBody: {
+      /**
+       * Why the request is rejected. Required, shown to the rider, and recorded in the audit log.
+       */
+      reason: string;
+    };
+    /**
      * Reject KYC from `pending`, `approved` (revocation) or `expired`, forcing the rider `offline` in the same statement. Rejecting an already-rejected rider is 409 `KYC_STATUS_CONFLICT`. `reason` is required, stored on the profile and shown to the rider.
      */
     RejectRiderKycBody: {
@@ -7090,6 +7253,45 @@ export interface components {
         phone: string;
       };
     };
+    /**
+     * One rider deletion request, as the rider sees their own.
+     */
+    RiderDeletionRequest: {
+      createdAt: string;
+      id: string;
+      /**
+       * The reason the rider gave, or null.
+       */
+      reason: string | null;
+      /**
+       * Why an admin rejected the request. Null otherwise.
+       */
+      reviewReason: string | null;
+      /**
+       * When an admin decided, or the rider cancelled. Null while pending.
+       */
+      reviewedAt: string | null;
+      status: components["schemas"]["RiderDeletionRequestStatus"];
+    };
+    /**
+     * The pending deletion request. On an idempotent repeat this is the request that already existed, unchanged.
+     */
+    RiderDeletionRequestCreated: {
+      createdAt: string;
+      id: string;
+      reason: string | null;
+      status: "pending";
+    };
+    /**
+     * The rider’s latest deletion request, if any.
+     */
+    RiderDeletionRequestState: {
+      request: components["schemas"]["RiderDeletionRequest"] & Record<string, unknown> | null;
+    };
+    /**
+     * Where a rider deletion request stands.
+     */
+    RiderDeletionRequestStatus: "pending" | "approved" | "rejected" | "cancelled";
     /**
      * A completed delivery. The database wrote the earning and, for COD, the paid payment collected by the rider; repeating the call answers the same completion.
      */
@@ -8380,6 +8582,40 @@ export interface components {
        * Why the change is being made. Recorded verbatim in the audit log, so it must not contain secrets.
        */
       reason: string;
+    };
+    /**
+     * One rider in the Temporary Deleted section, with live permanent blockers.
+     */
+    TemporaryDeletedRiderItem: {
+      /**
+       * What currently blocks PERMANENT delete, computed live. Empty means permanent delete would succeed right now.
+       */
+      blockers: Array<"open_customer_orders" | "open_store_orders" | "active_delivery" | "reserved_package" | "rider_online" | "unpaid_earnings" | "open_payout" | "cod_outstanding" | "unsettled_settlement" | "wallet_balance" | "pending_refund" | "open_return" | "pending_payment">;
+      /**
+       * The rider user id.
+       */
+      id: string;
+      /**
+       * Masked to the last four digits.
+       */
+      phoneMasked: string;
+      /**
+       * Alias of `temporaryDeletedReason`, for list renderers.
+       */
+      reason: string;
+      riderName: string;
+      temporaryDeletedAt: string;
+      /**
+       * The admin who temporary-deleted them.
+       */
+      temporaryDeletedBy: string;
+      temporaryDeletedReason: string;
+    };
+    /**
+     * The Temporary Deleted section, newest first (at most 100).
+     */
+    TemporaryDeletedRiderListResponse: {
+      items: Array<components["schemas"]["TemporaryDeletedRiderItem"]>;
     };
     /**
      * A fresh token pair. The previous refresh token is now revoked.
@@ -9795,7 +10031,7 @@ export interface operations {
   /**
    * Anonymise an account (admin)
    *
-   * Admin-mediated erasure for any non-admin role (ADR 0023): name, phone and email scrubbed, password/MFA/recovery material removed, sessions revoked, owned stores closed, rider KYC expired with identity numbers overwritten. Order and financial rows are retained anonymised. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — `params.blockers` names every blocker comma-joined (`open_customer_orders`, `open_store_orders`, `active_delivery`, `unpaid_earnings`, `open_payout`, `cod_outstanding`, `unsettled_settlement`, `wallet_balance`, `pending_refund`, `open_return`, `pending_payment`). The reason is required and recorded in the audit log. An admin cannot target themselves or another admin (403); a missing or deleted target is 404. Cookie-authenticated callers must send the CSRF header.
+   * Admin-mediated erasure for any non-admin role (ADR 0023): name, phone and email scrubbed, password/MFA/recovery material removed, sessions revoked, owned stores closed, rider KYC expired with identity numbers overwritten. Order and financial rows are retained anonymised. Blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` while work or money is open — `params.blockers` names every blocker comma-joined (`open_customer_orders`, `open_store_orders`, `active_delivery`, `unpaid_earnings`, `open_payout`, `cod_outstanding`, `unsettled_settlement`, `wallet_balance`, `pending_refund`, `open_return`, `pending_payment`, `reserved_package`, `rider_online`). For a RIDER this refuses 409 `ACCOUNT_STATUS_CONFLICT` unless they are already temporary-deleted — rider deletion is two-stage, there is no one-step erasure. The reason is required and recorded in the audit log. An admin cannot target themselves or another admin (403); a missing or deleted target is 404. Cookie-authenticated callers must send the CSRF header.
    */
   adminAnonymiseUser: {
     parameters: {
@@ -9848,7 +10084,7 @@ export interface operations {
         };
       };
       /**
-       * `ACCOUNT_ANONYMISATION_BLOCKED`: open work/money; `params.blockers` names each blocker.
+       * `ACCOUNT_ANONYMISATION_BLOCKED`: open work/money, `params.blockers` names each blocker; `ACCOUNT_STATUS_CONFLICT`: a rider who is not temporary-deleted yet.
        */
       409: {
         content: {
@@ -9859,6 +10095,82 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Approve a rider deletion request (admin)
+   *
+   * Stage 1: moves the rider to temporary-deleted (suspended, forced offline, sessions revoked, login blocked, nothing erased) — NOT permanent deletion. Refused 409 `ACCOUNT_ANONYMISATION_BLOCKED` naming the working blockers while the rider is online/busy, on an active delivery or holding a reserved package; the request stays pending. Remaining COD/unpaid earnings/open payout do not block approval. A decided request is 409 `ACCOUNT_STATUS_CONFLICT`.
+   */
+  adminApproveRiderDeletionRequest: {
+    parameters: {
+      path: {
+        /**
+         * The deletion request id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The approved request; the rider is temporary-deleted.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderDeletionRequestDecision"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such deletion request.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_ANONYMISATION_BLOCKED`: rider working, `params.blockers` names each; `ACCOUNT_STATUS_CONFLICT`: already decided.
+       */
+      409: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -10487,6 +10799,129 @@ export interface operations {
     };
   };
   /**
+   * List rider deletion requests (admin)
+   *
+   * Newest first, optionally one `status`. Pending items carry live blockers: `blockers` stops approval (working only — `rider_online`, `active_delivery`, `reserved_package`), `permanentBlockers` would stop permanent delete (the full set, including `cod_outstanding`, `unpaid_earnings`, `open_payout`). Phone masked to last four.
+   */
+  adminListRiderDeletionRequests: {
+    parameters: {
+      path: Record<string, never>;
+      query: {
+        /**
+         * Only requests in this status. Omit for every status.
+         */
+        status?: components["schemas"]["RiderDeletionRequestStatus"];
+      };
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The deletion-request queue.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderDeletionRequestListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * List the Temporary Deleted section (admin)
+   *
+   * Riders in stage-1 deletion, newest first, each with the live blockers that still stop permanent delete. Restore or permanently delete from here.
+   */
+  adminListTemporaryDeletedRiders: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The Temporary Deleted section.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["TemporaryDeletedRiderListResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * List/search accounts (admin)
    *
    * Keyset page, newest first. Filter by `role`/`status`; `query` searches name/email substring, or — digits only, at least 4 — the end of the stored phone number. Phone numbers are masked to the last four digits in every answer; deleted accounts are never listed.
@@ -10540,6 +10975,95 @@ export interface operations {
        * Authenticated, but this role may not use this route.
        */
       403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Permanently delete a temporary-deleted rider (admin, stage 2)
+   *
+   * Only from temporary-deleted: an active rider answers 409 `ACCOUNT_STATUS_CONFLICT` (temporary-delete first). Blocked 409 `ACCOUNT_ANONYMISATION_BLOCKED` naming every blocker while COD, work or money is open (`cod_outstanding`, `rider_online`, `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, …). When clear, the rider is anonymised (KYC scrubbed, sessions revoked, history retained anonymised) — irreversible.
+   */
+  adminPermanentDeleteRider: {
+    parameters: {
+      path: {
+        /**
+         * The rider user id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminPermanentDeleteBody"];
+      };
+    };
+    responses: {
+      /**
+       * The account after permanent deletion.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminAnonymiseUserResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (self-target) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live account with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_ANONYMISATION_BLOCKED`: COD/work/money open; `ACCOUNT_STATUS_CONFLICT`: not temporary-deleted.
+       */
+      409: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -10830,6 +11354,95 @@ export interface operations {
     };
   };
   /**
+   * Reject a rider deletion request (admin)
+   *
+   * Reason required and shown to the rider. The account is unchanged. A decided request is 409 `ACCOUNT_STATUS_CONFLICT`.
+   */
+  adminRejectRiderDeletionRequest: {
+    parameters: {
+      path: {
+        /**
+         * The deletion request id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RejectRiderDeletionRequestBody"];
+      };
+    };
+    responses: {
+      /**
+       * The rejected request.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRiderDeletionRequestDecision"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no such deletion request.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_STATUS_CONFLICT`: already decided.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Reject (or revoke) a rider’s KYC
    *
    * Admin only. `pending`/`approved`/`expired` → `rejected`, forcing the rider `offline` in the same statement; rejecting a rejected rider is 409. `reason` is required, stored on the profile, shown to the rider on `GET /me/rider`, and audited (`rider.kyc_reject`). Cookie-authenticated callers must send the CSRF header.
@@ -10975,6 +11588,95 @@ export interface operations {
       };
       /**
        * `PAYOUT_STATUS_CONFLICT`: the payout is already decided (params carry `fromStatus`); double-process is refused, never re-stamped.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Restore a temporary-deleted rider (admin)
+   *
+   * Account active again; rider stays offline until they go online themselves; old sessions stay revoked. A rider who is not temporary-deleted is 409 `ACCOUNT_STATUS_CONFLICT`.
+   */
+  adminRestoreTemporaryDeletedRider: {
+    parameters: {
+      path: {
+        /**
+         * The rider user id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminRestoreTemporaryDeleteBody"];
+      };
+    };
+    responses: {
+      /**
+       * The restored rider account.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminRestoreTemporaryDeleteResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (self-target) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live account with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_STATUS_CONFLICT`: not temporary-deleted.
        */
       409: {
         content: {
@@ -11190,6 +11892,95 @@ export interface operations {
     };
   };
   /**
+   * Temporary-delete a rider (admin, stage 1)
+   *
+   * Moves a rider to the Temporary Deleted section: suspended, forced offline, sessions revoked, login/refresh blocked, nothing erased, restorable. Refused 409 `ACCOUNT_ANONYMISATION_BLOCKED` while working (`rider_online`, `active_delivery`, `reserved_package`); remaining COD/unpaid/payout do not block this stage. Non-rider or already temporary-deleted is 409 `ACCOUNT_STATUS_CONFLICT`.
+   */
+  adminTemporaryDeleteRider: {
+    parameters: {
+      path: {
+        /**
+         * The rider user id.
+         */
+        id: string;
+      };
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdminTemporaryDeleteBody"];
+      };
+    };
+    responses: {
+      /**
+       * The rider in temporary-deleted.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["AdminTemporaryDeleteResponse"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `FORBIDDEN` (self-target) or `CSRF_INVALID`.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no live account with that id.
+       */
+      404: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `ACCOUNT_ANONYMISATION_BLOCKED`: rider working; `ACCOUNT_STATUS_CONFLICT`: non-rider or already temporary-deleted.
+       */
+      409: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Edit a rider’s commission config
    *
    * Admin only. `riderCommissionRate` is a decimal-string percentage 0–100 and `perDeliveryBonus` a decimal-string NPR amount 0–10000; at least one is required. Allowed in any KYC status. A changed value is audited by the DB trigger (`riders.update`); sending the current values is a no-op success. Cookie-authenticated callers must send the CSRF header.
@@ -11354,7 +12145,7 @@ export interface operations {
   /**
    * Suspend or reactivate an account (admin)
    *
-   * The reason is required and recorded in the audit log. Suspending revokes every session of the target, so their next request is 401. An admin cannot target themselves (403) or suspend another admin (403); a missing or deleted target is 404; an account still pending verification is 409 `ACCOUNT_STATUS_CONFLICT`.
+   * The reason is required and recorded in the audit log. Suspending revokes every session of the target, so their next request is 401; suspending a rider also forces them offline (the temporary deactivate — reactivating is reversible and does not flip them back online). An admin cannot target themselves (403) or suspend another admin (403); a missing or deleted target is 404; an account still pending verification, or a temporary-deleted rider (restore is its own endpoint), is 409 `ACCOUNT_STATUS_CONFLICT`.
    */
   adminUpdateUserStatus: {
     parameters: {
@@ -11843,6 +12634,67 @@ export interface operations {
        * The request body failed validation. `params.fields` names each offending field and the rule it broke.
        */
       422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
+   * Withdraw the pending deletion request
+   *
+   * Rider only. Cancels the pending request (kept as cancelled history). 404 when none is pending.
+   */
+  cancelRiderDeletionRequest: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The pending request is cancelled. No body.
+       */
+      204: {
+        content?: never;
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * `NOT_FOUND`: no pending deletion request.
+       */
+      404: {
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
         };
@@ -13992,6 +14844,74 @@ export interface operations {
     };
   };
   /**
+   * Ask an admin to delete the rider account
+   *
+   * Rider only. Creates a pending deletion request for admin review — the account is NOT deleted by asking. Idempotent: asking again while one is pending returns the existing request unchanged (201 either way). Approval moves the rider to temporary-deleted (stage 1), never straight to permanent erasure, and is refused while the rider is working (online/busy, active delivery, reserved package).
+   */
+  createRiderDeletionRequest: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["CreateRiderDeletionRequestBody"];
+      };
+    };
+    responses: {
+      /**
+       * The pending request (new, or the existing one on a repeat ask).
+       */
+      201: {
+        content: {
+          "application/json": components["schemas"]["RiderDeletionRequestCreated"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * The request body failed validation. `params.fields` names each offending field and the rule it broke.
+       */
+      422: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * Register a store
    *
    * Owner only. The store starts `pending` and closed, with commission copied from the platform default. Omit `slug` to derive one from `nameEn` (suffixed when taken); an explicit taken slug is 409 `SLUG_TAKEN`. Logo/banner fileKeys must be the caller’s own confirmed uploads.
@@ -14518,9 +15438,9 @@ export interface operations {
     };
   };
   /**
-   * Delete the signed-in customer’s or rider’s account
+   * Delete the signed-in customer’s account
    *
-   * Anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. For a rider it also expires KYC and destroys the rider identity numbers and documents, as admin anonymisation does. Order and financial history is kept for accounting. The same phone can register again afterwards. A customer is blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. A rider is blocked with 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `active_delivery`, `reserved_package`, `unpaid_earnings`, `open_payout`, `cod_outstanding`) while a delivery or package reservation is live or earnings, a payout or COD cash is unsettled. Cookie-authenticated callers must send the CSRF header.
+   * CUSTOMER ONLY. A rider cannot self-delete (403): a rider asks via `POST /me/deletion-request` and only an admin may approve, moving them to temporary-deleted first. For a customer this anonymises the account, scrubs saved addresses, removes device tokens, notifications and favourites, and revokes every session, in one transaction. Order and financial history is kept for accounting. The same phone can register again afterwards. Blocked with 409 `ACCOUNT_HAS_ACTIVE_ORDERS` while a non-terminal order exists, and 409 `ACCOUNT_ANONYMISATION_BLOCKED` (`params.blockers`: `pending_refund`, `open_return`) while money is still in motion. Cookie-authenticated callers must send the CSRF header.
    */
   deleteAccount: {
     parameters: {
@@ -14553,7 +15473,7 @@ export interface operations {
         };
       };
       /**
-       * `ACCOUNT_HAS_ACTIVE_ORDERS`: a customer order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open, or a rider delivery/reservation/earning/payout/COD balance is unsettled.
+       * `ACCOUNT_HAS_ACTIVE_ORDERS`: an order is still in progress; `ACCOUNT_ANONYMISATION_BLOCKED`: a refund or return is still open.
        */
       409: {
         content: {
@@ -18100,6 +19020,61 @@ export interface operations {
     };
   };
   /**
+   * Get the rider’s latest deletion request
+   *
+   * Rider only. `{ request: null }` when the rider has never asked; otherwise the latest request with its status and, on rejection, the admin’s reason.
+   */
+  getRiderDeletionRequest: {
+    parameters: {
+      path: Record<string, never>;
+      query: Record<string, never>;
+      header: Record<string, never>;
+      cookie: Record<string, never>;
+    };
+    responses: {
+      /**
+       * The latest deletion request, or null.
+       */
+      200: {
+        content: {
+          "application/json": components["schemas"]["RiderDeletionRequestState"];
+        };
+      };
+      /**
+       * Missing, malformed or expired credentials.
+       */
+      401: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Authenticated, but this role may not use this route.
+       */
+      403: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * Too many requests. Wait for the seconds given in Retry-After.
+       */
+      429: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+      /**
+       * An unexpected error. The body carries a code and a request id, never detail.
+       */
+      500: {
+        content: {
+          "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  /**
    * My rider registration
    *
    * Draft/submitted/under-review/approved/rejected state with masked identity numbers, documents and review SLA. `status: none` when never started.
@@ -19804,7 +20779,7 @@ export interface operations {
         /**
          * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
          */
-        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.registration_submit" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.deletion_request" | "rider.deletion_request_approve" | "rider.deletion_request_cancel" | "rider.deletion_request_reject" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.permanent_delete" | "rider.registration_submit" | "rider.restore_temporary_delete" | "rider.temporary_delete" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
         /**
          * Only rows this user acted in. System rows have no actor and never match.
          */
@@ -19820,7 +20795,7 @@ export interface operations {
         /**
          * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
          */
-        entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
+        entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_deletion_request" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
         /**
          * Only rows at or after this instant (ISO 8601). Inclusive.
          */
@@ -22443,7 +23418,7 @@ export interface operations {
         /**
          * Only this action: an API catalog action (`store.approve`, `settings.update`) or a DB-trigger snapshot action (`stores.update`). An unknown action is a 422, not an empty page.
          */
-        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.registration_submit" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
+        action?: "assignment.accept" | "assignment.expire" | "assignment.offer" | "assignment.reject" | "auth.admin_created" | "auth.login" | "auth.login_blocked" | "auth.login_failed" | "auth.logout" | "auth.logout_all" | "auth.mfa_enrolled" | "auth.password_change" | "auth.password_reset" | "auth.recovery_code_used" | "auth.refresh_reuse" | "banner.create" | "banner.delete" | "banner.update" | "batch.create" | "batch.expire" | "batch.update" | "category.create" | "category.deactivate" | "category.update" | "cod.deposit_confirm" | "cod.deposit_reject" | "cod.deposit_submit" | "cod.remit" | "commission_rule.update" | "flash_deal.update" | "inventory.threshold_update" | "offer.approve" | "offer.reject" | "offer.update" | "offers.insert" | "offers.update" | "order.accept" | "order.auto_cancel" | "order.cancel" | "order.deliver" | "order.delivery_code_verify" | "order.delivery_failure_confirm" | "order.delivery_failure_report" | "order.drop" | "order.pickup" | "order.place" | "order.preparing" | "order.ready" | "order.reject" | "order.reorder" | "order.report_issue" | "order.weigh" | "package.confirm" | "package.release" | "package.reserve" | "payment.initiate" | "payment.webhook" | "payout.process" | "payout.reject" | "payout.request" | "platform_settings.insert" | "platform_settings.update" | "product.create" | "product.delete" | "product.update" | "product_variants.update" | "refund.fail" | "refund.process" | "return.approve" | "return.complete" | "return.pickup_schedule" | "return.receive" | "return.reject" | "return.request" | "review.create" | "rider.deletion_request" | "rider.deletion_request_approve" | "rider.deletion_request_cancel" | "rider.deletion_request_reject" | "rider.document_review" | "rider.identity_reveal" | "rider.kyc_approve" | "rider.kyc_reject" | "rider.license_expired" | "rider.offline" | "rider.online" | "rider.permanent_delete" | "rider.registration_submit" | "rider.restore_temporary_delete" | "rider.temporary_delete" | "rider.update" | "rider_payouts.insert" | "rider_payouts.update" | "riders.insert" | "riders.update" | "settings.update" | "settlement.create" | "settlement.fail" | "settlement.process" | "store.approve" | "store.close" | "store.hours_update" | "store.staff_add" | "store.staff_remove" | "store.staff_update" | "store.suspend" | "store.tier_create" | "store.tier_delete" | "store.tier_update" | "store.update" | "store.zone_create" | "store.zone_delete" | "store.zone_update" | "store_payouts.insert" | "store_payouts.update" | "stores.insert" | "stores.update" | "upload.confirm" | "upload.create" | "upload.download" | "user.anonymise" | "user.delete_account" | "user.status_change" | "users.update" | "variant.create" | "variant.update" | "wallet.credit" | "wallet.topup_initiate";
         /**
          * Only rows this user acted in. System rows have no actor and never match.
          */
@@ -22459,7 +23434,7 @@ export interface operations {
         /**
          * Only rows about this entity type. API-written rows use the singular (`store`, `order`); DB-trigger rows use the table name (`stores`, `product_variants`). An unknown type is a 422, not an empty page.
          */
-        entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
+        entityType?: "assignment" | "banner" | "batch" | "category" | "cod_deposit" | "commission_rule" | "flash_deal" | "inventory" | "offer" | "offers" | "order" | "package" | "payment" | "payout" | "platform_settings" | "product" | "product_variants" | "refund" | "registration" | "return" | "review" | "rider" | "rider_deletion_request" | "rider_payouts" | "riders" | "session" | "settings" | "settlement" | "store" | "store_payouts" | "stores" | "support" | "upload" | "user" | "users" | "variant";
         /**
          * Only rows at or after this instant (ISO 8601). Inclusive.
          */
@@ -28728,6 +29703,7 @@ export const OPERATION_ROUTES = {
   addFavorite: { method: "PUT", path: "/api/v1/me/favorites/{productId}" },
   addStoreStaff: { method: "POST", path: "/api/v1/stores/{id}/staff" },
   adminAnonymiseUser: { method: "POST", path: "/api/v1/admin/users/{id}/anonymise" },
+  adminApproveRiderDeletionRequest: { method: "POST", path: "/api/v1/admin/rider-deletion-requests/{id}/approve" },
   adminApproveRiderKyc: { method: "POST", path: "/api/v1/admin/riders/{id}/kyc/approve" },
   adminApproveStore: { method: "POST", path: "/api/v1/admin/stores/{id}/approve" },
   adminAssignOrder: { method: "POST", path: "/api/v1/admin/orders/{id}/assign" },
@@ -28735,14 +29711,20 @@ export const OPERATION_ROUTES = {
   adminCreateSettlement: { method: "POST", path: "/api/v1/admin/settlements" },
   adminFailSettlement: { method: "POST", path: "/api/v1/admin/settlements/{id}/fail" },
   adminGetUser: { method: "GET", path: "/api/v1/admin/users/{id}" },
+  adminListRiderDeletionRequests: { method: "GET", path: "/api/v1/admin/rider-deletion-requests" },
+  adminListTemporaryDeletedRiders: { method: "GET", path: "/api/v1/admin/temporary-deleted-riders" },
   adminListUsers: { method: "GET", path: "/api/v1/admin/users" },
+  adminPermanentDeleteRider: { method: "POST", path: "/api/v1/admin/users/{id}/permanent-delete" },
   adminProcessRiderPayout: { method: "POST", path: "/api/v1/admin/rider-payouts/{id}/process" },
   adminProcessSettlement: { method: "POST", path: "/api/v1/admin/settlements/{id}/process" },
   adminRecordCodRemittance: { method: "POST", path: "/api/v1/admin/riders/{id}/cod-remittance" },
+  adminRejectRiderDeletionRequest: { method: "POST", path: "/api/v1/admin/rider-deletion-requests/{id}/reject" },
   adminRejectRiderKyc: { method: "POST", path: "/api/v1/admin/riders/{id}/kyc/reject" },
   adminRejectRiderPayout: { method: "POST", path: "/api/v1/admin/rider-payouts/{id}/reject" },
+  adminRestoreTemporaryDeletedRider: { method: "POST", path: "/api/v1/admin/users/{id}/restore-temporary-delete" },
   adminReviewRiderDocument: { method: "PATCH", path: "/api/v1/admin/riders/{id}/documents/{docType}" },
   adminSuspendStore: { method: "POST", path: "/api/v1/admin/stores/{id}/suspend" },
+  adminTemporaryDeleteRider: { method: "POST", path: "/api/v1/admin/users/{id}/temporary-delete" },
   adminUpdateRiderCommission: { method: "PATCH", path: "/api/v1/admin/riders/{id}/commission" },
   adminUpdateStoreCommission: { method: "PATCH", path: "/api/v1/admin/stores/{id}/commission" },
   adminUpdateUserStatus: { method: "PATCH", path: "/api/v1/admin/users/{id}/status" },
@@ -28751,6 +29733,7 @@ export const OPERATION_ROUTES = {
   attachRiderDocument: { method: "PUT", path: "/api/v1/me/rider/documents/{docType}" },
   attachRiderRegistrationDocument: { method: "PUT", path: "/api/v1/me/rider/registration/documents/{docType}" },
   cancelOrder: { method: "POST", path: "/api/v1/me/orders/{id}/cancel" },
+  cancelRiderDeletionRequest: { method: "DELETE", path: "/api/v1/me/deletion-request" },
   claimRiderAvailableOrder: { method: "POST", path: "/api/v1/me/rider/available-orders/{orderId}/claim" },
   clearCart: { method: "DELETE", path: "/api/v1/me/cart" },
   closeStore: { method: "POST", path: "/api/v1/stores/{id}/close" },
@@ -28779,6 +29762,7 @@ export const OPERATION_ROUTES = {
   createProductVariant: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/variants" },
   createReturn: { method: "POST", path: "/api/v1/me/orders/{id}/returns" },
   createReview: { method: "POST", path: "/api/v1/me/orders/{id}/review" },
+  createRiderDeletionRequest: { method: "POST", path: "/api/v1/me/deletion-request" },
   createStore: { method: "POST", path: "/api/v1/stores" },
   createStoreBatch: { method: "POST", path: "/api/v1/stores/{id}/products/{productId}/batches" },
   createStoreOffer: { method: "POST", path: "/api/v1/stores/{id}/offers" },
@@ -28841,6 +29825,7 @@ export const OPERATION_ROUTES = {
   getRiderAdminRider: { method: "GET", path: "/api/v1/admin/rider-admin/riders/{id}" },
   getRiderCodLedger: { method: "GET", path: "/api/v1/me/rider/cod-ledger" },
   getRiderCurrentOrder: { method: "GET", path: "/api/v1/me/rider/orders/current" },
+  getRiderDeletionRequest: { method: "GET", path: "/api/v1/me/deletion-request" },
   getRiderRegistration: { method: "GET", path: "/api/v1/me/rider/registration" },
   getSearchSuggestions: { method: "GET", path: "/api/v1/home/search-suggestions" },
   getSignedUpload: { method: "GET", path: "/api/v1/uploads/signed/{purpose}/{fileName}" },
