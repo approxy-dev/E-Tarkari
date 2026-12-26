@@ -1,4 +1,7 @@
+import { localizeDigits } from '@etarkari/shared/i18n';
 import { Tabs } from 'expo-router';
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../../src/lib/app-provider';
@@ -25,10 +28,23 @@ import { theme } from '../../../src/lib/theme';
  * badges the account tab (T10.05).
  */
 export default function CustomerTabsLayout() {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   const { cartTotal, unreadCount } = useCustomer();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // Active pill behind the icon (web bottom-nav parity).
+  const pill = (focused: boolean, icon: ReactNode) => (
+    <View
+      style={{
+        borderRadius: 999,
+        paddingHorizontal: 16,
+        paddingVertical: 2,
+        backgroundColor: focused ? theme.soft : 'transparent',
+      }}
+    >
+      {icon}
+    </View>
+  );
   return (
     <Tabs
       screenOptions={{
@@ -64,7 +80,8 @@ export default function CustomerTabsLayout() {
           title: t('common.appName'),
           headerShown: false,
           tabBarLabel: t('web.nav.home'),
-          tabBarIcon: ({ color, size }) => <HomeIcon color={color} size={size} />,
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <HomeIcon color={color} size={size} />),
         }}
       />
       <Tabs.Screen
@@ -73,7 +90,8 @@ export default function CustomerTabsLayout() {
           title: t('web.nav.categories'),
           headerShown: false,
           tabBarLabel: t('web.nav.categories'),
-          tabBarIcon: ({ color, size }) => <CategoriesIcon color={color} size={size} />,
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <CategoriesIcon color={color} size={size} />),
         }}
       />
       <Tabs.Screen
@@ -81,12 +99,14 @@ export default function CustomerTabsLayout() {
         options={{
           title: t('web.nav.cart'),
           headerShown: false,
-          tabBarLabel: cartTotal > 0 ? `${t('web.nav.cart')} ${cartTotal}` : t('web.nav.cart'),
-          tabBarIcon: ({ color, size }) => <CartIcon color={color} size={size} />,
-          tabBarBadge: cartTotal > 0 ? cartTotal : undefined,
+          tabBarLabel: t('web.nav.cart'),
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <CartIcon color={color} size={size} />),
+          tabBarBadge:
+            cartTotal > 0 ? localizeDigits(String(cartTotal), locale === 'ne') : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: theme.deep,
-            color: theme.onPrimary,
+            backgroundColor: theme.lime,
+            color: theme.deep,
             fontSize: 11,
             fontWeight: '800',
           },
@@ -97,7 +117,8 @@ export default function CustomerTabsLayout() {
         options={{
           title: t('web.nav.orders'),
           headerShown: false,
-          tabBarIcon: ({ color, size }) => <OrdersIcon color={color} size={size} />,
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <OrdersIcon color={color} size={size} />),
         }}
       />
       <Tabs.Screen
@@ -105,16 +126,15 @@ export default function CustomerTabsLayout() {
         options={{
           title: t('web.nav.account'),
           headerShown: false,
-          tabBarIcon: ({ color, size }) => <AccountIcon color={color} size={size} />,
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <AccountIcon color={color} size={size} />),
           tabBarBadge:
             unreadCount !== null && unreadCount > 0
-              ? unreadCount > 99
-                ? '99+'
-                : unreadCount
+              ? localizeDigits(unreadCount > 99 ? '99+' : String(unreadCount), locale === 'ne')
               : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: theme.orange,
-            color: theme.onPrimary,
+            backgroundColor: theme.orangeSoft,
+            color: theme.orangeText,
             fontSize: 11,
             fontWeight: '800',
           },
@@ -126,7 +146,8 @@ export default function CustomerTabsLayout() {
           title: t('web.nav.stores'),
           headerShown: false,
           href: null,
-          tabBarIcon: ({ color, size }) => <StoreIcon color={color} size={size} />,
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <StoreIcon color={color} size={size} />),
         }}
       />
       <Tabs.Screen
@@ -135,9 +156,8 @@ export default function CustomerTabsLayout() {
           title: t('web.account.favorites.title'),
           headerShown: false,
           href: null,
-          tabBarIcon: ({ color, size, focused }) => (
-            <HeartIcon color={color} size={size} filled={focused} />
-          ),
+          tabBarIcon: ({ color, size, focused }) =>
+            pill(focused, <HeartIcon color={color} size={size} filled={focused} />),
         }}
       />
     </Tabs>

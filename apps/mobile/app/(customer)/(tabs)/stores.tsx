@@ -1,3 +1,4 @@
+import { localizeDigits } from '@etarkari/shared/i18n';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -49,6 +50,7 @@ export default function StoresScreen() {
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(paramCategory);
+  const [quick, setQuick] = useState<'all' | 'open' | 'free' | 'rating'>('all');
 
   // Home tiles / banners re-enter this tab with a new category.
   useEffect(() => {
@@ -95,12 +97,26 @@ export default function StoresScreen() {
     },
   );
 
-  const filtered = query !== '' || categoryId !== null;
+  const filtered = query !== '' || categoryId !== null || quick !== 'all';
   const clearFilters = () => {
     setSearchText('');
     setQuery('');
     setCategoryId(null);
+    setQuick('all');
   };
+
+  const visibleItems =
+    stores.state.status === 'ready'
+      ? stores.state.items.filter((store) =>
+          quick === 'open'
+            ? store.openNow
+            : quick === 'free'
+              ? store.freeDeliveryAbove !== null
+              : quick === 'rating'
+                ? Number(store.ratingAvg) >= 4.5
+                : true,
+        )
+      : [];
 
   const header = (
     <View style={styles.header}>
@@ -138,6 +154,28 @@ export default function StoresScreen() {
           ))}
         </ScrollView>
       ) : null}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chipRow}
+        accessibilityLabel={t('web.stores.title')}
+      >
+        {(
+          [
+            ['all', t('web.stores.filterAll')],
+            ['open', t('web.stores.filterOpen')],
+            ['free', t('web.stores.filterFreeDelivery')],
+            ['rating', t('web.stores.filterRating')],
+          ] as const
+        ).map(([value, label]) => (
+          <Chip
+            key={value}
+            label={label}
+            selected={quick === value}
+            onPress={() => setQuick(value)}
+          />
+        ))}
+      </ScrollView>
       {activeCategory !== null ? (
         <Text style={styles.filterNote}>
           {t('mobile.categoryFilterActive', {
@@ -147,9 +185,11 @@ export default function StoresScreen() {
       ) : null}
       {stores.state.status === 'ready' ? (
         <Text style={styles.count}>
-          {stores.state.items.length === 1
+          {visibleItems.length === 1
             ? t('web.stores.resultsCountOne')
-            : t('web.stores.resultsCount', { count: stores.state.items.length })}
+            : t('web.stores.resultsCount', {
+                count: localizeDigits(String(visibleItems.length), locale === 'ne'),
+              })}
         </Text>
       ) : null}
       {stores.state.status === 'ready' && stores.state.fromCache ? (
@@ -184,7 +224,8 @@ export default function StoresScreen() {
     );
   }
 
-  const { items, nextCursor } = stores.state;
+  const { nextCursor } = stores.state;
+  const items = visibleItems;
   return (
     <FlatList
       style={styles.screen}

@@ -1,3 +1,4 @@
+import { localizeDigits } from '@etarkari/shared/i18n';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
@@ -27,7 +28,13 @@ import {
   type BannerRoute,
   type PublicBanner,
 } from '../../../src/lib/discovery';
-import { KATHMANDU_PIN, liveFlashDeals, type SearchSuggestions } from '../../../src/lib/redesign';
+import {
+  countdownLabel,
+  earliestDealEnd,
+  KATHMANDU_PIN,
+  liveFlashDeals,
+  type SearchSuggestions,
+} from '../../../src/lib/redesign';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
 
@@ -140,6 +147,10 @@ export default function CustomerHomeScreen() {
         titleNe: banner.titleNe,
       })) ?? [];
 
+  const heroBanner = banners[0];
+  const dealEnd = earliestDealEnd(deals, nowMs);
+  const countdown = dealEnd === null ? null : countdownLabel(dealEnd, nowMs);
+
   return (
     <ScrollView
       style={styles.screen}
@@ -170,7 +181,10 @@ export default function CustomerHomeScreen() {
               {unreadCount !== null && unreadCount > 0 ? (
                 <View style={styles.headerBadge}>
                   <Text style={styles.headerBadgeText}>
-                    {unreadCount > 99 ? '99+' : unreadCount}
+                    {localizeDigits(
+                      unreadCount > 99 ? '99+' : String(unreadCount),
+                      locale === 'ne',
+                    )}
                   </Text>
                 </View>
               ) : null}
@@ -183,8 +197,10 @@ export default function CustomerHomeScreen() {
             >
               <CartIcon color={theme.onPrimary} size={25} />
               {cartTotal > 0 ? (
-                <View style={styles.headerBadge}>
-                  <Text style={styles.headerBadgeText}>{cartTotal}</Text>
+                <View style={[styles.headerBadge, styles.headerBadgeCart]}>
+                  <Text style={[styles.headerBadgeText, styles.headerBadgeCartText]}>
+                    {localizeDigits(String(cartTotal), locale === 'ne')}
+                  </Text>
                 </View>
               ) : null}
             </Pressable>
@@ -235,29 +251,46 @@ export default function CustomerHomeScreen() {
 
       <View style={styles.heroCard}>
         <View style={styles.heroCopy}>
-          <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>{t('web.home.heroBadge')}</Text>
-          </View>
+          {deals.length > 0 ? (
+            <View style={styles.heroBadge}>
+              <Text style={styles.heroBadgeText}>{t('web.home.flashDealsTitle')}</Text>
+            </View>
+          ) : null}
           <Text style={styles.hero} accessibilityRole="header">
-            {t('web.home.heroTitle')}
+            {heroBanner !== undefined
+              ? localizedName(heroBanner.titleEn, heroBanner.titleNe, locale)
+              : t('web.home.heroTitle')}
           </Text>
           <Text style={styles.heroSub}>{t('web.home.heroBody')}</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('web.home.shopNow')}
-            onPress={() => router.push('/(customer)/catalog?flash=1' as Href)}
+            onPress={() =>
+              router.push(
+                (deals.length > 0 ? '/(customer)/catalog?flash=1' : '/(customer)/catalog') as Href,
+              )
+            }
             style={({ pressed }) => [styles.heroCta, pressed && styles.tilePressed]}
           >
             <Text style={styles.heroCtaText}>{t('web.home.shopNow') + ' →'}</Text>
           </Pressable>
         </View>
-        <Image
-          source={produceHero}
-          accessibilityRole="image"
-          accessibilityLabel={t('web.home.heroBody')}
-          resizeMode="cover"
-          style={styles.heroPhoto}
-        />
+        {heroBanner !== undefined && heroBanner.imageUrl !== null ? (
+          <RemoteImage
+            url={heroBanner.imageUrl}
+            label={t('web.home.heroBody')}
+            fallbackText={t('common.appName')}
+            style={styles.heroPhoto}
+          />
+        ) : (
+          <Image
+            source={produceHero}
+            accessibilityRole="image"
+            accessibilityLabel={t('web.home.heroBody')}
+            resizeMode="cover"
+            style={styles.heroPhoto}
+          />
+        )}
       </View>
 
       {existingAccountNotice ? (
@@ -284,6 +317,19 @@ export default function CustomerHomeScreen() {
 
       {data !== null ? (
         <>
+          <SectionTitle
+            title={t('web.home.shopByCategory')}
+            action={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('web.home.seeAll')}
+                onPress={() => router.push('/(customer)/categories' as Href)}
+                style={styles.seeAll}
+              >
+                <Text style={styles.seeAllText}>{t('web.home.seeAll')}</Text>
+              </Pressable>
+            }
+          />
           {data.categories.length === 0 ? (
             <EmptyState title={t('web.home.categoriesEmpty')} />
           ) : (
@@ -298,7 +344,7 @@ export default function CustomerHomeScreen() {
                   <Pressable
                     key={category.id}
                     accessibilityRole="button"
-                    accessibilityLabel={t('mobile.categoryStores', { name })}
+                    accessibilityLabel={t('mobile.categoryProducts', { name })}
                     onPress={() =>
                       router.push(`/(customer)/catalog?category=${category.id}` as Href)
                     }
@@ -323,6 +369,9 @@ export default function CustomerHomeScreen() {
               <View style={styles.flashHeader}>
                 <Text style={styles.flashTitle} accessibilityRole="header">
                   {t('web.home.flashDealsTitle')}
+                  {countdown !== null
+                    ? ` · ${t('mobile.flashEndsIn', { time: localizeDigits(countdown, locale === 'ne') })}`
+                    : ''}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -355,7 +404,7 @@ export default function CustomerHomeScreen() {
           ) : null}
 
           <SectionTitle
-            title={t('web.home.storesNearYou')}
+            title={t(location !== null ? 'web.home.storesNearYou' : 'web.home.storesKathmandu')}
             action={
               <Pressable
                 accessibilityRole="button"
@@ -411,7 +460,20 @@ export default function CustomerHomeScreen() {
             })
           )}
 
-          <SectionTitle title={t('web.home.justForYou')} />
+          <TrustStrip />
+          <SectionTitle
+            title={t('web.home.justForYou')}
+            action={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('web.home.seeAll')}
+                onPress={() => router.push('/(customer)/catalog' as Href)}
+                style={styles.seeAll}
+              >
+                <Text style={styles.seeAllText}>{t('web.home.seeAll')}</Text>
+              </Pressable>
+            }
+          />
           {data.justForYou.length === 0 ? (
             <EmptyState
               title={t('web.catalog.emptyTitle')}
@@ -431,8 +493,6 @@ export default function CustomerHomeScreen() {
               ))}
             </View>
           )}
-
-          <TrustStrip />
         </>
       ) : null}
     </ScrollView>
@@ -480,6 +540,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   headerBadgeText: { fontSize: 12, fontWeight: '800', color: theme.orangeText },
+  headerBadgeCart: { backgroundColor: theme.lime },
+  headerBadgeCartText: { color: theme.deep },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

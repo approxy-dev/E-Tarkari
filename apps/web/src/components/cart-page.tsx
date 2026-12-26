@@ -16,6 +16,7 @@ import { EmptyState, SectionError, primaryButtonClass } from './discovery-states
 import { PinIcon, ShieldIcon } from './icons';
 import { useLocation } from './location-provider';
 import { useI18n } from './i18n-provider';
+import { PaymentAvailabilityChips } from './payment-availability';
 
 /**
  * Free-delivery progress (w5): the threshold lives on the store
@@ -246,24 +247,7 @@ export function CartPage() {
                       {' — '}
                       {t('web.checkout.codHint')}
                     </p>
-                    <ul
-                      aria-label={t('web.footer.paymentLabel')}
-                      className="mt-3 flex flex-wrap gap-2"
-                    >
-                      {(['order.esewa', 'order.khalti'] as const).map((key) => (
-                        <li
-                          key={key}
-                          className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted opacity-60"
-                        >
-                          {t(key)}
-                          {' · '}
-                          {t('web.checkout.comingSoon')}
-                        </li>
-                      ))}
-                      <li className="rounded-full border border-line bg-[#f3f1ea] px-3.5 py-1.5 text-[13px] font-semibold text-ink">
-                        {t('order.cod')}
-                      </li>
-                    </ul>
+                    <PaymentAvailabilityChips />
                     <Link
                       href={
                         isGuest

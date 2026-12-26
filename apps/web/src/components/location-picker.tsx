@@ -26,6 +26,7 @@ export function LocationPicker({ variant }: { variant: 'full' | 'compact' }) {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [label, setLabel] = useState('');
@@ -77,10 +78,21 @@ export function LocationPicker({ variant }: { variant: 'full' | 'compact' }) {
             : t('web.location.noPin')}
       </p>
       {variant === 'full' ? (
-        <p className="mt-1 text-sm text-ink-muted">{t('web.location.pickerHint')}</p>
+        <p className="mt-1 hidden text-sm text-ink-muted md:block">
+          {t('web.location.pickerHint')}
+        </p>
       ) : null}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-brand-800 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 md:hidden"
+      >
+        {t('web.location.chooseLocation')}
+        {expanded ? ' ▴' : ' ▾'}
+      </button>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className={`mt-4 flex-wrap items-center gap-2 ${expanded ? 'flex' : 'hidden md:flex'}`}>
         <button
           type="button"
           onClick={() => void useMyLocation()}
@@ -116,7 +128,7 @@ export function LocationPicker({ variant }: { variant: 'full' | 'compact' }) {
         </p>
       ) : null}
 
-      <div className="mt-4">
+      <div className={`mt-4 ${expanded ? '' : 'hidden md:block'}`}>
         <p className="text-sm font-medium text-ink">{t('web.location.popularAreas')}</p>
         <ul className="mt-2 flex flex-wrap gap-2">
           {AREA_PRESETS.map((preset) => {

@@ -54,7 +54,7 @@ export function CartNav() {
         {badgeCount > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -right-2.5 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#f59e0b] px-1 text-[11px] font-bold text-white"
+            className="absolute -right-2.5 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-lime px-1 text-[11px] font-bold text-brand-deep"
           >
             {localizedCount(badgeCount, locale)}
           </span>

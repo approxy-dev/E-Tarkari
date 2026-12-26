@@ -105,7 +105,7 @@ describe('brand assets', () => {
       expect(cornerAlpha(file), file).toBe(255);
     }
     const header = readFileSync(path.resolve(__dirname, 'header.tsx'), 'utf8');
-    expect(header).toContain('rounded-lg bg-white'); // white rounded rectangle on dark header
+    expect(header).toContain('rounded-[8px] bg-white'); // white rounded rectangle on dark header
   });
 
   it('manifest icons resolve to shipped files with brand colours', () => {

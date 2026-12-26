@@ -1,3 +1,4 @@
+import { localizeDigits } from '@etarkari/shared/i18n';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -21,6 +22,7 @@ import {
   EMPTY_CATALOG_FILTERS,
   filterCatalog,
   KATHMANDU_PIN,
+  liveFlashDeals,
   sortCatalog,
   type CatalogEntry,
   type CatalogFilters,
@@ -93,7 +95,9 @@ export default function CatalogScreen() {
               .getSearchSuggestions({ query: { q: (params.q ?? '').trim() } })
               .catch(() => null),
       ]);
-      const flashVariantIds = new Set((feed?.flashDeals ?? []).map((deal) => deal.variantId));
+      const flashVariantIds = new Set(
+        liveFlashDeals(feed?.flashDeals ?? [], Date.now()).map((deal) => deal.variantId),
+      );
       const catalogs = await Promise.all(
         storesPage.items.map(async (store) => {
           try {
@@ -221,6 +225,23 @@ export default function CatalogScreen() {
             contentContainerStyle={styles.chipRow}
           >
             <Chip
+              label={t('web.catalog.filterAll')}
+              selected={
+                !filters.flashOnly &&
+                !filters.onOfferOnly &&
+                !filters.organicOnly &&
+                !filters.inStockOnly
+              }
+              onPress={() =>
+                toggle({
+                  flashOnly: false,
+                  onOfferOnly: false,
+                  organicOnly: false,
+                  inStockOnly: false,
+                })
+              }
+            />
+            <Chip
               label={t('web.catalog.filterFlash')}
               selected={filters.flashOnly}
               onPress={() => toggle({ flashOnly: !filters.flashOnly })}
@@ -266,7 +287,9 @@ export default function CatalogScreen() {
           <Text style={styles.count}>
             {visible.length === 1
               ? t('web.catalog.resultsCountOne')
-              : t('web.catalog.resultsCount', { count: visible.length })}
+              : t('web.catalog.resultsCount', {
+                  count: localizeDigits(String(visible.length), locale === 'ne'),
+                })}
           </Text>
           {visible.length === 0 ? (
             <EmptyState

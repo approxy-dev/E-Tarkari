@@ -52,15 +52,15 @@ export default async function StoresPage({
   ]);
 
   return (
-    <div className="mx-auto max-w-[1240px] px-3 py-6 sm:px-4 sm:py-8">
+    <div className="mx-auto max-w-[1240px] px-3 py-4 sm:px-4 sm:py-8">
       <h1 className="text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">
-        {t('web.stores.nearYouTitle')}{' '}
+        {t('web.home.storesKathmandu')}{' '}
         <span className="ml-2 align-middle text-base font-medium text-ink-muted">
           {t('web.stores.valleySubtitle')}
         </span>
       </h1>
       <p className="mt-1.5 text-ink-muted">{t('web.stores.subtitle')}</p>
-      <div className="mt-6">
+      <div className="mt-4 sm:mt-6">
         <LocationPicker variant="full" />
       </div>
       <div className="mt-5">

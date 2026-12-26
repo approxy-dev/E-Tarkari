@@ -105,7 +105,7 @@ export function StoreList({
   };
 
   const chipClass = (selected: boolean) =>
-    `inline-flex min-h-11 items-center rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+    `inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
       selected
         ? 'border-brand-600 bg-brand-600 text-white'
         : 'border-line bg-surface text-ink hover:bg-brand-50'
@@ -134,7 +134,7 @@ export function StoreList({
         <div
           role="group"
           aria-label={t('web.stores.categoryFilterLabel')}
-          className="mt-4 flex flex-wrap gap-2"
+          className="mt-4 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible"
         >
           <button
             type="button"
@@ -158,11 +158,7 @@ export function StoreList({
         </div>
       ) : null}
 
-      <div
-        role="group"
-        aria-label={t('web.stores.nearYouTitle')}
-        className="mt-3 flex flex-wrap gap-2"
-      >
+      <div role="group" aria-label={t('web.stores.title')} className="mt-3 flex gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible">
         {(
           [
             ['all', t('web.stores.filterAll')],

@@ -6,6 +6,7 @@ import {
   EMPTY_CATALOG_FILTERS,
   filterCatalog,
   freeDeliveryProgress,
+  liveFlashDeals,
   mapDeepLink,
   packageSteps,
   paginateCatalog,
@@ -72,6 +73,17 @@ describe('earliestDealEnd', () => {
     ] as FlashDeal[];
     expect(earliestDealEnd(deals, Date.parse('2026-12-15T10:00:00Z'))).toBe('2026-12-15T12:00:00Z');
     expect(earliestDealEnd([], 0)).toBeNull();
+  });
+});
+
+describe('liveFlashDeals', () => {
+  it('drops expired and invalid deals, keeps live ones', () => {
+    const deals = [
+      { endsAt: '2026-12-15T12:00:00Z' },
+      { endsAt: '2026-12-15T08:00:00Z' },
+      { endsAt: 'not-a-date' },
+    ] as FlashDeal[];
+    expect(liveFlashDeals(deals, Date.parse('2026-12-15T10:00:00Z'))).toHaveLength(1);
   });
 });
 

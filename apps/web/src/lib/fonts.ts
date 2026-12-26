@@ -1,34 +1,25 @@
-import { Hind, Inter } from 'next/font/google';
+import { Baloo_2, Mukta } from 'next/font/google';
 
 /**
- * Sheet type match (Boss design sheets 2026-12-23, exact pass
- * 2026-12-24): the sheets are set in a clean, tight grotesque —
- * bold 700 headings with slight negative tracking, regular/medium
- * body, tabular money — not a rounded display face. Inter is that
- * face for Latin (headings, body, prices, tables); Hind carries
- * Devanagari in the same voice (Inter has no Devanagari), so
- * Nepali never falls back to a system face. Both OFL, self-hosted
- * by next/font at build time (no Google request at runtime),
- * `display: swap`, latin + devanagari subsets only.
- *
- * CSS variables feed `--font-sans` / `--font-display` in
- * globals.css: Inter first, Hind immediately after, so Latin
- * glyphs render Inter and Devanagari glyphs render Hind within
- * the same line (e.g. "Spinach (Palungo) · पालुङ्गो साग").
+ * Shared brand pairing (packages/ui tokens, same as Expo mobile):
+ * Mukta body/UI + Baloo 2 display/headings. Both carry Latin +
+ * Devanagari, so EN and NE render in the same faces on web and
+ * mobile instead of web-only Inter/Hind. OFL, self-hosted by
+ * next/font at build time, `display: swap`.
  */
-export const fontSans = Inter({
-  subsets: ['latin'],
+export const fontSans = Mukta({
+  subsets: ['latin', 'devanagari'],
   weight: ['400', '500', '600', '700', '800'],
   display: 'swap',
-  variable: '--font-inter',
+  variable: '--font-mukta',
 });
 
-export const fontDevanagari = Hind({
+export const fontDisplay = Baloo_2({
   subsets: ['latin', 'devanagari'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['600', '700', '800'],
   display: 'swap',
-  variable: '--font-hind',
+  variable: '--font-baloo',
 });
 
 /** Both variable classes for the root `<html>` element. */
-export const fontVariables = `${fontSans.variable} ${fontDevanagari.variable}`;
+export const fontVariables = `${fontSans.variable} ${fontDisplay.variable}`;

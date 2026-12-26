@@ -237,7 +237,7 @@ describe('storeCardMeta', () => {
 
   it('without a pin: no verdict, fee invites setting a location', () => {
     const meta = storeCardMeta(
-      store({ serviceable: null, reason: null, fee: null, distanceM: null }),
+      store({ serviceable: null, reason: null, fee: null, distanceM: 850 }),
       'ne',
       ne,
       false,

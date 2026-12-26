@@ -157,12 +157,14 @@ export function BottomNav() {
                   active ? 'font-bold text-brand-800' : 'font-medium text-ink-muted'
                 }`}
               >
-                <span className={`relative flex items-center justify-center rounded-full px-3 py-0.5 ${active ? 'bg-brand-50' : ''}`}>
+                <span
+                  className={`relative flex items-center justify-center rounded-full px-4 py-0.5 ${active ? 'bg-brand-50' : ''}`}
+                >
                   <Icon className="h-5.5 w-5.5" />
                   {isCart && badgeCount > 0 ? (
                     <span
                       aria-hidden="true"
-                      className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-100 px-1 text-xs font-bold text-accent-800 ring-1 ring-accent-200"
+                      className="absolute -right-2.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-lime px-1 text-xs font-bold text-brand-deep"
                     >
                       {localizedCount(badgeCount, locale)}
                     </span>

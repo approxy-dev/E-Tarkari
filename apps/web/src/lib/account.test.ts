@@ -5,6 +5,7 @@ import {
   canAddAddress,
   favoriteAvailability,
   formatLedgerAmount,
+  groupNotifications,
   isTopupStubError,
   judgeProfileForm,
   judgeTopupAmount,
@@ -314,5 +315,17 @@ describe('notifications', () => {
     expect(shouldPollNotifications('authenticated', 'visible')).toBe(true);
     expect(shouldPollNotifications('authenticated', 'hidden')).toBe(false);
     expect(shouldPollNotifications('anonymous', 'visible')).toBe(false);
+  });
+
+  it('groups by Nepal calendar day, preserving API order (mobile parity)', () => {
+    const now = Date.parse('2026-12-14T13:15:00.000Z'); // 19:00 Kathmandu
+    const items = [
+      notification({ id: 'a', createdAt: '2026-12-14T12:00:00.000Z' }),
+      notification({ id: 'b', createdAt: '2026-12-13T10:00:00.000Z' }),
+      notification({ id: 'c', createdAt: 'not-a-date' }),
+    ];
+    const groups = groupNotifications(items, now);
+    expect(groups.map((group) => group.key)).toEqual(['today', 'yesterday', 'earlier']);
+    expect(groupNotifications([], now)).toEqual([]);
   });
 });

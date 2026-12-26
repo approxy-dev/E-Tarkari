@@ -768,6 +768,8 @@ export interface CheckoutDraft {
   addressId: string;
   offerCode: string | null;
   paymentMethod: PaymentMethod;
+  /** Scheduled delivery ISO instant, or null for ASAP (web parity). */
+  scheduledFor: string | null;
   deliveryInstructions: string;
   idempotencyKey: string;
   /** Order fingerprint the key was minted for (checkout.ts). */
@@ -803,6 +805,11 @@ export function parseCheckoutDraft(raw: string | null | undefined): CheckoutDraf
       parsed.addressId === '' ||
       !(parsed.offerCode === null || typeof parsed.offerCode === 'string') ||
       !(payment === 'cod' || payment === 'wallet' || payment === 'esewa' || payment === 'khalti') ||
+      !(
+        parsed.scheduledFor === undefined ||
+        parsed.scheduledFor === null ||
+        (typeof parsed.scheduledFor === 'string' && !Number.isNaN(Date.parse(parsed.scheduledFor)))
+      ) ||
       typeof parsed.deliveryInstructions !== 'string' ||
       typeof parsed.idempotencyKey !== 'string' ||
       !isValidIdempotencyKey(parsed.idempotencyKey) ||
@@ -822,6 +829,7 @@ export function parseCheckoutDraft(raw: string | null | undefined): CheckoutDraf
       addressId: parsed.addressId,
       offerCode: parsed.offerCode as string | null,
       paymentMethod: payment,
+      scheduledFor: (parsed.scheduledFor as string | null | undefined) ?? null,
       deliveryInstructions: parsed.deliveryInstructions,
       idempotencyKey: parsed.idempotencyKey,
       fingerprint: parsed.fingerprint,

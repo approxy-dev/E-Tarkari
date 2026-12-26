@@ -155,8 +155,8 @@ export function ProductPurchase({
         <span
           className={
             layout === 'full'
-              ? 'text-[32px] font-bold tracking-tight tabular-nums text-ink'
-              : 'text-lg font-bold tabular-nums text-ink'
+              ? 'text-[32px] font-bold tracking-tight tabular-nums text-accent-700'
+              : 'text-lg font-bold tabular-nums text-accent-700'
           }
         >
           {formatCardMoney(variant.price, locale)}
@@ -211,7 +211,7 @@ export function ProductPurchase({
                 return (
                   <label
                     key={candidate.id}
-                    className={`inline-flex min-h-11 cursor-pointer items-center rounded-xl border px-4 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+                    className={`inline-flex min-h-11 cursor-pointer items-center rounded-full border px-4 py-2 text-sm focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                       selected
                         ? 'border-brand-600 bg-brand-50 font-semibold text-brand-900 ring-1 ring-brand-600'
                         : 'border-line bg-surface text-ink hover:bg-brand-50'
@@ -276,7 +276,7 @@ export function ProductPurchase({
       {state.orderable ? (
         <>
           {layout === 'full' ? (
-            <div className="flex items-stretch gap-3">
+            <div className="sticky bottom-[76px] z-30 flex items-stretch gap-3 rounded-xl bg-surface/95 p-2 shadow-card backdrop-blur md:static md:p-0 md:shadow-none">
               <QuantityStepper
                 productName={productName}
                 variant={variant}
@@ -287,7 +287,7 @@ export function ProductPurchase({
                 type="button"
                 onClick={() => void addToCart()}
                 disabled={adding || gate === 'wait'}
-                className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-deep px-6 text-base font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-[52px] min-w-0 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand-600 px-3 text-sm font-semibold sm:px-6 sm:text-base text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CartIcon className="h-5 w-5 shrink-0" />
                 {adding

@@ -23,8 +23,8 @@ export function Header({ locale }: { locale: Locale }) {
   const t = translatorFor(locale);
   return (
     <header className="sticky top-0 z-40 shadow-[0_1px_0_rgb(7_63_31/0.08),0_4px_16px_rgb(7_63_31/0.10)]">
-      <div className="bg-brand-deep text-white">
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5 lg:flex-nowrap lg:gap-x-6">
+      <div className="bg-brand-600 text-white">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 sm:px-5 sm:py-3 lg:flex-nowrap lg:gap-x-6">
           <Link
             href={localePath(locale, '/')}
             aria-label={t('web.brand.logoAlt')}
@@ -36,7 +36,7 @@ export function Header({ locale }: { locale: Locale }) {
               width={183}
               height={233}
               priority
-              className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-1"
+              className="h-[42px] w-[42px] shrink-0 rounded-[8px] bg-white object-contain p-[3px]"
             />
             <span className="leading-tight">
               <span className="block text-xl font-bold leading-none tracking-tight">
@@ -69,9 +69,14 @@ export function Header({ locale }: { locale: Locale }) {
         </div>
       </div>
 
-      <SubStrip />
-
-      <CategoryNav variant="strip" />
+      {/* Compact mobile header (parity with Expo): location/nav strips
+          return from md up; bottom tabs carry mobile navigation. */}
+      <div className="hidden md:block">
+        <SubStrip />
+      </div>
+      <div className="hidden md:block">
+        <CategoryNav variant="strip" />
+      </div>
     </header>
   );
 }

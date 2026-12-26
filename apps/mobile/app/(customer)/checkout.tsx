@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { CustomerHeader } from '../../src/components/customer-header';
 import { Text } from '../../src/components/text';
-import { translateError } from '@etarkari/shared/i18n';
+import { localizeDigits, translateError } from '@etarkari/shared/i18n';
 import {
   AddressForm,
   AddressOption,
@@ -29,7 +29,10 @@ import {
   emptyAddressForm,
   freeDeliveryShortfall,
   judgeAddressForm,
+  judgeSchedule,
+  schedulePresets,
   linesFingerprint,
+  localScheduleValue,
   mintIdempotencyKey,
   minOrderShortfall,
   moneyShortfall,
@@ -136,6 +139,8 @@ export default function CheckoutScreen() {
   const [offerInput, setOfferInput] = useState('');
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [instructions, setInstructions] = useState('');
+  const [scheduleMode, setScheduleMode] = useState<'asap' | 'later'>('asap');
+  const [scheduleValue, setScheduleValue] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [paymentTouched, setPaymentTouched] = useState(false);
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: 'idle' });
@@ -202,6 +207,9 @@ export default function CheckoutScreen() {
     // Bootstrap per sign-in; the loaders are stable callbacks.
   }, [sessionStatus]);
 
+  const schedule = judgeSchedule(scheduleMode, scheduleValue, new Date());
+  const scheduledFor = schedule.ok ? schedule.scheduledFor : null;
+
   const quoteInputs: QuoteInputs | null = useMemo(() => {
     if (cart === null || cart.cart === null) return null;
     return {
@@ -210,8 +218,9 @@ export default function CheckoutScreen() {
       linesFingerprint: linesFingerprint(cart),
       addressId,
       offerCode: appliedCode,
+      scheduledFor,
     };
-  }, [cart, addressId, appliedCode]);
+  }, [cart, addressId, appliedCode, scheduledFor]);
 
   const quoteKey = quoteInputs === null ? null : quoteInputsKey(quoteInputs);
 
@@ -233,6 +242,7 @@ export default function CheckoutScreen() {
             cartId: inputs.cartId,
             addressId: inputs.addressId,
             ...(inputs.offerCode ? { offerCode: inputs.offerCode } : {}),
+            ...(inputs.scheduledFor ? { scheduledFor: inputs.scheduledFor } : {}),
           },
         })
         .then((quote) => {
@@ -269,6 +279,7 @@ export default function CheckoutScreen() {
           priceChangePending: pricePending,
           paymentMethod,
           walletBalance,
+          scheduleValid: schedule.ok,
         })
       : [];
   const freshQuote = quoteInputs !== null && quoteIsFresh(quoteState, quoteInputs) ? quote : null;
@@ -286,6 +297,13 @@ export default function CheckoutScreen() {
     setAppliedCode(checkoutDraft.offerCode);
     setOfferInput(checkoutDraft.offerCode ?? '');
     setInstructions(checkoutDraft.deliveryInstructions);
+    if (checkoutDraft.scheduledFor !== null) {
+      setScheduleMode('later');
+      setScheduleValue(localScheduleValue(new Date(checkoutDraft.scheduledFor)));
+    } else {
+      setScheduleMode('asap');
+      setScheduleValue('');
+    }
     setPaymentMethod(checkoutDraft.paymentMethod);
     setPaymentTouched(true);
     attemptRef.current = {
@@ -309,6 +327,7 @@ export default function CheckoutScreen() {
           addressId,
           offerCode: appliedCode,
           paymentMethod,
+          scheduledFor,
           deliveryInstructions: instructions,
         })
       : null;
@@ -387,6 +406,7 @@ export default function CheckoutScreen() {
       addressId,
       offerCode: appliedCode,
       paymentMethod,
+      scheduledFor,
       deliveryInstructions: instructions.trim(),
       idempotencyKey: attempt.key,
       fingerprint: attempt.fingerprint,
@@ -429,6 +449,7 @@ export default function CheckoutScreen() {
         addressId,
         offerCode: appliedCode,
         paymentMethod,
+        scheduledFor,
         deliveryInstructions: instructions,
       });
       const attempt = attemptFor(attemptRef.current, fingerprint, () =>
@@ -451,6 +472,7 @@ export default function CheckoutScreen() {
       addressId,
       offerCode: appliedCode,
       paymentMethod,
+      scheduledFor,
       deliveryInstructions: instructions,
     });
     const mint = () => mintIdempotencyKey(randomUuid);
@@ -466,6 +488,7 @@ export default function CheckoutScreen() {
           addressId,
           paymentMethod,
           ...(appliedCode ? { offerCode: appliedCode } : {}),
+          ...(scheduledFor ? { scheduledFor } : {}),
           ...(instructions.trim() !== '' ? { deliveryInstructions: instructions.trim() } : {}),
         },
       });
@@ -813,6 +836,65 @@ export default function CheckoutScreen() {
               )}
             </>
           )}
+        </Card>
+
+        <Card>
+          <CardTitle title={t('web.checkout.scheduleTitle')} />
+          <OptionRow
+            label={t('web.checkout.scheduleAsap')}
+            selected={scheduleMode === 'asap'}
+            onPress={() => setScheduleMode('asap')}
+          />
+          <OptionRow
+            label={t('web.checkout.scheduleLater')}
+            detail={t('web.checkout.scheduleHint')}
+            selected={scheduleMode === 'later'}
+            onPress={() => {
+              setScheduleMode('later');
+              if (scheduleValue === '') {
+                setScheduleValue(schedulePresets(new Date())[0]?.value ?? '');
+              }
+            }}
+          />
+          {scheduleMode === 'later' ? (
+            <>
+              {schedulePresets(new Date()).map((preset) => (
+                <OptionRow
+                  key={preset.key}
+                  label={t(
+                    preset.key === 'inOneHour'
+                      ? 'web.checkout.scheduleInOneHour'
+                      : preset.key === 'inThreeHours'
+                        ? 'web.checkout.scheduleInThreeHours'
+                        : preset.key === 'tomorrowMorning'
+                          ? 'web.checkout.scheduleTomorrowMorning'
+                          : 'web.checkout.scheduleTomorrowEvening',
+                  )}
+                  detail={localizeDigits(preset.value.replace('T', ' '), locale === 'ne')}
+                  selected={scheduleValue === preset.value}
+                  onPress={() => setScheduleValue(preset.value)}
+                />
+              ))}
+              <TextField
+                label={t('web.checkout.scheduleCustom')}
+                value={scheduleValue}
+                onChangeText={setScheduleValue}
+                placeholder={t('web.checkout.scheduleCustomPlaceholder')}
+                autoCapitalize="none"
+              />
+              {!schedule.ok ? (
+                <Text style={styles.warning} accessibilityRole="alert">
+                  {t(
+                    schedule.reason === 'too-soon'
+                      ? 'web.checkout.scheduleTooSoon'
+                      : schedule.reason === 'too-far'
+                        ? 'web.checkout.scheduleTooFar'
+                        : 'web.checkout.scheduleInvalid',
+                  )}
+                </Text>
+              ) : null}
+            </>
+          ) : null}
         </Card>
 
         <Card>

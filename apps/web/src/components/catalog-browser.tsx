@@ -85,18 +85,20 @@ export function CatalogBrowser({
   const chips: Array<{ label: string; active: boolean; onClick: () => void }> = [
     {
       label: t('web.catalog.filterAll'),
-      active: !filters.flashOnly && !filters.onOfferOnly && !filters.organicOnly,
-      onClick: () => update({ flashOnly: false, onOfferOnly: false, organicOnly: false }),
-    },
-    {
-      label: t('web.catalog.filterUnder100'),
-      active: filters.maxPricePaisa === 10000n,
-      onClick: () => update({ maxPricePaisa: filters.maxPricePaisa === 10000n ? null : 10000n }),
+      active:
+        !filters.flashOnly && !filters.onOfferOnly && !filters.organicOnly && !filters.inStockOnly,
+      onClick: () =>
+        update({ flashOnly: false, onOfferOnly: false, organicOnly: false, inStockOnly: false }),
     },
     {
       label: t('web.catalog.filterFlash'),
       active: filters.flashOnly,
       onClick: () => update({ flashOnly: !filters.flashOnly }),
+    },
+    {
+      label: t('web.catalog.filterOnOffer'),
+      active: filters.onOfferOnly,
+      onClick: () => update({ onOfferOnly: !filters.onOfferOnly }),
     },
     {
       label: t('web.catalog.filterOrganic'),
@@ -107,6 +109,11 @@ export function CatalogBrowser({
       label: t('web.catalog.onlyInStock'),
       active: filters.inStockOnly,
       onClick: () => update({ inStockOnly: !filters.inStockOnly }),
+    },
+    {
+      label: t('web.catalog.filterUnder100'),
+      active: filters.maxPricePaisa === 10000n,
+      onClick: () => update({ maxPricePaisa: filters.maxPricePaisa === 10000n ? null : 10000n }),
     },
   ];
 
@@ -291,6 +298,42 @@ export function CatalogBrowser({
             ))}
           </div>
         </div>
+
+        {categories.length > 0 ? (
+          <div
+            role="group"
+            aria-label={t('web.catalog.categoryFilterLabel')}
+            className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            <button
+              type="button"
+              aria-pressed={filters.categoryId === null}
+              onClick={() => update({ categoryId: null })}
+              className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                filters.categoryId === null
+                  ? 'bg-brand-600 text-white'
+                  : 'border border-line bg-surface text-ink hover:bg-brand-50'
+              }`}
+            >
+              {t('web.catalog.allCategories')}
+            </button>
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={filters.categoryId === category.id}
+                onClick={() => update({ categoryId: category.id })}
+                className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 ${
+                  filters.categoryId === category.id
+                    ? 'bg-brand-600 text-white'
+                    : 'border border-line bg-surface text-ink hover:bg-brand-50'
+                }`}
+              >
+                {locale === 'ne' ? category.nameNe : category.nameEn}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button

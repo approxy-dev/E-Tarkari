@@ -404,6 +404,7 @@ const draft: CheckoutDraft = {
   addressId: 'a1',
   offerCode: null,
   paymentMethod: 'cod',
+  scheduledFor: null,
   deliveryInstructions: 'ring twice',
   idempotencyKey: 'mobile-12345678-1234-4234-8234-123456789abc',
   fingerprint: 'fp-1',

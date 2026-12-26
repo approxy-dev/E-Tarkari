@@ -160,7 +160,10 @@ export default async function ProductPage({
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-4 sm:px-5 sm:py-6">
-      <nav aria-label={t('web.a11y.primaryNavigation')} className="mb-3 text-sm text-ink-muted">
+      <nav
+        aria-label={t('web.a11y.primaryNavigation')}
+        className="mb-2 hidden text-sm text-ink-muted sm:mb-3 sm:block"
+      >
         <Link
           href={localePath(locale, '/')}
           className="inline-flex min-h-11 items-center py-2 hover:text-brand-800 hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -196,9 +199,16 @@ export default async function ProductPage({
             >
               {inStock ? t('web.catalog.inStock') : t('web.catalog.outOfStock')}
             </span>
-            <span className="inline-flex rounded-full bg-[#fbe3c8] px-3 py-1 text-xs font-bold uppercase tracking-wide text-accent-800">
-              {product.isOrganic ? t('web.catalog.organic') : t('web.product.harvestedBadge')}
-            </span>
+            {product.isPerishable ? (
+              <span className="inline-flex rounded-full bg-[#fbe3c8] px-3 py-1 text-xs font-bold uppercase tracking-wide text-accent-800">
+                {t('web.product.harvestedBadge')}
+              </span>
+            ) : null}
+            {product.isOrganic ? (
+              <span className="inline-flex rounded-full bg-brand-lime px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand-deep">
+                {t('web.catalog.organic')}
+              </span>
+            ) : null}
           </p>
           <h1 className="mt-3 text-[28px] font-bold leading-tight tracking-tight text-ink sm:text-[34px]">
             {name}
@@ -237,7 +247,7 @@ export default async function ProductPage({
             )}
           </p>
 
-          <div className="mt-6">
+          <div className="mt-4 sm:mt-6">
             <ProductDetailActions product={product} />
           </div>
 
@@ -386,7 +396,7 @@ export default async function ProductPage({
                               {itemName}
                             </span>
                             {item.minVariantPrice !== null ? (
-                              <span className="mt-0.5 block text-sm font-bold tabular-nums text-ink">
+                              <span className="mt-0.5 block text-sm font-bold tabular-nums text-accent-700">
                                 {formatCardMoney(item.minVariantPrice, locale)}
                               </span>
                             ) : null}

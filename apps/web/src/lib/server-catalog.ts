@@ -9,7 +9,7 @@ import {
 } from './catalog';
 import { buildStoresQuery } from './discovery';
 import type { Locale } from './i18n';
-import { KATHMANDU_PIN, type CatalogEntry, type FeedCategory } from './redesign';
+import { KATHMANDU_PIN, liveFlashDeals, type CatalogEntry, type FeedCategory } from './redesign';
 import { attempt, serverClient, type ServerResult } from './server-discovery';
 
 /**
@@ -150,7 +150,9 @@ export function fetchCrossStoreCatalog(
         : client.operations.getSearchSuggestions({ query: { q: query.trim() } }).catch(() => null),
     ]);
 
-    const flashVariantIds = new Set((feed?.flashDeals ?? []).map((deal) => deal.variantId));
+    const flashVariantIds = new Set(
+      liveFlashDeals(feed?.flashDeals ?? [], Date.now()).map((deal) => deal.variantId),
+    );
     const catalogs = await Promise.all(
       storesPage.items.map(async (store) => {
         try {

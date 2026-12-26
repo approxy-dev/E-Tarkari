@@ -306,6 +306,8 @@ export function storeCardMeta(
       store.ratingCount > 0
         ? `${localizeDigits(Number(store.ratingAvg).toFixed(1), locale === 'ne')} (${localizeDigits(String(store.ratingCount), locale === 'ne')})`
         : null,
-    distanceLabel: store.distanceM === null ? null : formatDistance(store.distanceM, locale, t),
+    // Distance is only honest against the visitor's own pin.
+    distanceLabel:
+      !hasPin || store.distanceM === null ? null : formatDistance(store.distanceM, locale, t),
   };
 }

@@ -22,7 +22,7 @@ export function SubStrip() {
 
   if (home) {
     return (
-      <div className="bg-[#0a4a24] text-white">
+      <div className="bg-brand-600 text-white">
         <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-4 text-sm sm:px-5">
           <LocationIndicator dark />
           <p className="hidden min-w-0 truncate text-white/90 lg:block">

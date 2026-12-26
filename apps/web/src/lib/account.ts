@@ -336,3 +336,44 @@ export function shouldPollNotifications(status: string, visibility: string): boo
 export function formatAccountDate(iso: string, locale: Locale): string {
   return formatOrderDate(iso, locale);
 }
+
+export type NotificationGroupKey = 'today' | 'yesterday' | 'earlier';
+
+export interface NotificationGroup {
+  key: NotificationGroupKey;
+  items: NotificationItem[];
+}
+
+const NEPAL_OFFSET_MS = (5 * 60 + 45) * 60_000;
+
+function nepalDayIndex(epochMs: number): number {
+  return Math.floor((epochMs + NEPAL_OFFSET_MS) / 86_400_000);
+}
+
+/**
+ * Groups the inbox under Today / Yesterday / Earlier by Nepal
+ * calendar day (mobile parity), preserving newest-first order.
+ * A malformed timestamp lands in Earlier.
+ */
+export function groupNotifications(
+  items: readonly NotificationItem[],
+  nowMs: number,
+): NotificationGroup[] {
+  const today = nepalDayIndex(nowMs);
+  const groups: NotificationGroup[] = [];
+  const byKey = new Map<NotificationGroupKey, NotificationGroup>();
+  for (const item of items) {
+    const at = Date.parse(item.createdAt);
+    const day = Number.isNaN(at) ? null : nepalDayIndex(at);
+    const key: NotificationGroupKey =
+      day === today ? 'today' : day === today - 1 ? 'yesterday' : 'earlier';
+    let group = byKey.get(key);
+    if (group === undefined) {
+      group = { key, items: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}

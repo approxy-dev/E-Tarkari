@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   formatAccountDate,
+  groupNotifications,
   mergeNotificationsPage,
   notificationHref,
   notificationText,
@@ -241,16 +242,29 @@ export function AccountNotifications() {
           />
         ) : items !== null ? (
           <>
-            <ul className="space-y-4">
-              {items.map((item) => (
-                <NotificationRow
-                  key={item.id}
-                  item={item}
-                  marking={markingId === item.id}
-                  onMarkRead={(target) => void markRead(target)}
-                />
-              ))}
-            </ul>
+            {groupNotifications(items, Date.now()).map((group) => (
+              <section key={group.key} className="mt-6 first:mt-0">
+                <h2 className="text-sm font-bold uppercase tracking-wide text-ink-muted">
+                  {t(
+                    group.key === 'today'
+                      ? 'mobile.notificationsToday'
+                      : group.key === 'yesterday'
+                        ? 'mobile.notificationsYesterday'
+                        : 'mobile.notificationsEarlier',
+                  )}
+                </h2>
+                <ul className="mt-3 space-y-4">
+                  {group.items.map((item) => (
+                    <NotificationRow
+                      key={item.id}
+                      item={item}
+                      marking={markingId === item.id}
+                      onMarkRead={(target) => void markRead(target)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
             {loadMoreError !== null ? (
               <p role="alert" className="mt-4 text-sm text-danger-700">
                 {loadMoreError.message}

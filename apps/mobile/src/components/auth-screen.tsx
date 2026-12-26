@@ -219,20 +219,25 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
                 {!isLogin ? (
                   <>
                     <Text style={styles.label}>{t('auth.phone')}</Text>
-                    <TextInput
-                      accessibilityLabel={t('auth.phone')}
-                      autoComplete="tel"
-                      inputMode="tel"
-                      keyboardType="phone-pad"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      onChangeText={setPhone}
-                      placeholder={t('auth.phonePlaceholder')}
-                      placeholderTextColor={theme.muted}
-                      style={styles.input}
-                      textContentType="telephoneNumber"
-                      value={phone}
-                    />
+                    <View style={styles.phoneRow}>
+                      <Text style={styles.phonePrefix} accessibilityElementsHidden>
+                        {'+977'}
+                      </Text>
+                      <TextInput
+                        accessibilityLabel={t('auth.phone')}
+                        autoComplete="tel"
+                        inputMode="tel"
+                        keyboardType="phone-pad"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        onChangeText={setPhone}
+                        placeholder={t('auth.phonePlaceholder')}
+                        placeholderTextColor={theme.muted}
+                        style={[styles.input, styles.phoneInput]}
+                        textContentType="telephoneNumber"
+                        value={phone}
+                      />
+                    </View>
                     {phone.length > 0 && normalizedPhone === null ? (
                       <Text style={styles.hint}>{t('validation.invalidPhone')}</Text>
                     ) : null}
@@ -350,6 +355,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   codeInput: { fontSize: 24, letterSpacing: 6, textAlign: 'center' },
+  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  phonePrefix: { fontSize: 17, fontWeight: '700', color: theme.ink },
+  phoneInput: { flex: 1 },
   switchLink: {
     minHeight: TOUCH_TARGET,
     alignItems: 'center',

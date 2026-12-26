@@ -14,6 +14,8 @@ import {
   freeDeliveryShortfall,
   isValidIdempotencyKey,
   judgeAddressForm,
+  judgeSchedule,
+  schedulePresets,
   linesFingerprint,
   mergeCartResponse,
   minOrderShortfall,
@@ -330,6 +332,7 @@ describe('quote freshness and display', () => {
     linesFingerprint: linesFingerprint(cart({})),
     addressId: 'address-1',
     offerCode: null,
+    scheduledFor: null,
   };
 
   it('fingerprints lines by variant, quantity and current price', () => {
@@ -393,6 +396,36 @@ describe('quote freshness and display', () => {
   });
 });
 
+describe('schedule (web parity)', () => {
+  const now = new Date('2026-12-26T10:00:00');
+  it('ASAP is null; later must be 30 minutes to 7 days ahead', () => {
+    expect(judgeSchedule('asap', '', now)).toEqual({ ok: true, scheduledFor: null });
+    expect(judgeSchedule('later', '', now)).toEqual({ ok: false, reason: 'invalid' });
+    expect(judgeSchedule('later', '2026-12-26 10:15', now)).toEqual({
+      ok: false,
+      reason: 'too-soon',
+    });
+    expect(judgeSchedule('later', '2027-01-05 10:00', now)).toEqual({
+      ok: false,
+      reason: 'too-far',
+    });
+    const ok = judgeSchedule('later', '2026-12-26 12:00', now);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.scheduledFor).toBe(new Date('2026-12-26T12:00').toISOString());
+  });
+  it('presets all land inside the window', () => {
+    for (const preset of schedulePresets(now)) {
+      expect(judgeSchedule('later', preset.value, now).ok).toBe(true);
+    }
+    expect(schedulePresets(now).map((preset) => preset.key)).toEqual([
+      'inOneHour',
+      'inThreeHours',
+      'tomorrowMorning',
+      'tomorrowEvening',
+    ]);
+  });
+});
+
 describe('place blockers', () => {
   const inputs: QuoteInputs = {
     storeId: 'store-1',
@@ -400,6 +433,7 @@ describe('place blockers', () => {
     linesFingerprint: 'variant-1:1.000@120.00',
     addressId: 'address-1',
     offerCode: null,
+    scheduledFor: null,
   };
   const ready: QuoteState = { status: 'ready', key: quoteInputsKey(inputs), quote: quote({}) };
   const base = {
@@ -410,6 +444,7 @@ describe('place blockers', () => {
     priceChangePending: false,
     paymentMethod: 'cod' as const,
     walletBalance: '0.00',
+    scheduleValid: true,
   };
 
   it('allows placing when fresh, placeable and funded', () => {
@@ -484,6 +519,7 @@ describe('idempotency-key lifecycle', () => {
     addressId: 'address-1',
     offerCode: null,
     paymentMethod: 'cod',
+    scheduledFor: null,
     deliveryInstructions: '  ring twice  ',
   });
 
@@ -495,6 +531,7 @@ describe('idempotency-key lifecycle', () => {
       addressId: 'address-1',
       offerCode: null,
       paymentMethod: 'cod',
+      scheduledFor: null,
       deliveryInstructions: 'ring twice',
     });
     expect(same).toBe(fingerprint);
@@ -505,6 +542,7 @@ describe('idempotency-key lifecycle', () => {
       addressId: 'address-1',
       offerCode: null,
       paymentMethod: 'wallet',
+      scheduledFor: null,
       deliveryInstructions: 'ring twice',
     });
     expect(different).not.toBe(fingerprint);

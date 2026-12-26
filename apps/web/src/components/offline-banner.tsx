@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { useI18n } from './i18n-provider';
 
 /**
- * Offline banner (same feel as Expo app): when the browser goes
- * offline, saved pages/cart keep working and this strip says so.
- * Hides itself when the connection returns.
+ * Offline banner: honest copy only — web has no saved-page cache,
+ * so it says the page may not update until reconnect (unlike the
+ * Expo app, which really serves saved data).
  */
 export function OfflineBanner() {
   const { t } = useI18n();
@@ -25,8 +25,11 @@ export function OfflineBanner() {
 
   if (!offline) return null;
   return (
-    <div role="status" className="bg-accent-100 px-4 py-2 text-center text-sm font-semibold text-accent-800">
-      {t('mobile.savedDataOffline')}
+    <div
+      role="status"
+      className="bg-accent-100 px-4 py-2 text-center text-sm font-semibold text-accent-800"
+    >
+      {t('web.offlineBanner')}
     </div>
   );
 }

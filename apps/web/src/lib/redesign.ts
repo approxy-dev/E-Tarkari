@@ -51,6 +51,14 @@ export function earliestDealEnd(deals: readonly FlashDeal[], nowMs: number): str
   return best;
 }
 
+/** Live deals only (window still open); expired deals never render. Mirrors mobile. */
+export function liveFlashDeals(deals: readonly FlashDeal[], nowMs: number): FlashDeal[] {
+  return deals.filter((deal) => {
+    const end = Date.parse(deal.endsAt);
+    return !Number.isNaN(end) && end > nowMs;
+  });
+}
+
 // ---- cross-store catalog ---------------------------------------------------
 
 export interface CatalogEntry {

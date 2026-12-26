@@ -17,7 +17,7 @@ describe('tap targets (2026-12-15 audit)', () => {
   });
 
   it('store category chips and the auth page-switch link are at least 44px', () => {
-    expect(read('store-list.tsx')).toContain('inline-flex min-h-11 items-center rounded-full');
+    expect(read('store-list.tsx')).toContain('inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full');
     // Login/register are separate pages now (no mode toggle); the link
     // between them below the send button keeps the 44px tap target.
     expect(read('auth-form.tsx')).toContain('inline-flex min-h-11 items-center px-2 py-2');
@@ -45,7 +45,7 @@ describe('compact small-screen header (2026-12-15 audit)', () => {
     const header = read('header.tsx');
     // Redesign Phase C shell: wrapping green bar, search drops to a
     // full-width row on small screens, mark stays in its white tile.
-    expect(header).toContain('flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3');
+    expect(header).toContain('flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2');
     expect(header).toContain('order-4 w-full min-w-0 lg:order-none');
     expect(header).toContain('logo-pin.svg');
     const switcher = read('language-switcher.tsx');

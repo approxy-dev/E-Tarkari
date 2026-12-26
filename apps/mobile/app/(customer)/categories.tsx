@@ -78,7 +78,7 @@ export default function CategoriesScreen() {
           <Pressable
             key={chip.id}
             accessibilityRole="button"
-            accessibilityLabel={t('mobile.categoryStores', { name })}
+            accessibilityLabel={t('mobile.categoryProducts', { name })}
             onPress={() => router.push(`/(customer)/catalog?category=${chip.id}` as Href)}
             style={({ pressed }) => [
               styles.row,

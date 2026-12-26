@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { localePath, translatorFor, type Locale } from '../lib/i18n';
 import { LEGAL_ROUTES } from '../lib/legal';
 import { FooterSupportPhone } from './footer-support';
+import { PaymentAvailabilityLine } from './payment-availability';
 
 const linkClass =
   'inline-flex min-h-11 items-center text-white/85 hover:text-white hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime';
@@ -11,7 +12,7 @@ const linkClass =
  * Site footer (design sheets, exact pass): one slim deep-green bar —
  * "E-Tarkari — From Farm to Your Door" left, shop/help/legal links
  * right — over a quiet second line with coverage, payment honesty
- * (COD live; eSewa/Khalti marked coming soon, never implied live),
+ * (payment line follows public config — enabled methods named plainly),
  * support phone when published, and rights. Bottom padding clears
  * the mobile tab bar.
  */
@@ -65,13 +66,7 @@ export function Footer({ locale }: { locale: Locale }) {
             {t('web.footer.aboutBody')} {t('web.footer.tagline')}
           </p>
           <p className="flex flex-wrap items-center gap-x-4">
-            <span>
-              {t('order.cod')}
-              {' · '}
-              <span className="opacity-70">
-                {t('order.esewa')} / {t('order.khalti')} — {t('web.checkout.comingSoon')}
-              </span>
-            </span>
+            <PaymentAvailabilityLine locale={locale} />
             <FooterSupportPhone locale={locale} />
             <span>{t('web.footer.locationLine')}</span>
             <span>{t('web.footer.rights', { year, appName: t('common.appName') })}</span>

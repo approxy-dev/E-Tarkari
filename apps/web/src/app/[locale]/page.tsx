@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { localizeDigits } from '@etarkari/shared/i18n';
 import { apiBaseUrl } from '../../lib/api';
-import { formatDistanceValue, resolveImageUrl } from '../../lib/discovery';
+import { resolveImageUrl } from '../../lib/discovery';
 import { localePath, parseLocale, translatorFor } from '../../lib/i18n';
-import { earliestDealEnd } from '../../lib/redesign';
+import { earliestDealEnd, liveFlashDeals } from '../../lib/redesign';
 import { pageMetadata } from '../../lib/seo';
 import { fetchHomeFeed } from '../../lib/server-discovery';
 import { SectionError } from '../../components/discovery-states';
@@ -55,7 +55,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     );
   }
 
-  const { banners, flashDeals, categories, justForYou, nearbyStores } = feed.data;
+  const { banners, categories, justForYou, nearbyStores } = feed.data;
+  // Expired flash deals never render (mobile parity).
+  const flashDeals = liveFlashDeals(feed.data.flashDeals, Date.now());
   const heroBanner = banners.find((banner) => banner.placement === 'home_top') ?? banners[0];
   const heroImage =
     heroBanner !== undefined ? resolveImageUrl(heroBanner.imageUrl, apiBaseUrl()) : null;
@@ -73,7 +75,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     <section aria-labelledby="home-stores" className="min-w-0">
       <div className="flex items-end justify-between gap-3">
         <h2 id="home-stores" className={sectionTitleClass}>
-          {t('web.home.storesNearYou')}
+          {t('web.home.storesKathmandu')}
         </h2>
         <Link href={localePath(locale, '/stores')} className={seeAllClass}>
           {t('web.home.allStores')}
@@ -111,9 +113,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   <span className="block truncate font-semibold text-ink">{name}</span>
                   <span className="block truncate text-sm text-ink-muted">
                     {address}
-                    {store.distanceM !== null
-                      ? ` · ${formatDistanceValue(store.distanceM, locale, t)}`
-                      : ''}
                     {store.ratingCount > 0 ? (
                       <span aria-hidden="true">
                         {' · '}
@@ -139,9 +138,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       <h1 className="sr-only">{t('web.meta.title')}</h1>
 
       {/* Hero split + flash-deal card rail */}
-      <section className="grid gap-4 pt-6 lg:grid-cols-[2.2fr_1fr]">
-        <div className="relative grid overflow-hidden rounded-2xl bg-brand-deep text-white sm:grid-cols-[1.05fr_1fr]">
-          <div className="relative z-10 flex min-h-56 flex-col justify-center p-6 sm:min-h-[300px] sm:p-9">
+      <section className="grid gap-4 pt-4 sm:pt-6 lg:grid-cols-[2.2fr_1fr]">
+        <div className="relative grid overflow-hidden rounded-2xl bg-brand-600 text-white sm:grid-cols-[1.05fr_1fr]">
+          <div className="relative z-10 flex min-h-44 flex-col justify-center p-5 sm:min-h-[300px] sm:p-9">
             <p className="max-w-md text-[30px] font-bold leading-[1.15] tracking-tight sm:text-[38px]">
               {heroBanner !== undefined
                 ? locale === 'ne'
@@ -169,9 +168,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               sizes="(max-width: 1024px) 50vw, 480px"
               className="object-cover"
             />
-            <span className="absolute inset-0 bg-gradient-to-r from-brand-deep via-brand-deep/20 to-transparent" />
+            <span className="absolute inset-0 bg-gradient-to-r from-brand-600 via-brand-600/20 to-transparent" />
           </div>
-          <div className="relative h-40 sm:hidden" aria-hidden="true">
+          <div className="relative h-28 sm:hidden" aria-hidden="true">
             <Image
               src={heroImage ?? '/brand/hero-produce.svg'}
               alt=""
@@ -223,17 +222,17 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               className="pointer-events-none absolute -right-10 bottom-0 h-[78%] w-auto object-contain mix-blend-multiply"
             />
             <p className="relative text-xs font-semibold uppercase tracking-[0.14em] text-ink/70">
-              {t('web.home.storesNearYou')}
+              {t('web.home.storesKathmandu')}
             </p>
             <p className="relative mt-2 max-w-[62%] text-[28px] font-bold leading-[1.15] tracking-tight text-ink">
-              {t('web.home.freeDeliveryTile')}
+              {t('web.home.browseStores')}
             </p>
             <p className="relative mt-2 max-w-[62%] text-sm leading-relaxed text-ink/75">
-              {t('web.home.freeDeliveryTileBody')}
+              {t('web.home.trustStores')}
             </p>
             <Link
               href={localePath(locale, '/stores')}
-              className="relative mt-auto inline-flex h-11 w-fit items-center rounded-lg bg-brand-deep px-5 font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+              className="relative mt-auto inline-flex h-11 w-fit items-center rounded-lg bg-brand-600 px-5 font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
             >
               {t('web.home.shopNow')}
               {' →'}

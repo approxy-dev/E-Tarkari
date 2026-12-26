@@ -1,3 +1,4 @@
+import { localizeDigits } from '@etarkari/shared/i18n';
 import { useRouter, type Href } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,7 +25,7 @@ export function CustomerHeader({
   bleed?: number;
   showBack?: boolean;
 }) {
-  const { t } = useApp();
+  const { t, locale } = useApp();
   const { cartTotal, unreadCount } = useCustomer();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -66,7 +67,7 @@ export function CustomerHeader({
           {unreadCount !== null && unreadCount > 0 ? (
             <View style={[styles.badge, styles.badgeOrange]}>
               <Text style={[styles.badgeText, styles.badgeTextOrange]}>
-                {unreadCount > 99 ? '99+' : unreadCount}
+                {localizeDigits(unreadCount > 99 ? '99+' : String(unreadCount), locale === 'ne')}
               </Text>
             </View>
           ) : null}
@@ -80,7 +81,9 @@ export function CustomerHeader({
           <CartIcon color={theme.onPrimary} size={25} />
           {cartTotal > 0 ? (
             <View style={[styles.badge, styles.badgeLime]}>
-              <Text style={[styles.badgeText, styles.badgeTextDeep]}>{cartTotal}</Text>
+              <Text style={[styles.badgeText, styles.badgeTextDeep]}>
+                {localizeDigits(String(cartTotal), locale === 'ne')}
+              </Text>
             </View>
           ) : null}
         </Pressable>

@@ -225,6 +225,7 @@ export interface QuoteInputs {
   linesFingerprint: string;
   addressId: string | null;
   offerCode: string | null;
+  scheduledFor: string | null;
 }
 
 export function linesFingerprint(cart: CartListItem): string {
@@ -241,6 +242,7 @@ export function quoteInputsKey(inputs: QuoteInputs): string {
     inputs.linesFingerprint,
     inputs.addressId,
     inputs.offerCode,
+    inputs.scheduledFor,
   ]);
 }
 
@@ -373,7 +375,8 @@ export type PlaceBlocker =
   | 'cod-unavailable'
   | 'online-unavailable'
   | 'wallet-insufficient'
-  | 'wallet-unknown';
+  | 'wallet-unknown'
+  | 'schedule-invalid';
 
 export interface PlaceGateInput {
   config: AppConfig | null;
@@ -384,6 +387,7 @@ export interface PlaceGateInput {
   paymentMethod: PaymentMethod;
   /** Wallet balance money string, or null when not loaded/failed. */
   walletBalance: string | null;
+  scheduleValid: boolean;
 }
 
 /**
@@ -404,6 +408,7 @@ export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {
   if (input.config === null) blockers.push('config-unknown');
   else if (input.config.maintenance) blockers.push('maintenance');
   if (input.addressId === null) blockers.push('no-address');
+  if (!input.scheduleValid) blockers.push('schedule-invalid');
   if (input.priceChangePending) blockers.push('price-changed');
 
   const fresh = quoteIsFresh(input.quoteState, input.quoteInputs);
@@ -460,9 +465,7 @@ export function defaultPaymentMethod(config: AppConfig | null): PaymentMethod {
  *
  * The fingerprint mirrors the API's semantic replay fields:
  * store, cart, lines (variant→quantity), address, offer code,
- * payment method, trimmed instructions. (Scheduled delivery is
- * not offered on mobile yet — no date-time picker package — so
- * there is no schedule field to bind; see phase10-notes §4.)
+ * payment method, schedule, trimmed instructions (web parity).
  */
 export interface CheckoutAttempt {
   key: string;
@@ -476,6 +479,7 @@ export interface OrderFingerprintInput {
   addressId: string;
   offerCode: string | null;
   paymentMethod: PaymentMethod;
+  scheduledFor: string | null;
   deliveryInstructions: string;
 }
 
@@ -487,6 +491,7 @@ export function orderFingerprint(input: OrderFingerprintInput): string {
     input.addressId,
     input.offerCode,
     input.paymentMethod,
+    input.scheduledFor,
     input.deliveryInstructions.trim(),
   ]);
 }
@@ -585,6 +590,66 @@ export function parseAttempt(raw: string | null | undefined): CheckoutAttempt | 
   } catch {
     return null;
   }
+}
+
+// ---- schedule (web parity) ---------------------------------------------------------------
+
+export const SCHEDULE_MIN_AHEAD_MS = 30 * 60_000;
+export const SCHEDULE_MAX_AHEAD_MS = 7 * 24 * 60 * 60_000;
+
+export type ScheduleJudgement =
+  | { ok: true; scheduledFor: string | null }
+  | { ok: false; reason: 'invalid' | 'too-soon' | 'too-far' };
+
+/**
+ * Judges the schedule choice exactly like web `judgeSchedule`:
+ * ASAP is null; a later time must sit 30 minutes to 7 days ahead
+ * (the API window), judged before quoting/placing. The value is a
+ * local `YYYY-MM-DD HH:mm` (or ISO) string from a preset or the
+ * custom field; Devanagari digits are accepted.
+ */
+export function judgeSchedule(
+  mode: 'asap' | 'later',
+  localValue: string,
+  now: Date,
+): ScheduleJudgement {
+  if (mode === 'asap') return { ok: true, scheduledFor: null };
+  const raw = toAsciiDigits(localValue).trim().replace(' ', 'T');
+  if (raw === '') return { ok: false, reason: 'invalid' };
+  const at = new Date(raw);
+  if (Number.isNaN(at.getTime())) return { ok: false, reason: 'invalid' };
+  const ahead = at.getTime() - now.getTime();
+  if (ahead < SCHEDULE_MIN_AHEAD_MS) return { ok: false, reason: 'too-soon' };
+  if (ahead > SCHEDULE_MAX_AHEAD_MS) return { ok: false, reason: 'too-far' };
+  return { ok: true, scheduledFor: at.toISOString() };
+}
+
+export interface SchedulePreset {
+  key: 'inOneHour' | 'inThreeHours' | 'tomorrowMorning' | 'tomorrowEvening';
+  /** Local `YYYY-MM-DDTHH:mm` value for judgeSchedule. */
+  value: string;
+}
+
+/** Local `YYYY-MM-DDTHH:mm` for the schedule field/presets. */
+export function localScheduleValue(at: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/** Quick later choices; every preset is inside the API window. */
+export function schedulePresets(now: Date): SchedulePreset[] {
+  const tomorrow = (hour: number) => {
+    const at = new Date(now);
+    at.setDate(at.getDate() + 1);
+    at.setHours(hour, 0, 0, 0);
+    return at;
+  };
+  return [
+    { key: 'inOneHour', value: localScheduleValue(new Date(now.getTime() + 60 * 60_000)) },
+    { key: 'inThreeHours', value: localScheduleValue(new Date(now.getTime() + 3 * 60 * 60_000)) },
+    { key: 'tomorrowMorning', value: localScheduleValue(tomorrow(9)) },
+    { key: 'tomorrowEvening', value: localScheduleValue(tomorrow(17)) },
+  ];
 }
 
 // ---- address form ------------------------------------------------------------------------

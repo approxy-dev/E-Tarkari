@@ -754,3 +754,45 @@ export function filterCachedCatalog(
       .includes(needle);
   });
 }
+
+// ---- store header presentation (web parity) -----------------------------------
+
+const DAY_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/** `07:00–21:00` (digits localised), or the closed-day label. */
+export function formatDayHours(
+  intervals: Array<{ openTime: string; closeTime: string }>,
+  locale: Locale,
+  t: Translator,
+): string {
+  if (intervals.length === 0) return t('web.store.closedDay');
+  return intervals
+    .map(
+      (interval) =>
+        `${localizeDigits(interval.openTime, locale === 'ne')}–${localizeDigits(interval.closeTime, locale === 'ne')}`,
+    )
+    .join(', ');
+}
+
+export function dayName(dayOfWeek: number, t: Translator): string {
+  return t(`web.store.days.${DAY_KEYS[dayOfWeek] ?? 'sunday'}`);
+}
+
+/** Today's intervals in the store's own timezone (web parity). */
+export function todayIntervals(
+  store: PublicStoreDetail,
+  now: Date,
+): Array<{ openTime: string; closeTime: string }> {
+  let weekday: number;
+  try {
+    const name = new Intl.DateTimeFormat('en-US', {
+      timeZone: store.timezone,
+      weekday: 'short',
+    }).format(now);
+    weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(name);
+    if (weekday < 0) weekday = now.getDay();
+  } catch {
+    weekday = now.getDay();
+  }
+  return store.hours.days.find((day) => day.dayOfWeek === weekday)?.intervals ?? [];
+}

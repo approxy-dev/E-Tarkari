@@ -125,7 +125,7 @@ export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?
           {otherName !== name ? ` · ${otherName}` : ''}
         </p>
         <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
-          <span className="text-[15px] font-bold tabular-nums text-ink">
+          <span className="text-[15px] font-bold tabular-nums text-accent-700">
             {formatCardMoney(price, locale)}
           </span>
           {deal !== undefined ? (
@@ -148,7 +148,7 @@ export function FeedProductCard({ product, deal }: { product: FeedProduct; deal?
             disabled={adding}
             aria-label={`${t('web.home.addToCart')}: ${name}`}
             title={t('web.home.addToCart')}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-600 text-xl font-medium leading-none text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-brand-600 text-xl font-medium leading-none text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:opacity-60"
           >
             <span aria-hidden="true">{adding ? '…' : '+'}</span>
           </button>

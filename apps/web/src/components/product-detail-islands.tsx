@@ -28,7 +28,7 @@ export function ProductGallery({ product }: { product: PublicProductDetail }) {
 
   return (
     <div>
-      <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-brand-50">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-xl bg-brand-50 sm:aspect-[4/3]">
         {current !== undefined ? (
           <Image
             src={current}

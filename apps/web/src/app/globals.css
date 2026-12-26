@@ -83,17 +83,16 @@
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 
   /*
-   * Sheet pairing (lib/fonts.ts): Inter (Latin) + Hind (Devanagari),
-   * the clean tight grotesque the design sheets are set in.
-   * Fallbacks stay Devanagari-capable for glyphs neither face
-   * carries (★, ✓, ♥ render from the system font).
+   * Shared pairing (lib/fonts.ts, packages/ui tokens): Mukta body
+   * + Baloo 2 display — identical to the Expo app. Fallbacks stay
+   * Devanagari-capable for glyphs neither face carries.
    */
   --font-sans:
-    var(--font-inter), var(--font-hind), 'Inter', 'Hind', 'Noto Sans Devanagari', ui-sans-serif,
-    system-ui, -apple-system, 'Segoe UI', sans-serif;
+    var(--font-mukta), 'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', sans-serif;
   --font-display:
-    var(--font-inter), var(--font-hind), 'Inter', 'Hind', 'Noto Sans Devanagari', ui-sans-serif,
-    system-ui, -apple-system, 'Segoe UI', sans-serif;
+    var(--font-baloo), 'Baloo 2', 'Mukta', 'Noto Sans Devanagari', ui-sans-serif, system-ui,
+    -apple-system, 'Segoe UI', sans-serif;
 }
 
 :root {

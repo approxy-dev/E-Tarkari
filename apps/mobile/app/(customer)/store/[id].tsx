@@ -1,6 +1,15 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { localizeDigits } from '@etarkari/shared/i18n';
+import {
+  FlatList,
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import {
@@ -22,6 +31,10 @@ import { useCustomer } from '../../../src/lib/customer-provider';
 import {
   buildCatalogQuery,
   catalogSignature,
+  dayName,
+  formatDayHours,
+  formatDistanceValue,
+  todayIntervals,
   filterCachedCatalog,
   flattenCategories,
   formatCardMoney,
@@ -147,12 +160,17 @@ export default function StoreScreen() {
           <Text style={styles.line}>
             {store.state.data.ratingCount > 0
               ? t('web.stores.rating', {
-                  rating: Number(store.state.data.ratingAvg).toFixed(1),
-                  count: store.state.data.ratingCount,
+                  rating: localizeDigits(
+                    Number(store.state.data.ratingAvg).toFixed(1),
+                    locale === 'ne',
+                  ),
+                  count: localizeDigits(String(store.state.data.ratingCount), locale === 'ne'),
                 })
               : t('web.stores.noRatings')}
             {' · '}
-            {t('web.store.prepTime', { minutes: store.state.data.avgPrepMinutes })}
+            {t('web.store.prepTime', {
+              minutes: localizeDigits(String(store.state.data.avgPrepMinutes), locale === 'ne'),
+            })}
           </Text>
           <Text style={styles.line}>
             {t('web.stores.minOrder', {
@@ -165,6 +183,78 @@ export default function StoreScreen() {
               : ''}
           </Text>
           <Text style={styles.line}>{store.state.data.addressText}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('web.store.callStore', {
+              phone: localizeDigits(store.state.data.phone, locale === 'ne'),
+            })}
+            onPress={() =>
+              void Linking.openURL(
+                `tel:${store.state.status === 'ready' ? store.state.data.phone : ''}`,
+              ).catch(() => undefined)
+            }
+            style={styles.callRow}
+          >
+            <Text style={styles.callText}>
+              {t('web.store.callStore', {
+                phone: localizeDigits(store.state.data.phone, locale === 'ne'),
+              })}
+            </Text>
+          </Pressable>
+          <Text style={styles.blockTitle}>{t('web.store.hoursTitle')}</Text>
+          {store.state.data.hours.configured ? (
+            <>
+              <Text style={styles.line}>
+                {todayIntervals(store.state.data, new Date()).length > 0
+                  ? t('web.store.todayHours', {
+                      hours: formatDayHours(
+                        todayIntervals(store.state.data, new Date()),
+                        locale,
+                        t,
+                      ),
+                    })
+                  : t('web.store.closedToday')}
+              </Text>
+              {store.state.data.hours.days.map((day) => (
+                <Text key={day.dayOfWeek} style={styles.line}>
+                  {dayName(day.dayOfWeek, t)}
+                  {': '}
+                  {formatDayHours(day.intervals, locale, t)}
+                </Text>
+              ))}
+            </>
+          ) : (
+            <Text style={styles.line}>{t('web.store.hoursNotConfigured')}</Text>
+          )}
+          <Text style={styles.blockTitle}>{t('web.store.deliveryTitle')}</Text>
+          <Text style={styles.line}>
+            {t('web.store.maxDistance', {
+              distance: formatDistanceValue(store.state.data.maxDeliveryDistanceM, locale, t),
+            })}
+          </Text>
+          {store.state.data.deliveryTiers.map((tier) => (
+            <Text key={tier.upToDistanceM} style={styles.line}>
+              {t('web.store.tierUpTo', {
+                distance: formatDistanceValue(tier.upToDistanceM, locale, t),
+                fee:
+                  Number(tier.fee) === 0
+                    ? t('web.stores.freeDelivery')
+                    : formatCardMoney(tier.fee, locale),
+              })}
+            </Text>
+          ))}
+          {store.state.data.deliveryZones.map((zone) => (
+            <Text key={zone.id} style={styles.line}>
+              {t('web.store.zoneLine', {
+                name: zone.name,
+                fee:
+                  Number(zone.fee) === 0
+                    ? t('web.stores.freeDelivery')
+                    : formatCardMoney(zone.fee, locale),
+                minOrder: formatCardMoney(zone.minOrderAmount, locale),
+              })}
+            </Text>
+          ))}
           {!store.state.data.openNow ? (
             <Text style={styles.closedNote}>{t('web.store.closedNotice')}</Text>
           ) : null}
@@ -173,7 +263,9 @@ export default function StoreScreen() {
               <Text style={styles.cartNote}>
                 {(cartCounts[storeId] ?? 0) === 1
                   ? t('mobile.cartAtStoreOne')
-                  : t('mobile.cartAtStore', { count: cartCounts[storeId] ?? 0 })}
+                  : t('mobile.cartAtStore', {
+                      count: localizeDigits(String(cartCounts[storeId] ?? 0), locale === 'ne'),
+                    })}
               </Text>
               <SecondaryButton
                 label={t('web.cart.viewCart')}
@@ -217,7 +309,9 @@ export default function StoreScreen() {
         <Text style={styles.count}>
           {catalog.state.items.length === 1
             ? t('web.catalog.resultsCountOne')
-            : t('web.catalog.resultsCount', { count: catalog.state.items.length })}
+            : t('web.catalog.resultsCount', {
+                count: localizeDigits(String(catalog.state.items.length), locale === 'ne'),
+              })}
         </Text>
       ) : null}
       <Notice notice={notice} />
@@ -254,6 +348,8 @@ export default function StoreScreen() {
   return (
     <FlatList
       style={styles.screen}
+      numColumns={2}
+      columnWrapperStyle={styles.gridRow}
       contentContainerStyle={styles.body}
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
@@ -268,11 +364,13 @@ export default function StoreScreen() {
         />
       }
       renderItem={({ item: product }) => (
-        <ProductCard
-          product={product}
-          onPress={() => router.push(`/(customer)/product/${product.id}` as Href)}
-          onNotice={(message, isError) => setNotice({ message, isError })}
-        />
+        <View style={styles.gridItem}>
+          <ProductCard
+            product={product}
+            onPress={() => router.push(`/(customer)/product/${product.id}` as Href)}
+            onNotice={(message, isError) => setNotice({ message, isError })}
+          />
+        </View>
       )}
       ListEmptyComponent={
         <EmptyState
@@ -324,4 +422,9 @@ const styles = StyleSheet.create({
   cartNote: { fontSize: 15, lineHeight: 22, fontWeight: '600', color: theme.primary },
   chipRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
   count: { fontSize: 15, color: theme.muted },
+  blockTitle: { fontSize: 16, fontWeight: '700', color: theme.ink, marginTop: 6 },
+  callRow: { minHeight: 44, justifyContent: 'center' },
+  callText: { fontSize: 15, fontWeight: '600', color: theme.primary },
+  gridRow: { gap: 10 },
+  gridItem: { flex: 1 },
 });
