@@ -14,7 +14,7 @@ import {
 } from '../lib/checkout';
 import { formatCardMoney, formatQuantityLabel, localizedName } from '../lib/discovery';
 import { CITY_PRESETS } from '../lib/location';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { Badge, Chip, RemoteImage } from './discovery-ui';
 import { CheckIcon } from './icons';
 import { PrimaryButton, SecondaryButton } from './ui';
@@ -548,11 +548,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 16,
+    padding: 18,
     gap: 12,
+    ...cardShadow,
   },
-  cardTitle: { fontSize: 20, fontWeight: '800', color: theme.ink },
+  cardTitle: { fontSize: 18, fontWeight: '800', color: theme.ink },
   field: { gap: 6 },
   fieldLabel: {
     fontSize: 12,
@@ -564,10 +565,10 @@ const styles = StyleSheet.create({
   fieldError: { fontSize: 14, lineHeight: 20, color: theme.danger },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: 56,
-    borderRadius: 12,
+    minHeight: 54,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#C9D2C9',
+    borderColor: '#D8D2C4',
     backgroundColor: theme.card,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -592,7 +593,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  optionSelected: { borderColor: theme.primary, backgroundColor: theme.cream },
+  optionSelected: { borderColor: theme.primary, backgroundColor: '#EEF6F0' },
   optionDisabled: { opacity: 0.55 },
   optionPressed: { backgroundColor: theme.cream },
   optionBody: { flex: 1, gap: 2 },
@@ -638,6 +639,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 14,
     gap: 10,
+    ...cardShadow,
   },
   lineMain: { flexDirection: 'row', gap: 12 },
   lineImage: { width: 72, height: 72, borderRadius: 12 },

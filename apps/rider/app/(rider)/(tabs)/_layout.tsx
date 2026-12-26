@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../../src/lib/app-provider';
 import { AccountIcon, ChartIcon, HomeIcon, PackageIcon } from '../../../src/components/icons';
 import { tabLabelFontSize } from '../../../src/lib/responsive';
@@ -9,8 +10,8 @@ import { theme } from '../../../src/lib/theme';
  * E-Rider tabs (design sheets): Home, Packages, Earnings, Account.
  * Each screen renders its own full-bleed Forest Night header, so the
  * stack header stays hidden. Tab bar is the sheet treatment: white,
- * hairline top border, Forest Night active icon/label with the
- * Signal Marigold indicator bar above the active tab. Icons are
+ * hairline top border, orange active icon/label (Boss rule) with
+ * the Signal Marigold indicator bar above the active tab. Icons are
  * View-drawn (components/icons) — no icon font, so they never render
  * as tofu on device.
  */
@@ -35,6 +36,7 @@ function TabIcon({ focused, children }: { focused: boolean; children: React.Reac
 export default function RiderTabsLayout() {
   const { t } = useApp();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -43,16 +45,16 @@ export default function RiderTabsLayout() {
           backgroundColor: theme.card,
           borderTopColor: theme.border,
           borderTopWidth: 1,
-          height: 88,
-          paddingTop: 12,
-          paddingBottom: 20,
+          height: 72 + insets.bottom,
+          paddingTop: 14,
+          paddingBottom: Math.max(20, insets.bottom),
         },
-        tabBarActiveTintColor: theme.deep,
+        tabBarActiveTintColor: theme.orangeText,
         tabBarInactiveTintColor: theme.muted,
         tabBarLabelStyle: {
           fontFamily: theme.fontSans,
           fontSize: tabLabelFontSize(width, 4),
-          fontWeight: '600',
+          fontWeight: '700',
         },
       }}
     >

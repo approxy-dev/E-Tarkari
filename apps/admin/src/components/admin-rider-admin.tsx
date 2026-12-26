@@ -1300,8 +1300,8 @@ export function AdminRiderAdmin() {
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-4">
-        {/* Boss's E-Rider mark on its Forest Night tile (identity guide). */}
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#0C3320] p-2">
+        {/* Boss's E-Rider mark floating transparent, no square tile. */}
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center">
           <Image
             src="/brand/rider-mark.svg"
             alt={t('mobile.riderAppName')}

@@ -95,6 +95,14 @@ function loadSecureStoreModule(): SecureStoreModuleLike | null {
  * gets a process-lifetime session, not a crash or a plaintext copy.
  * A stored value that no longer parses (shape changed across app
  * versions) is treated as no session and cleared.
+ *
+ * Persistence is the default and only mode (no remember-me choice):
+ * a saved session must survive the app being closed and reopened,
+ * ending only on manual logout or a definitively refused refresh.
+ * A single transient keystore failure must not silently demote the
+ * session to process memory (lost on close) or leave a deleted
+ * session behind to resurrect after logout, so each secure-store
+ * operation is retried once before degrading.
  */
 export class SecureStoreTokenStore implements TokenStore {
   private readonly fallback = new InMemoryTokenStore();
@@ -109,11 +117,20 @@ export class SecureStoreTokenStore implements TokenStore {
     }
   }
 
+  /** Runs a secure-store operation, retrying one transient failure. */
+  private async withRetry<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } catch {
+      return operation();
+    }
+  }
+
   async load(): Promise<StoredSession | null> {
     if (!(await this.available())) return this.fallback.load();
     let raw: string | null;
     try {
-      raw = await this.secureStore.getItemAsync(SESSION_KEY);
+      raw = await this.withRetry(() => this.secureStore.getItemAsync(SESSION_KEY));
     } catch {
       return this.fallback.load();
     }
@@ -138,7 +155,9 @@ export class SecureStoreTokenStore implements TokenStore {
   async save(session: StoredSession): Promise<void> {
     if (!(await this.available())) return this.fallback.save(session);
     try {
-      await this.secureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
+      await this.withRetry(() =>
+        this.secureStore.setItemAsync(SESSION_KEY, JSON.stringify(session)),
+      );
     } catch {
       await this.fallback.save(session);
     }
@@ -148,7 +167,7 @@ export class SecureStoreTokenStore implements TokenStore {
     await this.fallback.clear();
     if (!(await this.available())) return;
     try {
-      await this.secureStore.deleteItemAsync(SESSION_KEY);
+      await this.withRetry(() => this.secureStore.deleteItemAsync(SESSION_KEY));
     } catch {
       // Already gone or keystore unreachable: the in-memory copy is
       // cleared either way, and logout must not fail on storage.

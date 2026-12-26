@@ -2,8 +2,10 @@ import { ApiClientError } from '@etarkari/shared/api-types';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import { GuestPrompt } from '../../../src/components/guest-prompt';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { Card, CardTitle, MoneyRow } from '../../../src/components/checkout-ui';
 import { PackageTimelineCard } from '../../../src/components/commerce-ui';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
@@ -40,6 +42,7 @@ import {
   type ReturnDetail,
   type Review,
 } from '../../../src/lib/orders';
+import { readCache } from '../../../src/lib/offline';
 import { isOnlineMethod } from '../../../src/lib/online-payment';
 import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 
@@ -65,7 +68,12 @@ export default function OrderDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const orderId = params.id;
 
-  const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [order, setOrder] = useState<OrderDetail | null>(
+    () => readCache.get<OrderDetail>(`order|${orderId}`)?.data ?? null,
+  );
+  const [savedAtMs, setSavedAtMs] = useState<number | undefined>(
+    () => readCache.get(`order|${orderId}`)?.storedAtMs,
+  );
   const [tracking, setTracking] = useState<OrderTracking | null>(null);
   const [trackingError, setTrackingError] = useState(false);
   const [loadError, setLoadError] = useState<RenderedApiError | null>(null);
@@ -115,6 +123,10 @@ export default function OrderDetailScreen() {
       if (!meta.notModified && meta.body !== null) {
         detailLoaded = true;
         setOrder(meta.body);
+        setSavedAtMs(undefined);
+        // Saved for offline surfing; sanitizer strips any
+        // delivery code before it touches disk (offline.ts).
+        readCache.set(`order|${orderId}`, meta.body);
       }
       setLoadError(null);
     } else {
@@ -191,11 +203,30 @@ export default function OrderDetailScreen() {
   useEffect(() => {
     if (sessionStatus !== 'signed-in') return;
     etags.current = { detail: null, tracking: null };
-    setOrder(null);
+    // Saved copy first: offline cold start surfs the order
+    // instead of an error screen; poll revalidates underneath.
+    const cached = readCache.get<OrderDetail>(`order|${orderId}`);
+    setOrder(cached?.data ?? null);
+    setSavedAtMs(cached?.storedAtMs);
     setTracking(null);
     setLoadError(null);
     void pollOnce();
   }, [pollOnce, sessionStatus]);
+
+  // Adopt the saved order if cache hydration lands after mount.
+  useEffect(
+    () =>
+      readCache.subscribe(() => {
+        if (orderRef.current !== null) return;
+        const cached = readCache.get<OrderDetail>(`order|${orderId}`);
+        if (cached !== null) {
+          setOrder(cached.data);
+          setSavedAtMs(cached.storedAtMs);
+          setLoadError(null);
+        }
+      }),
+    [orderId],
+  );
 
   // Ancillary sections once delivered (review/return panels).
   const status = order?.status;
@@ -311,6 +342,8 @@ export default function OrderDetailScreen() {
         />
       }
     >
+      <CustomerHeader bleed={20} showBack />
+      {savedAtMs !== undefined ? <SavedDataNote savedAtMs={savedAtMs} /> : null}
       <View style={styles.headerRow}>
         <Text style={styles.title} accessibilityRole="header">
           {t('web.orders.detailTitle', {

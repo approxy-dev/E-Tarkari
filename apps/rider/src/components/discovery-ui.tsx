@@ -14,7 +14,7 @@ import { useApp } from '../lib/app-provider';
 import { resolveImageUrl } from '../lib/discovery';
 import type { RenderedApiError } from '../lib/errors';
 import { BADGE_MAX_FONT_SCALE, CHIP_MAX_FONT_SCALE } from '../lib/responsive';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
@@ -72,12 +72,17 @@ export function ErrorState({
   onRetry: () => void;
 }) {
   const { t } = useApp();
+  // No saved copy and no connection: the friendly empty offline
+  // state (saved pages would have rendered instead of this).
+  const offlineEmpty = error.kind === 'network';
   return (
     <View style={styles.stateBox}>
       <Text style={styles.stateTitle} accessibilityRole="header">
-        {title}
+        {offlineEmpty ? t('mobile.offlineEmptyTitle') : title}
       </Text>
-      <Text style={styles.stateText}>{error.message}</Text>
+      <Text style={styles.stateText}>
+        {offlineEmpty ? t('mobile.offlineEmptyBody') : error.message}
+      </Text>
       {error.retryable ? <PrimaryButton label={t('common.retry')} onPress={onRetry} /> : null}
     </View>
   );
@@ -209,7 +214,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  sectionTitle: { flex: 1, fontSize: 20, fontWeight: '700', color: theme.ink },
+  sectionTitle: { flex: 1, fontSize: 19, fontWeight: '800', color: theme.ink },
   image: { backgroundColor: theme.border },
   imageFallback: {
     backgroundColor: theme.primary,
@@ -217,26 +222,26 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   imageFallbackText: { color: theme.onPrimary, fontSize: 24, fontWeight: '700' },
-  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  badgeGreen: { backgroundColor: theme.freshText },
+  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeGreen: { backgroundColor: '#E2F3E6' },
   badgeOrange: { backgroundColor: theme.orangeSoft },
-  badgeMuted: { backgroundColor: theme.border },
-  badgeText: { color: theme.onPrimary, fontSize: 13, fontWeight: '700' },
+  badgeMuted: { backgroundColor: '#EFEAE0' },
+  badgeText: { color: theme.freshText, fontSize: 13, fontWeight: '700' },
   badgeTextOrange: { color: theme.orangeText },
   badgeTextMuted: { color: theme.muted },
   chip: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 44,
     flexShrink: 1,
     borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: theme.border,
+    borderColor: '#D8D2C4',
     backgroundColor: theme.card,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  chipSelected: { borderColor: theme.deep, backgroundColor: theme.deep },
+  chipSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
   chipText: { color: theme.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   chipTextSelected: { color: theme.onPrimary },
   searchInput: {
@@ -266,8 +271,9 @@ const styles = StyleSheet.create({
     borderColor: theme.border,
     borderWidth: 1,
     borderRadius: 16,
-    padding: 14,
+    padding: 16,
     gap: 10,
+    ...cardShadow,
   },
   cardPressed: { backgroundColor: theme.cream },
   cardRow: { flexDirection: 'row' },

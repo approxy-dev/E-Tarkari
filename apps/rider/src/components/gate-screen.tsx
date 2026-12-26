@@ -24,7 +24,7 @@ import { BrandHeader, LanguageToggle, PrimaryButton, Screen, SecondaryButton } f
 export function GateScreen() {
   const { gate, t, retryConfig } = useApp();
 
-  if (gate.kind === 'proceed') return null;
+  if (gate.kind === 'proceed' || gate.kind === 'proceed-offline') return null;
 
   return (
     <Screen>
@@ -42,9 +42,9 @@ export function GateScreen() {
         {gate.kind === 'unavailable' ? (
           <>
             <Text style={styles.title} accessibilityRole="header">
-              {t('mobile.configErrorTitle')}
+              {t('mobile.offlineEmptyTitle')}
             </Text>
-            <Text style={styles.message}>{t('mobile.configErrorBody')}</Text>
+            <Text style={styles.message}>{t('mobile.offlineEmptyBody')}</Text>
             <PrimaryButton label={t('common.retry')} onPress={retryConfig} />
           </>
         ) : null}

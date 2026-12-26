@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/text';
 import { GuestPrompt } from '../../src/components/guest-prompt';
+import { SavedDataNote } from '../../src/components/offline-banner';
 import { DangerZone } from '../../src/components/account-ui';
 import { Card, CardTitle, OptionRow, TextField } from '../../src/components/checkout-ui';
 import { Badge, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';
@@ -17,6 +18,7 @@ import {
 import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
+import { readCache } from '../../src/lib/offline';
 import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 /**
@@ -31,13 +33,21 @@ import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
  */
 export default function ProfileScreen() {
   const { t, locale, sessionStatus } = useApp();
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(
+    () => readCache.get<Profile>('account-profile')?.data ?? null,
+  );
+  const [savedAtMs, setSavedAtMs] = useState<number | undefined>(
+    () => readCache.get('account-profile')?.storedAtMs,
+  );
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setProfile(await getApiClient().operations.getProfile());
+      const fresh = await getApiClient().operations.getProfile();
+      setProfile(fresh);
+      setSavedAtMs(undefined);
+      readCache.set('account-profile', fresh);
       setError(null);
     } catch (caught) {
       setError(renderApiError(caught, locale));
@@ -96,6 +106,7 @@ export default function ProfileScreen() {
         {t('web.account.profile.title')}
       </Text>
       <Text style={styles.subtitle}>{t('web.account.profile.description')}</Text>
+      {savedAtMs !== undefined ? <SavedDataNote savedAtMs={savedAtMs} /> : null}
       <ProfileForm key={profile.id} profile={profile} onSaved={(updated) => setProfile(updated)} />
       <DangerZone />
     </ScrollView>
@@ -193,7 +204,6 @@ function ProfileForm({
       </View>
 
       <Text style={styles.fieldLabel}>{t('web.account.profile.language')}</Text>
-      <Text style={styles.hint}>{t('web.account.profile.languageHint')}</Text>
       {(['en', 'ne'] as const).map((option) => (
         <OptionRow
           key={option}

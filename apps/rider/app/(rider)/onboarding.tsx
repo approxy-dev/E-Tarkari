@@ -11,6 +11,7 @@ import { useApp } from '../../src/lib/app-provider';
 import { renderApiError } from '../../src/lib/errors';
 import { useRider } from '../../src/lib/rider-provider';
 import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
+import { RiderScreenHeader } from '../../src/components/ui';
 
 /**
  * Onboarding / edit / resubmit (T10.06), pushed above the rider
@@ -40,6 +41,11 @@ export default function RiderOnboardingScreen() {
         />
       }
     >
+      <RiderScreenHeader
+        title={t('mobile.riderRegisterPartnerTitle')}
+        subtitle={t('mobile.riderTagline')}
+        status={profile?.status}
+      />
       {profileState.status === 'loading' ? <LoadingState /> : null}
       {profileState.status === 'error' ? (
         <ErrorState
@@ -71,7 +77,7 @@ export default function RiderOnboardingScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.cream },
   body: {
-    padding: 20,
+    padding: 16,
     gap: 14,
     paddingBottom: 32,
     width: '100%',

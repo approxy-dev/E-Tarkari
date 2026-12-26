@@ -1,8 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { useCustomer } from '../lib/customer-provider';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { theme } from '../lib/theme';
 import { ChevronDownIcon, PinIcon } from './icons';
 
 /**
@@ -54,13 +54,11 @@ export function LocationBar({
         </>
       ) : (
         <>
-          <View style={styles.body}>
-            <Text style={styles.caption}>{t('web.location.deliverTo')}</Text>
-            <Text style={styles.label} numberOfLines={2}>
-              {label}
-            </Text>
-          </View>
-          <Text style={styles.change}>{t('web.location.chooseLocation')}</Text>
+          <PinIcon color={theme.primary} size={20} />
+          <Text style={styles.label} numberOfLines={1}>
+            {label}
+          </Text>
+          <ChevronDownIcon color={theme.muted} size={18} />
         </>
       )}
     </Pressable>
@@ -69,16 +67,16 @@ export function LocationBar({
 
 const styles = StyleSheet.create({
   bar: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 52,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     backgroundColor: theme.card,
-    borderColor: theme.border,
+    borderColor: theme.hairline,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   barPressed: { backgroundColor: theme.cream },
   barOnDark: {
@@ -91,24 +89,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   barOnDarkPressed: { opacity: 0.85 },
-  captionOnDark: { color: theme.onPrimary },
   labelOnDark: { color: theme.sand, fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  changeOnDark: {
-    color: theme.orangeText,
-    backgroundColor: theme.orangeSoft,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    overflow: 'hidden',
-  },
-  body: { flex: 1, minWidth: 160, gap: 2 },
-  caption: { fontSize: 13, fontWeight: '700', color: theme.muted, textTransform: 'uppercase' },
-  label: { fontSize: 16, fontWeight: '600', color: theme.ink },
-  change: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: theme.primary,
-    flexShrink: 1,
-    textAlign: 'right',
-  },
+  label: { flex: 1, fontSize: 15.5, fontWeight: '600', color: theme.ink },
 });

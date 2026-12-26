@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../lib/app-provider';
 import { useConnectivity } from '../lib/connectivity-provider';
 import { useCustomer } from '../lib/customer-provider';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
  * Offline banner (T10.09), mounted above the customer and rider
@@ -63,12 +63,25 @@ export function OfflineBanner() {
  * rendered when a screen is displaying the read cache because the
  * refresh has not landed (or failed offline).
  */
-export function SavedDataNote() {
-  const { t } = useApp();
+export function SavedDataNote({ savedAtMs }: { savedAtMs?: number } = {}) {
+  const { t, locale } = useApp();
   const { offline } = useConnectivity();
+  const label =
+    savedAtMs === undefined
+      ? offline
+        ? t('mobile.savedDataOffline')
+        : t('mobile.savedData')
+      : t('mobile.savedDataAt', {
+          time: new Date(savedAtMs).toLocaleString(locale === 'ne' ? 'ne-NP' : 'en-GB', {
+            day: 'numeric',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+          }),
+        });
   return (
     <Text style={styles.savedNote} accessibilityLiveRegion="polite">
-      {offline ? t('mobile.savedDataOffline') : t('mobile.savedData')}
+      {label}
     </Text>
   );
 }
@@ -103,15 +116,20 @@ export function CheckoutDraftBanner() {
 }
 
 const styles = StyleSheet.create({
+  // Stitch offline: pale-harvest saved-data card, retry pill right.
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    marginHorizontal: 16,
+    marginBottom: 10,
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: theme.cream,
-    borderBottomWidth: 3,
-    borderBottomColor: theme.danger,
+    paddingVertical: 12,
+    backgroundColor: theme.offlineWash,
+    borderWidth: 1,
+    borderColor: theme.offlineBorder,
+    borderRadius: 16,
+    ...cardShadow,
   },
   textBlock: { flex: 1, gap: 2 },
   title: { fontSize: 16, fontWeight: '700', color: theme.ink },
@@ -122,9 +140,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1.5,
-    borderColor: theme.primary,
+    borderColor: theme.offlineBorder,
     backgroundColor: theme.card,
   },
   retryPressed: { backgroundColor: theme.cream },

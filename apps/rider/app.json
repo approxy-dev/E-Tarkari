@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FAF9F6"
+      "backgroundColor": "#0C3320"
     },
     "ios": {
       "supportsTablet": true,
@@ -34,7 +34,19 @@
     },
     "plugins": [
       "expo-router",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#0C3320",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0C3320"
+          }
+        }
+      ],
       "expo-secure-store",
       [
         "expo-notifications",

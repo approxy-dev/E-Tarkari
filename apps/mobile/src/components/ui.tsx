@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
 import { useApp } from '../lib/app-provider';
-import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, CONTENT_MAX_WIDTH, stitch, theme, TOUCH_TARGET } from '../lib/theme';
 import { CheckIcon } from './icons';
 import brandLogo from '../../assets/logo-mark.png';
 
@@ -46,10 +46,11 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
   );
 }
 
-/** Boss's pin+leaf+"e" mark (transparent logo-mark.png, sheet style). */
-export function BrandLogo({ size = 56 }: { size?: number }) {
+/** Boss-provided pin+leaf+"e" logo (assets/logo-mark.png, generated
+ * from his original file — see docs/brand-assets.md; never redrawn). */
+export function BrandLogo({ size = 56, tile = false }: { size?: number; tile?: boolean }) {
   const { t } = useApp();
-  return (
+  const image = (
     <Image
       source={brandLogo}
       accessibilityRole="image"
@@ -58,13 +59,33 @@ export function BrandLogo({ size = 56 }: { size?: number }) {
       style={{ width: size, height: size }}
     />
   );
+  if (!tile) return image;
+  // Provided logo's white "e" swirl is transparent; tested on dark
+  // green it disappears and the pin blends in, so dark headers use a
+  // white rounded-rectangle tile (Boss decision 2026-12-26). Splash
+  // and light surfaces use no backing at all.
+  const tileSize = size * 1.18;
+  return (
+    <View
+      style={{
+        backgroundColor: '#FFFFFF',
+        borderRadius: Math.max(6, size * 0.22),
+        width: tileSize,
+        height: tileSize,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {image}
+    </View>
+  );
 }
 
 export function BrandHeader({ centered = false }: { centered?: boolean } = {}) {
   const { t } = useApp();
   return (
     <View style={[styles.brand, centered && styles.brandCentered]}>
-      <BrandLogo size={centered ? 118 : 64} />
+      <BrandLogo size={centered ? 104 : 64} />
       <View style={[styles.brandText, centered && styles.brandTextCentered]}>
         <Text
           style={[styles.brandName, centered && styles.brandTaglineCentered]}
@@ -247,23 +268,24 @@ const styles = StyleSheet.create({
   brandCentered: { flexDirection: 'column', alignItems: 'center', gap: 10 },
   brandText: { flex: 1, minWidth: 180, gap: 2 },
   brandTextCentered: { flex: 0, alignItems: 'center' },
-  brandName: { fontSize: 30, fontWeight: '800', color: theme.deep, letterSpacing: -0.4 },
+  brandName: { fontSize: 32, fontWeight: '800', color: theme.primary, letterSpacing: -0.4 },
   brandTagline: { fontSize: 15, lineHeight: 21, color: theme.muted },
   brandTaglineCentered: { textAlign: 'center' },
   trustStrip: {
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 14,
+    borderColor: theme.hairline,
+    borderRadius: stitch.cardRadius,
     padding: 16,
     gap: 10,
+    ...cardShadow,
   },
   trustStripCompact: { padding: 14, gap: 8 },
   trustRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   trustCheck: {
     width: 22,
     height: 22,
-    borderRadius: 11,
+    borderRadius: 13,
     backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -276,7 +298,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EAF4E4',
     borderWidth: 1,
     borderColor: '#D8E8CE',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
   },
   replacementBody: { flex: 1, gap: 2 },
@@ -291,20 +313,21 @@ const styles = StyleSheet.create({
   },
   primary: {
     minHeight: 56,
-    borderRadius: 11,
-    backgroundColor: theme.deep,
+    borderRadius: stitch.controlRadius,
+    backgroundColor: theme.primary,
+    ...cardShadow,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  primaryPressed: { backgroundColor: theme.primary },
+  primaryPressed: { backgroundColor: theme.deep },
   primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   secondary: {
     minHeight: 56,
-    borderRadius: 11,
+    borderRadius: stitch.controlRadius,
     borderWidth: 1.5,
-    borderColor: theme.deep,
+    borderColor: theme.border,
     backgroundColor: theme.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -312,13 +335,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   secondaryPressed: { backgroundColor: theme.cream },
-  secondaryText: { color: theme.deep, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  secondaryText: { color: theme.ink, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   disabled: { opacity: 0.5 },
   errorBanner: {
     backgroundColor: '#FDECEA',
     borderColor: theme.danger,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
   },
   errorText: { color: theme.danger, fontSize: 15 },
@@ -326,7 +349,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderColor: theme.fresh,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
   },
   infoText: { color: theme.ink, fontSize: 15, lineHeight: 21 },

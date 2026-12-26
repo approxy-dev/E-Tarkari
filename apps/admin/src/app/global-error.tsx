@@ -40,7 +40,7 @@ export default function GlobalError({
               alt={en('console.brand.logoAlt')}
               width={168}
               height={48}
-              className="h-12 w-auto rounded-lg bg-white object-contain"
+              className="h-12 w-auto object-contain"
             />
             <h1 className="mt-4 text-2xl font-bold">{en('console.boundary.title')}</h1>
             <p className="mt-2 max-w-prose text-sm text-ink-muted">{en('console.boundary.help')}</p>

@@ -16,6 +16,7 @@ import {
   SESSION_HINT_KEY,
   bootstrapSession,
   readCsrfToken,
+  shouldRebootstrapOnReconnect,
   type SessionStatus,
   type SessionUser,
 } from '../lib/auth';
@@ -228,17 +229,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
-  useEffect(() => {
-    let cancelled = false;
-    const api = getApiClient();
-    void (async () => {
+  const bootstrapInFlight = useRef(false);
+  const runBootstrap = useCallback(async (): Promise<void> => {
+    if (bootstrapInFlight.current) return;
+    bootstrapInFlight.current = true;
+    try {
+      const api = getApiClient();
       const result = await bootstrapSession({
         fetchProfile: () => api.operations.getProfile(),
         refreshSession: () => rotateLocked(),
         hasSessionHint: readHint,
         isUnauthorized,
       });
-      if (cancelled) return;
       if (result.status === 'authenticated') {
         coordinator.reset();
         becomeAuthenticated(result.user, null);
@@ -248,14 +250,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         statusRef.current = 'anonymous';
         setStatus('anonymous');
       }
-    })();
+    } finally {
+      bootstrapInFlight.current = false;
+    }
+  }, [becomeAuthenticated, coordinator, rotateLocked]);
+
+  useEffect(() => {
+    void runBootstrap();
     return () => {
-      cancelled = true;
       if (timer.current !== null) window.clearTimeout(timer.current);
     };
-    // Bootstrap runs once per mount; the callbacks it closes over are
-    // stable (useCallback with stable deps) or refs.
-  }, []);
+  }, [runBootstrap]);
+
+  // Reopened offline, the saved cookie session bootstraps to
+  // anonymous on a transport failure (hint kept). When the link
+  // returns, restore it automatically instead of stranding the
+  // user on a logged-out UI until a manual reload/login.
+  useEffect(() => {
+    const onOnline = () => {
+      if (shouldRebootstrapOnReconnect(statusRef.current, readHint())) void runBootstrap();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [runBootstrap]);
 
   const signIn = useCallback(
     (webUser: ApiSchema<'WebAuthUser'>, expiresIn: number) => {

@@ -39,7 +39,7 @@ import {
 import type { PickedPhoto, UploadablePhoto } from '../lib/photo-picker';
 import { photoSignature } from '../lib/photo-picker';
 import { uploadReturnPhotoWith } from '../lib/return-photo-upload';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, CheckRow, OptionRow, TextField } from './checkout-ui';
 import { Badge, Chip, Notice } from './discovery-ui';
 import { StarIcon, RatingStars, TimelineMarker } from './icons';
@@ -1079,11 +1079,12 @@ export function ReportIssuePanel({ order }: { order: OrderDetail }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: theme.card,
-    borderColor: theme.border,
+    borderColor: theme.hairline,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
     gap: 6,
+    ...cardShadow,
   },
   cardPressed: { backgroundColor: theme.cream },
   cardTitleRow: {

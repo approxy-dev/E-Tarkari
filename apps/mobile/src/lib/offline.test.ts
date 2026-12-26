@@ -11,6 +11,7 @@ import {
   initialConnectivityState,
   isCacheableKey,
   isNetworkFailure,
+  isPrivateCacheKey,
   judgeDraftOnReconnect,
   locationFlushDecision,
   offlineBannerVisible,
@@ -21,7 +22,10 @@ import {
   replayCartQueue,
   retryClassFor,
   serializeCartQueue,
+  sanitizeForCache,
   serializeCheckoutDraft,
+  serverActionBlocked,
+  shouldRefreshOnReconnect,
   withRetry,
   type CartMutation,
   type CheckoutDraft,
@@ -165,16 +169,37 @@ describe('retry classification', () => {
 });
 
 describe('read cache', () => {
-  it('allowlist admits catalog keys and refuses private ones', () => {
+  it('allowlist admits offline-surfing keys and refuses the rest', () => {
     expect(isCacheableKey('banners')).toBe(true);
+    expect(isCacheableKey('home-feed|27.71720,85.32400')).toBe(true);
+    expect(isCacheableKey('stores|nopin|')).toBe(true);
     expect(isCacheableKey('catalog|store-1')).toBe(true);
+    expect(isCacheableKey('catalog|cross|27.71720,85.32400')).toBe(true);
     expect(isCacheableKey('product|p-1')).toBe(true);
     expect(isCacheableKey('favorites')).toBe(true);
     expect(isCacheableKey('carts')).toBe(true);
+    expect(isCacheableKey('orders|all')).toBe(true);
+    expect(isCacheableKey('order|o-1')).toBe(true);
+    expect(isCacheableKey('account-profile')).toBe(true);
+    expect(isCacheableKey('addresses')).toBe(true);
+    expect(isCacheableKey('rider-profile')).toBe(true);
+    expect(isCacheableKey('rider-packages')).toBe(true);
+    expect(isCacheableKey('rider-current')).toBe(true);
+    expect(isCacheableKey('rider-balance')).toBe(true);
+    expect(isCacheableKey('rider-earnings')).toBe(true);
     expect(isCacheableKey('wallet')).toBe(false);
-    expect(isCacheableKey('orders')).toBe(false);
     expect(isCacheableKey('store|signed-url')).toBe(false);
     expect(isCacheableKey('kyc-documents')).toBe(false);
+    expect(isCacheableKey('auth-token')).toBe(false);
+  });
+
+  it('private entries are exactly the signed-in surfaces', () => {
+    expect(isPrivateCacheKey('orders|all')).toBe(true);
+    expect(isPrivateCacheKey('carts')).toBe(true);
+    expect(isPrivateCacheKey('rider-earnings')).toBe(true);
+    expect(isPrivateCacheKey('home-feed|pin')).toBe(false);
+    expect(isPrivateCacheKey('catalog|s1')).toBe(false);
+    expect(isPrivateCacheKey('categories')).toBe(false);
   });
 
   it('serves stale-while-revalidate with honest age and staleness', () => {
@@ -186,16 +211,66 @@ describe('read cache', () => {
     expect(fresh).toMatchObject({ ageMs: 60_000, stale: false, storedAtMs: 1_000 });
     const stale = cache.get('banners', 30_000);
     expect(stale?.stale).toBe(true);
-    now += 25 * 60 * 60_000;
+    now += 8 * 24 * 60 * 60_000;
     expect(cache.get('banners')).toBeNull();
   });
 
-  it('refuses secret-shaped payloads even under allowed keys', () => {
+  it('strips secret-shaped fields before storage, never persisting them', () => {
     const cache = new ReadCache();
-    expect(cache.set('carts', [{ deliveryCode: '1234' }])).toBe(false);
-    expect(cache.set('product|p1', { signedUrl: 'https://x' })).toBe(false);
-    expect(cache.set('product|p1', { nested: [{ accessToken: 't' }] })).toBe(false);
-    expect(cache.size).toBe(0);
+    expect(cache.set('order|o1', { id: 'o1', deliveryCode: '1234' })).toBe(true);
+    expect(cache.get('order|o1')?.data).toEqual({ id: 'o1' });
+    expect(cache.serialize()).not.toContain('1234');
+    expect(cache.set('product|p1', { signedUrl: 'https://x', nameEn: 'Tomato' })).toBe(true);
+    expect(cache.get('product|p1')?.data).toEqual({ nameEn: 'Tomato' });
+    expect(cache.set('rider-profile', { id: 'r1', documents: [{ url: 'https://x' }] })).toBe(true);
+    expect(cache.get('rider-profile')?.data).toEqual({ id: 'r1', documents: [] });
+    expect(
+      sanitizeForCache({ nested: [{ accessToken: 't', refreshToken: 'r', keep: 1 }] }),
+    ).toEqual({ nested: [{ keep: 1 }] });
+  });
+
+  it('offline surf: persisted copy hydrates and serves with no network', () => {
+    let now = 10_000;
+    const online = new ReadCache(120, 2_000_000, () => now);
+    online.set('home-feed|pin', { categories: [{ id: 'c1' }], nearbyStores: [{ id: 's1' }] });
+    online.set('orders|all', { items: [{ id: 'o1' }], nextCursor: null });
+    online.set('rider-packages', { items: [{ orderId: 'o1' }] });
+    const persisted = online.serialize();
+
+    // Cold start, no connection: a fresh cache over the same disk copy.
+    now += 3 * 24 * 60 * 60_000;
+    const offline = new ReadCache(120, 2_000_000, () => now);
+    expect(offline.hasSavedData).toBe(false);
+    expect(offline.get('home-feed|pin')).toBeNull();
+    expect(offline.hydrate(persisted)).toBe(3);
+    expect(offline.hasSavedData).toBe(true);
+    expect(offline.get('home-feed|pin')?.data).toMatchObject({
+      nearbyStores: [{ id: 's1' }],
+    });
+    expect(offline.get('orders|all')?.storedAtMs).toBe(10_000);
+    expect(offline.get('rider-packages')).not.toBeNull();
+  });
+
+  it('clearPrivate wipes signed-in data and keeps the public catalog', () => {
+    const cache = new ReadCache();
+    cache.set('home-feed|pin', { categories: [] });
+    cache.set('orders|all', { items: [] });
+    cache.set('carts', []);
+    cache.set('rider-balance', { earningsUnpaid: '10.00' });
+    cache.clearPrivate();
+    expect(cache.get('home-feed|pin')).not.toBeNull();
+    expect(cache.get('orders|all')).toBeNull();
+    expect(cache.get('carts')).toBeNull();
+    expect(cache.get('rider-balance')).toBeNull();
+  });
+
+  it('blocks server actions only when declared offline; reconnect refreshes', () => {
+    expect(serverActionBlocked(true)).toBe(true);
+    expect(serverActionBlocked(false)).toBe(false);
+    expect(shouldRefreshOnReconnect('offline', 'online')).toBe(true);
+    expect(shouldRefreshOnReconnect('suspect', 'online')).toBe(true);
+    expect(shouldRefreshOnReconnect('online', 'online')).toBe(false);
+    expect(shouldRefreshOnReconnect('offline', 'suspect')).toBe(false);
   });
 
   it('evicts least-recently-used beyond entry and byte bounds', () => {
@@ -230,7 +305,7 @@ describe('read cache', () => {
     expect(restored.hydrate(cache.serialize())).toBe(2);
     expect(restored.get('store|s1')?.data).toEqual({ id: 's1' });
 
-    now += 25 * 60 * 60_000;
+    now += 8 * 24 * 60 * 60_000;
     const expired = new ReadCache(10, 10_000, () => now);
     expect(expired.hydrate(cache.serialize())).toBe(0);
     expect(restored.hydrate('not json')).toBe(0);
@@ -426,6 +501,10 @@ describe('offline strings', () => {
       'mobile.checkoutDiscardDraft',
       'mobile.checkoutDraftReady',
       'mobile.riderCodeNeedsConnection',
+      'mobile.offlineEmptyTitle',
+      'mobile.offlineEmptyBody',
+      'mobile.needsConnection',
+      'mobile.offlineActionBlocked',
     ];
     for (const locale of ['en', 'ne'] as const) {
       const t = createTranslator(locale);
@@ -436,6 +515,7 @@ describe('offline strings', () => {
       expect(
         t('mobile.checkoutTotalsChanged' as never, { was: '430.00', now: '455.00' }),
       ).toContain('455.00');
+      expect(t('mobile.savedDataAt' as never, { time: '9:41' })).toContain('9:41');
     }
   });
 });

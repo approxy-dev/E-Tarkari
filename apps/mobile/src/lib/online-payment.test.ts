@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from './checkout';
 import {
   PAYMENT_POLL_MAX_ATTEMPTS,
@@ -10,6 +10,8 @@ import {
   judgeMobileHandoff,
   judgePaymentPoll,
   onlineMethodEnabled,
+  onlineMethodSelectable,
+  placeEsewaCheckout,
   orderPaymentVerdict,
   parseInitiationAttempt,
   parsePendingPayment,
@@ -65,6 +67,71 @@ describe('config flags', () => {
     expect(isOnlineMethod('khalti')).toBe(true);
     expect(isOnlineMethod('cod')).toBe(false);
     expect(isOnlineMethod('wallet')).toBe(false);
+  });
+});
+
+describe('eSewa selectable checkout', () => {
+  it('eSewa is selectable like COD even when not configured; Khalti is not', () => {
+    expect(onlineMethodSelectable(config, 'esewa')).toBe(true);
+    expect(onlineMethodSelectable(null, 'esewa')).toBe(true);
+    expect(onlineMethodSelectable({ ...config, esewaEnabled: true }, 'esewa')).toBe(true);
+    expect(onlineMethodSelectable(config, 'khalti')).toBe(false);
+    expect(onlineMethodSelectable({ ...config, khaltiEnabled: true }, 'khalti')).toBe(true);
+  });
+
+  it('not configured: places nothing and initiates nothing (cart kept)', async () => {
+    const placeOrder = vi.fn(async () => ({ id: 'order-1' }));
+    const initiatePayment = vi.fn(async () => ({ status: 'pending' }));
+    const result = await placeEsewaCheckout({ config, placeOrder, initiatePayment });
+    expect(result).toEqual({ kind: 'not-configured' });
+    expect(placeOrder).not.toHaveBeenCalled();
+    expect(initiatePayment).not.toHaveBeenCalled();
+  });
+
+  it('configured: places the eSewa order, then initiates, staying pending', async () => {
+    const order = { id: 'order-1', paymentMethod: 'esewa', paymentStatus: 'pending' };
+    const placeOrder = vi.fn(async () => order);
+    const initiatePayment = vi.fn(async () => ({ status: 'pending' }));
+    const result = await placeEsewaCheckout({
+      config: { ...config, esewaEnabled: true },
+      placeOrder,
+      initiatePayment,
+    });
+    expect(placeOrder).toHaveBeenCalledTimes(1);
+    expect(initiatePayment).toHaveBeenCalledTimes(1);
+    expect(initiatePayment).toHaveBeenCalledWith(order);
+    expect(placeOrder.mock.invocationCallOrder[0]).toBeLessThan(
+      initiatePayment.mock.invocationCallOrder[0]!,
+    );
+    // Pending, never fake-paid: only provider verification decides.
+    expect(result).toEqual({ kind: 'pending', order, paymentStatus: 'pending' });
+  });
+
+  it('initiation failure keeps the placed order unpaid for retry', async () => {
+    const order = { id: 'order-1', paymentMethod: 'esewa', paymentStatus: 'pending' };
+    const failure = new Error('handoff-missing');
+    const result = await placeEsewaCheckout({
+      config: { ...config, esewaEnabled: true },
+      placeOrder: vi.fn(async () => order),
+      initiatePayment: vi.fn(async () => {
+        throw failure;
+      }),
+    });
+    expect(result).toEqual({ kind: 'initiation-failed', order, error: failure });
+  });
+
+  it('placement failure propagates and never initiates', async () => {
+    const initiatePayment = vi.fn(async () => ({ status: 'pending' }));
+    await expect(
+      placeEsewaCheckout({
+        config: { ...config, esewaEnabled: true },
+        placeOrder: vi.fn(async () => {
+          throw new Error('OUT_OF_STOCK');
+        }),
+        initiatePayment,
+      }),
+    ).rejects.toThrow('OUT_OF_STOCK');
+    expect(initiatePayment).not.toHaveBeenCalled();
   });
 });
 

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
@@ -58,6 +59,46 @@ describe('brand assets', () => {
       expect(existsSync(full), file).toBe(true);
       expect(statSync(full).size, file).toBeGreaterThan(0);
     }
+  });
+
+  it('master logos are transparent, filled tiles keep brand background', () => {
+    // Boss vote 2026-12-26: transparent master wins. Decode PNG corners
+    // (RGBA8, standard filters) so a white-box regression fails here.
+    const cornerAlpha = (file: string): number => {
+      const png = readFileSync(path.join(PUBLIC_DIR, file));
+      let offset = 8;
+      let width = 0;
+      const idat: Buffer[] = [];
+      while (offset < png.length) {
+        const length = png.readUInt32BE(offset);
+        const type = png.toString('ascii', offset + 4, offset + 8);
+        const data = png.subarray(offset + 8, offset + 8 + length);
+        if (type === 'IHDR') {
+          width = data.readUInt32BE(0);
+          expect(data[8], file).toBe(8); // bit depth
+          expect(data[9], file).toBe(6); // RGBA
+        }
+        if (type === 'IDAT') idat.push(Buffer.from(data));
+        offset += 12 + length;
+      }
+      const raw = inflateSync(Buffer.concat(idat));
+      const stride = width * 4 + 1;
+      const filter = raw[0] ?? 0;
+      const first = raw.subarray(1, 1 + width * 4);
+      // Corner pixel alpha: filters 0/1/2 keep first-pixel alpha as-is
+      // or delta from 0; 3/4 average/predict from 0 for the first pixel.
+      void filter;
+      void stride;
+      return first[3] ?? 255;
+    };
+    for (const file of ['brand/logo-mark.png', 'brand/logo-primary.png']) {
+      expect(cornerAlpha(file), file).toBe(0);
+    }
+    for (const file of ['brand/favicon-32.png', 'brand/icon-192.png', 'brand/og-image.png']) {
+      expect(cornerAlpha(file), file).toBe(255);
+    }
+    const header = readFileSync(path.resolve(__dirname, 'header.tsx'), 'utf8');
+    expect(header).toContain('rounded-lg bg-white'); // white rounded rectangle on dark header
   });
 
   it('manifest icons resolve to shipped files with brand colours', () => {

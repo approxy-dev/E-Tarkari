@@ -20,7 +20,18 @@ import {
 } from './api';
 import { maskPhone, type Profile } from './account';
 import { performSignOut, signupRoleMismatch, type AuthRole } from './auth-flow';
-import { decideConfigGate, type AppConfig, type ConfigGateDecision } from './config-gate';
+import {
+  APP_CONFIG_STORAGE_KEY,
+  decideConfigGate,
+  gateProceeds,
+  parseCachedAppConfig,
+  serializeCachedAppConfig,
+  type AppConfig,
+  type ConfigGateDecision,
+  type ConfigGateInput,
+} from './config-gate';
+import { subscribeRequestOutcomes } from './connectivity-bus';
+import { readCache, READ_CACHE_STORAGE_KEY } from './offline';
 import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
@@ -127,8 +138,7 @@ export function useApp(): AppState {
   return state;
 }
 
-type ConfigInput =
-  { status: 'loading' } | { status: 'error' } | { status: 'loaded'; config: AppConfig };
+type ConfigInput = ConfigGateInput;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => loadStoredLocale() ?? DEFAULT_LOCALE);
@@ -203,15 +213,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Config gate fetch (cold start + retry).
+  // Config gate fetch (cold start + retry + reconnect re-check).
+  // A background re-check while already inside the app (proceed /
+  // proceed-offline) never drops back to the loading gate: the
+  // navigator stays mounted and only the verdict updates.
+  const gateRef = useRef<ConfigGateDecision>({ kind: 'loading' });
   useEffect(() => {
     let cancelled = false;
-    setConfigInput({ status: 'loading' });
+    if (!gateProceeds(gateRef.current)) setConfigInput({ status: 'loading' });
     getApiClient()
       .operations.getAppConfig()
       .then((config) => {
         if (cancelled) return;
         setConfigInput({ status: 'loaded', config });
+        // Last-known config: the offline cold-start verdict.
+        void getPersistentStore()
+          .setItem(APP_CONFIG_STORAGE_KEY, serializeCachedAppConfig(config, Date.now()))
+          .catch(() => undefined);
         // First-run language seed: only until the user chooses.
         setLanguageChosen((chosen) => {
           if (!chosen) setLocaleState(config.defaultLanguage);
@@ -219,7 +237,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         });
       })
       .catch(() => {
-        if (!cancelled) setConfigInput({ status: 'error' });
+        if (cancelled) return;
+        // Offline cold start: proceed over saved data when the
+        // phone holds any (config-gate.ts). Hydrate the read
+        // cache here too — the connectivity provider does the
+        // same, but the gate decision cannot wait for it.
+        void (async () => {
+          const store = getPersistentStore();
+          const [configRaw, cacheRaw] = await Promise.all([
+            store.getItem(APP_CONFIG_STORAGE_KEY).catch(() => null),
+            store.getItem(READ_CACHE_STORAGE_KEY).catch(() => null),
+          ]);
+          if (cancelled) return;
+          readCache.hydrate(cacheRaw);
+          setConfigInput({
+            status: 'error',
+            cachedConfig: parseCachedAppConfig(configRaw)?.config ?? null,
+            hasSavedData: readCache.hasSavedData,
+          });
+        })();
       });
     return () => {
       cancelled = true;
@@ -227,6 +263,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [configAttempt]);
 
   const retryConfig = useCallback(() => setConfigAttempt((n) => n + 1), []);
+
+  // Reconnect re-check: any answered request while gated or
+  // proceeding offline re-reads config (throttled), so a lifted
+  // maintenance / new force-update / fresh flags land without a
+  // manual retry. The probe in connectivity-provider supplies
+  // the answered request on NetInfo reconnect + foreground.
+  const lastConfigRetryAtRef = useRef(0);
+  useEffect(
+    () =>
+      subscribeRequestOutcomes((outcome) => {
+        if (outcome !== 'answered') return;
+        const kind = gateRef.current.kind;
+        if (kind === 'proceed' || kind === 'loading') return;
+        const now = Date.now();
+        if (now - lastConfigRetryAtRef.current < 15_000) return;
+        lastConfigRetryAtRef.current = now;
+        retryConfig();
+      }),
+    [retryConfig],
+  );
 
   const endSession = useCallback(
     async (expired: boolean) => {
@@ -408,6 +464,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => decideConfigGate(configInput, appVersion(), Platform.OS),
     [configInput],
   );
+  gateRef.current = gate;
 
   const value = useMemo<AppState>(
     () => ({
@@ -417,7 +474,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLocale,
       gate,
       retryConfig,
-      config: configInput.status === 'loaded' ? configInput.config : null,
+      config: gate.kind === 'proceed' || gate.kind === 'proceed-offline' ? gate.config : null,
       sessionStatus,
       user,
       sessionExpiredNotice,
@@ -437,7 +494,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLocale,
       gate,
       retryConfig,
-      configInput,
       sessionStatus,
       user,
       sessionExpiredNotice,

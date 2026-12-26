@@ -18,6 +18,7 @@ import {
   bootstrapSession,
   isConsoleRole,
   readCsrfToken,
+  shouldRebootstrapOnReconnect,
   type ConsoleUser,
   type SessionStatus,
   type SessionUser,
@@ -277,17 +278,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
 
-  useEffect(() => {
-    let cancelled = false;
-    const api = getApiClient();
-    void (async () => {
+  const bootstrapInFlight = useRef(false);
+  const runBootstrap = useCallback(async (): Promise<void> => {
+    if (bootstrapInFlight.current) return;
+    bootstrapInFlight.current = true;
+    try {
+      const api = getApiClient();
       const result = await bootstrapSession({
         fetchProfile: () => api.operations.getProfile(),
         refreshSession: () => rotateLocked(),
         hasSessionHint: readHint,
         isUnauthorized,
       });
-      if (cancelled) return;
       if (result.status === 'authenticated') {
         coordinator.reset();
         setSessionExpired(false);
@@ -295,8 +297,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } else if (result.status === 'wrong_role') {
         becomeAnonymous(true);
       } else {
-        // clearHint means a remembered session's refresh was refused:
-        // that is an expiry, and login should say so (T9.09).
+        // clearHint means a saved session's refresh was refused:
+        // that is an expiry, and login should say so (T9.09). A
+        // transport failure keeps the hint for the reconnect retry.
         if (result.clearHint) {
           writeHint(false);
           setSessionExpired(true);
@@ -305,13 +308,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         statusRef.current = 'anonymous';
         setStatus('anonymous');
       }
-    })();
+    } finally {
+      bootstrapInFlight.current = false;
+    }
+  }, [becomeAnonymous, becomeAuthenticated, coordinator, rotateLocked]);
+
+  useEffect(() => {
+    void runBootstrap();
     return () => {
-      cancelled = true;
       if (timer.current !== null) window.clearTimeout(timer.current);
     };
-    // Bootstrap runs once per mount; callbacks are stable or refs.
-  }, []);
+  }, [runBootstrap]);
+
+  // Reopened offline, the saved cookie session bootstraps to
+  // anonymous on a transport failure (hint kept). When the link
+  // returns, restore it automatically instead of stranding the
+  // user on the login page until a manual reload/login.
+  useEffect(() => {
+    const onOnline = () => {
+      if (shouldRebootstrapOnReconnect(statusRef.current, readHint())) void runBootstrap();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [runBootstrap]);
 
   const signIn = useCallback(
     (consoleUser: ConsoleUser, expiresIn: number) => {

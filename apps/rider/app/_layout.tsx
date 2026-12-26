@@ -2,15 +2,15 @@ import { Stack, useRouter, useSegments, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Text } from '../src/components/text';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { BrandSplash } from '../src/components/brand-splash';
 import { ErrorBoundary } from '../src/components/error-boundary';
 import { GateScreen } from '../src/components/gate-screen';
 import { LanguagePickScreen } from '../src/components/language-pick';
 import { notificationRoute, type PushTap } from '../src/lib/account';
 import { AppProvider, useApp } from '../src/lib/app-provider';
 import { ConnectivityProvider } from '../src/lib/connectivity-provider';
+import { gateProceeds } from '../src/lib/config-gate';
 import { useAppFonts } from '../src/lib/fonts';
 import {
   loadExpoNotificationsModule,
@@ -39,7 +39,7 @@ import { theme } from '../src/lib/theme';
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootNavigator() {
-  const { gate, languageChosen, sessionStatus, user, t } = useApp();
+  const { gate, languageChosen, sessionStatus, user } = useApp();
   // Brand fonts (Baloo 2 + Mukta) load behind the splash; on error
   // the app still opens in the system face rather than bricking.
   const [fontsLoaded, fontError] = useAppFonts();
@@ -49,15 +49,17 @@ function RootNavigator() {
   const ready =
     gate.kind !== 'loading' && sessionStatus !== 'loading' && (fontsLoaded || fontError !== null);
 
+  // Native splash hands over to the identical in-app BrandSplash
+  // as soon as it mounts; `ready` then swaps splash for the app.
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync().catch(() => undefined);
-  }, [ready]);
+    void SplashScreen.hideAsync().catch(() => undefined);
+  }, []);
 
   const required = requiredGroup(sessionStatus, user?.role ?? null);
   const currentGroup: string | undefined = segments[0];
 
   useEffect(() => {
-    if (gate.kind !== 'proceed' || required === 'wait') return;
+    if (!gateProceeds(gate) || required === 'wait') return;
     if (!languageChosen && sessionStatus === 'signed-out') return;
     if (currentGroup !== required) {
       router.replace(GROUP_HOME[required] as Href);
@@ -78,7 +80,7 @@ function RootNavigator() {
 
   useEffect(() => {
     if (pendingTap === null) return;
-    if (gate.kind !== 'proceed' || sessionStatus !== 'signed-in' || user === null) return;
+    if (!gateProceeds(gate) || sessionStatus !== 'signed-in' || user === null) return;
     if (required === 'wait' || currentGroup !== required) return;
     const route = notificationRoute({ data: pendingTap.data, role: user.role });
     setPendingTap(null);
@@ -87,18 +89,9 @@ function RootNavigator() {
     router.navigate(route.href as Href);
   }, [pendingTap, gate.kind, sessionStatus, user, required, currentGroup, router]);
 
-  if (gate.kind !== 'proceed') return <GateScreen />;
+  if (!ready) return <BrandSplash />;
 
-  if (sessionStatus === 'loading') {
-    return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color={theme.primary} />
-        <Text style={styles.loadingText} accessibilityLiveRegion="polite">
-          {t('common.loading')}
-        </Text>
-      </View>
-    );
-  }
+  if (!gateProceeds(gate)) return <GateScreen />;
 
   if (!languageChosen && sessionStatus === 'signed-out') return <LanguagePickScreen />;
 
@@ -134,14 +127,3 @@ export default function RootLayout() {
     </ErrorBoundary>
   );
 }
-
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    backgroundColor: theme.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
-  },
-  loadingText: { fontFamily: theme.fontSans, fontSize: 17, color: theme.muted },
-});

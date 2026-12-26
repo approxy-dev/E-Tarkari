@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../src/components/customer-header';
 import { Text } from '../../src/components/text';
 import { GuestPrompt } from '../../src/components/guest-prompt';
 import { NotificationRow } from '../../src/components/account-ui';
@@ -11,6 +12,7 @@ import {
   LoadingState,
   Notice,
 } from '../../src/components/discovery-ui';
+import { SavedDataNote } from '../../src/components/offline-banner';
 import { SecondaryButton } from '../../src/components/ui';
 import {
   groupNotifications,
@@ -24,6 +26,7 @@ import { getApiClient } from '../../src/lib/api';
 import { useApp } from '../../src/lib/app-provider';
 import { useCustomer } from '../../src/lib/customer-provider';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
+import { readCache } from '../../src/lib/offline';
 import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 const PAGE_SIZE = 20;
@@ -50,7 +53,14 @@ export default function NotificationsScreen() {
     useCustomer();
   const router = useRouter();
   const [filter, setFilter] = useState<InboxFilter>('all');
-  const [items, setItems] = useState<NotificationItem[] | null>(null);
+  const [items, setItems] = useState<NotificationItem[] | null>(
+    () =>
+      readCache.get<{ items: NotificationItem[]; nextCursor: string | null }>('notifications')?.data
+        .items ?? null,
+  );
+  const [savedAtMs, setSavedAtMs] = useState<number | undefined>(
+    () => readCache.get('notifications')?.storedAtMs,
+  );
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [pageError, setPageError] = useState<RenderedApiError | null>(null);
@@ -69,7 +79,7 @@ export default function NotificationsScreen() {
     async (nextFilter: InboxFilter, cursor: string | null) => {
       const mine = ++seq.current;
       if (cursor !== null) setLoadingMore(true);
-      else if (!refreshingRef.current) setItems(null);
+      else if (!refreshingRef.current && itemsRef.current === null) setItems(null);
       try {
         const page = await getApiClient().operations.listNotifications({
           query: {
@@ -79,6 +89,10 @@ export default function NotificationsScreen() {
           },
         });
         if (mine !== seq.current) return;
+        if (cursor === null && nextFilter === 'all') {
+          readCache.set('notifications', { items: page.items, nextCursor: page.nextCursor });
+          setSavedAtMs(undefined);
+        }
         setItems((current) =>
           cursor === null || current === null
             ? page.items
@@ -194,6 +208,7 @@ export default function NotificationsScreen() {
 
   const header = (
     <View style={styles.header}>
+      <CustomerHeader bleed={20} showBack />
       <Text style={styles.title} accessibilityRole="header">
         {t('web.account.notifications.title')}
       </Text>
@@ -221,6 +236,7 @@ export default function NotificationsScreen() {
         disabled={!hasUnread}
         busy={markingAll}
       />
+      {savedAtMs !== undefined ? <SavedDataNote savedAtMs={savedAtMs} /> : null}
       <Notice notice={notice} />
       <Notice notice={pageError === null ? null : { message: pageError.message, isError: true }} />
     </View>

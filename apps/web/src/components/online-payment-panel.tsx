@@ -33,9 +33,9 @@ import { useI18n } from './i18n-provider';
  * and a retry after a lost response replays the same payment
  * instead of superseding the attempt the customer may be paying.
  *
- * When public config enables no provider — the COD pilot — the
- * panel renders nothing and checkout/top-up keep their disabled
- * coming-soon rendering exactly as before.
+ * When public config enables no provider, the panel renders
+ * nothing; checkout still offers eSewa as a selectable method
+ * whose place-order action answers not-configured.
  */
 
 function readStored(key: string): string | null {

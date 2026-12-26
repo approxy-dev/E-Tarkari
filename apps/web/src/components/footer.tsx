@@ -28,7 +28,7 @@ export function Footer({ locale }: { locale: Locale }) {
             alt={t('web.brand.logoAlt')}
             width={183}
             height={233}
-            className="h-8 w-auto"
+            className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
           />
           <span className="font-semibold text-white">
             {t('common.appName')}

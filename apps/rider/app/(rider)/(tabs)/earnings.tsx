@@ -13,6 +13,7 @@ import {
 } from '../../../src/components/rider-money-ui';
 import { RiderCodLedgerCard } from '../../../src/components/rider-dashboard-ui';
 import { PrimaryButton, RiderScreenHeader, SecondaryButton } from '../../../src/components/ui';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { formatExactMoney, type RiderPayout } from '../../../src/lib/rider-money';
@@ -47,6 +48,7 @@ export default function RiderEarningsScreen() {
       return getApiClient().operations.getMyRiderBalance();
     },
     locale,
+    { cacheKey: 'rider-balance', enabled: onboarded },
   );
   const earnings = usePagedList(
     onboarded ? 'rider-earnings' : 'rider-earnings-waiting',
@@ -57,6 +59,7 @@ export default function RiderEarningsScreen() {
       });
     },
     locale,
+    { cacheKey: 'rider-earnings', enabled: onboarded },
   );
   const payouts = usePagedList(
     onboarded ? 'rider-payouts' : 'rider-payouts-waiting',
@@ -67,6 +70,7 @@ export default function RiderEarningsScreen() {
       });
     },
     locale,
+    { cacheKey: 'rider-payouts', enabled: onboarded },
   );
 
   const refreshAll = useCallback(() => {
@@ -119,6 +123,9 @@ export default function RiderEarningsScreen() {
         subtitle={t('mobile.riderEarningsSubtitle')}
         status={profile?.status}
       />
+      {balance.state.status === 'ready' && balance.state.fromCache ? (
+        <SavedDataNote savedAtMs={balance.state.savedAtMs} />
+      ) : null}
       <Notice notice={notice} />
 
       {profileState.status === 'loading' ? <LoadingState /> : null}

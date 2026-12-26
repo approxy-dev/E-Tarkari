@@ -129,6 +129,21 @@ function validationFields(params: Record<string, unknown> | undefined): Validati
 }
 
 export function renderApiError(error: unknown, language: Language): RenderedApiError {
+  // A server action blocked before sending because the app is
+  // declared offline (offline.ts serverActionBlocked): clean
+  // bilingual copy, nothing was sent, retry after reconnect.
+  if (error instanceof Error && error.message === 'offline-action') {
+    return {
+      code: 'INTERNAL_ERROR',
+      message: createTranslator(language)('mobile.offlineActionBlocked'),
+      status: 0,
+      kind: 'network',
+      retryable: true,
+      retryAfterSeconds: null,
+      requestId: null,
+      fields: [],
+    };
+  }
   const envelope = asEnvelope(error);
   if (envelope === null) {
     return {

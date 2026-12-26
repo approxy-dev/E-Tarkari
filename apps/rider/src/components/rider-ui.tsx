@@ -39,10 +39,17 @@ import {
 } from '../lib/rider-document-upload';
 import { useRiderOps } from '../lib/rider-ops-provider';
 import { useRider } from '../lib/rider-provider';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, TextField } from './checkout-ui';
 import { Badge, Chip, Notice } from './discovery-ui';
-import { AccentButton, InfoBanner, OnlinePill, PrimaryButton, SecondaryButton } from './ui';
+import {
+  AccentButton,
+  BrandMark,
+  InfoBanner,
+  OnlinePill,
+  PrimaryButton,
+  SecondaryButton,
+} from './ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
@@ -851,50 +858,51 @@ export function RiderAvailabilityCard({ profile }: { profile: RiderProfile }) {
       : null;
 
   const riderName = user?.fullName ?? t('mobile.riderAppName');
-  const initials = riderName
-    .split(' ')
-    .map((part) => part.slice(0, 1))
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
   return (
     <>
-      {/* Sheet dashboard header: avatar, name, zone, ONLINE pill + switch. */}
+      {/* Stitch dashboard header: floating Boss mark, Namaste
+          name, zone; online state lives in the white card below. */}
       <View style={[styles.headerCard, { paddingTop: Math.max(16, insets.top + 10) }]}>
         <View style={styles.headerRow}>
-          <View style={styles.avatar} accessibilityElementsHidden>
-            <Text style={styles.avatarText} maxFontSizeMultiplier={1.2}>
-              {initials}
-            </Text>
-          </View>
+          <BrandMark size={44} />
           <View style={styles.headerBody}>
             <Text style={styles.headerName} accessibilityRole="header" numberOfLines={1}>
-              {riderName}
+              {t('web.account.welcome', { name: riderName })}
             </Text>
             <Text style={styles.headerStatus} numberOfLines={1}>
               {profile.addressText}
             </Text>
           </View>
           <OnlinePill status={profile.status} />
-          {profile.status !== 'busy' ? (
-            <Switch
-              accessibilityLabel={isOnline ? t('rider.goOffline') : t('rider.goOnline')}
-              accessibilityState={{ disabled: toggleDisabled, checked: isOnline }}
-              disabled={toggleDisabled}
-              value={isOnline}
-              onValueChange={(next) => void (next ? requestOnline() : goOffline())}
-              trackColor={{ false: 'rgba(255,255,255,0.35)', true: theme.fresh }}
-              thumbColor={theme.card}
-              hitSlop={12}
-            />
-          ) : null}
         </View>
       </View>
-      {!isOnline ? (
-        <Text style={styles.statusLine} accessibilityLiveRegion="polite">
-          {statusLine}
-        </Text>
-      ) : null}
+      <View style={styles.onlineCard}>
+        <View style={styles.onlineBody}>
+          <Text
+            style={[styles.onlineEyebrow, isOnline && styles.onlineEyebrowOn]}
+            accessibilityLiveRegion="polite"
+          >
+            {profile.status === 'busy'
+              ? t('mobile.riderBusyDelivery')
+              : isOnline
+                ? t('mobile.riderOnlineShort')
+                : t('mobile.riderOfflineShort')}
+          </Text>
+          <Text style={styles.onlineTitle}>{statusLine}</Text>
+        </View>
+        {profile.status !== 'busy' ? (
+          <Switch
+            accessibilityLabel={isOnline ? t('rider.goOffline') : t('rider.goOnline')}
+            accessibilityState={{ disabled: toggleDisabled, checked: isOnline }}
+            disabled={toggleDisabled}
+            value={isOnline}
+            onValueChange={(next) => void (next ? requestOnline() : goOffline())}
+            trackColor={{ false: '#D8D2C4', true: theme.primary }}
+            thumbColor={theme.card}
+            hitSlop={12}
+          />
+        ) : null}
+      </View>
       {blockedLine !== null ? <InfoBanner message={blockedLine} /> : null}
       <Notice notice={notice} />
       {action.kind === 'go-online' && !showManualPin ? (
@@ -980,20 +988,31 @@ const styles = StyleSheet.create({
     marginTop: -16,
     backgroundColor: theme.deep,
     paddingHorizontal: 20,
-    paddingBottom: 18,
+    paddingBottom: 20,
     gap: 12,
   },
-  statusLine: { fontSize: 14, lineHeight: 20, color: theme.muted },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 999,
-    backgroundColor: '#E8EDE6',
+  onlineCard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 14,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 18,
+    ...cardShadow,
   },
-  avatarText: { fontSize: 19, fontWeight: '800', color: theme.deep },
+  onlineBody: { flex: 1, gap: 4 },
+  onlineEyebrow: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: theme.muted,
+  },
+  onlineEyebrowOn: { color: theme.freshText },
+  onlineTitle: { fontSize: 17, lineHeight: 23, fontWeight: '700', color: theme.ink },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerBody: { flex: 1, gap: 2 },
   headerName: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
   headerStatus: { fontSize: 14, lineHeight: 19, color: 'rgba(255,255,255,0.72)' },
@@ -1017,8 +1036,11 @@ const styles = StyleSheet.create({
   switchLabelDark: { flex: 1, fontSize: 16, fontWeight: '700', color: theme.onPrimary },
   pinCard: {
     backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
     borderRadius: 16,
-    padding: 16,
+    padding: 18,
     gap: 10,
+    ...cardShadow,
   },
 });

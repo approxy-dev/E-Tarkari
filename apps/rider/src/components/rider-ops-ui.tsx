@@ -31,7 +31,7 @@ import {
   type RiderCurrentOrder,
 } from '../lib/rider-ops';
 import { useRiderOps } from '../lib/rider-ops-provider';
-import { theme } from '../lib/theme';
+import { cardShadow, theme } from '../lib/theme';
 import { Card, CardTitle, OptionRow, TextField } from './checkout-ui';
 import { Badge, ErrorState, LoadingState, Notice } from './discovery-ui';
 import { PinPicker } from './rider-ui';
@@ -602,6 +602,52 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
         <Badge label={t(`order.status.${order.status}`)} tone="green" />
       </View>
       <Notice notice={notice} />
+      {/* Stitch progress: Accepted → Picked up → Delivering → Delivered. */}
+      <View style={styles.stepper} accessibilityElementsHidden>
+        {[
+          t('order.status.accepted'),
+          t('order.status.picked_up'),
+          t('mobile.riderDeliveringTitle'),
+          t('order.status.delivered'),
+        ].map((label, index) => {
+          const current = stage === 'pickup' ? 0 : 2;
+          const done = index < current;
+          const active = index === current;
+          return (
+            <View key={label} style={styles.stepCell}>
+              <View style={styles.stepDotRow}>
+                <View
+                  style={[
+                    styles.stepLine,
+                    (done || active) && styles.stepLineDone,
+                    index === 0 && styles.stepLineHidden,
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.stepDot,
+                    done && styles.stepDotDone,
+                    active && styles.stepDotActive,
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.stepLine,
+                    done && styles.stepLineDone,
+                    index === 3 && styles.stepLineHidden,
+                  ]}
+                />
+              </View>
+              <Text
+                style={[styles.stepLabel, (done || active) && styles.stepLabelActive]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
 
       <View style={styles.routeRow}>
         <View style={[styles.routeDot, styles.routeDotPickup]} accessibilityElementsHidden />
@@ -678,13 +724,15 @@ function CurrentDeliveryCard({ order }: { order: RiderCurrentOrder }) {
         ) : null}
       </View>
 
-      <Text style={styles.feeLine}>
-        {cash
-          ? t('mobile.riderCodCollect', {
-              amount: formatCardMoney(order.codAmountToCollect, locale),
-            })
-          : t('mobile.riderPrepaidNote')}
-      </Text>
+      <View style={[styles.codStrip, !cash && styles.prepaidStrip]}>
+        <Text style={[styles.feeLine, !cash && styles.prepaidLine]}>
+          {cash
+            ? t('mobile.riderCodCollect', {
+                amount: formatCardMoney(order.codAmountToCollect, locale),
+              })
+            : t('mobile.riderPrepaidNote')}
+        </Text>
+      </View>
       <Text style={styles.cardLine}>
         {t('mobile.riderFeeEstimate', { amount: formatCardMoney(order.riderFeeEstimate, locale) })}
         {' · '}
@@ -1016,22 +1064,49 @@ export function RiderOpsPanel({ profile }: { profile: RiderProfile }) {
 const styles = StyleSheet.create({
   panel: { gap: 14 },
   requestCard: {
-    backgroundColor: '#FFF8F0',
-    borderWidth: 1.5,
-    borderColor: theme.orange,
-    borderRadius: 20,
-    padding: 20,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 18,
     gap: 12,
+    ...cardShadow,
   },
+  stepper: { flexDirection: 'row', paddingVertical: 4 },
+  stepCell: { flex: 1, alignItems: 'center', gap: 6 },
+  stepDotRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  stepLine: { flex: 1, height: 2, backgroundColor: theme.border },
+  stepLineDone: { backgroundColor: theme.primary },
+  stepLineHidden: { backgroundColor: 'transparent' },
+  stepDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 999,
+    backgroundColor: theme.card,
+    borderWidth: 2,
+    borderColor: theme.border,
+  },
+  stepDotDone: { backgroundColor: theme.primary, borderColor: theme.primary },
+  stepDotActive: { backgroundColor: theme.cta, borderColor: theme.cta },
+  stepLabel: { fontSize: 12, fontWeight: '600', color: theme.muted, textAlign: 'center' },
+  stepLabelActive: { color: theme.ink, fontWeight: '800' },
+  codStrip: {
+    backgroundColor: theme.peach,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  prepaidStrip: { backgroundColor: '#EAF6EE' },
+  prepaidLine: { color: theme.freshText },
   requestEyebrow: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
-    letterSpacing: 0.8,
+    letterSpacing: 1,
     textTransform: 'uppercase',
-    color: theme.muted,
+    color: theme.orangeText,
   },
   block: { gap: 10 },
-  cardLine: { fontSize: 16, lineHeight: 23, color: theme.muted },
+  cardLine: { fontSize: 15, lineHeight: 22, color: theme.muted },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
   fieldError: { fontSize: 15, lineHeight: 21, color: theme.danger },
@@ -1046,8 +1121,8 @@ const styles = StyleSheet.create({
   jobStore: { fontSize: 18, fontWeight: '800', color: theme.ink },
   routeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   routeDot: { width: 14, height: 14, borderRadius: 999 },
-  routeDotPickup: { backgroundColor: theme.fresh },
-  routeDotDrop: { backgroundColor: theme.orange },
+  routeDotPickup: { backgroundColor: theme.primary },
+  routeDotDrop: { backgroundColor: theme.cta },
   feeLine: { fontSize: 17, fontWeight: '800', color: theme.orangeText },
   countdown: { fontSize: 20, fontWeight: '800', color: theme.orangeText },
   countdownUrgent: { color: theme.danger },
@@ -1061,16 +1136,17 @@ const styles = StyleSheet.create({
   buttonCell: { flex: 1 },
   bigButton: {
     minHeight: 56,
-    borderRadius: 14,
+    borderRadius: 12,
+    ...cardShadow,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 14,
   },
-  bigPrimary: { backgroundColor: theme.deep },
-  bigAccent: { backgroundColor: theme.orange },
-  bigAccentText: { color: theme.ink },
-  bigSecondary: { borderWidth: 1.5, borderColor: theme.primary, backgroundColor: theme.card },
+  bigPrimary: { backgroundColor: theme.cta },
+  bigAccent: { backgroundColor: theme.cta },
+  bigAccentText: { color: theme.onPrimary },
+  bigSecondary: { borderWidth: 1.5, borderColor: '#C4BBA8', backgroundColor: theme.card },
   bigDanger: { borderWidth: 1.5, borderColor: theme.danger, backgroundColor: theme.card },
   bigPressed: { opacity: 0.85 },
   bigDisabled: { opacity: 0.5 },
@@ -1080,7 +1156,7 @@ const styles = StyleSheet.create({
   codeInput: {
     minHeight: 64,
     borderWidth: 1.5,
-    borderColor: theme.primary,
+    borderColor: '#D8D2C4',
     borderRadius: 12,
     backgroundColor: theme.card,
     fontSize: 32,

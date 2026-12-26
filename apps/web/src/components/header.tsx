@@ -36,7 +36,7 @@ export function Header({ locale }: { locale: Locale }) {
               width={183}
               height={233}
               priority
-              className="h-11 w-auto shrink-0"
+              className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-1"
             />
             <span className="leading-tight">
               <span className="block text-xl font-bold leading-none tracking-tight">

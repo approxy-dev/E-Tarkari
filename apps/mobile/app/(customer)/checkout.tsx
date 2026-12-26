@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../src/components/customer-header';
 import { Text } from '../../src/components/text';
 import { translateError } from '@etarkari/shared/i18n';
 import {
@@ -55,21 +56,30 @@ import {
   isNetworkFailure,
   judgeDraftOnReconnect,
   queueableBlockers,
+  readCache,
   type CheckoutDraft,
 } from '../../src/lib/offline';
 import { formatCardMoney, formatDistanceValue, localizedName } from '../../src/lib/discovery';
-import { onlineMethodEnabled } from '../../src/lib/online-payment';
+import {
+  onlineMethodEnabled,
+  onlineMethodSelectable,
+  placeEsewaCheckout,
+} from '../../src/lib/online-payment';
+import { initiateAndOpen } from '../../src/components/online-payment-ui';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
 import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
 /**
  * Checkout (T10.04): one store cart, an address from the book (or
  * created/edited inline with a pin), an offer code, a server
- * quote refreshed whenever its inputs change, COD/wallet payment
- * (eSewa/Khalti selectable when public config enables them,
- * T11.06 — placement leaves the order unpaid and confirmation
- * hands off to the provider browser page), and idempotent
- * placement.
+ * quote refreshed whenever its inputs change, COD/wallet/eSewa
+ * payment (eSewa selectable like COD: when configured,
+ * placement initiates the payment and opens the provider
+ * browser page, leaving the order pending until the payment is
+ * verified server-side; when not configured yet, placing
+ * answers with the not-configured message, creates no order
+ * and keeps the cart. Khalti stays selectable only while
+ * public config enables it, T11.06), and idempotent placement.
  *
  * Safety shape (checkout.ts): placing requires a fresh quote for
  * the exact inputs, accepted price changes, and no blockers; the
@@ -90,6 +100,7 @@ export default function CheckoutScreen() {
     cartsStatus,
     cartsError,
     cartsFromCache,
+    cartsSavedAtMs,
     refreshCarts,
     location,
     acknowledgedPrices,
@@ -104,9 +115,14 @@ export default function CheckoutScreen() {
   const { offline } = useConnectivity();
 
   const [selectedStoreId, setSelectedStoreId] = useState<string | null>(params.storeId ?? null);
-  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addresses, setAddresses] = useState<Address[] | null>(
+    () => readCache.get<Address[]>('addresses')?.data ?? null,
+  );
   const [addressesError, setAddressesError] = useState<RenderedApiError | null>(null);
-  const [addressId, setAddressId] = useState<string | null>(null);
+  const [addressId, setAddressId] = useState<string | null>(() => {
+    const saved = readCache.get<Address[]>('addresses')?.data;
+    return saved === undefined ? null : defaultAddressId(saved);
+  });
   const [addressForm, setAddressForm] = useState<{
     editingId: string | null;
     values: AddressFormValues;
@@ -124,6 +140,7 @@ export default function CheckoutScreen() {
   const [paymentTouched, setPaymentTouched] = useState(false);
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: 'idle' });
   const [placing, setPlacing] = useState(false);
+  const [esewaRedirecting, setEsewaRedirecting] = useState(false);
   const [placeError, setPlaceError] = useState<RenderedApiError | null>(null);
   const [notice, setNotice] = useState<{ message: string; isError: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -137,6 +154,7 @@ export default function CheckoutScreen() {
   const loadAddresses = useCallback(async () => {
     try {
       const list = await getApiClient().operations.listAddresses();
+      readCache.set('addresses', list);
       setAddresses(list);
       setAddressesError(null);
       setAddressId((current) =>
@@ -382,6 +400,23 @@ export default function CheckoutScreen() {
   const place = async () => {
     if (placingRef.current || cart === null || cart.cart === null || addressId === null) return;
     if (pendingForStore > 0) return;
+    if (paymentMethod === 'esewa' && config !== null && !config.esewaEnabled) {
+      // eSewa is selectable before it is configured: placing
+      // creates no order (and queues no offline draft), keeps
+      // the cart exactly as it is, and says plainly to choose
+      // COD instead.
+      setPlaceError({
+        code: 'PAYMENT_METHOD_UNAVAILABLE',
+        message: t('web.checkout.esewaNotConfigured'),
+        status: null,
+        kind: 'unknown',
+        retryable: false,
+        retryAfterSeconds: null,
+        requestId: null,
+        fields: [],
+      });
+      return;
+    }
     if (offline) {
       // Queue-and-confirm: nothing is sent while offline. The
       // draft carries the attempt key minted below, so the
@@ -422,7 +457,7 @@ export default function CheckoutScreen() {
     let attempt = attemptFor(attemptRef.current, fingerprint, mint);
     attemptRef.current = attempt;
     setCheckoutAttempt(attempt);
-    try {
+    const placeOrder = async () => {
       const order = await getApiClient().operations.placeOrder({
         headers: { 'Idempotency-Key': attempt.key },
         body: {
@@ -440,6 +475,46 @@ export default function CheckoutScreen() {
       restoredDraftRef.current = null;
       setLastPlacement(order);
       await refreshCarts().catch(() => undefined);
+      return order;
+    };
+    try {
+      let order: Awaited<ReturnType<typeof placeOrder>>;
+      if (paymentMethod === 'esewa') {
+        // Configured eSewa: place, then initiate and open the
+        // provider browser page (Linking). The order/payment
+        // stay pending until verified server-side — nothing
+        // here marks it paid. Confirmation shows the pending
+        // verification state, or the retry if initiation failed.
+        const result = await placeEsewaCheckout({
+          config,
+          placeOrder,
+          initiatePayment: async (placed) => {
+            setEsewaRedirecting(true);
+            return initiateAndOpen({
+              kind: 'order',
+              orderId: placed.id,
+              method: 'esewa',
+              amount: null,
+            });
+          },
+        });
+        if (result.kind === 'not-configured') {
+          setPlaceError({
+            code: 'PAYMENT_METHOD_UNAVAILABLE',
+            message: t('web.checkout.esewaNotConfigured'),
+            status: null,
+            kind: 'unknown',
+            retryable: false,
+            retryAfterSeconds: null,
+            requestId: null,
+            fields: [],
+          });
+          return;
+        }
+        order = result.order;
+      } else {
+        order = await placeOrder();
+      }
       router.replace(`/(customer)/confirmation/${order.id}` as Href);
       // Deferred push ask: after the first order, never at
       // install/login (T10.02). Fire-and-forget; denial is final
@@ -447,6 +522,23 @@ export default function CheckoutScreen() {
       void requestPushPermission('first-order').catch(() => undefined);
     } catch (error) {
       const rendered = renderApiError(error, locale);
+      if (paymentMethod === 'esewa' && rendered.code === 'NOT_IMPLEMENTED') {
+        // Config went stale (eSewa disabled after screen load)
+        // and the API refused placement with 501: no order was
+        // created, the cart is kept, say so plainly.
+        setPlaceError({
+          code: 'PAYMENT_METHOD_UNAVAILABLE',
+          message: t('web.checkout.esewaNotConfigured'),
+          status: null,
+          kind: 'unknown',
+          retryable: false,
+          retryAfterSeconds: null,
+          requestId: null,
+          fields: [],
+        });
+        void loadConfig();
+        return;
+      }
       if (isNetworkFailure(error)) {
         // Outcome unknown: the order may have landed. Save the
         // draft with the SAME key — confirming after reconnect
@@ -486,6 +578,7 @@ export default function CheckoutScreen() {
     } finally {
       placingRef.current = false;
       setPlacing(false);
+      setEsewaRedirecting(false);
     }
   };
 
@@ -567,8 +660,12 @@ export default function CheckoutScreen() {
           />
         }
       >
+        <CustomerHeader bleed={16} showBack />
+        <Text style={styles.pageTitle} accessibilityRole="header">
+          {t('web.checkout.title')}
+        </Text>
         <Notice notice={notice} />
-        {cartsFromCache ? <SavedDataNote /> : null}
+        {cartsFromCache ? <SavedDataNote savedAtMs={cartsSavedAtMs} /> : null}
         {placeError !== null ? <ErrorBanner message={placeError.message} /> : null}
         {checkoutDraft !== null ? (
           <Card>
@@ -795,6 +892,7 @@ export default function CheckoutScreen() {
             onPress={() => {
               setPaymentMethod('cod');
               setPaymentTouched(true);
+              setPlaceError(null);
             }}
           />
           <OptionRow
@@ -810,6 +908,7 @@ export default function CheckoutScreen() {
             onPress={() => {
               setPaymentMethod('wallet');
               setPaymentTouched(true);
+              setPlaceError(null);
             }}
           />
           {walletError !== null ? (
@@ -824,15 +923,21 @@ export default function CheckoutScreen() {
           ) : null}
           {(['esewa', 'khalti'] as const).map((method) => {
             const enabled = onlineMethodEnabled(config, method);
-            return enabled ? (
+            const selectable = onlineMethodSelectable(config, method);
+            return selectable ? (
               <OptionRow
                 key={method}
                 label={t(`order.${method}`)}
-                detail={t('web.checkout.onlineHint', { method: t(`order.${method}`) })}
+                detail={
+                  enabled
+                    ? t('web.checkout.onlineHint', { method: t(`order.${method}`) })
+                    : t('web.checkout.esewaNotConfiguredHint')
+                }
                 selected={paymentMethod === method}
                 onPress={() => {
                   setPaymentMethod(method);
                   setPaymentTouched(true);
+                  setPlaceError(null);
                 }}
               />
             ) : (
@@ -940,17 +1045,22 @@ export default function CheckoutScreen() {
         </Card>
         {checkoutDraft === null ? (
           <View style={styles.placeBlock}>
+            {placeError !== null && placeError.code === 'PAYMENT_METHOD_UNAVAILABLE' ? (
+              <ErrorBanner message={placeError.message} />
+            ) : null}
             <PrimaryButton
               label={
-                placing
-                  ? t('web.checkout.placing')
-                  : offline
-                    ? t('mobile.checkoutSaveOffline')
-                    : freshQuote?.total != null
-                      ? `${t('web.checkout.placeTotal', {
-                          total: formatCardMoney(freshQuote.total, locale),
-                        })} →`
-                      : t('web.checkout.placeOrder')
+                esewaRedirecting
+                  ? t('web.payments.redirecting', { method: t('order.esewa') })
+                  : placing
+                    ? t('web.checkout.placing')
+                    : offline
+                      ? t('mobile.checkoutSaveOffline')
+                      : freshQuote?.total != null
+                        ? `${t('web.checkout.placeTotal', {
+                            total: formatCardMoney(freshQuote.total, locale),
+                          })} →`
+                        : t('web.checkout.placeOrder')
               }
               onPress={() => void place()}
               disabled={
@@ -982,6 +1092,7 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
+  pageTitle: { fontSize: 26, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   changeButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 6 },
   changeText: { fontSize: 15, fontWeight: '600', color: theme.freshText },
@@ -1008,7 +1119,7 @@ const styles = StyleSheet.create({
   promiseCheck: {
     width: 21,
     height: 21,
-    borderRadius: 11,
+    borderRadius: 13,
     backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',

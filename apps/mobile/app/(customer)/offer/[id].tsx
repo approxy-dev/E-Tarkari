@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/components/text';
 import { Badge, ErrorState, LoadingState } from '../../../src/components/discovery-ui';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { PrimaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -23,6 +24,7 @@ export default function OfferScreen() {
     `offer|${offerId}`,
     () => getApiClient().operations.getPublicOffer({ path: { id: offerId } }),
     locale,
+    { cacheKey: `offer|${offerId}` },
   );
 
   if (offer.state.status === 'loading') {
@@ -61,6 +63,7 @@ export default function OfferScreen() {
         />
       }
     >
+      {offer.state.fromCache ? <SavedDataNote savedAtMs={offer.state.savedAtMs} /> : null}
       <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>

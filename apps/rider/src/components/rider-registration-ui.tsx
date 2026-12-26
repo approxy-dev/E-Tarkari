@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './text';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
+import { useConnectivity } from '../lib/connectivity-provider';
+import { serverActionBlocked } from '../lib/offline';
 import { renderApiError } from '../lib/errors';
 import type { PickedPhoto } from '../lib/photo-picker';
 import { judgeRiderDocument, RIDER_VEHICLE_TYPES, type RiderDocType } from '../lib/rider';
@@ -52,6 +54,7 @@ const ALL_DOC_TYPES: readonly RiderDocType[] = [
 export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => void }) {
   const { t, locale, user } = useApp();
   const { photoPicker, refresh } = useRider();
+  const { offline } = useConnectivity();
   const [draft, setDraft] = useState<RiderRegistration | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -94,6 +97,12 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
     setForm((current) => ({ ...current, ...values }));
 
   const saveDraft = async (nextStep: RegistrationStep): Promise<RiderRegistration | null> => {
+    if (serverActionBlocked(offline)) {
+      // KYC draft/submit is a server action: block cleanly,
+      // keep the typed form on screen, nothing sent.
+      setNotice({ message: t('mobile.offlineActionBlocked'), isError: true });
+      return null;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -298,10 +307,20 @@ export function RiderRegistrationWizard({ onApproved }: { onApproved?: () => voi
                 <View
                   style={[
                     styles.stepDot,
-                    (done || active) && styles.stepDotOn,
+                    done && styles.stepDotDone,
                     active && styles.stepDotActive,
                   ]}
-                />
+                >
+                  <Text
+                    style={[
+                      styles.stepDotText,
+                      (done || active) && styles.stepDotTextOn,
+                    ]}
+                    maxFontSizeMultiplier={1.1}
+                  >
+                    {n}
+                  </Text>
+                </View>
                 <View
                   style={[
                     styles.stepLine,
@@ -558,23 +577,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  wizardTitle: { fontSize: 26, fontWeight: '800', color: theme.ink },
+  wizardTitle: { fontSize: 24, fontWeight: '800', color: theme.ink },
   stepper: { flexDirection: 'row', marginBottom: 4 },
   stepCell: { flex: 1, alignItems: 'center', gap: 6 },
   stepDotRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
   stepLine: { flex: 1, height: 2, backgroundColor: theme.border },
-  stepLineDone: { backgroundColor: theme.deep },
+  stepLineDone: { backgroundColor: theme.primary },
   stepLineHidden: { backgroundColor: 'transparent' },
   stepDot: {
-    width: 16,
-    height: 16,
+    width: 28,
+    height: 28,
     borderRadius: 999,
-    backgroundColor: theme.border,
-    borderWidth: 2,
-    borderColor: theme.border,
+    backgroundColor: '#EFEAE0',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  stepDotOn: { backgroundColor: theme.deep, borderColor: theme.deep },
-  stepDotActive: { width: 20, height: 20 },
+  stepDotDone: { backgroundColor: theme.primary },
+  stepDotActive: { backgroundColor: theme.cta },
+  stepDotText: { fontSize: 13, fontWeight: '800', color: theme.muted },
+  stepDotTextOn: { color: theme.onPrimary },
   sectionEyebrow: {
     fontSize: 13,
     fontWeight: '800',
@@ -591,7 +612,7 @@ const styles = StyleSheet.create({
     color: theme.muted,
     textAlign: 'center',
   },
-  stepLabelActive: { color: theme.ink, fontWeight: '800' },
+  stepLabelActive: { color: theme.orangeText, fontWeight: '800' },
   progressTrack: {
     height: 8,
     borderRadius: 999,
@@ -609,10 +630,11 @@ const styles = StyleSheet.create({
   line: { fontSize: 14, lineHeight: 20, color: theme.muted },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   docRow: {
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
-    backgroundColor: theme.card,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#C9BFA9',
+    borderRadius: 12,
+    backgroundColor: theme.cream,
     padding: 14,
     gap: 8,
   },
@@ -626,5 +648,5 @@ const styles = StyleSheet.create({
   docActions: { gap: 8 },
   actions: { gap: 10, marginTop: 6 },
   refreshRow: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  refreshText: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  refreshText: { fontSize: 15, fontWeight: '700', color: theme.orangeText },
 });

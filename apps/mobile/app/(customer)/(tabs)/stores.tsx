@@ -12,11 +12,19 @@ import {
   StoreCard,
 } from '../../../src/components/discovery-ui';
 import { LocationBar } from '../../../src/components/location-bar';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
-import { buildStoresQuery, findCategory, isUuid, localizedName } from '../../../src/lib/discovery';
+import {
+  buildStoresQuery,
+  filterCachedStores,
+  findCategory,
+  isUuid,
+  localizedName,
+} from '../../../src/lib/discovery';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
 import { usePagedList } from '../../../src/lib/use-paged-list';
 import { useResource } from '../../../src/lib/use-resource';
@@ -57,6 +65,7 @@ export default function StoresScreen() {
     'categories',
     () => getApiClient().operations.getCategoryTree(),
     locale,
+    { cacheKey: 'categories' },
   );
   const activeCategory =
     categoryId !== null && categories.state.status === 'ready'
@@ -74,6 +83,16 @@ export default function StoresScreen() {
         query: buildStoresQuery({ location, query, categoryId, cursor, limit: PAGE_SIZE }),
       }),
     locale,
+    {
+      // Saved page per pin+category; offline search filters it
+      // on-device and never overwrites it with a filtered result.
+      cacheKey: `stores|${pinKey}|${categoryId ?? ''}`,
+      cacheWrite: query === '',
+      cacheTransform: (page) => ({
+        items: filterCachedStores(page.items, query),
+        nextCursor: null,
+      }),
+    },
   );
 
   const filtered = query !== '' || categoryId !== null;
@@ -85,6 +104,7 @@ export default function StoresScreen() {
 
   const header = (
     <View style={styles.header}>
+      <CustomerHeader bleed={20} />
       <Text style={styles.title} accessibilityRole="header">
         {t('web.stores.title')}
       </Text>
@@ -131,6 +151,9 @@ export default function StoresScreen() {
             ? t('web.stores.resultsCountOne')
             : t('web.stores.resultsCount', { count: stores.state.items.length })}
         </Text>
+      ) : null}
+      {stores.state.status === 'ready' && stores.state.fromCache ? (
+        <SavedDataNote savedAtMs={stores.state.savedAtMs} />
       ) : null}
       <Notice
         notice={

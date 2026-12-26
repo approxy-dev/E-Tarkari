@@ -1,7 +1,13 @@
 import { ApiClientError, type ApiFetch, type ApiFetchResponse } from '@etarkari/shared/api-types';
 import { describe, expect, it, vi } from 'vitest';
 import { normalizeApiBaseUrl } from './api-base';
-import { decideConfigGate, type AppConfig } from './config-gate';
+import {
+  decideConfigGate,
+  gateProceeds,
+  parseCachedAppConfig,
+  serializeCachedAppConfig,
+  type AppConfig,
+} from './config-gate';
 import { classifyErrorKind, isRetryableKind, renderApiError } from './errors';
 import { GROUP_HOME, homeGroupForRole, requiredGroup } from './routing';
 import {
@@ -127,6 +133,69 @@ describe('config gate decision', () => {
     expect(decideConfigGate({ status: 'loaded', config: exact }, '1.0.0', 'ios').kind).toBe(
       'proceed',
     );
+  });
+
+  it('offline cold start proceeds over saved data, never a dead screen', () => {
+    // No saved data at all: friendly empty offline state.
+    expect(
+      decideConfigGate(
+        { status: 'error', cachedConfig: null, hasSavedData: false },
+        '1.0.0',
+        'android',
+      ),
+    ).toEqual({ kind: 'unavailable' });
+    // Saved data + last-known config: surf offline with that config.
+    const withConfig = decideConfigGate(
+      { status: 'error', cachedConfig: baseConfig, hasSavedData: true },
+      '1.0.0',
+      'android',
+    );
+    expect(withConfig).toEqual({ kind: 'proceed-offline', config: baseConfig });
+    expect(gateProceeds(withConfig)).toBe(true);
+    // Last-known config but no cached catalog data (logged in, then
+    // closed the app): still reopen into the saved session offline
+    // instead of dead-ending at the gate.
+    expect(
+      decideConfigGate(
+        { status: 'error', cachedConfig: baseConfig, hasSavedData: false },
+        '1.0.0',
+        'android',
+      ),
+    ).toEqual({ kind: 'proceed-offline', config: baseConfig });
+    // Saved data but config never read: still surf (server actions
+    // stay blocked offline; config re-reads on reconnect).
+    expect(
+      decideConfigGate(
+        { status: 'error', cachedConfig: null, hasSavedData: true },
+        '1.0.0',
+        'android',
+      ),
+    ).toEqual({ kind: 'proceed-offline', config: null });
+  });
+
+  it('last-known maintenance / force-update still gate offline', () => {
+    expect(
+      decideConfigGate(
+        { status: 'error', cachedConfig: { ...baseConfig, maintenance: true }, hasSavedData: true },
+        '1.0.0',
+        'android',
+      ).kind,
+    ).toBe('maintenance');
+    expect(
+      decideConfigGate(
+        { status: 'error', cachedConfig: baseConfig, hasSavedData: true },
+        '0.1.0',
+        'android',
+      ).kind,
+    ).toBe('force-update');
+  });
+
+  it('cached config round-trips and malformed copies are rejected', () => {
+    const raw = serializeCachedAppConfig(baseConfig, 1234);
+    expect(parseCachedAppConfig(raw)).toEqual({ config: baseConfig, savedAtMs: 1234 });
+    expect(parseCachedAppConfig(null)).toBeNull();
+    expect(parseCachedAppConfig('not json')).toBeNull();
+    expect(parseCachedAppConfig('{"config":{"maintenance":"yes"},"savedAtMs":1}')).toBeNull();
   });
 
   it('proceed carries the config through', () => {
@@ -341,6 +410,16 @@ describe('error-code rendering', () => {
     expect(rendered.kind).toBe('network');
     expect(rendered.retryable).toBe(true);
     expect(rendered.message).toContain('connection');
+  });
+
+  it('offline-blocked server action renders clean bilingual copy', () => {
+    const en = renderApiError(new Error('offline-action'), 'en');
+    const ne = renderApiError(new Error('offline-action'), 'ne');
+    expect(en.kind).toBe('network');
+    expect(en.retryable).toBe(true);
+    expect(en.message).toContain('offline');
+    expect(ne.message).not.toBe(en.message);
+    expect(ne.message).not.toContain('offline-action');
   });
 
   it('unknown throwables render generic internal error, never raw text', () => {

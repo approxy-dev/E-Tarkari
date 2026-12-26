@@ -1,9 +1,8 @@
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './text';
 import { useApp } from '../lib/app-provider';
 import { LEGAL_DOCUMENTS, legalUrl } from '../lib/legal-links';
 import { theme } from '../lib/theme';
-import { SecondaryButton } from './ui';
 
 /**
  * Terms / privacy / refund links (T11.08) for the account screens.
@@ -21,31 +20,35 @@ export function LegalLinksCard() {
 
   if (links.length === 0) return null;
   return (
-    <View style={styles.card}>
-      <Text style={styles.cardTitle} accessibilityRole="header">
-        {t('mobile.legalTitle')}
-      </Text>
-      <Text style={styles.cardLine}>{t('mobile.legalBody')}</Text>
+    <View>
       {links.map((link) => (
-        <SecondaryButton
+        <Pressable
           key={link.document}
-          label={t(`web.legal.${link.document}.title`)}
+          accessibilityRole="link"
+          accessibilityLabel={t(`web.legal.${link.document}.title`)}
           onPress={() => void Linking.openURL(link.url).catch(() => undefined)}
-        />
+          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        >
+          <Text style={styles.rowLabel}>{t(`web.legal.${link.document}.title`)}</Text>
+          <Text style={styles.chevron} accessibilityElementsHidden>
+            ›
+          </Text>
+        </Pressable>
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: theme.card,
-    borderColor: theme.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    gap: 8,
+  row: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
   },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: theme.ink },
-  cardLine: { fontSize: 14, lineHeight: 20, color: theme.muted },
+  rowPressed: { opacity: 0.7 },
+  rowLabel: { flex: 1, fontSize: 16, fontWeight: '600', color: theme.ink },
+  chevron: { fontSize: 24, color: theme.muted },
 });

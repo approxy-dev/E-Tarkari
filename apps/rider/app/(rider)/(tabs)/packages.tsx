@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { ErrorState, LoadingState } from '../../../src/components/discovery-ui';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { RiderActiveDelivery } from '../../../src/components/rider-ops-ui';
 import { RiderPackagesPanel } from '../../../src/components/rider-packages-ui';
 import { RiderStatusCard } from '../../../src/components/rider-ui';
@@ -39,6 +40,9 @@ export default function RiderPackagesScreen() {
         subtitle={profile?.addressText ?? t('mobile.riderTagline')}
         status={profile?.status}
       />
+      {profileState.status === 'ready' && profileState.fromCache ? (
+        <SavedDataNote savedAtMs={profileState.savedAtMs} />
+      ) : null}
       {profileState.status === 'loading' ? <LoadingState /> : null}
       {profileState.status === 'error' ? (
         <ErrorState

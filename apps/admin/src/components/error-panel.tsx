@@ -26,7 +26,7 @@ export function ConsoleErrorPanel({ onRetry, digest }: { onRetry: () => void; di
         alt={t('console.brand.logoAlt')}
         width={168}
         height={48}
-        className="h-12 w-auto rounded-lg bg-white object-contain"
+        className="h-12 w-auto object-contain"
       />
       <h1 className="console-page-title mt-4">{t('console.boundary.title')}</h1>
       <p className="mt-2 max-w-prose text-sm text-ink-muted">{t('console.boundary.help')}</p>
@@ -60,7 +60,7 @@ export function ConsoleNotFoundPanel() {
         alt={t('console.brand.logoAlt')}
         width={168}
         height={48}
-        className="h-12 w-auto rounded-lg bg-white object-contain"
+        className="h-12 w-auto object-contain"
       />
       <h1 className="console-page-title mt-4">{t('console.boundary.notFoundTitle')}</h1>
       <p className="mt-2 max-w-prose text-sm text-ink-muted">

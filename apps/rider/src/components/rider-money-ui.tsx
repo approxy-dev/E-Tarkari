@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './text';
 import { getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
+import { useConnectivity } from '../lib/connectivity-provider';
+import { serverActionBlocked } from '../lib/offline';
 import { mintIdempotencyKey, randomUuid } from '../lib/checkout';
 import { renderApiError } from '../lib/errors';
 import { formatCount, formatOrderDate, formatOrderNumber } from '../lib/orders';
@@ -28,7 +30,7 @@ import {
   type RiderPayoutMethod,
 } from '../lib/rider-money';
 import type { RiderBalance, RiderEarning } from '../lib/rider-ops';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { Card, CardTitle, MoneyRow, OptionRow } from './checkout-ui';
 import { Badge } from './discovery-ui';
 import { PrimaryButton, SecondaryButton } from './ui';
@@ -193,6 +195,7 @@ export function RiderPayoutForm({
   onRefused: (message: string) => void;
 }) {
   const { t, locale } = useApp();
+  const { offline } = useConnectivity();
   const eligibility = payoutEligibility(balance);
   const [method, setMethod] = useState<RiderPayoutMethod>('esewa');
   const [accountRef, setAccountRef] = useState('');
@@ -237,6 +240,10 @@ export function RiderPayoutForm({
 
   const submit = async () => {
     if (!verdict.ok || busy) return;
+    if (serverActionBlocked(offline)) {
+      onRefused(t('mobile.offlineActionBlocked'));
+      return;
+    }
     const fingerprint = payoutFingerprint(method, verdict.accountRef);
     const attempt = payoutAttemptFor(attemptRef.current, fingerprint, () =>
       mintIdempotencyKey(randomUuid),
@@ -615,9 +622,9 @@ const styles = StyleSheet.create({
   rows: { gap: 6 },
   options: { gap: 8 },
   netLabel: { fontSize: 15, fontWeight: '600', color: theme.muted },
-  netAmount: { fontSize: 34, fontWeight: '800', color: theme.deep },
+  netAmount: { fontSize: 34, fontWeight: '800', color: theme.primary },
   netAmountNegative: { color: theme.danger },
-  codAmount: { fontSize: 28, fontWeight: '800', color: theme.danger },
+  codAmount: { fontSize: 30, fontWeight: '800', color: theme.orangeText },
   field: { gap: 6 },
   fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
   fieldError: { fontSize: 14, lineHeight: 20, color: theme.danger },
@@ -627,7 +634,7 @@ const styles = StyleSheet.create({
     minHeight: TOUCH_TARGET,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingHorizontal: 14,
     fontSize: 16,
     color: theme.ink,
@@ -652,9 +659,10 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 16,
     backgroundColor: theme.card,
+    ...cardShadow,
   },
   rowHeader: {
     flexDirection: 'row',
@@ -662,7 +670,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  rowTitle: { fontSize: 16, fontWeight: '700', color: theme.ink, flexShrink: 1 },
+  rowTitle: { fontSize: 16, fontWeight: '800', color: theme.ink, flexShrink: 1 },
   rejection: { fontSize: 14, lineHeight: 20, color: theme.danger },
   detailButton: {
     minHeight: TOUCH_TARGET,

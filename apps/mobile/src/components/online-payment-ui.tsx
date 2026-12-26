@@ -48,9 +48,9 @@ import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
  * from re-reading the payment (order payments list / wallet
  * ledger), polled on return to the foreground and on a short
  * interval until decided or the budget runs out. When public
- * config enables no provider — the COD pilot — the panel renders
- * nothing and checkout/top-up keep their disabled coming-soon
- * rendering exactly as before.
+ * config enables no provider, the panel renders nothing;
+ * checkout still offers eSewa as a selectable method whose
+ * place-order action answers not-configured.
  */
 
 export interface MobileInitiationResult {

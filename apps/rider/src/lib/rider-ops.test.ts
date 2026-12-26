@@ -322,6 +322,10 @@ describe('assignment state machine', () => {
   it('collects cash only for COD', () => {
     expect(collectsCash(currentOrder())).toBe(true);
     expect(collectsCash(currentOrder({ paymentMethod: 'wallet' }))).toBe(false);
+    // eSewa (and Khalti) orders are prepaid online: the rider
+    // must never be told to collect cash for them.
+    expect(collectsCash(currentOrder({ paymentMethod: 'esewa' }))).toBe(false);
+    expect(collectsCash(currentOrder({ paymentMethod: 'khalti' }))).toBe(false);
   });
 });
 

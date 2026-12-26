@@ -162,10 +162,11 @@ describe('placeBlockers', () => {
     expect(defaultPaymentMethod(null)).toBe('cod');
   });
 
-  it('online methods block only while their config flag is off (T11.06)', () => {
-    // Both flags off is the COD pilot: the methods render disabled,
-    // and a somehow-selected one blocks instead of placing.
-    expect(placeBlockers(gate({ paymentMethod: 'esewa' }))).toContain('online-unavailable');
+  it('eSewa never blocks; Khalti blocks while its config flag is off', () => {
+    // eSewa is selectable like COD even before it is configured:
+    // placing answers with the not-configured message instead of
+    // a blocker (placeEsewaCheckout), so the button stays live.
+    expect(placeBlockers(gate({ paymentMethod: 'esewa' }))).toEqual([]);
     expect(placeBlockers(gate({ paymentMethod: 'khalti' }))).toContain('online-unavailable');
     const esewaOn = { ...config, esewaEnabled: true };
     expect(placeBlockers(gate({ config: esewaOn, paymentMethod: 'esewa' }))).toEqual([]);

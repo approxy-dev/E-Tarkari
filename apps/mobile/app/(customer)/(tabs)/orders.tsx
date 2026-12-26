@@ -1,4 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/components/text';
@@ -10,6 +11,7 @@ import {
   Notice,
 } from '../../../src/components/discovery-ui';
 import { GuestPrompt } from '../../../src/components/guest-prompt';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { OrderCard } from '../../../src/components/orders-ui';
 import { SecondaryButton } from '../../../src/components/ui';
 import { getApiClient } from '../../../src/lib/api';
@@ -47,7 +49,7 @@ export default function OrdersScreen() {
       return { items: page.items, nextCursor: page.nextCursor };
     },
     locale,
-    { enabled: sessionStatus === 'signed-in' },
+    { enabled: sessionStatus === 'signed-in', cacheKey: `orders|${filter}` },
   );
 
   const items: CustomerOrderSummary[] =
@@ -55,6 +57,7 @@ export default function OrdersScreen() {
 
   const header = (
     <View style={styles.header}>
+      <CustomerHeader bleed={20} />
       <Text style={styles.title} accessibilityRole="header">
         {t('web.orders.title')}
       </Text>
@@ -84,6 +87,9 @@ export default function OrdersScreen() {
             ? t('web.orders.countOne')
             : t('web.orders.count', { count: formatCount(items.length, locale) })}
         </Text>
+      ) : null}
+      {list.state.status === 'ready' && list.state.fromCache ? (
+        <SavedDataNote savedAtMs={list.state.savedAtMs} />
       ) : null}
       <Notice
         notice={list.pageError === null ? null : { message: list.pageError.message, isError: true }}

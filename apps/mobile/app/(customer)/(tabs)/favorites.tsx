@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import {
   Badge,
@@ -55,6 +56,7 @@ export default function FavoritesScreen() {
 
   const header = (
     <View style={styles.header}>
+      <CustomerHeader bleed={20} />
       <Text style={styles.title} accessibilityRole="header">
         {t('web.account.favorites.title')}
       </Text>
@@ -63,7 +65,9 @@ export default function FavoritesScreen() {
       <Notice
         notice={list.pageError === null ? null : { message: list.pageError.message, isError: true }}
       />
-      {list.state.status === 'ready' && list.state.fromCache ? <SavedDataNote /> : null}
+      {list.state.status === 'ready' && list.state.fromCache ? (
+        <SavedDataNote savedAtMs={list.state.savedAtMs} />
+      ) : null}
     </View>
   );
 

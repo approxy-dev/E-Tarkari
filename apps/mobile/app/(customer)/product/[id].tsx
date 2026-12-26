@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useNavigation, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import {
   Badge,
@@ -42,6 +43,7 @@ import {
   type CatalogVariant,
   type PublicProductDetail,
 } from '../../../src/lib/discovery';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { renderApiError } from '../../../src/lib/errors';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../../../src/lib/theme';
 import { useResource } from '../../../src/lib/use-resource';
@@ -92,6 +94,7 @@ export default function ProductScreen() {
       product={product.state.data}
       refreshing={product.refreshing}
       onRefresh={product.refresh}
+      savedAtMs={product.state.fromCache ? product.state.savedAtMs : undefined}
     />
   );
 }
@@ -100,10 +103,12 @@ function ProductDetail({
   product,
   refreshing,
   onRefresh,
+  savedAtMs,
 }: {
   product: PublicProductDetail;
   refreshing: boolean;
   onRefresh: () => void;
+  savedAtMs?: number;
 }) {
   const { t, locale } = useApp();
   const { addToCart, cartCounts, cartTotal } = useCustomer();
@@ -207,6 +212,8 @@ function ProductDetail({
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} />
         }
       >
+        <CustomerHeader bleed={16} showBack />
+        {savedAtMs !== undefined ? <SavedDataNote savedAtMs={savedAtMs} /> : null}
         <RemoteImage
           url={images[imageIndex] ?? null}
           label={t('web.product.imageAlt', { name })}
@@ -486,6 +493,7 @@ function MoreFromStore({
         query: { limit: 8 },
       }),
     locale,
+    { cacheKey: `catalog|${storeId}`, cacheWrite: false },
   );
   if (catalog.state.status !== 'ready') return null;
   const items: CatalogProduct[] = catalog.state.data.items.filter((item) => item.id !== currentId);
@@ -551,6 +559,7 @@ function StoreReviews({ storeId }: { storeId: string }) {
         query: { limit: 10 },
       }),
     locale,
+    { cacheKey: `reviews|${storeId}` },
   );
   return (
     <View style={styles.reviewsWrap}>
@@ -622,7 +631,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   headerBadgeText: { fontSize: 11, fontWeight: '800', color: theme.onPrimary },
-  heroImage: { width: '100%', aspectRatio: 1.45, maxHeight: 320, borderRadius: 14 },
+  heroImage: { width: '100%', aspectRatio: 1.45, maxHeight: 320, borderRadius: 18 },
   thumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   thumb: {
     borderRadius: 10,
@@ -638,7 +647,7 @@ const styles = StyleSheet.create({
   storeLinkText: { fontSize: 14, lineHeight: 20, color: theme.muted },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: theme.ink, marginTop: 8 },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  price: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: theme.ink },
+  price: { fontSize: 26, lineHeight: 32, fontWeight: '800', color: theme.orangeText },
   line: { fontSize: 14.5, lineHeight: 21, color: theme.muted },
   actionRow: { marginTop: 4 },
   stickyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -648,7 +657,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: theme.border,
-    borderRadius: 11,
+    borderRadius: 13,
     backgroundColor: theme.card,
     overflow: 'hidden',
   },
@@ -711,7 +720,7 @@ const styles = StyleSheet.create({
   morePressed: { opacity: 0.85 },
   moreImage: { width: '100%', height: 80, borderRadius: 9 },
   moreName: { fontSize: 14, lineHeight: 18, fontWeight: '700', color: theme.ink },
-  morePrice: { fontSize: 15, fontWeight: '800', color: theme.ink },
+  morePrice: { fontSize: 15, fontWeight: '800', color: theme.orangeText },
   reviewsWrap: { gap: 10 },
   reviewCard: {
     backgroundColor: theme.card,

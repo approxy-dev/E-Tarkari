@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import {
-  BrandHeader,
+  AccentButton,
   BrandMark,
   ErrorBanner,
   LanguageToggle,
@@ -34,7 +34,9 @@ import {
   type AuthMode,
 } from '../lib/auth-flow';
 import { APP_DEVICE_NAME, APP_ROLE } from '../lib/app-identity';
+import { useConnectivity } from '../lib/connectivity-provider';
 import { renderApiError } from '../lib/errors';
+import { serverActionBlocked } from '../lib/offline';
 import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
@@ -55,6 +57,7 @@ import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
  */
 export function AuthScreen({ purpose }: { purpose: AuthMode }) {
   const { t, locale, signIn, sessionExpiredNotice, clearSessionExpiredNotice } = useApp();
+  const { offline } = useConnectivity();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [flow, dispatch] = useReducer(loginFlowReducer, initialLoginFlow);
@@ -81,6 +84,11 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
 
   const sendCode = async () => {
     if (!detailsValid || normalizedEmail === null || busy) return;
+    if (serverActionBlocked(offline)) {
+      // OTP is a server action: block cleanly, nothing sent.
+      setError(t('mobile.needsConnection'));
+      return;
+    }
     dispatch({ type: 'requestStarted' });
     setError(null);
     clearSessionExpiredNotice();
@@ -102,6 +110,10 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
 
   const verify = async () => {
     if (normalizedCode === null || normalizedEmail === null || busy) return;
+    if (serverActionBlocked(offline)) {
+      setError(t('mobile.needsConnection'));
+      return;
+    }
     if (!isLogin && normalizedPhone === null) return;
     dispatch({ type: 'verifyStarted' });
     setError(null);
@@ -152,24 +164,20 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
 
   return (
     <View style={styles.screen}>
-      {/* Sheet top bar: Forest Night, Boss mark, name + partner line. */}
-      <View style={[styles.topBar, { paddingTop: Math.max(14, insets.top + 8) }]}>
-        <BrandMark size={40} tile={false} />
-        <View style={styles.topBarBody}>
-          <Text style={styles.topBarName}>{t('mobile.riderAppName')}</Text>
-          <Text style={styles.topBarSub}>
-            {t('mobile.riderPartnerNetwork')}
-            {' · '}
-            {t('mobile.versionLabel', { version: appVersion() })}
-          </Text>
-        </View>
+      {/* Stitch brand header: Forest Night, floating Boss mark
+          (no tile), name + tagline centred. */}
+      <View style={[styles.topBar, { paddingTop: Math.max(20, insets.top + 14) }]}>
+        <BrandMark size={92} />
+        <Text style={styles.topBarName} accessibilityRole="header">
+          {t('mobile.riderAppName')}
+        </Text>
+        <Text style={styles.topBarSub}>{t('mobile.riderTagline')}</Text>
       </View>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <BrandHeader />
           <View style={styles.card}>
             <Text style={styles.title} accessibilityRole="header">
               {step === 'details'
@@ -241,7 +249,7 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
                     ) : null}
                   </>
                 ) : null}
-                <PrimaryButton
+                <AccentButton
                   label={busy ? t('web.auth.sending') : t('auth.sendOtp')}
                   onPress={() => void sendCode()}
                   disabled={!detailsValid}
@@ -324,52 +332,32 @@ const styles = StyleSheet.create({
   topBar: {
     backgroundColor: theme.deep,
     paddingHorizontal: 20,
-    paddingBottom: 16,
-    flexDirection: 'row',
+    paddingBottom: 26,
     alignItems: 'center',
-    gap: 12,
+    gap: 4,
   },
-  topBarBody: { flex: 1, gap: 1 },
-  topBarName: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
-  topBarSub: { fontSize: 13, color: 'rgba(255,255,255,0.72)' },
+  topBarName: { fontSize: 30, fontWeight: '800', color: theme.onPrimary, marginTop: 8 },
+  topBarSub: { fontSize: 15, color: 'rgba(255,255,255,0.8)', textAlign: 'center' },
   flex: { flex: 1 },
   content: {
     gap: 18,
+    paddingTop: 24,
     paddingHorizontal: 20,
     paddingBottom: 32,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  card: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 24,
-    padding: 22,
-    gap: 14,
-    shadowColor: theme.deep,
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
-  },
-  title: { fontSize: 26, fontWeight: '800', color: theme.deep },
+  card: { gap: 14 },
+  title: { fontSize: 28, fontWeight: '800', color: theme.ink },
   subtitle: { fontSize: 15, lineHeight: 22, color: theme.muted, marginTop: -8 },
-  label: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: theme.muted,
-    marginTop: 4,
-  },
+  label: { fontSize: 15, fontWeight: '700', color: theme.ink, marginTop: 6 },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: 56,
+    minHeight: 54,
     borderWidth: 1.5,
-    borderColor: '#C9D2C9',
-    borderRadius: 12,
+    borderColor: '#D8D2C4',
+    borderRadius: 10,
     backgroundColor: theme.card,
     color: theme.ink,
     fontSize: 17,
@@ -378,10 +366,10 @@ const styles = StyleSheet.create({
   phoneRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    minHeight: 56,
+    minHeight: 54,
     borderWidth: 1.5,
-    borderColor: '#C9D2C9',
-    borderRadius: 12,
+    borderColor: '#D8D2C4',
+    borderRadius: 10,
     backgroundColor: theme.card,
     overflow: 'hidden',
   },
@@ -400,7 +388,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: TOUCH_TARGET,
   },
-  codeInput: { fontSize: 24, letterSpacing: 6, textAlign: 'center' },
+  codeInput: { minHeight: 64, fontSize: 28, fontWeight: '700', letterSpacing: 12, textAlign: 'center', borderRadius: 12 },
   switchRow: {
     borderTopWidth: 1,
     borderTopColor: theme.border,
@@ -421,7 +409,7 @@ const styles = StyleSheet.create({
   switchLinkText: {
     fontSize: 15,
     fontWeight: '800',
-    color: theme.primary,
+    color: theme.orangeText,
     textDecorationLine: 'underline',
   },
   languageRow: { alignItems: 'center' },

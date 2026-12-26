@@ -18,7 +18,7 @@ import {
   type FeedProduct,
   type FlashDeal,
 } from '../lib/redesign';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { ActivityIndicator } from 'react-native';
 import { Badge, RemoteImage } from './discovery-ui';
 
@@ -373,8 +373,9 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.hairline,
-    borderRadius: 14,
+    borderRadius: 18,
     overflow: 'hidden',
+    ...cardShadow,
   },
   flashCard: { width: 152, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   cardPressable: { width: '100%' },
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
   cardMeta: { fontSize: 13, lineHeight: 18, color: theme.muted },
   cardStore: { fontSize: 12.5, lineHeight: 17, color: theme.muted },
   cardPriceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' },
-  cardPrice: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: theme.ink },
+  cardPrice: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: theme.orangeText },
   cardCompare: {
     fontSize: 13,
     lineHeight: 18,
@@ -422,7 +423,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.border,
-    borderRadius: 14,
+    borderRadius: 18,
     padding: 16,
     gap: 12,
   },

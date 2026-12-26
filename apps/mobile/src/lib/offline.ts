@@ -227,50 +227,85 @@ export async function withRetry<T>(
 // ---- read cache -----------------------------------------------------------------------
 
 /**
- * Bounded stale-while-revalidate cache for catalog-shaped reads:
- * home sections, store, catalog first page, product, favorites
- * first page, the cart list. Entries carry their fetch time so
- * the UI can say "showing saved data" honestly; a failed refresh
- * keeps the saved copy instead of blanking the screen.
+ * Bounded stale-while-revalidate cache for offline surfing: home
+ * feed, categories, stores, store detail, catalog, product,
+ * offer, favorites, cart, orders/order detail, account basics
+ * and addresses (customer); profile basics, dashboard figures,
+ * packages, current delivery and earnings (rider). Entries carry
+ * their fetch time so the UI can say "saved data, updated …"
+ * honestly; a failed refresh keeps the saved copy instead of
+ * blanking the screen, and a cold start with no connection
+ * serves the persisted copy (config-gate.ts lets the app in
+ * whenever saved data exists).
  *
- * The allowlist is deliberate: only catalog/cart/favorites keys
- * may enter, and a payload carrying secret-shaped fields
- * (delivery code, tokens, signed URLs, KYC material) is refused
- * even under an allowed key. Wallet, orders, addresses, rider
- * money and documents are never cached — they are private,
- * fast-moving, or both.
+ * The allowlist is deliberate: only the keys below may enter.
+ * Secret-shaped payload fields (delivery code, tokens, signed
+ * URLs, identity numbers, KYC documents) are stripped before
+ * storage — never persisted, even under an allowed key — so an
+ * order or rider profile can be surfed offline without its
+ * secrets ever touching disk. Wallet balances are not cached.
+ * Private entries (cart/orders/account/rider) are wiped on
+ * sign-out; the public catalog stays so guests can keep surfing
+ * offline (clearPrivate in persistent-store.ts).
  */
 export const CACHE_DEFAULT_TTL_MS = 5 * 60_000;
 /** Saved data older than this is dropped rather than shown. */
-export const CACHE_MAX_AGE_MS = 24 * 60 * 60_000;
-export const CACHE_MAX_ENTRIES = 60;
-export const CACHE_MAX_BYTES = 512_000;
+export const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+export const CACHE_MAX_ENTRIES = 120;
+export const CACHE_MAX_BYTES = 2_000_000;
 
 const CACHEABLE_PREFIXES = [
   'banners',
   'categories',
-  'home-stores|',
-  'stores|',
-  'store|',
-  'catalog|',
-  'product|',
-  'offer|',
+  'home-feed',
+  'home-stores',
+  'stores',
+  'store',
+  'catalog',
+  'product',
+  'offer',
+  'reviews',
   'favorites',
   'carts',
+  'orders',
+  'order',
+  'account-profile',
+  'addresses',
+  'notifications',
+  'rider-profile',
+  'rider-packages',
+  'rider-current',
+  'rider-offers',
+  'rider-available',
+  'rider-today',
+  'rider-balance',
+  'rider-earnings',
+  'rider-payouts',
+  'rider-cod-ledger',
 ] as const;
 
-const FORBIDDEN_KEY_PARTS = [
-  'token',
-  'secret',
-  'deliverycode',
-  'kyc',
-  'signed',
-  'wallet',
-  'payout',
-  'document',
-  'address',
+/** Entries that belong to the signed-in person, not the public catalog. */
+const PRIVATE_CACHE_PREFIXES = [
+  'favorites',
+  'carts',
+  'orders',
   'order',
+  'account-profile',
+  'addresses',
+  'notifications',
+  'rider-profile',
+  'rider-packages',
+  'rider-current',
+  'rider-offers',
+  'rider-available',
+  'rider-today',
+  'rider-balance',
+  'rider-earnings',
+  'rider-payouts',
+  'rider-cod-ledger',
 ] as const;
+
+const FORBIDDEN_KEY_PARTS = ['token', 'secret', 'deliverycode', 'signed'] as const;
 
 const FORBIDDEN_PAYLOAD_KEYS = new Set([
   'deliveryCode',
@@ -279,24 +314,64 @@ const FORBIDDEN_PAYLOAD_KEYS = new Set([
   'pushToken',
   'signedUrl',
   'downloadUrl',
+  'uploadUrl',
+  'documentUrl',
   'citizenshipNumber',
   'licenseNumber',
+  'documents',
 ]);
 
 export function isCacheableKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[^a-z|]/g, '');
   if (FORBIDDEN_KEY_PARTS.some((part) => normalized.includes(part))) return false;
-  return CACHEABLE_PREFIXES.some(
-    (prefix) => key === prefix || key.startsWith(prefix.endsWith('|') ? prefix : `${prefix}|`),
-  );
+  return CACHEABLE_PREFIXES.some((prefix) => key === prefix || key.startsWith(`${prefix}|`));
 }
 
-function payloadHasForbiddenKey(value: unknown, depth: number): boolean {
-  if (depth > 6 || typeof value !== 'object' || value === null) return false;
-  if (Array.isArray(value)) return value.some((item) => payloadHasForbiddenKey(item, depth + 1));
-  return Object.entries(value as Record<string, unknown>).some(
-    ([key, nested]) => FORBIDDEN_PAYLOAD_KEYS.has(key) || payloadHasForbiddenKey(nested, depth + 1),
-  );
+/** True for entries wiped on sign-out (the public catalog survives). */
+export function isPrivateCacheKey(key: string): boolean {
+  return PRIVATE_CACHE_PREFIXES.some((prefix) => key === prefix || key.startsWith(`${prefix}|`));
+}
+
+/**
+ * Deep copy with secret-shaped fields removed. Applied on every
+ * cache write and hydrate, so a delivery code, token, signed URL
+ * or KYC document list can never reach persistent storage even
+ * when the API payload carries one.
+ */
+export function sanitizeForCache(value: unknown, depth = 0): unknown {
+  if (depth > 12 || typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map((item) => sanitizeForCache(item, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'documents') {
+      // Shape-preserving: profile UIs iterate the list; the KYC
+      // document rows (and any URLs in them) never persist.
+      out[key] = [];
+      continue;
+    }
+    if (FORBIDDEN_PAYLOAD_KEYS.has(key) || /token$/i.test(key)) continue;
+    out[key] = sanitizeForCache(nested, depth + 1);
+  }
+  return out;
+}
+
+/**
+ * Whether a server action (place order, OTP send/verify, rider
+ * accept/confirm/pickup/deliver, KYC submit, payout) must be
+ * blocked right now. Declared offline blocks with a clean
+ * bilingual message and nothing sent; suspect still tries, so a
+ * single flaky request never locks the user out.
+ */
+export function serverActionBlocked(offline: boolean): boolean {
+  return offline;
+}
+
+/** Auto-refresh trigger: the link demonstrably came back. */
+export function shouldRefreshOnReconnect(
+  previous: ConnectivityStatus,
+  next: ConnectivityStatus,
+): boolean {
+  return previous !== 'online' && next === 'online';
 }
 
 export interface CacheHit<T> {
@@ -352,12 +427,12 @@ export class ReadCache {
     };
   }
 
-  /** Stores a copy; false when the key/payload may not be cached. */
+  /** Stores a sanitized copy; false when the key may not be cached. */
   set(key: string, data: unknown): boolean {
-    if (!isCacheableKey(key) || payloadHasForbiddenKey(data, 0)) return false;
+    if (!isCacheableKey(key)) return false;
     let serialized: string;
     try {
-      serialized = JSON.stringify(data);
+      serialized = JSON.stringify(sanitizeForCache(data));
     } catch {
       return false;
     }
@@ -409,6 +484,23 @@ export class ReadCache {
     this.notify();
   }
 
+  /** Drops private (signed-in) entries; the public catalog stays. */
+  clearPrivate(): void {
+    let changed = false;
+    for (const key of [...this.entries.keys()]) {
+      if (isPrivateCacheKey(key)) {
+        this.delete(key, false);
+        changed = true;
+      }
+    }
+    if (changed) this.notify();
+  }
+
+  /** True when any saved copy exists (the offline cold-start gate). */
+  get hasSavedData(): boolean {
+    return this.entries.size > 0;
+  }
+
   get size(): number {
     return this.entries.size;
   }
@@ -439,13 +531,14 @@ export class ReadCache {
       const { key, data, storedAtMs } = item as Record<string, unknown>;
       if (typeof key !== 'string' || typeof storedAtMs !== 'number') continue;
       if (this.now() - storedAtMs > CACHE_MAX_AGE_MS) continue;
-      if (!isCacheableKey(key) || payloadHasForbiddenKey(data, 0)) continue;
-      const bytes = JSON.stringify(data)?.length ?? 0;
+      if (!isCacheableKey(key)) continue;
+      const clean = sanitizeForCache(data);
+      const bytes = JSON.stringify(clean)?.length ?? 0;
       if (bytes === 0 || bytes > this.maxBytes) continue;
       const previous = this.entries.get(key);
       if (previous !== undefined) this.totalBytes -= previous.bytes;
       this.entries.delete(key);
-      this.entries.set(key, { data, storedAtMs, bytes });
+      this.entries.set(key, { data: clean, storedAtMs, bytes });
       this.totalBytes += bytes;
       loaded += 1;
     }

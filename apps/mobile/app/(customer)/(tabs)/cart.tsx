@@ -1,9 +1,9 @@
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import { Card, CardTitle, CartLineRow, MoneyRow } from '../../../src/components/checkout-ui';
-import { BackIcon } from '../../../src/components/icons';
 import { FreeDeliveryBar } from '../../../src/components/commerce-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import { SavedDataNote } from '../../../src/components/offline-banner';
@@ -47,6 +47,7 @@ export default function CartScreen() {
     cartsStatus,
     cartsError,
     cartsFromCache,
+    cartsSavedAtMs,
     refreshCarts,
     mutateCart,
     pendingCartMutations,
@@ -72,6 +73,7 @@ export default function CartScreen() {
         query: buildStoresQuery({ location, limit: 50 }),
       }),
     locale,
+    { cacheKey: 'stores|cart' },
   );
   const thresholdByStore = new Map(
     stores.state.status === 'ready'
@@ -148,15 +150,8 @@ export default function CartScreen() {
   const headerCart = usable.length === 1 ? usable[0] : undefined;
   const header = (
     <View style={styles.header}>
-      <View style={styles.headerRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('common.back')}
-          onPress={() => router.push('/(customer)/(tabs)' as Href)}
-          style={styles.headerBack}
-        >
-          <BackIcon color={theme.deep} size={24} />
-        </Pressable>
+      <CustomerHeader bleed={16} />
+      <View style={styles.titleRow}>
         <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
           {totalLines > 0
             ? `${t('web.cart.title')} (${t('web.cart.itemsCount', { count: formatCount(totalLines, locale) })})`
@@ -171,13 +166,11 @@ export default function CartScreen() {
           >
             <Text style={styles.clearAllText}>{t('web.cart.clearCart')}</Text>
           </Pressable>
-        ) : (
-          <View style={styles.headerBack} />
-        )}
+        ) : null}
       </View>
       <Notice notice={notice} />
       {isGuest ? <InfoBanner message={t('web.cart.guestNote')} /> : null}
-      {cartsFromCache ? <SavedDataNote /> : null}
+      {cartsFromCache ? <SavedDataNote savedAtMs={cartsSavedAtMs} /> : null}
       {pendingCartMutations.length > 0 ? (
         <InfoBanner message={t('mobile.cartPendingSync', { count: pendingCartMutations.length })} />
       ) : null}
@@ -393,24 +386,9 @@ const styles = StyleSheet.create({
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
   },
-  header: { gap: 10, marginHorizontal: -16, marginTop: -16, paddingHorizontal: 8 },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 56,
-    backgroundColor: theme.card,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.hairline,
-    marginHorizontal: -8,
-    paddingHorizontal: 8,
-  },
-  headerBack: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', color: theme.ink, textAlign: 'center' },
+  header: { gap: 14 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  title: { flex: 1, fontSize: 26, fontWeight: '800', color: theme.ink, letterSpacing: -0.4 },
   clearAll: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
   clearAllText: { fontSize: 15, fontWeight: '600', color: theme.freshText },
   cartBlock: { gap: 14 },
@@ -418,7 +396,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.hairline,
-    borderRadius: 14,
+    borderRadius: 18,
     paddingHorizontal: 15,
     paddingTop: 2,
     paddingBottom: 11,
@@ -427,7 +405,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.hairline,
-    borderRadius: 14,
+    borderRadius: 18,
     padding: 15,
     gap: 5,
   },

@@ -22,10 +22,10 @@ import type { AppConfig, PaymentMethod } from './checkout';
  * Nothing here trusts that outcome parameter: it is a hint for
  * which copy to show first, and the verdict always comes from
  * re-reading the payment (order payments list / wallet ledger)
- * until it is decided or the poll budget runs out. When both flags
- * are off — the COD pilot — every function here answers "not
- * available" and the UI renders exactly the disabled coming-soon
- * it rendered before T11.06.
+ * until it is decided or the poll budget runs out. eSewa stays
+ * selectable at checkout even while its flag is off (placing then
+ * answers not-configured and keeps the cart); Khalti and the
+ * pay-now/top-up surfaces still offer only enabled providers.
  */
 
 export type OnlineMethod = Extract<PaymentMethod, 'esewa' | 'khalti'>;
@@ -44,6 +44,61 @@ export function onlineMethodEnabled(config: AppConfig | null, method: OnlineMeth
 
 export function enabledOnlineMethods(config: AppConfig | null): OnlineMethod[] {
   return ONLINE_METHODS.filter((method) => onlineMethodEnabled(config, method));
+}
+
+/**
+ * Whether checkout may select this method. eSewa is always
+ * selectable, on equal footing with COD: when the merchant
+ * account is not configured yet (`esewaEnabled` false) the
+ * customer can still pick it and is told at place-order time to
+ * choose COD instead — no order is created and the cart is kept
+ * (see `placeEsewaCheckout`). Khalti keeps the older shape:
+ * selectable only while its config flag is on.
+ */
+export function onlineMethodSelectable(config: AppConfig | null, method: OnlineMethod): boolean {
+  return method === 'esewa' ? true : onlineMethodEnabled(config, method);
+}
+
+export type EsewaCheckoutResult<TOrder> =
+  /** Not configured: nothing was placed, the cart is untouched. */
+  | { kind: 'not-configured' }
+  /**
+   * Order placed and eSewa initiation handed off. The payment is
+   * whatever the server said it is (`pending` for a fresh
+   * initiation) — never marked paid here; only the provider
+   * return + server verification can decide it.
+   */
+  | { kind: 'pending'; order: TOrder; paymentStatus: string }
+  /**
+   * Order placed but initiation/handoff failed: the order stays
+   * unpaid and the confirmation/order page offers the retry.
+   */
+  | { kind: 'initiation-failed'; order: TOrder; error: unknown };
+
+/**
+ * The eSewa place-order flow, shared shape for web and mobile:
+ * not configured -> place nothing; configured -> place the order
+ * with `paymentMethod: 'esewa'`, then initiate the payment and
+ * hand off to the provider (web form POST / mobile browser).
+ * A placement failure propagates (no order, caller renders the
+ * API error); an initiation failure is returned, not thrown, so
+ * the caller can land on the unpaid order's retry surface.
+ */
+export async function placeEsewaCheckout<TOrder>(input: {
+  config: AppConfig | null;
+  placeOrder: () => Promise<TOrder>;
+  initiatePayment: (order: TOrder) => Promise<{ status: string }>;
+}): Promise<EsewaCheckoutResult<TOrder>> {
+  if (!onlineMethodEnabled(input.config, 'esewa')) {
+    return { kind: 'not-configured' };
+  }
+  const order = await input.placeOrder();
+  try {
+    const payment = await input.initiatePayment(order);
+    return { kind: 'pending', order, paymentStatus: payment.status };
+  } catch (error) {
+    return { kind: 'initiation-failed', order, error };
+  }
 }
 
 // ---- initiation handoff ---------------------------------------------------------

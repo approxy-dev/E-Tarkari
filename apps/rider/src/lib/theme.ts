@@ -22,12 +22,16 @@ export const theme = {
   /** Signal Marigold — earnings hero, accept/deposit CTAs, bars. */
   orange: '#FF8A1F',
   orangeSoft: '#FFF1E2',
+  /** Stitch CTA brown-orange (white text, = orangeText contrast). */
+  cta: colors.orangeText,
+  /** Peach COD/offline surface from the Stitch rider screens. */
+  peach: '#FDEBD9',
   orangeText: colors.orangeText,
-  cream: '#FAF9F6',
+  cream: '#FAF7F0',
   card: colors.surface,
   ink: colors.ink,
   muted: colors.muted,
-  border: '#E4E7E0',
+  border: '#E7E2D6',
   danger: colors.danger,
   onPrimary: colors.onPrimary,
   /** Body/UI face (Mukta, Latin + Devanagari). See lib/fonts.ts. */
@@ -49,3 +53,12 @@ export const TOUCH_TARGET = 48;
  * See lib/responsive.ts for the derived layout decisions.
  */
 export const CONTENT_MAX_WIDTH = 640;
+
+/** Soft Stitch card shadow (white cards on cream). */
+export const cardShadow = {
+  shadowColor: '#0C3320',
+  shadowOpacity: 0.07,
+  shadowRadius: 12,
+  shadowOffset: { width: 0, height: 4 },
+  elevation: 2,
+} as const;

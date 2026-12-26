@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/text';
 import { GuestPrompt } from '../../src/components/guest-prompt';
+import { SavedDataNote } from '../../src/components/offline-banner';
 import { AddressCard } from '../../src/components/account-ui';
 import { AddressForm, Card, CardTitle } from '../../src/components/checkout-ui';
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../src/components/discovery-ui';
@@ -18,6 +19,7 @@ import {
 } from '../../src/lib/checkout';
 import { useCustomer } from '../../src/lib/customer-provider';
 import { renderApiError, type RenderedApiError } from '../../src/lib/errors';
+import { readCache } from '../../src/lib/offline';
 import { formatCount } from '../../src/lib/orders';
 import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 
@@ -35,7 +37,12 @@ import { CONTENT_MAX_WIDTH, theme } from '../../src/lib/theme';
 export default function AddressesScreen() {
   const { t, locale, sessionStatus } = useApp();
   const { location } = useCustomer();
-  const [addresses, setAddresses] = useState<Address[] | null>(null);
+  const [addresses, setAddresses] = useState<Address[] | null>(
+    () => readCache.get<Address[]>('addresses')?.data ?? null,
+  );
+  const [savedAtMs, setSavedAtMs] = useState<number | undefined>(
+    () => readCache.get('addresses')?.storedAtMs,
+  );
   const [error, setError] = useState<RenderedApiError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [form, setForm] = useState<{ editingId: string | null; values: AddressFormValues } | null>(
@@ -49,7 +56,10 @@ export default function AddressesScreen() {
   const load = useCallback(async () => {
     try {
       // listAddresses answers the bare array (AddressListResponse).
-      setAddresses(sortAddresses(await getApiClient().operations.listAddresses()));
+      const sorted = sortAddresses(await getApiClient().operations.listAddresses());
+      setAddresses(sorted);
+      setSavedAtMs(undefined);
+      readCache.set('addresses', sorted);
       setError(null);
     } catch (caught) {
       setError(renderApiError(caught, locale));
@@ -196,6 +206,7 @@ export default function AddressesScreen() {
       <Text style={styles.hint}>
         {t('web.account.addresses.limitHint', { count: formatCount(ADDRESS_LIMIT, locale) })}
       </Text>
+      {savedAtMs !== undefined ? <SavedDataNote savedAtMs={savedAtMs} /> : null}
       <Notice notice={notice} />
 
       {deleting !== null ? (

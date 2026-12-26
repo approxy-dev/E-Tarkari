@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './text';
 import { apiBaseUrl, getAccessToken, getApiClient, uploadTimeoutSignal } from '../lib/api';
 import { useApp } from '../lib/app-provider';
+import { useConnectivity } from '../lib/connectivity-provider';
+import { serverActionBlocked } from '../lib/offline';
 import { mintIdempotencyKey, randomUuid } from '../lib/checkout';
 import { formatCardMoney, moneyToPaisa } from '../lib/discovery';
 import { renderApiError } from '../lib/errors';
@@ -18,8 +20,9 @@ import {
   weeklyEarnings,
 } from '../lib/rider-redesign';
 import { useRider } from '../lib/rider-provider';
-import { theme } from '../lib/theme';
+import { cardShadow, theme } from '../lib/theme';
 import { useResource } from '../lib/use-resource';
+import { SavedDataNote } from './offline-banner';
 import { Card, CardTitle, MoneyRow, TextField } from './checkout-ui';
 import { Badge, Chip, ErrorState, LoadingState, Notice } from './discovery-ui';
 import { AccentButton, InfoBanner, SecondaryButton } from './ui';
@@ -42,16 +45,19 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
     'rider-dashboard-balance',
     () => getApiClient().operations.getMyRiderBalance(),
     locale,
+    { cacheKey: 'rider-balance' },
   );
   const earnings = useResource(
     'rider-dashboard-earnings',
     () => getApiClient().operations.listMyRiderEarnings({ query: { limit: 100 } }),
     locale,
+    { cacheKey: 'rider-earnings' },
   );
   const ledger = useResource(
     'rider-dashboard-cod',
     () => getApiClient().operations.getRiderCodLedger(),
     locale,
+    { cacheKey: 'rider-cod-ledger' },
   );
   const today = kathmanduDate(new Date());
   const todayEarnings =
@@ -83,54 +89,52 @@ export function RiderDashboardStats({ profile }: { profile: RiderProfile }) {
   return (
     <View style={styles.wrap}>
       {cod?.overdue ? <InfoBanner message={t('mobile.riderCodOverdue')} /> : null}
-      {/* Orange earnings hero (design sheet); all text ink on orange. */}
-      <View style={styles.hero}>
-        <View style={styles.heroEyebrowRow}>
-          <WalletIcon color={theme.ink} size={18} />
-          <Text style={styles.heroEyebrow}>{t('mobile.riderTodayEarnings')}</Text>
-        </View>
-        <Text style={styles.heroAmount} accessibilityRole="header">
-          {todayEarnings === null ? '—' : formatCardMoney(todayEarnings, locale)}
-        </Text>
-        {todayCount !== null ? (
-          <Text style={styles.heroLine}>
-            {t(
-              todayCount === 1
-                ? 'mobile.riderDeliveryCompletedTodayOne'
-                : 'mobile.riderDeliveriesCompletedToday',
-              { count: todayCount },
-            )}
-          </Text>
-        ) : null}
-        <View style={styles.heroDivider} />
-        <Text style={styles.heroLine}>
-          {t('mobile.riderCommissionLine', {
-            pct: profile.riderCommissionRate,
-            bonus: formatCardMoney(profile.perDeliveryBonus, locale),
-          })}
-        </Text>
-      </View>
+      {balance.state.status === 'ready' && balance.state.fromCache ? (
+        <SavedDataNote savedAtMs={balance.state.savedAtMs} />
+      ) : null}
+      {/* Stitch dashboard: today earnings + deliveries cards,
+          peach COD-held row, commission note. Real figures only. */}
       <View style={styles.statRow}>
         <View style={styles.statCard}>
-          <Text style={styles.statLabel}>{t('mobile.riderTotalEarnings')}</Text>
-          <Text style={styles.statValue}>
+          <Text style={styles.statLabel}>{t('mobile.riderTodayEarnings')}</Text>
+          <Text style={styles.statValueGreen} accessibilityRole="header">
+            {todayEarnings === null ? '—' : formatCardMoney(todayEarnings, locale)}
+          </Text>
+          <Text style={styles.statHint}>
+            {t('mobile.riderTotalEarnings')}
+            {': '}
             {totalEarnings === null ? '—' : formatCardMoney(totalEarnings, locale)}
           </Text>
+        </View>
+        <View style={styles.statCard}>
+          <Text style={styles.statLabel}>{t('mobile.riderTodayDeliveries')}</Text>
+          <Text style={styles.statValue}>{todayCount === null ? '—' : todayCount}</Text>
           <Text style={styles.statHint}>
             {t('mobile.riderTrips', { count: profile.totalDeliveries })}
           </Text>
         </View>
-        <View style={[styles.statCard, cod?.overdue && styles.statCardWarn]}>
-          <Text style={styles.statLabel}>{t('mobile.riderCodToDeposit')}</Text>
-          <Text style={styles.statValue}>
-            {cod === null ? '—' : formatCardMoney(cod.held, locale)}
-          </Text>
+      </View>
+      <View style={[styles.codCard, cod?.overdue && styles.statCardWarn]}>
+        <View style={styles.codBody}>
+          <Text style={styles.codLabel}>{t('mobile.riderCodToDeposit')}</Text>
           {cod !== null ? (
             <Text style={styles.statHint}>
               {t('mobile.riderCodDeadline', { time: deadlineLabel(cod.deadlineHour) })}
             </Text>
           ) : null}
         </View>
+        <Text style={styles.codValue}>
+          {cod === null ? '—' : formatCardMoney(cod.held, locale)}
+        </Text>
+      </View>
+      <View style={styles.commissionCard}>
+        <WalletIcon color={theme.primary} size={20} />
+        <Text style={styles.commissionLine}>
+          {t('mobile.riderCommissionLine', {
+            pct: profile.riderCommissionRate,
+            bonus: formatCardMoney(profile.perDeliveryBonus, locale),
+          })}
+        </Text>
       </View>
       {earnings.state.status === 'ready' ? (
         <WeeklyBars
@@ -196,11 +200,13 @@ function WeeklyBars({
 
 export function RiderCodLedgerCard() {
   const { t, locale, config } = useApp();
+  const { offline } = useConnectivity();
   const { photoPicker } = useRider();
   const ledger = useResource(
     'rider-cod-ledger',
     () => getApiClient().operations.getRiderCodLedger(),
     locale,
+    { cacheKey: 'rider-cod-ledger' },
   );
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<DepositMethod>('cash');
@@ -251,6 +257,10 @@ export function RiderCodLedgerCard() {
   };
 
   const submit = async () => {
+    if (serverActionBlocked(offline)) {
+      setNotice({ message: t('mobile.offlineActionBlocked'), isError: true });
+      return;
+    }
     const judged = judgeDepositAmount(amount, view.depositable);
     if (judged === null) {
       setNotice({ message: t('mobile.riderDepositInvalidAmount'), isError: true });
@@ -487,36 +497,47 @@ export function RiderCodLedgerCard() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 14 },
-  hero: {
-    backgroundColor: theme.orange,
-    borderRadius: 24,
-    padding: 22,
-    gap: 6,
+  codCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: theme.peach,
+    borderWidth: 1,
+    borderColor: '#F3D3B3',
+    borderRadius: 16,
+    padding: 18,
+    ...cardShadow,
   },
-  heroEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroDivider: { height: 1, backgroundColor: 'rgba(20,32,26,0.25)', marginVertical: 6 },
-  heroEyebrow: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: theme.ink,
+  codBody: { flex: 1, gap: 3 },
+  codLabel: { fontSize: 15, fontWeight: '700', color: theme.ink },
+  codValue: { fontSize: 28, fontWeight: '800', color: theme.orangeText },
+  commissionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 16,
+    ...cardShadow,
   },
-  heroAmount: { fontSize: 44, fontWeight: '800', color: theme.ink },
-  heroLine: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: theme.ink },
+  commissionLine: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '600', color: theme.ink },
   statRow: { flexDirection: 'row', gap: 12 },
   statCard: {
     flex: 1,
     backgroundColor: theme.card,
     borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 20,
+    borderRadius: 16,
     padding: 18,
     gap: 4,
+    ...cardShadow,
   },
   statCardWarn: { borderColor: theme.orange, backgroundColor: theme.orangeSoft },
-  statLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
-  statValue: { fontSize: 26, fontWeight: '800', color: theme.ink },
+  statLabel: { fontSize: 14, fontWeight: '600', color: theme.muted },
+  statValueGreen: { fontSize: 28, fontWeight: '800', color: theme.primary },
+  statValue: { fontSize: 28, fontWeight: '800', color: theme.ink },
   statHint: { fontSize: 13, lineHeight: 18, color: theme.muted },
   eyebrow: {
     fontSize: 12,
@@ -525,7 +546,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: theme.muted,
   },
-  cashAmount: { fontSize: 42, fontWeight: '800', color: theme.deep },
+  cashAmount: { fontSize: 40, fontWeight: '800', color: theme.orangeText },
   ledgerBlock: { gap: 8, borderTopWidth: 1, borderTopColor: theme.border, paddingTop: 12 },
   line: { fontSize: 14, lineHeight: 20, color: theme.muted },
   label: {
@@ -553,8 +574,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: theme.cream,
-    borderRadius: 8,
+    backgroundColor: theme.orangeSoft,
+    borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
@@ -576,7 +597,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 7,
     backgroundColor: theme.deep,
   },
-  barToday: { backgroundColor: theme.orange },
+  barToday: { backgroundColor: theme.cta },
   barAmount: { fontSize: 11, fontWeight: '700', color: theme.ink },
   barLabel: { fontSize: 12, fontWeight: '600', color: theme.muted },
   capTrack: {

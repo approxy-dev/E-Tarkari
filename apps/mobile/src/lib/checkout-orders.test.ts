@@ -448,8 +448,11 @@ describe('place blockers', () => {
     ]);
   });
 
-  it('online methods block only while their config flag is off (T11.06)', () => {
-    expect(placeBlockers({ ...base, paymentMethod: 'esewa' })).toEqual(['online-unavailable']);
+  it('eSewa never blocks; Khalti blocks while its config flag is off', () => {
+    // eSewa is selectable like COD even before it is configured:
+    // placing answers with the not-configured message instead of
+    // a blocker (placeEsewaCheckout), so the button stays live.
+    expect(placeBlockers({ ...base, paymentMethod: 'esewa' })).toEqual([]);
     expect(placeBlockers({ ...base, paymentMethod: 'khalti' })).toEqual(['online-unavailable']);
     expect(
       placeBlockers({ ...base, config: config({ esewaEnabled: true }), paymentMethod: 'esewa' }),

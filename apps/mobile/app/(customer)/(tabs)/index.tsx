@@ -155,7 +155,7 @@ export default function CustomerHomeScreen() {
     >
       <View style={[styles.headerCard, { paddingTop: 14 + insets.top }]}>
         <View style={styles.brandRow}>
-          <BrandLogo size={36} />
+          <BrandLogo size={36} tile />
           <Text style={styles.brandName} accessibilityRole="header">
             {t('common.appName')}
           </Text>
@@ -269,7 +269,9 @@ export default function CustomerHomeScreen() {
         </View>
       ) : null}
       <Notice notice={notice} />
-      {feed.state.status === 'ready' && feed.state.fromCache ? <SavedDataNote /> : null}
+      {feed.state.status === 'ready' && feed.state.fromCache ? (
+        <SavedDataNote savedAtMs={feed.state.savedAtMs} />
+      ) : null}
 
       {feed.state.status === 'loading' ? <FeedSkeleton /> : null}
       {feed.state.status === 'error' ? (
@@ -448,7 +450,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   headerCard: {
-    backgroundColor: theme.deep,
+    backgroundColor: theme.primary,
     marginHorizontal: -16,
     marginTop: -16,
     paddingHorizontal: 16,
@@ -483,7 +485,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     minHeight: 50,
-    borderRadius: 11,
+    borderRadius: 13,
     backgroundColor: theme.card,
     paddingHorizontal: 14,
   },
@@ -494,7 +496,7 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     paddingHorizontal: 0,
   },
-  suggestions: { backgroundColor: theme.card, borderRadius: 11, padding: 8, gap: 2 },
+  suggestions: { backgroundColor: theme.card, borderRadius: 13, padding: 8, gap: 2 },
   suggestionsTitle: {
     fontSize: 12.5,
     fontWeight: '700',
@@ -511,8 +513,8 @@ const styles = StyleSheet.create({
   suggestionText: { fontSize: 15, fontWeight: '600', color: theme.ink },
   suggestionMeta: { fontSize: 12.5, color: theme.muted },
   heroCard: {
-    backgroundColor: theme.deep,
-    borderRadius: 14,
+    backgroundColor: theme.primary,
+    borderRadius: 18,
     overflow: 'hidden',
     flexDirection: 'row',
     minHeight: 202,
@@ -548,7 +550,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderColor: theme.fresh,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     gap: 10,
   },
@@ -590,7 +592,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.hairline,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     alignItems: 'center',
     marginTop: -8,

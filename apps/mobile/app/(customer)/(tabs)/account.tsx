@@ -2,12 +2,13 @@ import { localizeDigits } from '@etarkari/shared/i18n';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import { AccountNavRow } from '../../../src/components/account-ui';
 import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice, SectionTitle } from '../../../src/components/discovery-ui';
 import { GuestPrompt } from '../../../src/components/guest-prompt';
-import { BrandLogo, LanguageToggle, SecondaryButton } from '../../../src/components/ui';
+import { LanguageToggle, SecondaryButton } from '../../../src/components/ui';
 import { badgeLabel, maskPhone } from '../../../src/lib/account';
 import { appVersion, getApiClient } from '../../../src/lib/api';
 import { useApp } from '../../../src/lib/app-provider';
@@ -109,8 +110,18 @@ export default function CustomerAccountScreen() {
         />
       }
     >
+      <CustomerHeader bleed={20} />
       <View style={styles.profileCard}>
-        <BrandLogo size={52} />
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
+            {(user?.fullName ?? t('common.appName'))
+              .split(' ')
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0]?.toUpperCase())
+              .join('')}
+          </Text>
+        </View>
         <View style={styles.profileBody}>
           <Text style={styles.title} accessibilityRole="header">
             {user !== null
@@ -124,7 +135,6 @@ export default function CustomerAccountScreen() {
               {localizeDigits(maskPhone(user.phone), locale === 'ne')}
             </Text>
           ) : null}
-          <Text style={styles.subtitle}>{t('web.account.hubDescription')}</Text>
         </View>
       </View>
 
@@ -143,92 +153,81 @@ export default function CustomerAccountScreen() {
       ) : null}
       <Notice notice={notice} />
 
-      <AccountNavRow
-        title={t('web.account.profile.title')}
-        description={t('web.account.profile.description')}
-        onPress={() => router.push('/(customer)/profile' as Href)}
-      />
-      <AccountNavRow
-        title={t('web.account.addresses.title')}
-        description={t('web.account.addresses.description')}
-        onPress={() => router.push('/(customer)/addresses' as Href)}
-      />
-      <AccountNavRow
-        title={t('web.account.favorites.title')}
-        description={t('web.account.favorites.description')}
-        onPress={() => router.push('/(customer)/(tabs)/favorites' as Href)}
-      />
-      <AccountNavRow
-        title={t('web.account.wallet.title')}
-        description={t('web.account.wallet.description')}
-        onPress={() => router.push('/(customer)/wallet' as Href)}
-      />
-      <AccountNavRow
-        title={t('web.account.notifications.title')}
-        description={t('web.account.notifications.description')}
-        badge={badge}
-        onPress={() => router.push('/(customer)/notifications' as Href)}
-      />
-      <AccountNavRow
-        title={t('web.orders.title')}
-        description={t('web.account.ordersDescription')}
-        onPress={() => router.push('/(customer)/(tabs)/orders' as Href)}
-      />
-
-      <SectionTitle title={t('mobile.settingsTitle')} />
-
-      <View style={styles.card}>
-        <Text style={styles.cardTitle} accessibilityRole="header">
-          {t('mobile.notificationsTitle')}
-        </Text>
-        <Text style={styles.cardLine}>{t('mobile.notificationsBody')}</Text>
-        <Text style={styles.cardLine}>{notificationsStatus}</Text>
-        {canEnableNotifications ? (
-          <SecondaryButton
-            label={t('mobile.notificationsEnable')}
-            onPress={() => void enableNotifications()}
-            busy={pushBusy}
-          />
-        ) : null}
+      <SectionTitle title={t('mobile.myAccountTitle')} />
+      <View style={styles.groupCard}>
+        <AccountNavRow
+          title={t('web.account.profile.title')}
+          onPress={() => router.push('/(customer)/profile' as Href)}
+        />
+        <View style={styles.divider} />
+        <AccountNavRow
+          title={t('web.account.addresses.title')}
+          onPress={() => router.push('/(customer)/addresses' as Href)}
+        />
+        <View style={styles.divider} />
+        <AccountNavRow
+          title={t('web.account.favorites.title')}
+          onPress={() => router.push('/(customer)/(tabs)/favorites' as Href)}
+        />
+        <View style={styles.divider} />
+        <AccountNavRow
+          title={t('web.account.wallet.title')}
+          onPress={() => router.push('/(customer)/wallet' as Href)}
+        />
+        <View style={styles.divider} />
+        <AccountNavRow
+          title={t('web.account.notifications.title')}
+          badge={badge}
+          onPress={() => router.push('/(customer)/notifications' as Href)}
+        />
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle} accessibilityRole="header">
-          {t('common.language')}
-        </Text>
-        <Text style={styles.cardLine}>{t('mobile.languageSettingsHint')}</Text>
-        <LanguageToggle onSelect={switchLanguage} />
+      <SectionTitle title={t('mobile.preferencesTitle')} />
+      <View style={styles.groupCard}>
+        <View style={styles.settingRow}>
+          <View style={styles.settingBody}>
+            <Text style={styles.settingTitle}>{t('common.language')}</Text>
+            <Text style={styles.settingValue}>{t(`web.languageNames.${locale}`)}</Text>
+          </View>
+          <LanguageToggle onSelect={switchLanguage} />
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.settingBlock}>
+          <View style={styles.settingRow}>
+            <Text style={styles.settingTitle}>{t('mobile.notificationsTitle')}</Text>
+            <Text style={styles.settingValue}>{notificationsStatus}</Text>
+          </View>
+          {canEnableNotifications ? (
+            <SecondaryButton
+              label={t('mobile.notificationsEnable')}
+              onPress={() => void enableNotifications()}
+              busy={pushBusy}
+            />
+          ) : null}
+        </View>
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle} accessibilityRole="header">
-          {t('web.help.supportTitle')}
-        </Text>
-        <Text style={styles.cardLine}>{t('web.help.supportBody')}</Text>
+      <SectionTitle title={t('mobile.helpLegalTitle')} />
+      <View style={styles.groupCard}>
         {supportPhone !== '' ? (
-          <SecondaryButton
-            label={t('mobile.supportCall', {
+          <AccountNavRow
+            title={t('mobile.supportCall', {
               phone: localizeDigits(supportPhone, locale === 'ne'),
             })}
             onPress={() => void Linking.openURL(`tel:${supportPhone}`).catch(() => undefined)}
           />
         ) : (
-          <Text style={styles.cardLine}>{t('mobile.supportUnavailable')}</Text>
+          <Text style={styles.settingValue}>{t('mobile.supportUnavailable')}</Text>
         )}
+        <LegalLinksCard />
       </View>
 
-      <LegalLinksCard />
-
+      <SecondaryButton label={t('common.logout')} onPress={() => void signOut()} />
       <Text style={styles.version}>
+        {t('common.appName')}
+        {' · '}
         {t('mobile.versionLabel', { version: localizeDigits(appVersion(), locale === 'ne') })}
       </Text>
-
-      <View style={styles.card}>
-        <Text style={styles.cardLine}>
-          {t('web.account.logoutDescription', { appName: t('common.appName') })}
-        </Text>
-        <SecondaryButton label={t('common.logout')} onPress={() => void signOut()} />
-      </View>
     </ScrollView>
   );
 }
@@ -248,22 +247,54 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     flexWrap: 'wrap',
-    backgroundColor: theme.primary,
-    borderRadius: 20,
-    padding: 18,
-  },
-  profileBody: { flex: 1, minWidth: 200, gap: 3 },
-  title: { fontSize: 23, fontWeight: '800', color: theme.onPrimary, letterSpacing: -0.3 },
-  subtitle: { fontSize: 15, lineHeight: 21, color: theme.onPrimary },
-  card: {
     backgroundColor: theme.card,
-    borderColor: theme.border,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
-    gap: 8,
+    borderColor: theme.hairline,
+    borderRadius: 18,
+    padding: 18,
+    shadowColor: '#0B5D2E',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  cardTitle: { fontSize: 17, fontWeight: '700', color: theme.ink },
-  cardLine: { fontSize: 16, lineHeight: 23, color: theme.muted },
-  version: { fontSize: 14, color: theme.muted },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
+  profileBody: { flex: 1, minWidth: 200, gap: 3 },
+  title: { fontSize: 21, fontWeight: '800', color: theme.ink, letterSpacing: -0.3 },
+  subtitle: { fontSize: 15, lineHeight: 21, color: theme.muted },
+  groupCard: {
+    backgroundColor: theme.card,
+    borderColor: theme.hairline,
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    shadowColor: '#0B5D2E',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  divider: { height: 1, backgroundColor: theme.hairline },
+  settingRow: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  settingBlock: { gap: 8, paddingVertical: 4 },
+  settingBody: { flex: 1, gap: 2 },
+  settingTitle: { fontSize: 16, fontWeight: '600', color: theme.ink },
+  settingValue: { fontSize: 15, color: theme.muted },
+  version: { fontSize: 13, color: theme.muted, textAlign: 'center' },
 });

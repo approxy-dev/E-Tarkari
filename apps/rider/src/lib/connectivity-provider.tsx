@@ -107,6 +107,7 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
   const lastProbeAtRef = useRef(0);
   const probeInFlightRef = useRef<Promise<boolean> | null>(null);
+  const probeRef = useRef<(() => Promise<boolean>) | null>(null);
 
   const dispatch = useCallback((event: Parameters<typeof connectivityReduce>[1]) => {
     setState((previous) => connectivityReduce(previous, event));
@@ -138,7 +139,13 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => undefined);
     const unsubscribe = netInfo.addEventListener((snapshot) => {
-      dispatch({ type: 'source', connected: netInfoConnected(snapshot), atMs: Date.now() });
+      const connected = netInfoConnected(snapshot);
+      const wasOffline = stateRef.current.status === 'offline';
+      dispatch({ type: 'source', connected, atMs: Date.now() });
+      // Link claims to be back: probe at once so the machine can
+      // reach online and every saved surface auto-refreshes,
+      // instead of waiting for the next user action.
+      if (connected === true && wasOffline) void probeRef.current?.();
     });
     return () => {
       cancelled = true;
@@ -155,7 +162,11 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
       navigator?: { onLine?: boolean };
     };
     if (typeof target.addEventListener !== 'function') return;
-    const onOnline = () => dispatch({ type: 'source', connected: true, atMs: Date.now() });
+    const onOnline = () => {
+      const wasOffline = stateRef.current.status === 'offline';
+      dispatch({ type: 'source', connected: true, atMs: Date.now() });
+      if (wasOffline) void probeRef.current?.();
+    };
     const onOffline = () => dispatch({ type: 'source', connected: false, atMs: Date.now() });
     if (target.navigator?.onLine === false) onOffline();
     target.addEventListener('online', onOnline);
@@ -186,6 +197,7 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
     probeInFlightRef.current = run;
     return run;
   }, []);
+  probeRef.current = probe;
 
   // Returning to the foreground while not-online re-checks the
   // link at once instead of waiting for the next user action.
@@ -206,17 +218,26 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const flush = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      void getPersistentStore()
+        .setItem(READ_CACHE_STORAGE_KEY, readCache.serialize())
+        .catch(() => undefined);
+    };
     const unsubscribe = readCache.subscribe(() => {
       if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => {
-        void getPersistentStore()
-          .setItem(READ_CACHE_STORAGE_KEY, readCache.serialize())
-          .catch(() => undefined);
-      }, 500);
+      timer = setTimeout(flush, 250);
+    });
+    // Backgrounding is the last reliable moment before a kill:
+    // saved data must already be on disk for the offline start.
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background' || next === 'inactive') flush();
     });
     return () => {
       cancelled = true;
       if (timer !== null) clearTimeout(timer);
+      subscription.remove();
       unsubscribe();
     };
   }, []);

@@ -11,10 +11,9 @@ import { Text } from './text';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APP_NAME_KEY, APP_TAGLINE_KEY } from '../lib/app-identity';
-import brandIcon from '../../assets/icon.png';
 import brandMark from '../../assets/rider-mark.png';
 import { useApp } from '../lib/app-provider';
-import { CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, CONTENT_MAX_WIDTH, theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
  * Shared building blocks (T10.01): brand surfaces, ≥48dp touch
@@ -47,31 +46,20 @@ export function Screen({ children, style }: { children: ReactNode; style?: ViewS
 }
 
 /**
- * Boss's E-Rider mark (assets/rider-mark.png, extracted from his
- * transparent logo) on the Forest Night tile from the identity
- * guide — the app-icon treatment. `tile={false}` renders the bare
- * orange mark for dark headers.
+ * Boss-provided E-Rider mark (assets/rider-mark.png, cropped from his
+ * transparent logo file — see docs/brand-assets.md), always floating
+ * transparent with no square/outline tile (Boss 2026-12-26). Only the
+ * OS app icon keeps a filled Forest Night background.
  */
-export function BrandMark({ size = 96, tile = true }: { size?: number; tile?: boolean }) {
+export function BrandMark({ size = 96 }: { size?: number }) {
   const { t } = useApp();
-  if (!tile) {
-    return (
-      <Image
-        source={brandMark}
-        accessibilityRole="image"
-        accessibilityLabel={t(APP_NAME_KEY)}
-        resizeMode="contain"
-        style={{ width: size, height: size * 0.93 }}
-      />
-    );
-  }
   return (
     <Image
-      source={brandIcon}
+      source={brandMark}
       accessibilityRole="image"
       accessibilityLabel={t(APP_NAME_KEY)}
-      resizeMode="cover"
-      style={{ width: size, height: size, borderRadius: size * 0.24 }}
+      resizeMode="contain"
+      style={{ width: size, height: size * 0.93 }}
     />
   );
 }
@@ -112,7 +100,7 @@ export function OnlinePill({ status }: { status: RiderAvailability }) {
 /**
  * Full-bleed Forest Night screen header from the design sheets
  * (Packages/Earnings/Account): title + subtitle left, ONLINE pill
- * and the Boss mark tile right. Rendered inside the padded scroll
+ * with the Boss mark (transparent, no tile) left, Stitch-style. Rendered inside the padded scroll
  * body; negative margins bleed it to the screen edges on phones.
  */
 export function RiderScreenHeader({
@@ -129,6 +117,7 @@ export function RiderScreenHeader({
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.screenHeader, { paddingTop: Math.max(16, insets.top + 10) }]}>
+      <BrandMark size={44} />
       <View style={styles.screenHeaderBody}>
         <Text style={styles.screenHeaderTitle} accessibilityRole="header" numberOfLines={2}>
           {title}
@@ -140,7 +129,6 @@ export function RiderScreenHeader({
         ) : null}
       </View>
       {right ?? (status !== undefined ? <OnlinePill status={status} /> : null)}
-      <BrandMark size={40} />
     </View>
   );
 }
@@ -177,8 +165,8 @@ export function PrimaryButton({ label, onPress, disabled, busy }: ButtonProps) {
 }
 
 /**
- * Signal Marigold CTA (design sheets: register Continue, deposit
- * submit, package accept). Text is ink, never white.
+ * Stitch brown-orange CTA (register Continue, deposit submit,
+ * package accept). White text on theme.cta (orangeText contrast).
  */
 export function AccentButton({ label, onPress, disabled, busy }: ButtonProps) {
   const inactive = disabled === true || busy === true;
@@ -196,7 +184,7 @@ export function AccentButton({ label, onPress, disabled, busy }: ButtonProps) {
       ]}
     >
       {busy === true ? (
-        <ActivityIndicator color={theme.ink} />
+        <ActivityIndicator color={theme.onPrimary} />
       ) : (
         <Text style={styles.accentText}>{label}</Text>
       )}
@@ -290,7 +278,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.35)',
     paddingHorizontal: 10,
@@ -312,17 +300,18 @@ const styles = StyleSheet.create({
     marginTop: -16,
     backgroundColor: theme.deep,
     paddingHorizontal: 20,
-    paddingBottom: 18,
+    paddingBottom: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   screenHeaderBody: { flex: 1, gap: 3 },
-  screenHeaderTitle: { fontSize: 20, fontWeight: '800', color: theme.onPrimary },
+  screenHeaderTitle: { fontSize: 21, fontWeight: '800', color: theme.onPrimary },
   screenHeaderSubtitle: { fontSize: 14, lineHeight: 19, color: 'rgba(255,255,255,0.72)' },
   primary: {
-    minHeight: 56,
-    borderRadius: 14,
+    minHeight: 54,
+    borderRadius: 12,
+    ...cardShadow,
     backgroundColor: theme.deep,
     alignItems: 'center',
     justifyContent: 'center',
@@ -332,21 +321,22 @@ const styles = StyleSheet.create({
   primaryPressed: { opacity: 0.88 },
   primaryText: { color: theme.onPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   accent: {
-    minHeight: 56,
-    borderRadius: 14,
-    backgroundColor: theme.orange,
+    minHeight: 54,
+    borderRadius: 12,
+    backgroundColor: theme.cta,
+    ...cardShadow,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
   accentPressed: { opacity: 0.88 },
-  accentText: { color: theme.ink, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  accentText: { color: theme.onPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   secondary: {
-    minHeight: TOUCH_TARGET,
-    borderRadius: 14,
+    minHeight: 52,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: '#C9D2C9',
+    borderColor: '#C4BBA8',
     backgroundColor: theme.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -360,15 +350,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDECEA',
     borderColor: theme.danger,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
   },
   errorText: { color: theme.danger, fontSize: 15 },
   infoBanner: {
-    backgroundColor: theme.card,
-    borderColor: theme.fresh,
+    backgroundColor: '#EAF6EE',
+    borderColor: '#BFE3CC',
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 14,
   },
   infoText: { color: theme.ink, fontSize: 15, lineHeight: 21 },

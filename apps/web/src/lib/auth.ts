@@ -254,3 +254,16 @@ export async function bootstrapSession(deps: BootstrapDeps): Promise<BootstrapRe
     return { status: 'anonymous', clearHint: true };
   }
 }
+
+/**
+ * Whether a reconnect should re-run the session bootstrap. A browser
+ * reopened offline bootstraps to anonymous on a transport failure but
+ * keeps the hint (the saved cookie session may be perfectly valid);
+ * when the link returns, re-bootstrapping restores that session
+ * automatically — no reload, no fresh login. No hint (never signed
+ * in, logged out, or a definitively refused refresh cleared it)
+ * means no probe, exactly like the mount bootstrap.
+ */
+export function shouldRebootstrapOnReconnect(status: SessionStatus, hasHint: boolean): boolean {
+  return status === 'anonymous' && hasHint;
+}

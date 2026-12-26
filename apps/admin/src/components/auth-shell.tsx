@@ -71,7 +71,7 @@ export function AuthShell({
           <ellipse cx="470" cy="620" rx="105" ry="62" />
         </svg>
         <header className="relative flex items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-white/10 p-1 ring-1 ring-inset ring-white/15">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white p-1">
             <Image
               src="/brand/logo-mark.png"
               alt={t('console.brand.logoAlt')}

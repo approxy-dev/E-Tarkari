@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../../src/lib/app-provider';
 import { useCustomer } from '../../../src/lib/customer-provider';
 import {
@@ -27,6 +28,7 @@ export default function CustomerTabsLayout() {
   const { t } = useApp();
   const { cartTotal, unreadCount } = useCustomer();
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -43,12 +45,12 @@ export default function CustomerTabsLayout() {
         tabBarStyle: {
           backgroundColor: theme.card,
           borderTopColor: theme.hairline,
-          height: 76,
-          paddingTop: 7,
-          paddingBottom: 12,
+          height: 76 + insets.bottom,
+          paddingTop: 9,
+          paddingBottom: Math.max(12, insets.bottom),
         },
         tabBarActiveTintColor: theme.deep,
-        tabBarInactiveTintColor: '#7A7F7A',
+        tabBarInactiveTintColor: theme.inactive,
         tabBarLabelStyle: {
           fontFamily: theme.fontSans,
           fontSize: tabLabelFontSize(width, 5),
@@ -69,6 +71,7 @@ export default function CustomerTabsLayout() {
         name="categories"
         options={{
           title: t('web.nav.categories'),
+          headerShown: false,
           tabBarLabel: t('web.nav.categories'),
           tabBarIcon: ({ color, size }) => <CategoriesIcon color={color} size={size} />,
         }}
@@ -93,6 +96,7 @@ export default function CustomerTabsLayout() {
         name="orders"
         options={{
           title: t('web.nav.orders'),
+          headerShown: false,
           tabBarIcon: ({ color, size }) => <OrdersIcon color={color} size={size} />,
         }}
       />
@@ -100,6 +104,7 @@ export default function CustomerTabsLayout() {
         name="account"
         options={{
           title: t('web.nav.account'),
+          headerShown: false,
           tabBarIcon: ({ color, size }) => <AccountIcon color={color} size={size} />,
           tabBarBadge:
             unreadCount !== null && unreadCount > 0
@@ -119,6 +124,7 @@ export default function CustomerTabsLayout() {
         name="stores"
         options={{
           title: t('web.nav.stores'),
+          headerShown: false,
           href: null,
           tabBarIcon: ({ color, size }) => <StoreIcon color={color} size={size} />,
         }}
@@ -127,6 +133,7 @@ export default function CustomerTabsLayout() {
         name="favorites"
         options={{
           title: t('web.account.favorites.title'),
+          headerShown: false,
           href: null,
           tabBarIcon: ({ color, size, focused }) => (
             <HeartIcon color={color} size={size} filled={focused} />

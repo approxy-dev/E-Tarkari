@@ -31,8 +31,8 @@ import {
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { guestSnapshotFromCatalog } from '../lib/guest-cart';
 import { BADGE_MAX_FONT_SCALE, CHIP_MAX_FONT_SCALE } from '../lib/responsive';
-import { theme, TOUCH_TARGET } from '../lib/theme';
-import { HeartIcon } from './icons';
+import { cardShadow, stitch, theme, TOUCH_TARGET } from '../lib/theme';
+import { HeartIcon, SearchIcon } from './icons';
 import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
@@ -90,12 +90,17 @@ export function ErrorState({
   onRetry: () => void;
 }) {
   const { t } = useApp();
+  // No saved copy and no connection: the friendly empty offline
+  // state (saved pages would have rendered instead of this).
+  const offlineEmpty = error.kind === 'network';
   return (
     <View style={styles.stateBox}>
       <Text style={styles.stateTitle} accessibilityRole="header">
-        {title}
+        {offlineEmpty ? t('mobile.offlineEmptyTitle') : title}
       </Text>
-      <Text style={styles.stateText}>{error.message}</Text>
+      <Text style={styles.stateText}>
+        {offlineEmpty ? t('mobile.offlineEmptyBody') : error.message}
+      </Text>
       {error.retryable ? <PrimaryButton label={t('common.retry')} onPress={onRetry} /> : null}
     </View>
   );
@@ -221,17 +226,20 @@ export function SearchField({
   label: string;
 }) {
   return (
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      placeholderTextColor={theme.muted}
-      accessibilityLabel={label}
-      autoCapitalize="none"
-      autoCorrect={false}
-      returnKeyType="search"
-      style={styles.searchInput}
-    />
+    <View style={styles.searchRow}>
+      <SearchIcon color={theme.muted} size={20} />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={theme.muted}
+        accessibilityLabel={label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        style={styles.searchInput}
+      />
+    </View>
   );
 }
 
@@ -293,23 +301,32 @@ export function StoreCard({
       accessibilityRole="button"
       accessibilityLabel={t('mobile.viewStoreNamed', { name: meta.name })}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, styles.cardRow, pressed && styles.cardPressed]}
+      style={({ pressed }) => [styles.storeCard, pressed && styles.cardPressed]}
     >
-      <RemoteImage url={store.logoUrl} fallbackText={meta.name} style={styles.storeLogo} />
-      <View style={styles.cardBody}>
-        <View style={styles.cardTitleRow}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {meta.name}
-          </Text>
+      <View>
+        <RemoteImage
+          url={store.bannerUrl ?? store.logoUrl}
+          fallbackText={meta.name}
+          style={styles.storeBanner}
+        />
+        <View style={styles.storeStatus}>
           <Badge label={meta.statusLabel} tone={meta.open ? 'green' : 'muted'} />
         </View>
+      </View>
+      <View style={styles.storeBody}>
+        <Text style={styles.storeTitle} numberOfLines={2}>
+          {meta.name}
+        </Text>
+        <Text style={styles.cardLine} numberOfLines={2}>
+          {store.addressText}
+        </Text>
         <Text style={styles.cardLine}>
           {[meta.ratingShort ?? meta.ratingLabel, meta.distanceLabel]
             .filter((part) => part !== null)
             .join(' · ')}
         </Text>
         {meta.verdict !== null ? <Text style={styles.cardLine}>{meta.verdict}</Text> : null}
-        <Text style={styles.cardLine}>
+        <Text style={styles.storeFee}>
           {[meta.feeLabel, meta.minOrderLabel].filter((part) => part !== null).join(' · ')}
         </Text>
         {meta.freeAboveLabel !== null ? (
@@ -453,8 +470,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 14,
+    borderColor: theme.hairline,
+    borderRadius: stitch.cardRadius,
+    ...cardShadow,
   },
   stateTitle: { fontSize: 19, fontWeight: '700', color: theme.ink, textAlign: 'center' },
   stateText: { fontSize: 16, lineHeight: 23, color: theme.muted, textAlign: 'center' },
@@ -464,7 +482,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  sectionTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: theme.ink, letterSpacing: -0.3 },
+  sectionTitle: { flex: 1, fontSize: 21, fontWeight: '800', color: theme.ink, letterSpacing: -0.3 },
   image: { backgroundColor: theme.border },
   imageFallback: {
     backgroundColor: theme.primary,
@@ -473,7 +491,7 @@ const styles = StyleSheet.create({
   },
   imageFallbackText: { color: theme.onPrimary, fontSize: 24, fontWeight: '700' },
   badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  badgeGreen: { backgroundColor: '#E3F2E4' },
+  badgeGreen: { backgroundColor: theme.primary },
   badgeOrange: { backgroundColor: theme.orangeSoft },
   badgeMuted: { backgroundColor: theme.border },
   badgeText: {
@@ -483,7 +501,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
-  badgeTextGreen: { color: theme.primary },
+  badgeTextGreen: { color: theme.onPrimary },
   badgeTextOrange: { color: theme.orangeText },
   badgeTextMuted: { color: theme.muted },
   chip: {
@@ -501,20 +519,28 @@ const styles = StyleSheet.create({
   chipSelected: { borderColor: theme.primary, backgroundColor: theme.primary },
   chipText: { color: theme.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   chipTextSelected: { color: theme.onPrimary },
-  searchInput: {
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     minHeight: 52,
-    borderRadius: 11,
+    borderRadius: stitch.inputRadius,
     borderWidth: 1.5,
     borderColor: theme.border,
     backgroundColor: theme.card,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 52,
     fontSize: 16,
     color: theme.ink,
+    paddingHorizontal: 0,
   },
   heart: {
     minWidth: 52,
     minHeight: 52,
-    borderRadius: 11,
+    borderRadius: 13,
     borderWidth: 1.5,
     borderColor: theme.border,
     backgroundColor: theme.card,
@@ -527,10 +553,24 @@ const styles = StyleSheet.create({
     backgroundColor: theme.card,
     borderColor: theme.hairline,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: stitch.cardRadius,
     padding: 14,
     gap: 10,
+    ...cardShadow,
   },
+  storeCard: {
+    backgroundColor: theme.card,
+    borderColor: theme.hairline,
+    borderWidth: 1,
+    borderRadius: stitch.cardRadius,
+    overflow: 'hidden',
+    ...cardShadow,
+  },
+  storeBanner: { width: '100%', height: 152 },
+  storeStatus: { position: 'absolute', top: 12, left: 12 },
+  storeBody: { padding: 16, gap: 4 },
+  storeTitle: { fontSize: 18, lineHeight: 24, fontWeight: '800', color: theme.ink },
+  storeFee: { fontSize: 14.5, lineHeight: 20, fontWeight: '700', color: theme.primary },
   cardPressed: { backgroundColor: theme.cream },
   cardRow: { flexDirection: 'row' },
   cardBody: { flex: 1, gap: 4 },
@@ -539,9 +579,9 @@ const styles = StyleSheet.create({
   cardLine: { fontSize: 13.5, lineHeight: 19, color: theme.muted },
   storeLogo: { width: 64, height: 64, borderRadius: 10 },
   productMain: { flexDirection: 'column', gap: 10 },
-  productImage: { width: '100%', height: 120, borderRadius: 12 },
+  productImage: { width: '100%', height: 128, borderRadius: 14 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  price: { fontSize: 16, fontWeight: '800', color: theme.ink },
+  price: { fontSize: 17, fontWeight: '800', color: theme.orangeText },
   stockIn: { fontSize: 14, fontWeight: '700', color: theme.freshText },
   stockOut: { fontSize: 15, fontWeight: '600', color: theme.danger },
   variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

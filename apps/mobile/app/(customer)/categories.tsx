@@ -1,5 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../src/components/customer-header';
 import { Text } from '../../src/components/text';
 import { FeedSkeleton } from '../../src/components/commerce-ui';
 import {
@@ -55,8 +56,11 @@ export default function CategoriesScreen() {
         />
       }
     >
+      <CustomerHeader bleed={16} showBack />
       <SectionTitle title={t('mobile.categoriesBrowse')} />
-      {categories.state.status === 'ready' && categories.state.fromCache ? <SavedDataNote /> : null}
+      {categories.state.status === 'ready' && categories.state.fromCache ? (
+        <SavedDataNote savedAtMs={categories.state.savedAtMs} />
+      ) : null}
       {categories.state.status === 'loading' ? <FeedSkeleton /> : null}
       {categories.state.status === 'error' ? (
         <ErrorState
@@ -116,12 +120,12 @@ const styles = StyleSheet.create({
     gap: 14,
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 16,
+    borderColor: theme.hairline,
+    borderRadius: 18,
     padding: 14,
   },
   rowPressed: { opacity: 0.85 },
-  image: { width: 56, height: 56, borderRadius: 14 },
+  image: { width: 64, height: 64, borderRadius: 14 },
   rowBody: { flex: 1, gap: 2 },
   name: { fontSize: 16, fontWeight: '700', color: theme.ink },
   meta: { fontSize: 13, color: theme.muted },

@@ -12,6 +12,7 @@ import {
   normalizeEmailInput,
   normalizePhoneInput,
   sanitizeNext,
+  shouldRebootstrapOnReconnect,
   type SessionUser,
 } from './auth';
 
@@ -241,5 +242,18 @@ describe('bootstrapSession', () => {
       clearHint: false,
     });
     expect(offline.refreshSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('shouldRebootstrapOnReconnect (saved session, reopened offline)', () => {
+  it('re-bootstraps only an anonymous browser that still holds a session hint', () => {
+    // Reopened offline: bootstrap kept the hint, reconnect restores
+    // the saved cookie session without a reload or fresh login.
+    expect(shouldRebootstrapOnReconnect('anonymous', true)).toBe(true);
+    // Never signed in / logged out / expired-and-cleared: no probe.
+    expect(shouldRebootstrapOnReconnect('anonymous', false)).toBe(false);
+    // Already signed in (or still resolving): nothing to restore.
+    expect(shouldRebootstrapOnReconnect('authenticated', true)).toBe(false);
+    expect(shouldRebootstrapOnReconnect('loading', true)).toBe(false);
   });
 });

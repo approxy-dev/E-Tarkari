@@ -390,11 +390,14 @@ export interface PlaceGateInput {
  * Every reason placing is currently refused, in display order.
  * Empty means the button may place. The quote's own verdicts
  * collapse into one blocker — the screen renders each verdict
- * localised from `errors.<CODE>` beside the summary. eSewa/Khalti
- * are selectable only when public config enables them (T11.06); a
- * method selected while offered and then disabled (or named by a
- * restored draft) blocks here rather than at placement. Both flags
- * off renders them disabled with the explanation — the COD pilot.
+ * localised from `errors.<CODE>` beside the summary. eSewa is
+ * always selectable like COD: when it is not configured yet it
+ * does not block here — the place-order action answers with the
+ * not-configured message and keeps the cart
+ * (`placeEsewaCheckout`). Khalti is selectable only while public
+ * config enables it (T11.06); a Khalti selection left over from
+ * when it was offered (or named by a restored draft) blocks here
+ * rather than at placement.
  */
 export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {
   const blockers: PlaceBlocker[] = [];
@@ -411,15 +414,10 @@ export function placeBlockers(input: PlaceGateInput): PlaceBlocker[] {
   if (input.paymentMethod === 'cod' && input.config !== null && !input.config.codEnabled) {
     blockers.push('cod-unavailable');
   }
-  if (
-    (input.paymentMethod === 'esewa' || input.paymentMethod === 'khalti') &&
-    input.config !== null &&
-    !(input.paymentMethod === 'esewa' ? input.config.esewaEnabled : input.config.khaltiEnabled)
-  ) {
-    // Selected while offered, then the provider was disabled (or a
-    // restored draft names it): placing would refuse server-side,
-    // so say so here instead. With both flags off the methods are
-    // never selectable and this never fires — the COD pilot shape.
+  if (input.paymentMethod === 'khalti' && input.config !== null && !input.config.khaltiEnabled) {
+    // Khalti selected while offered, then disabled (or named by a
+    // restored draft): placing would refuse server-side, so say
+    // so here instead. eSewa never blocks here — see above.
     blockers.push('online-unavailable');
   }
   if (input.paymentMethod === 'wallet') {

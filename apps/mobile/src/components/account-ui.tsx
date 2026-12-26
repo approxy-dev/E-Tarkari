@@ -37,7 +37,7 @@ export function AccountNavRow({
   onPress,
 }: {
   title: string;
-  description: string;
+  description?: string;
   /** Unread-style count badge text, already localised; null hides it. */
   badge?: string | null;
   onPress: () => void;
@@ -45,7 +45,7 @@ export function AccountNavRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={badge ? `${title}. ${description}. ${badge}` : `${title}. ${description}`}
+      accessibilityLabel={[title, description, badge].filter(Boolean).join('. ')}
       onPress={onPress}
       style={({ pressed }) => [styles.navRow, pressed && styles.navRowPressed]}
     >
@@ -60,7 +60,7 @@ export function AccountNavRow({
             </View>
           ) : null}
         </View>
-        <Text style={styles.navDescription}>{description}</Text>
+        {description ? <Text style={styles.navDescription}>{description}</Text> : null}
       </View>
       <Text style={styles.chevron} accessibilityElementsHidden maxFontSizeMultiplier={1.2}>
         ›
@@ -355,16 +355,12 @@ export function DangerZone() {
 
 const styles = StyleSheet.create({
   navRow: {
-    minHeight: TOUCH_TARGET,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: theme.card,
-    borderColor: theme.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 4,
+    paddingVertical: 10,
   },
   navRowPressed: { backgroundColor: theme.cream },
   navBody: { flex: 1, gap: 2 },

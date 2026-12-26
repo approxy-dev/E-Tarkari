@@ -23,24 +23,36 @@ export default function CustomerLayout() {
         <CheckoutDraftBanner />
         <Stack
           screenOptions={{
-            headerStyle: { backgroundColor: theme.card },
-            headerTintColor: theme.deep,
+            headerStyle: { backgroundColor: theme.primary },
+            headerTintColor: theme.onPrimary,
             headerTitleAlign: 'center',
             headerTitleStyle: {
               fontFamily: theme.fontSans,
               fontSize: 17,
               fontWeight: '700',
-              color: theme.ink,
+              color: theme.onPrimary,
             },
-            headerShadowVisible: true,
+            headerShadowVisible: false,
             contentStyle: { backgroundColor: theme.page },
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="catalog" options={{ title: t('web.catalog.pageTitle') }} />
-          <Stack.Screen name="categories" options={{ title: t('web.nav.categories') }} />
-          <Stack.Screen name="store/[id]" options={{ title: t('web.nav.stores') }} />
-          <Stack.Screen name="product/[id]" options={{ title: t('web.catalog.title') }} />
+          <Stack.Screen
+            name="catalog"
+            options={{ headerShown: false, title: t('web.catalog.pageTitle') }}
+          />
+          <Stack.Screen
+            name="categories"
+            options={{ headerShown: false, title: t('web.nav.categories') }}
+          />
+          <Stack.Screen
+            name="store/[id]"
+            options={{ headerShown: false, title: t('web.nav.stores') }}
+          />
+          <Stack.Screen
+            name="product/[id]"
+            options={{ headerShown: false, title: t('web.catalog.title') }}
+          />
           <Stack.Screen name="offer/[id]" options={{ title: t('mobile.offerTitle') }} />
           <Stack.Screen
             name="location"
@@ -49,6 +61,7 @@ export default function CustomerLayout() {
           <Stack.Screen
             name="checkout"
             options={{
+              headerShown: false,
               title: t('web.checkout.title'),
               headerRight: () => (
                 <Text style={{ fontSize: 14, color: theme.muted }}>
@@ -61,13 +74,16 @@ export default function CustomerLayout() {
             name="confirmation/[orderId]"
             options={{ title: t('web.checkout.confirmationTitle') }}
           />
-          <Stack.Screen name="order/[id]" options={{ title: t('web.orders.title') }} />
+          <Stack.Screen
+            name="order/[id]"
+            options={{ headerShown: false, title: t('web.orders.title') }}
+          />
           <Stack.Screen name="profile" options={{ title: t('web.account.profile.title') }} />
           <Stack.Screen name="addresses" options={{ title: t('web.account.addresses.title') }} />
           <Stack.Screen name="wallet" options={{ title: t('web.account.wallet.title') }} />
           <Stack.Screen
             name="notifications"
-            options={{ title: t('web.account.notifications.title') }}
+            options={{ headerShown: false, title: t('web.account.notifications.title') }}
           />
         </Stack>
       </View>

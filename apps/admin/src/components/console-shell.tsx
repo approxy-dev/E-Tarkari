@@ -232,7 +232,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col">
       <Link href="/dashboard" className="flex min-h-11 items-center gap-2.5 px-3 pt-1">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 p-0.5 ring-1 ring-inset ring-white/15">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white p-0.5">
           <Image
             src="/brand/logo-mark.png"
             alt={t('console.brand.logoAlt')}
@@ -355,7 +355,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
         <Link
           href="/profile"
           aria-label={t('console.nav.profile')}
-          className="flex min-h-10 min-w-10 items-center justify-center rounded-lg text-brand-100/80 transition hover:bg-white/10 hover:text-white"
+          className="flex min-h-10 min-w-10 items-center justify-center rounded-lg text-brand-100/80 transition hover:bg-[#FAF7F0] hover:text-white"
         >
           <svg
             aria-hidden="true"

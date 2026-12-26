@@ -30,7 +30,12 @@ import {
   type QuoteState,
 } from '../lib/checkout';
 import { rememberPlacement } from '../lib/confirmation';
-import { onlineMethodEnabled } from '../lib/online-payment';
+import {
+  onlineMethodEnabled,
+  onlineMethodSelectable,
+  placeEsewaCheckout,
+} from '../lib/online-payment';
+import { initiateAndHandOff } from './online-payment-panel';
 import { formatCardMoney, formatDistanceValue } from '../lib/discovery';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
 import { localePath } from '../lib/i18n';
@@ -47,10 +52,13 @@ import { useToast } from './toast-provider';
  * Checkout (T8.05): one store cart, an address from the book (or
  * created inline with a pin), optional schedule and offer code, a
  * server quote refreshed (debounced) whenever its inputs change,
- * COD/wallet payment (eSewa/Khalti selectable when public config
- * enables them, T11.06 — placement leaves the order unpaid and
- * the confirmation page hands off to the provider, so the
- * delivery code is shown before the browser leaves), and
+ * COD/wallet/eSewa payment (eSewa selectable like COD: when it
+ * is configured, placement initiates the payment and hands off
+ * to the eSewa form, leaving the order pending until the
+ * provider return is verified server-side; when it is not
+ * configured yet, placing answers with the not-configured
+ * message, creates no order and keeps the cart. Khalti stays
+ * selectable only while public config enables it, T11.06), and
  * idempotent placement.
  *
  * Safety shape (see `lib/checkout`): placing requires a *fresh*
@@ -92,6 +100,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
   const [paymentTouched, setPaymentTouched] = useState(false);
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: 'idle' });
   const [placing, setPlacing] = useState(false);
+  const [esewaRedirecting, setEsewaRedirecting] = useState(false);
   const [placeError, setPlaceError] = useState<RenderedApiError | null>(null);
   const placingRef = useRef(false);
   const attemptRef = useRef(parseAttempt(null));
@@ -226,6 +235,19 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
 
   const place = async () => {
     if (placingRef.current || cart === null || cart.cart === null || addressId === null) return;
+    if (paymentMethod === 'esewa' && config !== null && !config.esewaEnabled) {
+      // eSewa is selectable before it is configured: placing
+      // creates no order, keeps the cart exactly as it is, and
+      // says plainly to choose COD instead.
+      setPlaceError({
+        code: 'PAYMENT_METHOD_UNAVAILABLE',
+        message: t('web.checkout.esewaNotConfigured'),
+        status: null,
+        requestId: null,
+        fields: [],
+      });
+      return;
+    }
     if (!schedule.ok || blockers.length > 0) return;
     placingRef.current = true;
     setPlacing(true);
@@ -249,7 +271,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
       // Private mode: the in-memory attempt still covers retries
       // on this page; only refresh-recovery is lost.
     }
-    try {
+    const placeOrder = async () => {
       const order = await getApiClient().operations.placeOrder({
         headers: { 'Idempotency-Key': attempt.key },
         body: {
@@ -270,8 +292,63 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
       }
       rememberPlacement(order);
       await refreshCarts();
+      return order;
+    };
+    try {
+      if (paymentMethod === 'esewa') {
+        // Configured eSewa: place, then initiate and POST the
+        // signed provider form. The order/payment stay pending
+        // until the provider return is verified server-side —
+        // nothing here marks it paid. If initiation fails, the
+        // unpaid order's confirmation page offers the retry.
+        const result = await placeEsewaCheckout({
+          config,
+          placeOrder,
+          initiatePayment: async (order) => {
+            setEsewaRedirecting(true);
+            return initiateAndHandOff({
+              kind: 'order',
+              orderId: order.id,
+              method: 'esewa',
+              amount: null,
+            });
+          },
+        });
+        if (result.kind === 'not-configured') {
+          setPlaceError({
+            code: 'PAYMENT_METHOD_UNAVAILABLE',
+            message: t('web.checkout.esewaNotConfigured'),
+            status: null,
+            requestId: null,
+            fields: [],
+          });
+          return;
+        }
+        if (result.kind === 'initiation-failed') {
+          setEsewaRedirecting(false);
+          router.push(localePath(locale, `/checkout/confirmation/${result.order.id}`));
+        }
+        // Pending: the browser is leaving for eSewa; keep the
+        // redirecting state so the button cannot race it.
+        return;
+      }
+      const order = await placeOrder();
       router.push(localePath(locale, `/checkout/confirmation/${order.id}`));
     } catch (error) {
+      if (paymentMethod === 'esewa' && renderApiError(error, locale).code === 'NOT_IMPLEMENTED') {
+        // Config went stale (eSewa disabled after page load) and
+        // the API refused placement with 501: no order was
+        // created, the cart is kept, say so plainly.
+        setPlaceError({
+          code: 'PAYMENT_METHOD_UNAVAILABLE',
+          message: t('web.checkout.esewaNotConfigured'),
+          status: null,
+          requestId: null,
+          fields: [],
+        });
+        void loadConfig();
+        return;
+      }
       const rendered = renderApiError(error, locale);
       setPlaceError(rendered);
       toast.pushError(error);
@@ -689,6 +766,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                 onChange={() => {
                   setPaymentMethod('cod');
                   setPaymentTouched(true);
+                  setPlaceError(null);
                 }}
                 className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
               />
@@ -715,6 +793,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                 onChange={() => {
                   setPaymentMethod('wallet');
                   setPaymentTouched(true);
+                  setPlaceError(null);
                 }}
                 className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
               />
@@ -741,11 +820,12 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
             </label>
             {(['esewa', 'khalti'] as const).map((method) => {
               const enabled = onlineMethodEnabled(config, method);
+              const selectable = onlineMethodSelectable(config, method);
               return (
                 <label
                   key={method}
                   className={`flex min-h-11 gap-3 rounded-2xl border p-4 ${
-                    enabled
+                    selectable
                       ? 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
                         (paymentMethod === method
                           ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
@@ -757,17 +837,18 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     type="radio"
                     name="checkout-payment"
                     checked={paymentMethod === method}
-                    disabled={!enabled}
+                    disabled={!selectable}
                     onChange={() => {
                       setPaymentMethod(method);
                       setPaymentTouched(true);
+                      setPlaceError(null);
                     }}
                     className="mt-0.5 h-5 w-5 shrink-0 accent-[#0B5D2E]"
                   />
                   <span>
                     <span className="flex flex-wrap items-center gap-2 font-bold text-ink">
                       {t(`order.${method}`)}
-                      {!enabled ? (
+                      {!enabled && method === 'khalti' ? (
                         <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold text-ink-muted">
                           {t('web.checkout.comingSoon')}
                         </span>
@@ -776,7 +857,9 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     <span className="block text-sm text-ink-muted">
                       {enabled
                         ? t('web.checkout.onlineHint', { method: t(`order.${method}`) })
-                        : t('web.checkout.comingSoon')}
+                        : method === 'esewa'
+                          ? t('web.checkout.esewaNotConfiguredHint')
+                          : t('web.checkout.comingSoon')}
                     </span>
                   </span>
                 </label>
@@ -938,16 +1021,18 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
 
           <button
             type="button"
-            disabled={placing || blockers.length > 0}
+            disabled={placing || esewaRedirecting || blockers.length > 0}
             aria-describedby={blockers.length > 0 ? 'checkout-blockers' : undefined}
             onClick={() => void place()}
             className={`${primaryButtonClass} mt-5 min-h-12 w-full text-[15px]`}
           >
-            {placing
-              ? t('web.checkout.placing')
-              : quote?.total != null
-                ? t('web.checkout.placeTotal', { total: formatCardMoney(quote.total, locale) })
-                : t('web.checkout.placeOrder')}
+            {esewaRedirecting
+              ? t('web.payments.redirecting', { method: t('order.esewa') })
+              : placing
+                ? t('web.checkout.placing')
+                : quote?.total != null
+                  ? t('web.checkout.placeTotal', { total: formatCardMoney(quote.total, locale) })
+                  : t('web.checkout.placeOrder')}
           </button>
           {blockers.length > 0 ? (
             <ul

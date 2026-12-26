@@ -141,6 +141,8 @@ interface CustomerState {
   cartsError: unknown;
   /** True while the shown carts are the saved copy, not a fresh read. */
   cartsFromCache: boolean;
+  /** When the saved carts were fetched (offline note). */
+  cartsSavedAtMs?: number;
   refreshCarts: () => Promise<void>;
   /** Merges a cart mutation envelope; refetches when the store is unknown. */
   applyCartResponse: (response: CartResponse) => void;
@@ -235,6 +237,9 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   );
   const [cartsFromCache, setCartsFromCache] = useState<boolean>(
     () => readCache.get('carts') !== null,
+  );
+  const [cartsSavedAtMs, setCartsSavedAtMs] = useState<number | undefined>(
+    () => readCache.get('carts')?.storedAtMs,
   );
   const [cartsError, setCartsError] = useState<unknown>(null);
   const [guestLines, setGuestLines] = useState<GuestCartLine[]>([]);
@@ -371,6 +376,22 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     if (next !== lines) persistGuest(next);
   }, [locale, persistGuest]);
 
+  // Adopt saved carts if cache hydration lands after mount
+  // (offline cold start), until a fresh read replaces them.
+  useEffect(
+    () =>
+      readCache.subscribe(() => {
+        if (isGuestRef.current) return;
+        const hit = readCache.get<CartListItem[]>('carts');
+        if (hit === null) return;
+        setCarts((previous) => (previous.length === 0 ? hit.data : previous));
+        setCartsStatus((previous) => (previous === 'loading' ? 'ready' : previous));
+        setCartsFromCache((previous) => previous || cartsRef.current.length === 0);
+        setCartsSavedAtMs((previous) => previous ?? hit.storedAtMs);
+      }),
+    [],
+  );
+
   const refreshCarts = useCallback(async (): Promise<void> => {
     if (isGuestRef.current) {
       await hydrateGuest();
@@ -381,6 +402,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       setCarts(result.carts);
       setCartsStatus('ready');
       setCartsFromCache(false);
+      setCartsSavedAtMs(undefined);
       setCartsError(null);
       readCache.set('carts', result.carts);
     } catch (error) {
@@ -404,6 +426,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       setCarts(merged);
       setCartsStatus('ready');
       setCartsFromCache(false);
+      setCartsSavedAtMs(undefined);
       readCache.set('carts', merged);
     },
     [refreshCarts],
@@ -853,6 +876,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       cartsStatus: isGuest ? (guestLoaded ? 'ready' : 'loading') : cartsStatus,
       cartsError: isGuest ? null : cartsError,
       cartsFromCache: isGuest ? false : cartsFromCache,
+      cartsSavedAtMs: isGuest ? undefined : cartsSavedAtMs,
       refreshCarts,
       applyCartResponse,
       cartCounts,
@@ -889,6 +913,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
       cartsStatus,
       cartsError,
       cartsFromCache,
+      cartsSavedAtMs,
       refreshCarts,
       applyCartResponse,
       cartCounts,

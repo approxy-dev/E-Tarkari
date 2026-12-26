@@ -317,7 +317,6 @@ function TopupCard({ onCredited }: { onCredited: () => void }) {
                   )
             }
           />
-          <Text style={styles.hint}>{t('web.account.wallet.amountHint')}</Text>
           <Text style={styles.fieldLabel}>{t('web.account.wallet.method')}</Text>
           {methods.map((candidate) => {
             const candidateLive = onlineMethodEnabled(config, candidate);

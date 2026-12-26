@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../../src/components/customer-header';
 import { Text } from '../../../src/components/text';
 import {
   Badge,
@@ -21,6 +22,7 @@ import { useCustomer } from '../../../src/lib/customer-provider';
 import {
   buildCatalogQuery,
   catalogSignature,
+  filterCachedCatalog,
   flattenCategories,
   formatCardMoney,
   isUuid,
@@ -84,9 +86,17 @@ export default function StoreScreen() {
         query: buildCatalogQuery(filter, cursor, PAGE_SIZE),
       }),
     locale,
-    // Only the unfiltered first page is the saved catalog;
-    // search/filter results are never served from cache.
-    filter.query === '' && filter.categoryId === null ? { cacheKey: `catalog|${storeId}` } : {},
+    {
+      // The unfiltered first page is the saved catalog; offline
+      // search/category filters it on-device and a filtered
+      // result never overwrites the saved page.
+      cacheKey: `catalog|${storeId}`,
+      cacheWrite: filter.query === '' && filter.categoryId === null,
+      cacheTransform: (page) => ({
+        items: filterCachedCatalog(page.items, filter),
+        nextCursor: null,
+      }),
+    },
   );
 
   const filtered = filter.query !== '' || filter.categoryId !== null;
@@ -97,6 +107,7 @@ export default function StoreScreen() {
 
   const header = (
     <View style={styles.header}>
+      <CustomerHeader bleed={20} showBack />
       {store.state.status === 'loading' ? <LoadingState /> : null}
       {store.state.status === 'error' ? (
         <ErrorState
@@ -107,7 +118,15 @@ export default function StoreScreen() {
       ) : null}
       {(store.state.status === 'ready' && store.state.fromCache) ||
       (catalog.state.status === 'ready' && catalog.state.fromCache) ? (
-        <SavedDataNote />
+        <SavedDataNote
+          savedAtMs={
+            catalog.state.status === 'ready' && catalog.state.fromCache
+              ? catalog.state.savedAtMs
+              : store.state.status === 'ready'
+                ? store.state.savedAtMs
+                : undefined
+          }
+        />
       ) : null}
       {store.state.status === 'ready' ? (
         <View style={styles.storeHeader}>
@@ -293,11 +312,11 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: theme.card,
     borderWidth: 1,
-    borderColor: theme.border,
-    borderRadius: 20,
+    borderColor: theme.hairline,
+    borderRadius: 18,
     padding: 16,
   },
-  banner: { width: '100%', aspectRatio: 2.2, maxHeight: 240, borderRadius: 14 },
+  banner: { width: '100%', aspectRatio: 2.2, maxHeight: 240, borderRadius: 16 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, fontSize: 26, fontWeight: '700', color: theme.ink },
   line: { fontSize: 15, lineHeight: 22, color: theme.muted },

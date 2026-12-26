@@ -1,64 +1,84 @@
-import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './text';
 import { useApp } from '../lib/app-provider';
-import { translatorFor } from '../lib/i18n';
-import { theme } from '../lib/theme';
+import { translatorFor, type Locale } from '../lib/i18n';
+import { cardShadow, stitch, theme } from '../lib/theme';
 import { CheckIcon } from './icons';
-import { BrandLogo, PrimaryButton, Screen, SecondaryButton } from './ui';
-import producePhoto from '../../assets/produce-language.jpg';
+import { BrandLogo, PrimaryButton, Screen } from './ui';
 
 /**
- * First-run language pick, exact to Boss's 2026-12-23 sheet
- * ("First Page Language selection"): logo mark, bilingual
- * ई-तरकारी • E-Tarkari name and tagline, the sheet's produce
- * photo, bilingual "choose language" heading, नेपाली as the deep
- * primary CTA and English as the outline option, then the
- * bilingual fresh-produce line and the same-day check line.
- * Bilingual lines compose the two shared dictionaries directly —
- * this screen is shown before a language exists. Shown once after
- * the config gate passes and before login, until a language is
- * chosen (persisted where storage exists; see lib/i18n.ts).
+ * First-run language pick, Stitch customer-language: transparent
+ * logo, wordmark + tagline, bilingual heading, two large selectable
+ * cards (नेपाली preselected with a green check, English with a
+ * radio ring) and one bilingual Continue at the bottom. Bilingual
+ * lines compose the two shared dictionaries directly — this screen
+ * is shown before a language exists. Choosing persists via
+ * setLocale exactly as before; only the presentation changed.
  */
 export function LanguagePickScreen() {
   const { setLocale } = useApp();
-  const { width } = useWindowDimensions();
-  const photoHeight = Math.min(width - 40, 600) / 1.33;
+  const [selected, setSelected] = useState<Locale>('ne');
   const en = translatorFor('en');
   const ne = translatorFor('ne');
-  const brandLine = `${ne('common.appName')} • ${en('common.appName')}`;
-  const taglineLine = `${ne('mobile.tagline')} • ${en('mobile.tagline')}`;
-  const chooseLine = `${ne('mobile.chooseLanguage')} • ${en('mobile.chooseLanguage')}`;
+  const options: { locale: Locale; primary: string; secondary: string }[] = [
+    { locale: 'ne', primary: ne('web.languageNames.ne'), secondary: en('web.languageNames.ne') },
+    { locale: 'en', primary: en('web.languageNames.en'), secondary: ne('web.languageNames.en') },
+  ];
   return (
     <Screen>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
         <View style={styles.brand}>
-          <BrandLogo size={108} />
+          <BrandLogo size={96} />
           <Text style={styles.brandName} accessibilityRole="header">
-            {brandLine}
+            {en('common.appName')}
           </Text>
-          <Text style={styles.tagline}>{taglineLine}</Text>
+          <Text style={styles.tagline}>{en('mobile.tagline')}</Text>
         </View>
-        <Image
-          source={producePhoto}
-          accessibilityRole="image"
-          accessibilityLabel={en('web.home.heroBody')}
-          resizeMode="cover"
-          style={[styles.photo, { height: photoHeight }]}
-        />
-        <Text style={styles.title} accessibilityRole="header">
-          {chooseLine}
-        </Text>
-        <View style={styles.actions}>
-          <PrimaryButton label={ne('web.languageNames.ne')} onPress={() => setLocale('ne')} />
-          <SecondaryButton label={en('web.languageNames.en')} onPress={() => setLocale('en')} />
+        <View style={styles.heading}>
+          <Text style={styles.title} accessibilityRole="header">
+            {en('mobile.chooseLanguage')}
+          </Text>
+          <Text style={styles.titleNe}>{ne('mobile.chooseLanguage')}</Text>
         </View>
-        <View style={styles.trust}>
-          <Text style={styles.trustNe}>{ne('web.home.heroBody')}</Text>
-          <Text style={styles.trustEn}>{en('web.home.heroBody')}</Text>
-          <View style={styles.sameDayRow}>
-            <CheckIcon color={theme.freshText} size={18} />
-            <Text style={styles.sameDay}>{en('web.home.trustSameDay')}</Text>
-          </View>
+        <View style={styles.options}>
+          {options.map((option) => {
+            const active = selected === option.locale;
+            return (
+              <Pressable
+                key={option.locale}
+                accessibilityRole="radio"
+                accessibilityLabel={option.primary}
+                accessibilityState={{ selected: active, checked: active }}
+                onPress={() => setSelected(option.locale)}
+                style={({ pressed }) => [
+                  styles.option,
+                  active && styles.optionSelected,
+                  pressed && styles.optionPressed,
+                ]}
+              >
+                <View style={styles.optionBody}>
+                  <Text style={styles.optionPrimary}>{option.primary}</Text>
+                  {option.secondary !== option.primary ? (
+                    <Text style={styles.optionSecondary}>{option.secondary}</Text>
+                  ) : null}
+                </View>
+                {active ? (
+                  <View style={styles.check}>
+                    <CheckIcon color={theme.primary} size={16} />
+                  </View>
+                ) : (
+                  <View style={styles.radio} />
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.footer}>
+          <PrimaryButton
+            label={`${en('console.auth.continue')} / ${ne('console.auth.continue')}`}
+            onPress={() => setLocale(selected)}
+          />
         </View>
       </ScrollView>
     </Screen>
@@ -66,29 +86,56 @@ export function LanguagePickScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { flexGrow: 1, justifyContent: 'center', gap: 16, paddingVertical: 8 },
-  brand: { alignItems: 'center', gap: 4 },
+  body: { flexGrow: 1, gap: 28, paddingVertical: 12 },
+  brand: { alignItems: 'center', gap: 6, marginTop: 12 },
   brandName: {
-    fontSize: 30,
-    lineHeight: 38,
+    fontSize: 32,
+    lineHeight: 40,
     fontWeight: '800',
-    color: theme.deep,
+    color: theme.primary,
     textAlign: 'center',
     letterSpacing: -0.4,
   },
-  tagline: { fontSize: 14.5, lineHeight: 21, color: theme.muted, textAlign: 'center' },
-  photo: { width: '100%', borderRadius: 16 },
-  title: { fontSize: 18, fontWeight: '800', color: theme.ink, textAlign: 'center' },
-  actions: { gap: 12 },
-  trust: { alignItems: 'center', gap: 3 },
-  trustNe: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: theme.ink,
-    textAlign: 'center',
+  tagline: { fontSize: 15, lineHeight: 21, color: theme.muted, textAlign: 'center' },
+  heading: { alignItems: 'center', gap: 2, marginTop: 12 },
+  title: { fontSize: 26, lineHeight: 34, fontWeight: '800', color: theme.ink, textAlign: 'center' },
+  titleNe: { fontSize: 17, lineHeight: 24, color: theme.muted, textAlign: 'center' },
+  options: { gap: 14 },
+  option: {
+    minHeight: 84,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: theme.card,
+    borderWidth: 1.5,
+    borderColor: theme.hairline,
+    borderRadius: stitch.cardRadius,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    ...cardShadow,
   },
-  trustEn: { fontSize: 13.5, lineHeight: 20, color: theme.muted, textAlign: 'center' },
-  sameDayRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  sameDay: { fontSize: 14, color: theme.muted },
+  optionSelected: { borderColor: theme.primary, borderWidth: 2 },
+  optionPressed: { backgroundColor: theme.cream },
+  optionBody: { flex: 1, gap: 2 },
+  optionPrimary: { fontSize: 24, lineHeight: 32, fontWeight: '800', color: theme.ink },
+  optionSecondary: { fontSize: 14.5, lineHeight: 20, color: theme.muted },
+  check: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: theme.primary,
+    backgroundColor: theme.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radio: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: theme.border,
+    backgroundColor: theme.card,
+  },
+  footer: { marginTop: 'auto', paddingTop: 16 },
 });

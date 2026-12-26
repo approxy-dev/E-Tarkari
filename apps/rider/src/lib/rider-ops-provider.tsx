@@ -45,6 +45,9 @@ import {
   enqueueLocationPoint,
   isNetworkFailure,
   locationFlushDecision,
+  readCache,
+  serverActionBlocked,
+  shouldRefreshOnReconnect,
   type LocationQueue,
 } from './offline';
 import { useRider } from './rider-provider';
@@ -81,10 +84,21 @@ export interface OpsResource<T> {
   status: 'idle' | 'loading' | 'ready' | 'error';
   data: T | null;
   error: unknown;
+  /** True while the shown data is the saved offline copy. */
+  fromCache?: boolean;
+  savedAtMs?: number;
 }
 
 function idleResource<T>(): OpsResource<T> {
   return { status: 'idle', data: null, error: null };
+}
+
+/** Seeds an ops surface from its saved copy for offline surfing. */
+function cachedResource<T>(cacheKey: string): OpsResource<T> {
+  const hit = readCache.get<T>(cacheKey);
+  return hit === null
+    ? idleResource()
+    : { status: 'ready', data: hit.data, error: null, fromCache: true, savedAtMs: hit.storedAtMs };
 }
 
 export type SharingSource = 'gps' | 'manual' | 'unknown';
@@ -158,12 +172,19 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
   const approved = profile?.kycStatus === 'approved';
   const status = profile?.status ?? 'offline';
 
-  const [offers, setOffers] = useState<OpsResource<RiderAssignmentOffer[]>>(idleResource);
+  const [offers, setOffers] = useState<OpsResource<RiderAssignmentOffer[]>>(() =>
+    cachedResource('rider-offers'),
+  );
   const [offsetMs, setOffsetMs] = useState(0);
-  const [available, setAvailable] =
-    useState<OpsResource<{ items: RiderAvailableOrder[]; radiusM: number }>>(idleResource);
-  const [current, setCurrent] = useState<OpsResource<RiderCurrentOrder | null>>(idleResource);
-  const [today, setToday] = useState<OpsResource<TodaySummary>>(idleResource);
+  const [available, setAvailable] = useState<
+    OpsResource<{ items: RiderAvailableOrder[]; radiusM: number }>
+  >(() => cachedResource('rider-available'));
+  const [current, setCurrent] = useState<OpsResource<RiderCurrentOrder | null>>(() =>
+    cachedResource('rider-current'),
+  );
+  const [today, setToday] = useState<OpsResource<TodaySummary>>(() =>
+    cachedResource('rider-today'),
+  );
   const [completion, setCompletion] = useState<RiderDeliveryCompletion | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { offline, state: connectivityState } = useConnectivity();
@@ -239,6 +260,7 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
         }
         AccessibilityInfo.announceForAccessibility(tRef.current('mobile.riderOfferAnnounce'));
       }
+      readCache.set('rider-offers', items);
       setOffers({ status: 'ready', data: items, error: null });
     } catch (error) {
       failuresRef.current.offers += 1;
@@ -261,6 +283,7 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
       const result = await getApiClient().operations.listRiderAvailableOrders();
       failuresRef.current.available = 0;
       retryAfterRef.current.available = null;
+      readCache.set('rider-available', { items: result.items, radiusM: result.radiusM });
       setAvailable({
         status: 'ready',
         data: { items: result.items, radiusM: result.radiusM },
@@ -286,16 +309,15 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
         getApiClient().operations.getMyRiderBalance(),
         getApiClient().operations.listMyRiderEarnings({ query: { limit: 100 } }),
       ]);
-      setToday({
-        status: 'ready',
-        data: todaySummary({
-          earnings: earnings.items,
-          earningsHasMore: earnings.nextCursor !== null,
-          balance,
-          now: new Date(),
-        }),
-        error: null,
+      const summary = todaySummary({
+        earnings: earnings.items,
+        earningsHasMore: earnings.nextCursor !== null,
+        balance,
+        now: new Date(),
       });
+      readCache.set('rider-today', summary);
+      readCache.set('rider-balance', balance);
+      setToday({ status: 'ready', data: summary, error: null });
     } catch (error) {
       setToday((previous) =>
         previous.status === 'ready' ? previous : { status: 'error', data: null, error },
@@ -314,6 +336,7 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
       failuresRef.current.current = 0;
       retryAfterRef.current.current = null;
       currentRef.current = order;
+      readCache.set('rider-current', order);
       setCurrent({ status: 'ready', data: order, error: null });
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 404) {
@@ -325,6 +348,7 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
         retryAfterRef.current.current = null;
         const previous = currentRef.current;
         currentRef.current = null;
+        readCache.invalidate('rider-current');
         setCurrent({ status: 'ready', data: null, error: null });
         if (previous !== null && !expectedClearRef.current) {
           setNotice(
@@ -609,6 +633,12 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
   const runAction = useCallback(
     async (key: string, work: () => Promise<void>): Promise<OpsActionResult> => {
       if (busyAction !== null) return { ok: false, error: new Error('busy') };
+      // Accept/confirm/pickup/deliver/drop/failure are server
+      // actions: declared offline blocks cleanly, nothing sent
+      // (rendered as mobile.offlineActionBlocked, errors.ts).
+      if (serverActionBlocked(offlineRef.current)) {
+        return { ok: false, error: new Error('offline-action') };
+      }
       setBusyAction(key);
       try {
         await work();
@@ -802,6 +832,14 @@ export function RiderOpsProvider({ children }: { children: ReactNode }) {
     if (statusRef.current === 'online') jobs.push(loadOffers(), loadAvailable());
     await Promise.allSettled(jobs);
   }, [loadCurrent, loadToday, loadOffers, loadAvailable]);
+
+  // Auto-refresh every ops surface when the link returns.
+  const previousOpsConnectivityRef = useRef(connectivityState.status);
+  useEffect(() => {
+    const previous = previousOpsConnectivityRef.current;
+    previousOpsConnectivityRef.current = connectivityState.status;
+    if (shouldRefreshOnReconnect(previous, connectivityState.status)) void refreshOps();
+  }, [connectivityState.status, refreshOps]);
 
   const value = useMemo<RiderOpsState>(
     () => ({

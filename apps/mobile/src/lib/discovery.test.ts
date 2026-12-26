@@ -7,6 +7,8 @@ import {
   catalogSignature,
   defaultVariant,
   favoritesReducer,
+  filterCachedCatalog,
+  filterCachedStores,
   findCategory,
   flattenCategories,
   formatCardMoney,
@@ -662,5 +664,56 @@ describe('favorites toggle reducer', () => {
   it('sums cart lines across stores without summing quantities', () => {
     expect(totalCartLines({})).toBe(0);
     expect(totalCartLines({ s1: 2, s2: 3 })).toBe(5);
+  });
+});
+
+describe('offline search over saved copies', () => {
+  const store = (id: string, nameEn: string, nameNe: string, addressText: string) =>
+    ({
+      id,
+      nameEn,
+      nameNe,
+      addressText,
+      district: 'Kathmandu',
+      municipality: 'KMC',
+    }) as PublicStore;
+  const product = (id: string, nameEn: string, nameNe: string, categoryId: string | null) =>
+    ({
+      id,
+      nameEn,
+      nameNe,
+      categoryId,
+      descriptionEn: null,
+      descriptionNe: null,
+    }) as CatalogProduct;
+
+  it('filters saved stores by name/address in either language', () => {
+    const stores = [
+      store('s1', 'Shree Ganesh Vegetable Shop', 'श्री गणेश तरकारी पसल', 'Gongabu Bus Park'),
+      store('s2', 'Fresh Mart', 'ताजा मार्ट', 'Balaju'),
+    ];
+    expect(filterCachedStores(stores, 'ganesh').map((s) => s.id)).toEqual(['s1']);
+    expect(filterCachedStores(stores, 'गणेश').map((s) => s.id)).toEqual(['s1']);
+    expect(filterCachedStores(stores, 'balaju').map((s) => s.id)).toEqual(['s2']);
+    expect(filterCachedStores(stores, '')).toHaveLength(2);
+    expect(filterCachedStores(stores, 'pokhara')).toEqual([]);
+  });
+
+  it('filters saved catalog by query and category', () => {
+    const products = [
+      product('p1', 'Tomato', 'गोलभेंडा', 'veg'),
+      product('p2', 'Potato', 'आलु', 'veg'),
+      product('p3', 'Milk', 'दूध', 'dairy'),
+    ];
+    expect(
+      filterCachedCatalog(products, { query: 'tomato', categoryId: null }).map((p) => p.id),
+    ).toEqual(['p1']);
+    expect(
+      filterCachedCatalog(products, { query: 'आलु', categoryId: null }).map((p) => p.id),
+    ).toEqual(['p2']);
+    expect(
+      filterCachedCatalog(products, { query: '', categoryId: 'veg' }).map((p) => p.id),
+    ).toEqual(['p1', 'p2']);
+    expect(filterCachedCatalog(products, { query: 'milk', categoryId: 'veg' })).toEqual([]);
   });
 });

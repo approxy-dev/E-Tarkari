@@ -21,8 +21,13 @@ export const theme = {
   orangeSoft: colors.orangeSoft,
   orangeText: colors.orangeText,
   cream: colors.cream,
-  /** Sheet page background (2026-12-23 app sheets): warm off-white. */
-  page: '#F6F5EF',
+  /** Stitch page background: Boss cream on every customer screen. */
+  page: colors.cream,
+  /** Stitch bottom-nav inactive + secondary text on white. */
+  inactive: '#7A7F7A',
+  /** Stitch offline banner wash (pale harvest, ink text). */
+  offlineWash: '#FFF3E2',
+  offlineBorder: '#F3D9B8',
   /** Sheet hairline on white cards. */
   hairline: '#E7E5DC',
   /** Sand accent on deep green (delivering-to line, badges). */
@@ -52,3 +57,26 @@ export const TOUCH_TARGET = 48;
  * See lib/responsive.ts for the derived layout decisions.
  */
 export const CONTENT_MAX_WIDTH = 640;
+
+/**
+ * Stitch customer geometry (2026-12-26 screens): 20dp page margins,
+ * 16-18dp white cards, 13-14dp controls, pill chips, and one soft
+ * green-tinted card shadow. Screens spread `cardShadow` into card
+ * styles instead of inventing per-screen elevations.
+ */
+export const stitch = {
+  pagePadding: 20,
+  cardRadius: 18,
+  controlRadius: 14,
+  inputRadius: 13,
+  headerHeight: 64,
+  tabBarHeight: 76,
+} as const;
+
+export const cardShadow = {
+  shadowColor: '#0B5D2E',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.07,
+  shadowRadius: 10,
+  elevation: 2,
+} as const;

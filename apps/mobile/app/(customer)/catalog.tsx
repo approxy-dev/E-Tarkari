@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { CustomerHeader } from '../../src/components/customer-header';
+import { LocationBar } from '../../src/components/location-bar';
 import { Text, TextInput } from '../../src/components/text';
 import { FeedSkeleton } from '../../src/components/commerce-ui';
 import {
@@ -121,6 +123,14 @@ export default function CatalogScreen() {
       };
     },
     locale,
+    {
+      // Whole aggregated catalog saved per pin; search/filter/
+      // sort already run on-device, so offline surfing searches
+      // the saved copy. A query-specific load (synonym terms)
+      // never overwrites the saved catalog.
+      cacheKey: `catalog|cross|${pinKey}`,
+      cacheWrite: (params.q ?? '').trim() === '',
+    },
   );
 
   const visible = useMemo(() => {
@@ -150,10 +160,12 @@ export default function CatalogScreen() {
         />
       }
     >
+      <CustomerHeader bleed={16} showBack />
       <Text style={styles.title} accessibilityRole="header">
         {t('web.catalog.pageTitle')}
       </Text>
       <Text style={styles.subtitle}>{t('mobile.catalogAllStores')}</Text>
+      <LocationBar onPress={() => router.push('/(customer)/location' as Href)} />
       <TextInput
         accessibilityLabel={t('web.catalog.searchLabel')}
         autoCapitalize="none"
@@ -169,7 +181,9 @@ export default function CatalogScreen() {
         value={query}
       />
       <Notice notice={notice} />
-      {catalog.state.status === 'ready' && catalog.state.fromCache ? <SavedDataNote /> : null}
+      {catalog.state.status === 'ready' && catalog.state.fromCache ? (
+        <SavedDataNote savedAtMs={catalog.state.savedAtMs} />
+      ) : null}
 
       {catalog.state.status === 'loading' ? <FeedSkeleton /> : null}
       {catalog.state.status === 'error' ? (

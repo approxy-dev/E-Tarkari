@@ -124,16 +124,19 @@ export function getPersistentStore(): KeyValueStore {
 }
 
 /**
- * Wipes every offline artefact: read cache, cart queue, checkout
- * draft. Called on sign-out and session end so a shared phone
- * never shows the previous customer's saved catalog/cart intent
- * to the next sign-in.
+ * Wipes the signed-in person's offline artefacts: private read
+ * cache entries (cart/orders/account/rider), cart queue and
+ * checkout draft. Called on sign-out and session end so a shared
+ * phone never shows the previous customer's saved orders or cart
+ * intent to the next sign-in. The public catalog and last-known
+ * app config stay: they carry no personal data and let a guest
+ * keep surfing offline.
  */
 export async function clearOfflineData(): Promise<void> {
-  readCache.clear();
+  readCache.clearPrivate();
   const store = getPersistentStore();
   await Promise.allSettled([
-    store.removeItem(READ_CACHE_STORAGE_KEY),
+    store.setItem(READ_CACHE_STORAGE_KEY, readCache.serialize()),
     store.removeItem(CART_QUEUE_STORAGE_KEY),
     store.removeItem(CHECKOUT_DRAFT_STORAGE_KEY),
   ]);

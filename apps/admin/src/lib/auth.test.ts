@@ -11,6 +11,7 @@ import {
   normalizePhoneInput,
   recoveryCodesFile,
   sanitizeNext,
+  shouldRebootstrapOnReconnect,
   type SessionUser,
 } from './auth';
 
@@ -213,5 +214,18 @@ describe('recoveryCodesFile', () => {
     expect(recoveryCodesFile(['AAAA-BBBB', 'CCCC-DDDD'], 'Codes')).toBe(
       'Codes\n\nAAAA-BBBB\nCCCC-DDDD\n',
     );
+  });
+});
+
+describe('shouldRebootstrapOnReconnect (saved session, reopened offline)', () => {
+  it('re-bootstraps only an anonymous browser that still holds a session hint', () => {
+    // Reopened offline: bootstrap kept the hint, reconnect restores
+    // the saved cookie session without a reload or fresh login.
+    expect(shouldRebootstrapOnReconnect('anonymous', true)).toBe(true);
+    // Never signed in / logged out / expired-and-cleared: no probe.
+    expect(shouldRebootstrapOnReconnect('anonymous', false)).toBe(false);
+    // Already signed in (or still resolving): nothing to restore.
+    expect(shouldRebootstrapOnReconnect('authenticated', true)).toBe(false);
+    expect(shouldRebootstrapOnReconnect('loading', true)).toBe(false);
   });
 });

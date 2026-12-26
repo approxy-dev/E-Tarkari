@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { Text } from '../../../src/components/text';
 import { ErrorState, LoadingState, Notice } from '../../../src/components/discovery-ui';
 import { RiderDashboardStats } from '../../../src/components/rider-dashboard-ui';
+import { SavedDataNote } from '../../../src/components/offline-banner';
 import { RiderOpsPanel } from '../../../src/components/rider-ops-ui';
 import { RiderRegistrationWizard } from '../../../src/components/rider-registration-ui';
 import {
@@ -11,7 +12,11 @@ import {
   RiderProfileSummary,
   RiderStatusCard,
 } from '../../../src/components/rider-ui';
-import { RiderScreenHeader, SecondaryButton } from '../../../src/components/ui';
+import {
+  AccentButton,
+  RiderScreenHeader,
+  SecondaryButton,
+} from '../../../src/components/ui';
 import { useApp } from '../../../src/lib/app-provider';
 import { renderApiError } from '../../../src/lib/errors';
 import { riderGate } from '../../../src/lib/rider';
@@ -69,6 +74,9 @@ export default function RiderHomeScreen() {
         </>
       ) : null}
 
+      {profileState.status === 'ready' && profileState.fromCache ? (
+        <SavedDataNote savedAtMs={profileState.savedAtMs} />
+      ) : null}
       {profileState.status === 'loading' ? <LoadingState /> : null}
       {profileState.status === 'error' ? (
         <ErrorState
@@ -100,6 +108,10 @@ export default function RiderHomeScreen() {
                 </Pressable>
               </View>
               <RiderOpsPanel profile={profile} />
+              <AccentButton
+                label={t('mobile.riderPackagesTab')}
+                onPress={() => router.push('/(rider)/(tabs)/packages' as Href)}
+              />
             </>
           ) : (
             <>
@@ -132,7 +144,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 6,
   },
-  sectionTitle: { fontSize: 21, fontWeight: '800', color: theme.ink },
+  sectionTitle: { fontSize: 19, fontWeight: '800', color: theme.ink },
   seeAll: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
-  seeAllText: { fontSize: 15, fontWeight: '700', color: theme.primary },
+  seeAllText: { fontSize: 15, fontWeight: '700', color: theme.orangeText },
 });

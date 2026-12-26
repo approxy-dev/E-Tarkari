@@ -32,7 +32,7 @@ interface AppJson {
     version: string;
     scheme: string;
     icon: string;
-    splash: { image: string };
+    splash: { image: string; backgroundColor: string };
     ios: {
       bundleIdentifier: string;
       buildNumber: string;
@@ -182,7 +182,20 @@ describe('build config invariants (app.json / eas.json)', () => {
   it('wires icon, splash and adaptive icon assets', () => {
     expect(app.icon).toBe('./assets/icon.png');
     expect(app.splash.image).toBe('./assets/splash-icon.png');
+    expect(app.splash.backgroundColor).toBe('#FAF7F0');
     expect(app.android.adaptiveIcon.foregroundImage).toBe('./assets/adaptive-icon.png');
+    // Native splash plugin carries the same real asset + brand
+    // background (light and dark), handing over to BrandSplash.
+    const splashPlugin = app.plugins.find(
+      (plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen',
+    ) as [string, Record<string, unknown>] | undefined;
+    expect(splashPlugin).toBeDefined();
+    expect(splashPlugin?.[1]).toMatchObject({
+      image: './assets/splash-icon.png',
+      resizeMode: 'contain',
+      backgroundColor: '#FAF7F0',
+      dark: { image: './assets/splash-icon.png', backgroundColor: '#FAF7F0' },
+    });
   });
 
   it('defines development/preview/production EAS profiles', () => {

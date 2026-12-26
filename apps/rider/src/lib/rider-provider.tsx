@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 import { getApiClient } from './api';
+import { readCache } from './offline';
 import { ExpoLocationProvider, loadExpoLocationModule } from './expo-location-provider';
 import { ExpoPhotoPicker, loadExpoImagePickerModule } from './expo-photo-picker';
 import type { LocationProvider } from './location';
@@ -53,7 +54,7 @@ import {
 
 export type RiderProfileState =
   | { status: 'loading' }
-  | { status: 'ready'; profile: RiderProfile | null }
+  | { status: 'ready'; profile: RiderProfile | null; fromCache?: boolean; savedAtMs?: number }
   | { status: 'error'; error: unknown };
 
 interface RiderState {
@@ -83,7 +84,12 @@ export function isNotOnboardedError(error: unknown): boolean {
 }
 
 export function RiderProvider({ children }: { children: ReactNode }) {
-  const [profileState, setProfileState] = useState<RiderProfileState>({ status: 'loading' });
+  const [profileState, setProfileState] = useState<RiderProfileState>(() => {
+    const hit = readCache.get<RiderProfile>('rider-profile');
+    return hit === null
+      ? { status: 'loading' }
+      : { status: 'ready', profile: hit.data, fromCache: true, savedAtMs: hit.storedAtMs };
+  });
   const [refreshing, setRefreshing] = useState(false);
   const sequence = useRef(0);
 
@@ -101,23 +107,38 @@ export function RiderProvider({ children }: { children: ReactNode }) {
 
   const load = useCallback(async (mode: 'load' | 'refresh'): Promise<void> => {
     const ticket = ++sequence.current;
-    if (mode === 'load') setProfileState({ status: 'loading' });
-    else setRefreshing(true);
+    if (mode === 'load') {
+      // Saved profile first (offline surfing); revalidate under it.
+      const hit = readCache.get<RiderProfile>('rider-profile');
+      setProfileState(
+        hit === null
+          ? { status: 'loading' }
+          : { status: 'ready', profile: hit.data, fromCache: true, savedAtMs: hit.storedAtMs },
+      );
+    } else setRefreshing(true);
     try {
       const profile = await getApiClient().operations.getMyRiderProfile();
       if (sequence.current !== ticket) return;
+      // Documents/identity fields are stripped by the cache
+      // sanitizer; the saved copy is dashboard basics only.
+      readCache.set('rider-profile', profile);
       setProfileState({ status: 'ready', profile });
     } catch (error) {
       if (sequence.current !== ticket) return;
       if (isNotOnboardedError(error)) {
+        readCache.invalidate('rider-profile');
         setProfileState({ status: 'ready', profile: null });
         return;
       }
       // A failed refresh keeps the profile already on screen; the
       // classified error only replaces an empty screen.
-      setProfileState((previous) =>
-        mode === 'refresh' && previous.status === 'ready' ? previous : { status: 'error', error },
-      );
+      setProfileState((previous) => {
+        if (previous.status === 'ready') return previous;
+        const hit = readCache.get<RiderProfile>('rider-profile');
+        return hit === null
+          ? { status: 'error', error }
+          : { status: 'ready', profile: hit.data, fromCache: true, savedAtMs: hit.storedAtMs };
+      });
       if (mode === 'refresh') throw error;
     } finally {
       if (sequence.current === ticket) setRefreshing(false);
@@ -127,6 +148,23 @@ export function RiderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void load('load');
   }, [load]);
+
+  // Adopt the saved profile if cache hydration lands after mount.
+  useEffect(
+    () =>
+      readCache.subscribe(() => {
+        setProfileState((previous) => {
+          if (previous.status === 'ready' && !previous.fromCache) return previous;
+          const hit = readCache.get<RiderProfile>('rider-profile');
+          if (hit === null) return previous;
+          if (previous.status === 'ready' && previous.savedAtMs === hit.storedAtMs) {
+            return previous;
+          }
+          return { status: 'ready', profile: hit.data, fromCache: true, savedAtMs: hit.storedAtMs };
+        });
+      }),
+    [],
+  );
 
   const profile = profileState.status === 'ready' ? profileState.profile : null;
   const gate = profileState.status === 'ready' ? riderGate(profile) : null;
@@ -151,6 +189,7 @@ export function RiderProvider({ children }: { children: ReactNode }) {
 
   const applyProfile = useCallback((next: RiderProfile) => {
     sequence.current += 1;
+    readCache.set('rider-profile', next);
     setProfileState({ status: 'ready', profile: next });
   }, []);
 

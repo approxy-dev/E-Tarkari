@@ -710,3 +710,47 @@ export function favoritesReducer(state: FavoritesState, action: FavoritesAction)
 export function totalCartLines(counts: Readonly<Record<string, number>>): number {
   return Object.values(counts).reduce((sum, count) => sum + count, 0);
 }
+
+// ---- offline search over saved copies ----------------------------------------
+
+/**
+ * Offline search: filters a saved store page on-device by name or
+ * address (both languages). Ranking stays the API's saved order;
+ * only membership is judged locally, and the saved-data note
+ * keeps the result honest about its age.
+ */
+export function filterCachedStores(stores: readonly PublicStore[], query: string): PublicStore[] {
+  const needle = query.trim().toLowerCase();
+  if (needle === '') return [...stores];
+  return stores.filter((store) =>
+    [store.nameEn, store.nameNe, store.addressText, store.district, store.municipality]
+      .join(' ')
+      .toLowerCase()
+      .includes(needle),
+  );
+}
+
+/**
+ * Offline search inside a saved store catalog: name (both
+ * languages) plus the category chip. Synonym expansion is a
+ * server feature and is not faked offline.
+ */
+export function filterCachedCatalog(
+  products: readonly CatalogProduct[],
+  filter: CatalogFilter,
+): CatalogProduct[] {
+  const needle = filter.query.trim().toLowerCase();
+  return products.filter((product) => {
+    if (filter.categoryId !== null && product.categoryId !== filter.categoryId) return false;
+    if (needle === '') return true;
+    return [
+      product.nameEn,
+      product.nameNe,
+      product.descriptionEn ?? '',
+      product.descriptionNe ?? '',
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(needle);
+  });
+}

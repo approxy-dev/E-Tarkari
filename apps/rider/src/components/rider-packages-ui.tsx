@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { Text } from './text';
 import { getApiClient } from '../lib/api';
+import { useConnectivity } from '../lib/connectivity-provider';
+import { serverActionBlocked } from '../lib/offline';
+import { SavedDataNote } from './offline-banner';
 import { useApp } from '../lib/app-provider';
 import { formatCardMoney, formatDistanceValue, localizedName } from '../lib/discovery';
 import { renderApiError } from '../lib/errors';
@@ -18,7 +21,7 @@ import {
   type PackageSort,
 } from '../lib/rider-redesign';
 import { useRiderOps } from '../lib/rider-ops-provider';
-import { CONTENT_MAX_WIDTH, theme } from '../lib/theme';
+import { cardShadow, CONTENT_MAX_WIDTH, theme } from '../lib/theme';
 import { useResource } from '../lib/use-resource';
 import { Card, CardTitle, MoneyRow } from './checkout-ui';
 import { Badge, Chip, EmptyState, ErrorState, LoadingState, Notice } from './discovery-ui';
@@ -38,6 +41,7 @@ type NoticeState = { message: string; isError: boolean } | null;
 export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
   const { t, locale } = useApp();
   const { refreshOps } = useRiderOps();
+  const { offline: connectivityOffline } = useConnectivity();
   const [sort, setSort] = useState<PackageSort>('nearest');
   const [notice, setNotice] = useState<NoticeState>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -58,6 +62,7 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
       return getApiClient().operations.listAvailablePackages();
     },
     locale,
+    { cacheKey: 'rider-packages', enabled: online },
   );
 
   const hasReservation =
@@ -77,6 +82,10 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
   }, [online]);
 
   const act = async (pkg: AvailablePackage, action: 'reserve' | 'confirm' | 'release') => {
+    if (serverActionBlocked(connectivityOffline)) {
+      setNotice({ message: t('mobile.offlineActionBlocked'), isError: true });
+      return;
+    }
     setBusyId(pkg.orderId);
     setNotice(null);
     try {
@@ -178,6 +187,7 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
           onPress={() => setSort('earning')}
         />
       </View>
+      {packages.state.fromCache ? <SavedDataNote savedAtMs={packages.state.savedAtMs} /> : null}
       <Notice notice={notice} />
       {visible.length === 0 ? (
         <EmptyState title={t('mobile.riderNoPackages')} />
@@ -193,7 +203,9 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
           return (
             <View key={pkg.orderId} style={styles.requestCard}>
               <View style={styles.headerRow}>
-                <Text style={styles.requestEyebrow}>{t('mobile.riderNewRequest')}</Text>
+                <View style={styles.requestPill}>
+                  <Text style={styles.requestEyebrow}>{t('mobile.riderNewRequest')}</Text>
+                </View>
                 <Text style={styles.requestEarning}>
                   {t('mobile.riderPackageEarning', {
                     amount: formatCardMoney(pkg.earning.totalAmount, locale),
@@ -227,13 +239,25 @@ export function RiderPackagesPanel({ profile }: { profile: RiderProfile }) {
                   : ''}
                 {` · ${t(pkg.itemCount === 1 ? 'mobile.riderItemsCountOne' : 'mobile.riderItemsCount', { count: pkg.itemCount })}`}
               </Text>
-              <Text style={styles.codLine}>
-                {pkg.paymentMethod === 'cod'
-                  ? t('mobile.riderCodCollectShort', {
-                      amount: formatCardMoney(pkg.codAmount, locale),
-                    })
-                  : t('mobile.riderPrepaidShort')}
-              </Text>
+              <View
+                style={[
+                  styles.codStrip,
+                  pkg.paymentMethod !== 'cod' && styles.prepaidStrip,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.codLine,
+                    pkg.paymentMethod !== 'cod' && styles.prepaidLine,
+                  ]}
+                >
+                  {pkg.paymentMethod === 'cod'
+                    ? t('mobile.riderCodCollectShort', {
+                        amount: formatCardMoney(pkg.codAmount, locale),
+                      })
+                    : t('mobile.riderPrepaidShort')}
+                </Text>
+              </View>
               {countdown !== null ? (
                 <Text style={styles.countdown} accessibilityLiveRegion="polite">
                   {t('mobile.riderReservedUntil', { time: countdown })}
@@ -321,25 +345,40 @@ const styles = StyleSheet.create({
     gap: 12,
     flexWrap: 'wrap',
   },
-  title: { fontSize: 21, fontWeight: '800', color: theme.ink },
+  title: { fontSize: 19, fontWeight: '800', color: theme.ink },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   requestCard: {
-    backgroundColor: '#FFF8F0',
-    borderWidth: 1.5,
-    borderColor: theme.orange,
-    borderRadius: 20,
-    padding: 20,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 16,
+    padding: 18,
     gap: 12,
+    ...cardShadow,
   },
+  requestPill: {
+    backgroundColor: theme.orangeSoft,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  codStrip: {
+    backgroundColor: theme.peach,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  prepaidStrip: { backgroundColor: '#EAF6EE' },
+  prepaidLine: { color: theme.freshText },
   requestEyebrow: {
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    color: theme.ink,
+    color: theme.orangeText,
   },
-  requestEarning: { fontSize: 15, fontWeight: '700', color: theme.ink },
-  storeName: { fontSize: 18, fontWeight: '800', color: theme.ink },
+  requestEarning: { fontSize: 17, fontWeight: '800', color: theme.orangeText },
+  storeName: { fontSize: 17, fontWeight: '800', color: theme.ink },
   line: { fontSize: 15, lineHeight: 21, color: theme.ink },
   codLine: { fontSize: 15, fontWeight: '700', color: theme.orangeText },
   countdown: { fontSize: 16, fontWeight: '800', color: theme.primary },

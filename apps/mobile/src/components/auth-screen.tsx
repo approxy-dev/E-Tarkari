@@ -15,7 +15,6 @@ import {
   PrimaryButton,
   Screen,
   SecondaryButton,
-  TrustStrip,
 } from './ui';
 import { Text, TextInput } from './text';
 import { appVersion, getApiClient } from '../lib/api';
@@ -34,7 +33,9 @@ import {
   type AuthMode,
 } from '../lib/auth-flow';
 import { APP_DEVICE_NAME, APP_ROLE } from '../lib/app-identity';
+import { useConnectivity } from '../lib/connectivity-provider';
 import { renderApiError } from '../lib/errors';
+import { serverActionBlocked } from '../lib/offline';
 import { theme, TOUCH_TARGET } from '../lib/theme';
 
 /**
@@ -56,6 +57,7 @@ import { theme, TOUCH_TARGET } from '../lib/theme';
  */
 export function AuthScreen({ purpose }: { purpose: AuthMode }) {
   const { t, locale, signIn, sessionExpiredNotice, clearSessionExpiredNotice } = useApp();
+  const { offline } = useConnectivity();
   const router = useRouter();
   const [flow, dispatch] = useReducer(loginFlowReducer, initialLoginFlow);
   const [email, setEmail] = useState('');
@@ -81,6 +83,11 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
 
   const sendCode = async () => {
     if (!detailsValid || normalizedEmail === null || busy) return;
+    if (serverActionBlocked(offline)) {
+      // OTP is a server action: block cleanly, nothing sent.
+      setError(t('mobile.needsConnection'));
+      return;
+    }
     dispatch({ type: 'requestStarted' });
     setError(null);
     clearSessionExpiredNotice();
@@ -102,6 +109,10 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
 
   const verify = async () => {
     if (normalizedCode === null || normalizedEmail === null || busy) return;
+    if (serverActionBlocked(offline)) {
+      setError(t('mobile.needsConnection'));
+      return;
+    }
     if (!isLogin && normalizedPhone === null) return;
     dispatch({ type: 'verifyStarted' });
     setError(null);
@@ -159,13 +170,21 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <BrandHeader centered />
           <View style={styles.card}>
-            <Text style={styles.title} accessibilityRole="header">
+            <Text
+              style={[styles.title, isLogin && styles.titleCentered]}
+              accessibilityRole="header"
+            >
               {step === 'details'
                 ? isLogin
                   ? t('auth.login')
                   : t('web.auth.registerTitle')
                 : t('web.auth.codeTitle')}
             </Text>
+            {step === 'details' ? (
+              <Text style={[styles.subtitle, isLogin && styles.titleCentered]}>
+                {t('web.auth.subtitle')}
+              </Text>
+            ) : null}
             {step === 'code' && normalizedEmail !== null ? (
               <Text style={styles.subtitle}>
                 {t('web.auth.codeSentToEmail', { email: normalizedEmail })}
@@ -237,11 +256,23 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
                   </Text>
                 </Pressable>
                 {APP_ROLE === 'customer' ? (
-                  <SecondaryButton
-                    label={t('mobile.browseAsGuest')}
-                    onPress={() => router.replace('/(customer)' as Href)}
-                    disabled={busy}
-                  />
+                  isLogin ? (
+                    <SecondaryButton
+                      label={t('mobile.browseAsGuest')}
+                      onPress={() => router.replace('/(customer)' as Href)}
+                      disabled={busy}
+                    />
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('mobile.browseAsGuest')}
+                      disabled={busy}
+                      onPress={() => router.replace('/(customer)' as Href)}
+                      style={styles.switchLink}
+                    >
+                      <Text style={styles.guestLinkText}>{t('mobile.browseAsGuest')}</Text>
+                    </Pressable>
+                  )
                 ) : null}
               </>
             ) : (
@@ -288,9 +319,10 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
               </>
             )}
 
-            <LanguageToggle />
+            <View style={styles.languageRow}>
+              <LanguageToggle />
+            </View>
           </View>
-          <TrustStrip compact />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
@@ -299,24 +331,19 @@ export function AuthScreen({ purpose }: { purpose: AuthMode }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { gap: 16, paddingBottom: 24 },
-  card: {
-    backgroundColor: theme.card,
-    borderWidth: 1,
-    borderColor: theme.hairline,
-    borderRadius: 16,
-    padding: 20,
-    gap: 14,
-  },
-  title: { fontSize: 24, fontWeight: '800', color: theme.ink },
-  subtitle: { fontSize: 16, lineHeight: 23, color: theme.muted },
+  content: { gap: 20, paddingBottom: 24, paddingTop: 8 },
+  // Stitch login/register: fields sit directly on cream, no card.
+  card: { gap: 14, paddingHorizontal: 2 },
+  title: { fontSize: 25, lineHeight: 33, fontWeight: '800', color: theme.ink },
+  titleCentered: { textAlign: 'center' },
+  subtitle: { fontSize: 15.5, lineHeight: 22, color: theme.muted, marginTop: -6 },
   label: { fontSize: 15, fontWeight: '600', color: theme.ink },
   hint: { fontSize: 14, lineHeight: 20, color: theme.muted },
   input: {
-    minHeight: 56,
+    minHeight: 54,
     borderWidth: 1.5,
     borderColor: theme.border,
-    borderRadius: 11,
+    borderRadius: 13,
     backgroundColor: theme.card,
     color: theme.ink,
     fontSize: 17,
@@ -329,5 +356,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 12,
   },
-  switchLinkText: { fontSize: 15, fontWeight: '700', color: theme.freshText },
+  switchLinkText: { fontSize: 15.5, fontWeight: '700', color: theme.primary },
+  guestLinkText: { fontSize: 15.5, fontWeight: '600', color: theme.ink },
+  languageRow: { alignItems: 'center', marginTop: 4 },
 });
