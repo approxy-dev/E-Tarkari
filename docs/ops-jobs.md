@@ -43,15 +43,20 @@ recently expired rows available for reuse-detection forensics.)
 else. With `RUN_JOBS=false` no processor starts — no timers, no queue, no
 worker.
 
-- With `REDIS_URL` set (always, in production): BullMQ, queue `maintenance`,
-  one repeatable scheduler per job keyed by the job name. Registration is an
+- `JOB_RUNNER=timer` (default, production included): in-process timers
+  calling the job functions. Redis — still required in production for
+  OTP/rate-limit/deny-list/cache — is not the scheduler, so queue polling
+  cannot burn a metered command quota (2026-12-26: BullMQ polling used
+  the pilot's whole 500k/month Upstash free quota in about a day). There
+  is no cross-instance coordination in this mode, so two
+  `RUN_JOBS=true` instances would run every job twice (idempotent, but
+  wasteful) — set it once.
+- `JOB_RUNNER=bullmq` (explicit opt-in, requires `REDIS_URL`, dedicated
+  non command-metered Redis only): BullMQ, queue `maintenance`, one
+  repeatable scheduler per job keyed by the job name. Registration is an
   upsert, so restarts and redeploys update the same schedule instead of
   stacking duplicates. A second `RUN_JOBS=true` instance would mostly share
   work rather than duplicate it, but do not rely on that — set it once.
-- Without `REDIS_URL` (development): in-process timers calling the same job
-  functions. There is no cross-instance coordination in this mode, so two
-  instances would run every job twice. Production cannot be in this mode:
-  the env schema refuses production without `REDIS_URL`.
 
 First runs after boot are staggered (notification-dispatch ~10 s,
 assignment-expiry ~15 s,
@@ -226,17 +231,18 @@ alert-evaluation `firing=<n> delivered=<n> resolved=<n> drift=<n> staleRefunds=<
   (from 60 s); after that the next scheduled run is the retry. Completed
   jobs are kept (last 50) and failed jobs (last 100) in Redis for
   inspection.
-- Redis down at boot does not stop the API from serving. Scheduler
-  registration is logged at `error` and the queued registration lands when
-  Redis returns; until then no maintenance job runs. Treat that log line as
-  an incident, not noise.
+- Redis down at boot does not stop the API from serving. In timer mode
+  jobs keep firing; in BullMQ mode scheduler registration is logged at
+  `error` and the queued registration lands when Redis returns (until
+  then no maintenance job runs). Either way, credential rate limits
+  fail closed while Redis errors, so treat it as an incident, not noise.
 
 There is no HTTP endpoint to trigger a job. `JobsService.runJob(name)` /
 `enqueueJob(name)` are the manual triggers for tests and a future ops CLI.
 
-Renaming a job is an operational act, not a refactor: the name is the
-BullMQ scheduler id, so a rename strands the old scheduler in Redis until
-it is removed there.
+Renaming a job is an operational act, not a refactor: in BullMQ mode the
+name is the scheduler id, so a rename strands the old scheduler in Redis
+until it is removed there. Timer mode strands nothing.
 
 ### Adding a job
 

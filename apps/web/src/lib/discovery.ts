@@ -130,6 +130,37 @@ export function shouldAutoAdvance(input: {
 
 export const BANNER_AUTO_ADVANCE_MS = 6000;
 
+export interface FlatCategory {
+  id: string;
+  nameEn: string;
+  nameNe: string;
+  imageUrl: string | null;
+  depth: number;
+}
+
+/**
+ * The category tree flattened in API order with depth, for the
+ * /categories page — the web counterpart of mobile's
+ * `flattenCategories` (children indented under their parent).
+ */
+export function flattenCategoryTree(tree: readonly CategoryTreeNode[]): FlatCategory[] {
+  const flat: FlatCategory[] = [];
+  const walk = (nodes: readonly CategoryTreeNode[], depth: number) => {
+    for (const node of nodes) {
+      flat.push({
+        id: node.id,
+        nameEn: node.nameEn,
+        nameNe: node.nameNe,
+        imageUrl: node.imageUrl,
+        depth,
+      });
+      walk(node.children, depth + 1);
+    }
+  };
+  walk(tree, 0);
+  return flat;
+}
+
 /** Finds a category anywhere in the tree (banner/chip targets may be leaves). */
 export function findCategory(
   tree: readonly CategoryTreeNode[],

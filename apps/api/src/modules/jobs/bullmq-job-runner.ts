@@ -10,10 +10,13 @@ import {
 } from './job-runner.js';
 
 /**
- * BullMQ adapter for the job-runner port (T2.17, D9): used only when
- * `REDIS_URL` is set, which production always is (the env schema refuses
- * production without it). Queue name `maintenance`, one repeatable scheduler
- * per job.
+ * BullMQ adapter for the job-runner port (T2.17, D9): used only on
+ * explicit opt-in (`JOB_RUNNER=bullmq`, which requires `REDIS_URL`).
+ * The default is in-process timers even in production — this adapter's
+ * background polling burned the pilot's 500k-command/month metered
+ * Redis quota in about a day (2026-12-26), so it belongs on a
+ * dedicated, non command-metered Redis only. Queue name `maintenance`,
+ * one repeatable scheduler per job.
  *
  * Scheduling uses `upsertJobScheduler` with the job name as the scheduler
  * id — the fixed-id, idempotent-across-restarts registration the spec asks
@@ -23,16 +26,17 @@ import {
  * repeatable key is derived from the repeat options, so changing an interval
  * strands the old schedule in Redis.)
  *
- * Why BullMQ is a dependency at all, given no Redis is reachable on the
- * development machine: it is the production scheduler, it is ESM-clean
- * (`dist/esm` types, named imports resolve under NodeNext), and its
- * `ioredis` peer is the client the cache already uses — one Redis library,
- * one connection discipline. The cost is five transitive packages
- * (`cron-parser`, `msgpackr`, `node-abort-controller`, `semver`, `tslib`;
- * the last two were already in the tree). It is only ever *constructed* when
- * Redis is configured; importing the module opens no socket, and the test
- * suite drives this adapter through a fake queue/worker factory, so no test
- * needs a Redis server.
+ * Why BullMQ is a dependency at all, given timers are the default: it is
+ * the opt-in scheduler for a future multi-instance deployment on a
+ * dedicated Redis, it is ESM-clean (`dist/esm` types, named imports
+ * resolve under NodeNext), and its `ioredis` peer is the client the
+ * cache already uses — one Redis library, one connection discipline.
+ * The cost is five transitive packages (`cron-parser`, `msgpackr`,
+ * `node-abort-controller`, `semver`, `tslib`; the last two were already
+ * in the tree). It is only ever *constructed* under `JOB_RUNNER=bullmq`;
+ * importing the module opens no socket, and the test suite drives this
+ * adapter through a fake queue/worker factory, so no test needs a Redis
+ * server.
  *
  * Failure posture mirrors the cache module: a Redis outage at boot must not
  * stop the API from serving. Registration is therefore **not awaited** by
@@ -51,8 +55,13 @@ import {
  * schedule while every process stays healthy — jobs then never fire
  * again until an API restart, with no error anywhere. Re-upserting is
  * cadence-neutral (verified live: an existing scheduler's `next` does not
- * move), so a one-minute re-registration bounds that outage to about a
- * minute at the cost of fifteen idempotent upserts a minute.
+ * move). The interval is fifteen minutes, not the original one: at one
+ * upsert per job per minute the re-registration alone was ~19 commands a
+ * minute (~800k/month, more than the pilot's whole metered quota) to
+ * bound an outage that a Redis flush already announces through the
+ * rate-limit/deny-list reset. Fifteen minutes bounds the same outage to
+ * a quarter hour at 1/15th of the command cost; the queued upserts from
+ * boot still land immediately when Redis merely blips.
  */
 
 /** Queue name. Part of the operational contract; dashboards key on it. */
@@ -65,10 +74,32 @@ const STOP_TIMEOUT_MS = 10_000;
 
 /**
  * How often scheduler registration is re-asserted (see the file header).
- * One minute: short against the fastest job cadence (15 s, so at most a
- * few missed ticks after Redis data loss), negligible load.
+ * Fifteen minutes: the original one-minute tick cost one upsert command
+ * per job per minute and was, by itself, enough to exhaust a metered
+ * free-tier Redis quota; fifteen minutes keeps the self-heal while
+ * cutting that background cost by 15×.
  */
-export const REREGISTER_INTERVAL_MS = 60_000;
+export const REREGISTER_INTERVAL_MS = 15 * 60_000;
+
+/**
+ * Worker long-poll when the queue is empty, seconds (BullMQ default 5).
+ * Maintenance jobs are scheduled, not latency-sensitive queue work: a
+ * manual enqueue arriving on an empty queue may wait up to this long to
+ * be picked up, which is fine for cleanups and 12× fewer idle blocking
+ * pops than the default. (While delayed scheduler iterations exist —
+ * the steady state — BullMQ caps the block at its own 10 s ceiling
+ * regardless; this governs the drained/empty case.)
+ */
+export const WORKER_DRAIN_DELAY_SECONDS = 60;
+
+/**
+ * How often the worker checks for stalled jobs (BullMQ default 30 s,
+ * one script command per check ≈ 86k commands/month idle). Five minutes
+ * bounds stall recovery for these idempotent jobs — a worker dying
+ * mid-run pauses that job's scheduler chain for at most this long —
+ * at 1/10th of the idle command cost.
+ */
+export const WORKER_STALLED_INTERVAL_MS = 5 * 60_000;
 
 /**
  * Retry policy for one job execution. Maintenance work is idempotent, so
@@ -325,6 +356,11 @@ export function createBullMqFactory(redisUrl: string, keyPrefix: string): BullMq
       // at a time makes overlap between a manual enqueue and a scheduled
       // run impossible rather than merely idempotent.
       concurrency: 1,
+      // Idle-polling cost control (see the constants): BullMQ's defaults
+      // (5 s drain, 30 s stalled check) are tuned for latency-sensitive
+      // queues and are pure quota burn for scheduled maintenance.
+      drainDelay: WORKER_DRAIN_DELAY_SECONDS,
+      stalledInterval: WORKER_STALLED_INTERVAL_MS,
     });
     return {
       queue: queue as unknown as MaintenanceQueue,

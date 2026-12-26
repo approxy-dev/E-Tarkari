@@ -194,8 +194,10 @@ export function evaluateSignals(signals: AlertSignals, thresholds: AlertThreshol
       severity: 'critical',
       title: 'Redis not ready',
       detail:
-        'The readiness check cannot reach Redis. Rate limits and the token ' +
-        'deny-list fail open (bounded), but BullMQ schedulers stop firing — ' +
+        'The readiness check cannot reach Redis. Credential rate limits ' +
+        'fail closed (email login codes are refused), other rate limits ' +
+        'and the token deny-list fail open (bounded); timer-mode jobs ' +
+        'keep firing, BullMQ-mode schedulers stop — ' +
         'see docs/runbooks/redis-jobs.md.',
       value: 0,
       threshold: 1,

@@ -48,7 +48,7 @@ export class UsersController {
 
   @Delete()
   @HttpCode(204)
-  @Roles('customer')
+  @Roles('customer', 'rider')
   @UseGuards(CsrfGuard)
   async deleteAccount(
     @CurrentUser() caller: AuthenticatedUser,

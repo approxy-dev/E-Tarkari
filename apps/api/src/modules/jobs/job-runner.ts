@@ -5,13 +5,16 @@ import { Logger } from '@nestjs/common';
  *
  * One set of job definitions, two schedulers:
  *
- *   - `BullMqJobRunner` when `REDIS_URL` is set — a BullMQ queue named
- *     `maintenance` with one repeatable scheduler per job, so restarts and
- *     redeploys upsert the same schedule instead of stacking duplicates.
- *   - `TimerJobRunner` otherwise — in-process `setInterval` timers calling
- *     the exact same job functions, so a machine without Redis (the current
- *     development state, R6) still runs the maintenance work and exercises
- *     the same code path production will.
+ *   - `TimerJobRunner` by default (`JOB_RUNNER=timer`) — in-process
+ *     `setInterval` timers calling the exact same job functions, in
+ *     production too: `RUN_JOBS` belongs on exactly one instance, so no
+ *     coordination is needed, and Redis stays reserved for
+ *     OTP/rate-limit/cache instead of burning a metered command quota on
+ *     queue polling (2026-12-26: 500k commands in about a day).
+ *   - `BullMqJobRunner` on explicit opt-in (`JOB_RUNNER=bullmq`) — a
+ *     BullMQ queue named `maintenance` with one repeatable scheduler per
+ *     job, so restarts and redeploys upsert the same schedule instead of
+ *     stacking duplicates. For a dedicated, non command-metered Redis.
  *
  * The port is deliberately tiny — start, stop, enqueue-one-now — because
  * everything interesting (what a job does, how it logs, what counts as a
@@ -132,7 +135,8 @@ interface TimerEntry {
 }
 
 /**
- * In-process scheduler used when Redis is absent (D9).
+ * In-process scheduler; the default in every environment (D9, and the
+ * 2026-12-26 quota fix — see the file header).
  *
  * Three properties matter:
  *

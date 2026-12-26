@@ -4,6 +4,7 @@ import {
   bannerIsExternal,
   buildStoresQuery,
   findCategory,
+  flattenCategoryTree,
   formatCardMoney,
   formatDistance,
   nextBannerIndex,
@@ -296,6 +297,14 @@ describe('findCategory', () => {
       ],
     },
   ];
+
+  it('flattens the tree in order with depth and image', () => {
+    expect(flattenCategoryTree(tree)).toEqual([
+      { id: CATEGORY_ID, nameEn: 'Vegetables', nameNe: 'तरकारी', imageUrl: null, depth: 0 },
+      { id: PRODUCT_ID, nameEn: 'Leafy greens', nameNe: 'सागपात', imageUrl: null, depth: 1 },
+    ]);
+    expect(flattenCategoryTree([])).toEqual([]);
+  });
 
   it('finds roots and leaves, null for unknown', () => {
     expect(findCategory(tree, CATEGORY_ID)?.slug).toBe('vegetables');

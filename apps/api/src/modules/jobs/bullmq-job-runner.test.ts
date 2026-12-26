@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BullMqJobRunner,
+  REREGISTER_INTERVAL_MS,
+  WORKER_DRAIN_DELAY_SECONDS,
+  WORKER_STALLED_INTERVAL_MS,
   type BullMqFactory,
   type MaintenanceProcessor,
   type MaintenanceQueue,
@@ -116,6 +119,18 @@ function definitions(run = vi.fn(async () => ({ rowsAffected: 1 }))): JobDefinit
     { name: 'drift-check', intervalMs: 900_000, initialDelayMs: 60_000, run },
   ];
 }
+
+describe('BullMQ idle-polling cost (quota fix, 2026-12-26)', () => {
+  it('keeps background polling far below BullMQ defaults', () => {
+    // BullMQ defaults (5 s drain, 30 s stalled check, plus the old
+    // 60 s scheduler re-registration) burned a 500k-command/month
+    // metered Redis quota in about a day. These values are the
+    // opt-in mode's ceiling; lowering them re-opens the burn.
+    expect(REREGISTER_INTERVAL_MS).toBe(15 * 60_000);
+    expect(WORKER_DRAIN_DELAY_SECONDS).toBe(60);
+    expect(WORKER_STALLED_INTERVAL_MS).toBe(5 * 60_000);
+  });
+});
 
 describe('BullMqJobRunner', () => {
   it('registers one repeatable scheduler per job, keyed by the fixed job name', async () => {

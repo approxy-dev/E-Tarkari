@@ -252,13 +252,16 @@ export function NotificationRow({
 }
 
 /**
- * Account deletion danger zone (API `DELETE /me`, self-service):
- * consequences first, then an explicit acknowledge checkbox
- * before the destructive button arms. The API anonymises, scrubs
- * addresses, removes device tokens and revokes every session;
- * 409 `ACCOUNT_HAS_ACTIVE_ORDERS` renders localised. On success
- * the local session is dropped (no logout call — the server
- * session is already gone) and the role guard lands on login.
+ * Rider account deletion danger zone, mirroring the customer flow:
+ * rider consequences first, then an explicit acknowledge checkbox
+ * before the destructive button arms, calling `DELETE /me`. On
+ * success the local session is dropped (no logout call — the
+ * server session is already gone) and the role guard lands on
+ * login. NOTE (checked 2026-12-26): the API currently restricts
+ * `DELETE /me` to the customer role, so a rider call answers 403;
+ * that renders the honest support-contact message below instead
+ * of a generic permission error, and this flow starts working
+ * unchanged once the API admits riders.
  */
 export function DangerZone() {
   const { t, locale, clearSessionAfterDeletion } = useApp();
@@ -269,10 +272,10 @@ export function DangerZone() {
   const [deleted, setDeleted] = useState(false);
 
   const consequences = [
-    t('web.account.danger.consequenceProfile'),
-    t('web.account.danger.consequenceOrders'),
-    t('web.account.danger.consequenceWallet'),
-    t('web.account.danger.consequenceRejoin'),
+    t('mobile.riderDangerConsequenceProfile'),
+    t('mobile.riderDangerConsequenceWork'),
+    t('mobile.riderDangerConsequenceRecords'),
+    t('mobile.riderDangerConsequenceRejoin'),
   ];
 
   const deleteAccount = async () => {
@@ -284,7 +287,10 @@ export function DangerZone() {
       setDeleted(true);
       await clearSessionAfterDeletion();
     } catch (caught) {
-      setError(renderApiError(caught, locale).message);
+      const rendered = renderApiError(caught, locale);
+      setError(
+        rendered.code === 'FORBIDDEN' ? t('mobile.riderDangerUnavailable') : rendered.message,
+      );
       setDeleting(false);
     }
   };
@@ -296,7 +302,7 @@ export function DangerZone() {
       <Text style={styles.dangerTitle} accessibilityRole="header">
         {t('web.account.danger.title')}
       </Text>
-      <Text style={styles.cardLine}>{t('web.account.danger.description')}</Text>
+      <Text style={styles.cardLine}>{t('mobile.riderDangerDescription')}</Text>
       {consequences.map((line) => (
         <Text key={line} style={styles.cardMuted}>
           {'• '}

@@ -25,9 +25,11 @@ import { formatOrderDate } from './orders';
  * answers fail-loud 501 while providers are disabled, so the UI
  * renders the
  * methods disabled and this module only pins the amount rules.
- * Account deletion IS customer self-service (`DELETE /me`,
- * anonymising, 409 while an order is active) — the danger zone
- * mirrors web; no support-contact workaround is needed.
+ * Account deletion: the rider danger zone mirrors the customer
+ * flow against `DELETE /me`, but the API currently admits only
+ * the customer role there (403 for riders) — the UI renders the
+ * support-contact message for that case until the API admits
+ * riders (see components/account-ui.tsx).
  */
 export type Profile = ApiSchema<'ProfileResponse'>;
 export type Wallet = ApiSchema<'WalletResponse'>;

@@ -1,11 +1,24 @@
 # Runbook: Redis + maintenance jobs (`RUN_JOBS`)
 
-Operational contract for the one Redis instance and the BullMQ
-maintenance queue. Design: ADR 0013 (cache port), ADR 0019 (job
-runner); job catalogue and cadences: [`../ops-jobs.md`](../ops-jobs.md).
-Everything below was measured live against Redis 7.0.15 and the real
-API in T11.02 (see `../phase11-notes.md` §2) — the staging checklist in
-§6 mirrors that proof.
+Operational contract for the one Redis instance and the maintenance
+jobs. Design: ADR 0013 (cache port), ADR 0019 (job runner); job
+catalogue and cadences: [`../ops-jobs.md`](../ops-jobs.md).
+
+**Scheduler selection (`JOB_RUNNER`, 2026-12-26 quota fix):**
+`timer` is the default in every environment, production included —
+jobs run on in-process timers on the single `RUN_JOBS=true` instance
+and Redis is used only for OTP cooldowns, rate limits, the token
+deny-list and cache. `bullmq` is explicit opt-in for a dedicated,
+non command-metered Redis (requires `REDIS_URL`). Reason: BullMQ's
+background polling (blocking pop, stalled checks, per-minute
+scheduler re-registration, 15-second-job bookkeeping) burned the
+pilot's whole 500k-command/month Upstash free quota in about a day
+with almost no users, endangering the fail-closed email-login rate
+limits. Sections below that mention schedulers/queue keys apply to
+`bullmq` mode; in timer mode there are no queue keys and jobs keep
+firing while Redis is down. The T11.02 measurements were taken in
+BullMQ mode against Redis 7.0.15 — the staging checklist in §6
+mirrors that proof and says which mode each step assumes.
 
 ## 1. The `RUN_JOBS` single-instance rule
 
@@ -26,15 +39,18 @@ set this.` If that line appears in two instances' logs, fix the
   job executed once per tick across both processes, a manual and a
   delayed enqueue each executed exactly once). Registration is an
   upsert keyed by job name, so restarts/redeploys update the same
-  schedule. Without Redis (development timer mode) there is no such
-  coordination: two instances run every job twice. Production cannot
-  be in timer mode — the env schema refuses production without
-  `REDIS_URL`.
+  schedule. In timer mode (the default) there is no such
+  coordination: two `RUN_JOBS=true` instances run every job twice.
+  The jobs are idempotent, so that is waste and double drift reports,
+  not corruption — but steady state must still be exactly one.
+  (Production still requires `REDIS_URL` for rate limits/deny-list;
+  it just no longer makes Redis the scheduler.)
 - During a rolling deploy, brief overlap of two `RUN_JOBS=true`
   instances is safe for the reason above. Steady state is still one.
-- Renaming a job strands its old scheduler in Redis under the old
-  name; remove it there (`DEL <prefix>bull:maintenance:repeat:<old>`
-  and its `:timestamp` job keys) as part of the rename deploy.
+- Renaming a job in BullMQ mode strands its old scheduler in Redis
+  under the old name; remove it there
+  (`DEL <prefix>bull:maintenance:repeat:<old>` and its `:timestamp`
+  job keys) as part of the rename deploy. Timer mode strands nothing.
 
 ## 2. Redis configuration (staging/production)
 
@@ -56,7 +72,8 @@ set this.` If that line appears in two instances' logs, fix the
   equivalent). Rationale: the schedulers, counters and deny-list
   survive a Redis restart, so jobs keep cadence and revocations stay
   revoked. Without persistence the system still self-heals (§5) —
-  schedulers re-register within ~60 s of Redis returning — but
+  schedulers re-register within ~15 min of Redis returning (BullMQ
+  mode; timer mode has no schedulers to lose) — but
   rate-limit windows and deny entries reset, and the first job
   iteration after re-registration fires immediately for all 16 jobs.
   Persistence is cheap at this keyspace size; take it.
@@ -70,8 +87,9 @@ set this.` If that line appears in two instances' logs, fix the
 - **Auth/TLS:** `REDIS_URL` with password (and `rediss://` where the
   provider offers it). Redis must never be reachable from the public
   internet; it holds session-revocation and abuse-control state.
-- **Clients:** each API instance holds ~3 connections (cache, queue,
-  worker). `RUN_JOBS=false` instances hold 1 (cache only).
+- **Clients:** timer mode (default): 1 connection per API instance
+  (cache). BullMQ mode: the `RUN_JOBS=true` instance holds ~3
+  (cache, queue, worker); `RUN_JOBS=false` instances hold 1.
 
 ## 3. What lives in Redis (monitoring keys)
 
@@ -96,35 +114,40 @@ finished` log lines for > 2 minutes from the `RUN_JOBS` instance
 
 ## 4. Redis down: symptoms per subsystem (measured)
 
-The API keeps serving. Nothing fails closed; the database remains
-authoritative where it matters.
+The API keeps serving. Coarse limits and the deny-list fail open;
+credential/OTP limits fail **closed** by design (email login codes
+are refused while Redis errors — the 2026-12-26 quota-exhaustion
+symptom). The database remains authoritative where it matters.
 
-| Subsystem          | Behaviour while Redis is down                                                                 | Bound / backstop                                                                                                                                   |
-| ------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/health`          | 200                                                                                           | —                                                                                                                                                  |
-| `/ready`           | **503**, `redis: down` — load balancer should drain the instance                              | Recovers on Redis return, no restart needed                                                                                                        |
-| Maintenance jobs   | Do not run; queue/worker/cache errors logged (throttled to ~1 line/min each since T11.02)     | Schedulers re-register ≤ ~60 s after Redis returns (queued upserts usually land immediately); first iteration of each job fires on re-registration |
-| Rate limits        | Fail open (requests allowed, no 429s)                                                         | OTP per-phone daily cap and verify attempts are enforced in PostgreSQL                                                                             |
-| Deny-list          | Fail open: a revoked access token works again                                                 | ≤ access-token TTL (900 s); refresh token stays revoked in PostgreSQL                                                                              |
-| OTP request/verify | Work normally (cooldown/budget checks fail open; fixed in T11.02 — before, OTP request 500'd) | DB caps above; SMS budget counter resets                                                                                                           |
-| Login / refresh    | Work normally                                                                                 | Refresh rotation/reuse detection is PostgreSQL state                                                                                               |
+| Subsystem          | Behaviour while Redis is down                                                                                                                      | Bound / backstop                                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/health`          | 200                                                                                                                                                | —                                                                                                                                                           |
+| `/ready`           | **503**, `redis: down` — load balancer should drain the instance                                                                                   | Recovers on Redis return, no restart needed                                                                                                                 |
+| Maintenance jobs   | Timer mode: keep firing (jobs are DB work). BullMQ mode: do not run; queue/worker/cache errors logged (throttled to ~1 line/min each since T11.02) | BullMQ schedulers re-register ≤ ~15 min after Redis returns (queued upserts usually land immediately); first iteration of each job fires on re-registration |
+| Rate limits        | Coarse/global fail open; credential + OTP limits fail closed (429)                                                                                 | OTP per-phone daily cap and verify attempts are enforced in PostgreSQL                                                                                      |
+| Deny-list          | Fail open: a revoked access token works again                                                                                                      | ≤ access-token TTL (900 s); refresh token stays revoked in PostgreSQL                                                                                       |
+| OTP request/verify | Refused 429 while Redis errors (fail-closed limiter); cooldown/budget checks fail open                                                             | Recovers when Redis/quota returns; DB caps above; SMS budget counter resets                                                                                 |
+| Login / refresh    | Email-code login refused 429 (above); refresh of a live session works normally                                                                     | Refresh rotation/reuse detection is PostgreSQL state                                                                                                        |
 
 ## 5. Incidents
 
 **Redis restarted / flushed / failed over to empty (data loss).**
 Symptoms: scheduler count 0, job heartbeat stops, deny-list and
 counters empty, `/ready` green again once Redis answers. Since
-T11.02 the runner re-asserts scheduler registration every 60 s
-(cadence-neutral upsert), so jobs resume within ~1 minute with no
+T11.02 the runner re-asserts scheduler registration periodically
+(cadence-neutral upsert; every 15 min since the 2026-12-26 quota
+fix — the original 60 s tick cost one upsert per job per minute),
+so BullMQ jobs resume within ~15 minutes with no
 API restart — verified live after `FLUSHALL` (healed in ~52 s) and
 after a full Redis shutdown/restart. Expect one immediate run of
 every job on re-registration (idempotent by design). No operator
 action needed beyond confirming the heartbeat and scheduler count
 return; investigate the data loss itself (persistence config, §2).
 
-**Redis down for minutes.** Follow §4: traffic serves, abuse
-controls are degraded, jobs pause. Restore Redis; confirm `/ready`
-200, scheduler count 15, heartbeat resumed, and a
+**Redis down for minutes.** Follow §4: traffic serves, credential
+limits fail closed, timer jobs keep firing (BullMQ jobs pause).
+Restore Redis; confirm `/ready` 200, heartbeat present, scheduler
+count 15 in BullMQ mode, and a
 `maintenance schedulers re-registered after Redis failure` log line
 (or queued upserts landing silently). Order-expiry/assignment-expiry
 catch up on their next ticks; nothing needs manual replay.
@@ -143,7 +166,11 @@ eviction policy to make the errors stop (§2).
 ## 6. Staging verification checklist (mirrors the T11.02 local proof)
 
 Run once per staging environment, and after any Redis/provider
-change. Record results in the phase notes.
+change. Record results in the phase notes. Steps 1–4 and the
+scheduler counts assume `JOB_RUNNER=bullmq`; in the default timer
+mode there are no schedulers — verify instead that the jobs
+instance logs `JOB_RUNNER=timer`, the 15-second heartbeat lines
+appear, and no `bull:` keys are created.
 
 1. Boot one API with `RUN_JOBS=true`, one with `false`, both with
    `REDIS_URL` set. Logs: jobs instance registers 15 schedulers;
@@ -169,7 +196,8 @@ change. Record results in the phase notes.
 7. Flush/failover drill (staging only): `FLUSHALL` or restart Redis
    without persistence. Jobs pause, API serves, `/ready` reflects
    Redis state; schedulers return to 15 and the heartbeat resumes
-   within ~60 s **without** an API restart.
+   within ~15 min **without** an API restart (BullMQ mode; in timer
+   mode jobs never paused — only counters/deny-list reset).
 8. Redis-down drill: stop Redis for 2 minutes. `/health` 200,
    `/ready` 503, OTP login still works, error logs are throttled
    (~1/min/source, not a flood). Restore; confirm §5 recovery.

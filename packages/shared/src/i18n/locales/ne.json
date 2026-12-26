@@ -1160,7 +1160,13 @@
       "scheduleTomorrowMorning": "भोलि बिहान",
       "scheduleTomorrowEvening": "भोलि बेलुका",
       "scheduleCustom": "आफैं समय छान्नुहोस्",
-      "scheduleCustomPlaceholder": "YYYY-MM-DD HH:mm"
+      "scheduleCustomPlaceholder": "वर्ष-महिना-दिन घण्टा:मिनेट",
+      "schedulePickDay": "दिन छान्नुहोस्",
+      "schedulePickTime": "समय छान्नुहोस्",
+      "scheduleToday": "आज",
+      "scheduleTomorrow": "भोलि",
+      "scheduleCustomHint": "वा ठ्याक्कै मिति र समय लेख्नुहोस्, उदाहरण {example}।",
+      "scheduleNoTimesToday": "आज पछिको समय छैन — भोलि छान्नुहोस् वा आफैं समय लेख्नुहोस्।"
     },
     "orders": {
       "title": "तपाईंका अर्डरहरू",
@@ -4229,6 +4235,12 @@
     "riderEarningsPayoutNote": "हरेक भुक्तानी मागमा कसरी तिर्ने (बैंक, eSewa, Khalti वा नगद) छानिन्छ। खाता नम्बर इन्क्रिप्ट गरेर राखिन्छ र सधैं मास्क गरेर मात्र देखाइन्छ।",
     "riderAccountTitle": "राइडर खाता",
     "riderAccountBody": "तपाईंको राइडर प्रोफाइल, सवारी र सेटिङ।",
+    "riderDangerDescription": "राइडर खाता मेटाउनु स्थायी हो। पहिले के हुन्छ पढ्नुहोस्।",
+    "riderDangerConsequenceProfile": "तपाईंको नाम, इमेल, राइडर प्रोफाइल र कागजातहरू हटाइन्छन् र तपाईं सबैतिरबाट लगआउट हुनुहुन्छ।",
+    "riderDangerConsequenceWork": "पहिले चालु डेलिभरी सक्नुहोस् र COD नगद, आम्दानी तथा भुक्तानी मिलाउनुहोस्।",
+    "riderDangerConsequenceRecords": "पुराना डेलिभरी र भुक्तानी अभिलेखहरू लेखाका लागि राखिन्छन्, तपाईंको व्यक्तिगत विवरणबिना।",
+    "riderDangerConsequenceRejoin": "पछि उही फोन नम्बरबाट नयाँ राइडर खाताका रूपमा फेरि दर्ता गर्न सक्नुहुन्छ।",
+    "riderDangerUnavailable": "राइडर खाताका लागि आफैं मेटाउने सुविधा अहिलेसम्म छैन। सहायता टोलीलाई सम्पर्क गरेर राइडर खाता मेटाउन भन्नुहोस्।",
     "riderEditProfileRow": "प्रोफाइल र सवारी",
     "riderEditProfileRowBody": "ठेगाना, परिचय नम्बर (मास्क), लाइसेन्स र सवारी।",
     "riderDocumentsRow": "कागजात र KYC स्थिति",

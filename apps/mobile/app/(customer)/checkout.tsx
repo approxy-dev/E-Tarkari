@@ -29,8 +29,12 @@ import {
   emptyAddressForm,
   freeDeliveryShortfall,
   judgeAddressForm,
+  combineScheduleValue,
+  formatScheduleInput,
   judgeSchedule,
+  scheduleDayOptions,
   schedulePresets,
+  scheduleTimeOptions,
   linesFingerprint,
   localScheduleValue,
   mintIdempotencyKey,
@@ -141,6 +145,7 @@ export default function CheckoutScreen() {
   const [instructions, setInstructions] = useState('');
   const [scheduleMode, setScheduleMode] = useState<'asap' | 'later'>('asap');
   const [scheduleValue, setScheduleValue] = useState('');
+  const [scheduleDayOffset, setScheduleDayOffset] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [paymentTouched, setPaymentTouched] = useState(false);
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: 'idle' });
@@ -875,13 +880,101 @@ export default function CheckoutScreen() {
                   onPress={() => setScheduleValue(preset.value)}
                 />
               ))}
+              <Text style={styles.blockTitle}>{t('web.checkout.schedulePickDay')}</Text>
+              <View style={styles.chipRow}>
+                {scheduleDayOptions(new Date()).map((day, offset) => {
+                  const label =
+                    offset === 0
+                      ? t('web.checkout.scheduleToday')
+                      : offset === 1
+                        ? t('web.checkout.scheduleTomorrow')
+                        : localizeDigits(
+                            day.toLocaleDateString(locale === 'ne' ? 'ne-NP' : 'en-GB', {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                            }),
+                            locale === 'ne',
+                          );
+                  const selected = scheduleDayOffset === offset;
+                  return (
+                    <Pressable
+                      key={day.toISOString()}
+                      accessibilityRole="radio"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected }}
+                      onPress={() => setScheduleDayOffset(offset)}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        selected && styles.chipSelected,
+                        pressed && styles.chipPressed,
+                      ]}
+                    >
+                      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.blockTitle}>{t('web.checkout.schedulePickTime')}</Text>
+              {(() => {
+                const now = new Date();
+                const day = scheduleDayOptions(now)[scheduleDayOffset] ?? now;
+                const slots = scheduleTimeOptions(day, now);
+                if (slots.length === 0) {
+                  return <Text style={styles.note}>{t('web.checkout.scheduleNoTimesToday')}</Text>;
+                }
+                return (
+                  <View style={styles.chipRow}>
+                    {slots.map((slot) => {
+                      const value = combineScheduleValue(day, slot);
+                      const selected = scheduleValue === value;
+                      const label = localizeDigits(slot, locale === 'ne');
+                      return (
+                        <Pressable
+                          key={slot}
+                          accessibilityRole="radio"
+                          accessibilityLabel={label}
+                          accessibilityState={{ selected }}
+                          onPress={() => setScheduleValue(value)}
+                          style={({ pressed }) => [
+                            styles.chip,
+                            selected && styles.chipSelected,
+                            pressed && styles.chipPressed,
+                          ]}
+                        >
+                          <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                );
+              })()}
               <TextField
                 label={t('web.checkout.scheduleCustom')}
-                value={scheduleValue}
-                onChangeText={setScheduleValue}
+                value={scheduleValue.replace('T', ' ')}
+                onChangeText={(value) => setScheduleValue(formatScheduleInput(value))}
                 placeholder={t('web.checkout.scheduleCustomPlaceholder')}
                 autoCapitalize="none"
+                keyboardType="number-pad"
+                maxLength={16}
               />
+              <Text style={styles.note}>
+                {t('web.checkout.scheduleCustomHint', {
+                  example: localizeDigits(
+                    formatScheduleInput(
+                      combineScheduleValue(
+                        scheduleDayOptions(new Date())[1] ?? new Date(),
+                        '09:00',
+                      ),
+                    ),
+                    locale === 'ne',
+                  ),
+                })}
+              </Text>
               {!schedule.ok ? (
                 <Text style={styles.warning} accessibilityRole="alert">
                   {t(
@@ -1212,4 +1305,19 @@ const styles = StyleSheet.create({
   block: { gap: 8 },
   blockTitle: { fontSize: 16, fontWeight: '700', color: theme.ink },
   comingSoonBlock: {},
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    minHeight: 48,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 999,
+    backgroundColor: theme.card,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  chipSelected: { backgroundColor: theme.primary, borderColor: theme.primary },
+  chipPressed: { opacity: 0.85 },
+  chipText: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  chipTextSelected: { color: theme.onPrimary },
 });

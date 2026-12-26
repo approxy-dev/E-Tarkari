@@ -486,6 +486,24 @@ export const envSchema = z
 
     /** Exactly one instance may run scheduled jobs. */
     RUN_JOBS: bool.default(true),
+    /**
+     * Which scheduler runs the maintenance jobs on the `RUN_JOBS` instance.
+     *
+     * `timer` (default): in-process `setInterval` timers. Redis is then used
+     * only for OTP cooldowns, rate limits, the token deny-list and cache —
+     * traffic-sized command volume. This is the right default for the
+     * single-instance Render pilot: BullMQ's worker polling (blocking pop,
+     * stalled checks, scheduler re-registration, per-iteration bookkeeping
+     * for 15-second jobs) burned the whole 500k/month Upstash free quota in
+     * about a day with almost no users (2026-12-26), and `RUN_JOBS` already
+     * belongs on exactly one instance, so timers need no coordination.
+     *
+     * `bullmq`: opt-in for a deployment with a dedicated, non
+     * command-metered Redis that wants queue-shared scheduling. Requires
+     * `REDIS_URL` (superRefine below); never point it at a metered free
+     * tier and expect the quota to survive.
+     */
+    JOB_RUNNER: z.enum(['timer', 'bullmq']).default('timer'),
 
     TOTP_ISSUER: z.string().min(1).default('E-Tarkari'),
 
@@ -965,6 +983,19 @@ export const envSchema = z
             'and token deny-lists would not hold across instances',
         });
       }
+    }
+
+    if (value.JOB_RUNNER === 'bullmq' && !value.REDIS_URL) {
+      // Explicit opt-in with nowhere to queue: refuse the boot naming the
+      // fix instead of silently falling back to timers, which would hide
+      // that the deployment is not running the scheduler it asked for.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JOB_RUNNER'],
+        message:
+          'JOB_RUNNER=bullmq requires REDIS_URL; set REDIS_URL or use ' +
+          'JOB_RUNNER=timer (in-process timers, Redis only for OTP/rate-limit/cache)',
+      });
     }
 
     if (value.REDIS_URL && !/^rediss?:\/\//.test(value.REDIS_URL)) {

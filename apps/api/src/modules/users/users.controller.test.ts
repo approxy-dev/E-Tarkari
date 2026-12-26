@@ -11,7 +11,8 @@ import { UsersController } from './users.controller.js';
  * The T2.15 route declarations. The drift test proves the document matches
  * the declarations; this file pins that the declarations are the intended
  * audiences — a `DELETE /me` accidentally declared `any` would pass drift
- * with a matching document and let a rider delete their account.
+ * with a matching document and let an owner or admin delete their account
+ * outside the admin anonymisation path.
  */
 
 type Handler = (...args: never[]) => unknown;
@@ -37,11 +38,11 @@ function httpCodeOf(controller: object, name: string): unknown {
 }
 
 describe('T2.15 controller declarations', () => {
-  it('pins /me audiences: any for profile, customer for deletion', () => {
+  it('pins /me audiences: any for profile, customer+rider for deletion', () => {
     const controller = new UsersController(undefined as never);
     expect(rolesOf(controller, 'getProfile')).toEqual(['any']);
     expect(rolesOf(controller, 'updateProfile')).toEqual(['any']);
-    expect(rolesOf(controller, 'deleteAccount')).toEqual(['customer']);
+    expect(rolesOf(controller, 'deleteAccount')).toEqual(['customer', 'rider']);
     expect(httpCodeOf(controller, 'deleteAccount')).toBe(204);
   });
 

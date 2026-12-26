@@ -19,7 +19,7 @@ import { UsersRepository, type UserRow } from './users.repository.js';
  * The caller's own profile and account deletion (T2.15).
  *
  * Authorization is the global guard chain's (`@AnyRole` for the profile,
- * `@Roles('customer')` for deletion); the checks repeated here are defence
+ * `@Roles('customer', 'rider')` for deletion); the checks repeated here are defence
  * in depth for internal callers, in the same spirit as the console-role
  * checks `ConsoleAuthService` keeps. Everything is scoped by the caller's
  * id from the verified token — no method here accepts a target user id, so
@@ -90,15 +90,24 @@ export class UsersService {
   }
 
   /**
-   * `DELETE /me` — account deletion, customer only in Phase 2.
+   * `DELETE /me` — account deletion, customer and rider self-service.
+   * Owners, staff and admins still go through admin anonymisation
+   * (ADR 0023): a store's settlement state is not the owner's alone
+   * to erase.
    *
    * One transaction, in this order: lock the user row (serialising against
    * address mutations, profile patches and a second delete), refuse while
-   * a non-terminal order exists or money is still in motion (pending
-   * refund / open return, T11.09), anonymise the user, scrub addresses,
+   * work or money is still open, anonymise the user, scrub addresses,
    * delete device tokens, notifications and favourites, revoke every
    * session, and write the
-   * `user.delete_account` audit row carrying the counts. Order history is
+   * `user.delete_account` audit row carrying the counts. For a customer
+   * the refusals are a non-terminal order, then money in motion (pending
+   * refund / open return, T11.09). For a rider they are the admin
+   * anonymisation rider facts — active delivery, live package
+   * reservation, unpaid earnings, open payout, COD outstanding — all
+   * named at once, and the scrub additionally expires KYC and destroys
+   * the rider identity/documents exactly as admin anonymisation does.
+   * Order history is
    * deliberately untouched — it is accounting record, and its delivery
    * snapshot stands on its own. The partial unique indexes then let the
    * same phone (and email) register a fresh account.
@@ -117,32 +126,62 @@ export class UsersService {
    * phase2-notes §20.
    */
   async deleteAccount(caller: AuthenticatedUser, context: { ip?: string | null }): Promise<void> {
-    if (caller.role !== 'customer') throw Errors.forbidden();
+    if (caller.role !== 'customer' && caller.role !== 'rider') throw Errors.forbidden();
 
     const familyIds = await this.db.withTx(caller.id, async (client) => {
       const current = await this.repo.lockLiveById(client, caller.id);
       if (current === null) throw Errors.unauthorized();
+      // The locked row, not the token, decides the branch: a token
+      // minted before a role change must not pick the wrong scrub.
+      if (current.role !== 'customer' && current.role !== 'rider') throw Errors.forbidden();
 
-      if (await this.repo.hasActiveOrders(client, caller.id)) {
-        throw new AppError('ACCOUNT_HAS_ACTIVE_ORDERS');
-      }
-      // Money in motion on finished orders blocks too (T11.09): a
-      // pending refund or open return would otherwise land in a
-      // wallet nobody can sign into. Same refusal shape as the
-      // admin anonymisation path (ADR 0023), blockers named.
-      const money = await this.repo.deletionMoneyBlockers(client, caller.id);
-      const blockers = [
-        ...(money.pendingRefunds > 0 ? ['pending_refund'] : []),
-        ...(money.openReturns > 0 ? ['open_return'] : []),
-      ];
-      if (blockers.length > 0) {
-        throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
-          blockers: blockers.join(','),
-          fields: blockers.map((blocker) => ({
-            field: `blockers.${blocker}`,
-            rule: 'anonymisation_blocked',
-          })),
-        });
+      let riderScrub: Awaited<ReturnType<UsersRepository['scrubRiderForDeletion']>> | null = null;
+      if (current.role === 'rider') {
+        // Work first, then money owed to the rider, then cash the
+        // rider owes — every blocker named at once, the admin
+        // anonymisation refusal shape (ADR 0023).
+        const facts = await this.repo.riderDeletionBlockers(client, caller.id);
+        const blockers = [
+          ...(facts.activeDeliveries > 0 ? ['active_delivery'] : []),
+          ...(facts.reservedPackages > 0 ? ['reserved_package'] : []),
+          ...(facts.unpaidEarnings > 0 ? ['unpaid_earnings'] : []),
+          ...(facts.openPayouts > 0 ? ['open_payout'] : []),
+          ...(Number(facts.codOutstanding) !== 0 ? ['cod_outstanding'] : []),
+        ];
+        if (blockers.length > 0) {
+          throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
+            blockers: blockers.join(','),
+            fields: blockers.map((blocker) => ({
+              field: `blockers.${blocker}`,
+              rule: 'anonymisation_blocked',
+            })),
+          });
+        }
+        // Rider linkages first (the OTP scrub needs the phone
+        // being erased), then the shared composition below.
+        riderScrub = await this.repo.scrubRiderForDeletion(client, caller.id, current.phone);
+      } else {
+        if (await this.repo.hasActiveOrders(client, caller.id)) {
+          throw new AppError('ACCOUNT_HAS_ACTIVE_ORDERS');
+        }
+        // Money in motion on finished orders blocks too (T11.09): a
+        // pending refund or open return would otherwise land in a
+        // wallet nobody can sign into. Same refusal shape as the
+        // admin anonymisation path (ADR 0023), blockers named.
+        const money = await this.repo.deletionMoneyBlockers(client, caller.id);
+        const blockers = [
+          ...(money.pendingRefunds > 0 ? ['pending_refund'] : []),
+          ...(money.openReturns > 0 ? ['open_return'] : []),
+        ];
+        if (blockers.length > 0) {
+          throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
+            blockers: blockers.join(','),
+            fields: blockers.map((blocker) => ({
+              field: `blockers.${blocker}`,
+              rule: 'anonymisation_blocked',
+            })),
+          });
+        }
       }
 
       const anonymised = await this.repo.anonymiseForDeletion(client, caller.id);
@@ -160,6 +199,8 @@ export class UsersService {
         entityType: 'user',
         entityId: caller.id,
         data: {
+          role: current.role,
+          ...(riderScrub ?? {}),
           deletedAddresses,
           deletedDeviceTokens,
           deletedNotifications,

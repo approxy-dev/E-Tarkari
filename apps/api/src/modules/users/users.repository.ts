@@ -36,6 +36,30 @@ export interface UserRow extends Row {
 const USER_COLUMNS =
   'id, phone, email, full_name, role, status, preferred_language, phone_verified_at';
 
+/** Open work/money facts that block rider self-deletion. */
+export interface RiderDeletionBlockers {
+  /** Non-terminal orders assigned to the rider. */
+  activeDeliveries: number;
+  /** Live (unexpired) package reservations held by the rider. */
+  reservedPackages: number;
+  /** Rider earnings still `pending`/`approved` (not yet paid out). */
+  unpaidEarnings: number;
+  /** Rider payouts `requested`/`processing`. */
+  openPayouts: number;
+  /** COD cash the rider still holds, decimal string; "0.00" when none. */
+  codOutstanding: string;
+}
+
+/** What one rider scrub removed, for the audit row's counts. */
+export interface RiderScrubCounts {
+  riderScrubbed: boolean;
+  riderDocumentsRemoved: number;
+  assignmentsCancelled: number;
+  otpCodesRemoved: number;
+  mfaRemoved: boolean;
+  recoveryCodesRemoved: number;
+}
+
 @Injectable()
 export class UsersRepository {
   constructor(private readonly db: DbService) {}
@@ -153,6 +177,156 @@ export class UsersRepository {
     );
     const row = rows[0] as NonNullable<(typeof rows)[0]>;
     return { pendingRefunds: row.pending_refunds, openReturns: row.open_returns };
+  }
+
+  /**
+   * Open work/money facts that block rider self-deletion, judged
+   * in the deletion transaction under the user-row lock. Money
+   * definitions are the admin anonymisation ones (ADR 0023):
+   * unpaid earnings are `pending`/`approved`, COD outstanding is
+   * the `v_rider_balance` figure, an open payout is
+   * `requested`/`processing`. A live package reservation blocks
+   * too — deleting would strand the package behind a hold nobody
+   * can confirm or release; an expired reservation is history
+   * and does not. A rider with no `riders` row yet (registered,
+   * KYC not submitted) reads all-zero and may delete.
+   *
+   * The `riders` row is locked first: reserve/confirm, delivery
+   * execution and payout requests all lock that row before
+   * writing, so they serialise against this judgement instead of
+   * landing a reservation, earning or payout after the check —
+   * after this transaction commits they re-read an offline,
+   * KYC-expired rider and refuse.
+   */
+  async riderDeletionBlockers(client: TxClient, userId: string): Promise<RiderDeletionBlockers> {
+    await client.query(`SELECT id FROM riders WHERE user_id = $1 FOR UPDATE`, [userId]);
+    const { rows } = await client.query<{
+      active_deliveries: number;
+      reserved_packages: number;
+      unpaid_earnings: number;
+      open_payouts: number;
+      cod_outstanding: string;
+    }>(
+      `WITH rider AS (SELECT id FROM riders WHERE user_id = $1)
+       SELECT
+         (SELECT count(*)::int FROM orders
+           WHERE rider_id IN (SELECT id FROM rider)
+             AND status NOT IN ($2, $3, $4))
+           AS active_deliveries,
+         (SELECT count(*)::int FROM package_reservations
+           WHERE rider_id IN (SELECT id FROM rider)
+             AND status = 'reserved' AND expires_at > now())
+           AS reserved_packages,
+         (SELECT count(*)::int FROM rider_earnings
+           WHERE rider_id IN (SELECT id FROM rider)
+             AND status IN ('pending', 'approved'))
+           AS unpaid_earnings,
+         (SELECT count(*)::int FROM rider_payouts
+           WHERE rider_id IN (SELECT id FROM rider)
+             AND status IN ('requested', 'processing'))
+           AS open_payouts,
+         COALESCE((SELECT cod_outstanding::numeric(12,2)::text FROM v_rider_balance
+                    WHERE rider_id IN (SELECT id FROM rider)), '0.00')
+           AS cod_outstanding`,
+      [userId, ...TERMINAL_ORDER_STATUSES],
+    );
+    const row = rows[0] as NonNullable<(typeof rows)[0]>;
+    return {
+      activeDeliveries: row.active_deliveries,
+      reservedPackages: row.reserved_packages,
+      unpaidEarnings: row.unpaid_earnings,
+      openPayouts: row.open_payouts,
+      codOutstanding: row.cod_outstanding,
+    };
+  }
+
+  /**
+   * Scrubs the rider profile and its identity material, exactly
+   * as the admin anonymisation path does (ADR 0023,
+   * `AdminUsersRepository.scrubLinkages` rider part): offline,
+   * KYC expired, pins/address sentinel-scrubbed, citizenship and
+   * licence enc/hash overwritten with fresh random bytes so the
+   * same identity can onboard again under a new account, plate
+   * replaced with a unique tombstone, document rows deleted so
+   * no signed URL can be minted for them again (the stored files
+   * are the same ops sweep the admin path leaves), and open
+   * dispatch offers cancelled — an unaccepted offer is no
+   * commitment, and leaving it live would offer work to an
+   * erased rider until it expires. Earnings/payouts/deliveries
+   * rows are untouched financial history; the blockers above
+   * already proved none of them is still open. Unconsumed OTP
+   * rows for the phone and credential material (through the
+   * `revoke_user_credentials()` definer, 0017) go too, so
+   * nothing sign-in-shaped survives the deletion.
+   */
+  async scrubRiderForDeletion(
+    client: TxClient,
+    userId: string,
+    phone: string,
+  ): Promise<RiderScrubCounts> {
+    const count = async (sql: string, params: unknown[]): Promise<number> => {
+      const { rows } = await client.query<{ id: string }>(sql, params);
+      return rows.length;
+    };
+
+    const riderRows = await count(
+      `UPDATE riders
+          SET status = 'offline',
+              kyc_status = 'expired',
+              kyc_rejection_reason = NULL,
+              current_location = NULL,
+              location_updated_at = NULL,
+              address_text = 'Deleted address',
+              home_location = ST_SetSRID(ST_MakePoint(0, 0), 4326)::geography,
+              citizenship_no_enc = sha256(gen_random_uuid()::text::bytea),
+              citizenship_no_hash = sha256(gen_random_uuid()::text::bytea),
+              license_no_enc = sha256(gen_random_uuid()::text::bytea),
+              license_no_hash = sha256(gen_random_uuid()::text::bytea),
+              vehicle_number = 'DELETED-' || left(id::text, 8)
+        WHERE user_id = $1
+        RETURNING id`,
+      [userId],
+    );
+
+    const riderDocumentsRemoved = await count(
+      `DELETE FROM rider_documents
+        WHERE rider_id IN (SELECT id FROM riders WHERE user_id = $1)
+        RETURNING rider_id AS id`,
+      [userId],
+    );
+
+    const assignmentsCancelled = await count(
+      `UPDATE rider_assignments
+          SET status = 'cancelled', responded_at = now()
+        WHERE status = 'offered'
+          AND rider_id IN (SELECT id FROM riders WHERE user_id = $1)
+        RETURNING id`,
+      [userId],
+    );
+
+    const otpCodesRemoved = await count(
+      `DELETE FROM otp_codes
+        WHERE phone = $1 AND consumed_at IS NULL
+        RETURNING id`,
+      [phone],
+    );
+
+    const { rows: credentialRows } = await client.query<{
+      result: { mfaRemoved: boolean; recoveryCodesRemoved: number };
+    }>(`SELECT revoke_user_credentials($1) AS result`, [userId]);
+    const credentials = credentialRows[0]?.result ?? {
+      mfaRemoved: false,
+      recoveryCodesRemoved: 0,
+    };
+
+    return {
+      riderScrubbed: riderRows > 0,
+      riderDocumentsRemoved,
+      assignmentsCancelled,
+      otpCodesRemoved,
+      mfaRemoved: credentials.mfaRemoved,
+      recoveryCodesRemoved: credentials.recoveryCodesRemoved,
+    };
   }
 
   /**

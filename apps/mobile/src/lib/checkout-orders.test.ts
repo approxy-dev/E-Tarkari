@@ -14,8 +14,12 @@ import {
   freeDeliveryShortfall,
   isValidIdempotencyKey,
   judgeAddressForm,
+  combineScheduleValue,
+  formatScheduleInput,
   judgeSchedule,
+  scheduleDayOptions,
   schedulePresets,
+  scheduleTimeOptions,
   linesFingerprint,
   mergeCartResponse,
   minOrderShortfall,
@@ -423,6 +427,37 @@ describe('schedule (web parity)', () => {
       'tomorrowMorning',
       'tomorrowEvening',
     ]);
+  });
+  it('picker days run today to +6 and slots respect the window', () => {
+    const days = scheduleDayOptions(now);
+    expect(days).toHaveLength(7);
+    expect(days[0]?.getDate()).toBe(26);
+    expect(days[6]?.getDate()).toBe(1);
+    // 10:00 now: today's 07/09 slots are past; 11:00 is 60 min ahead.
+    expect(scheduleTimeOptions(days[0]!, now)).toEqual([
+      '11:00',
+      '13:00',
+      '15:00',
+      '17:00',
+      '19:00',
+      '21:00',
+    ]);
+    expect(scheduleTimeOptions(days[1]!, now)).toHaveLength(8);
+    expect(combineScheduleValue(days[1]!, '09:00')).toBe('2026-12-27T09:00');
+    for (const day of days) {
+      for (const slot of scheduleTimeOptions(day, now)) {
+        expect(judgeSchedule('later', combineScheduleValue(day, slot), now).ok).toBe(true);
+      }
+    }
+  });
+  it('custom field auto-formats typed digits into the judged shape', () => {
+    expect(formatScheduleInput('')).toBe('');
+    expect(formatScheduleInput('2026')).toBe('2026');
+    expect(formatScheduleInput('20261226')).toBe('2026-12-26');
+    expect(formatScheduleInput('202612261830')).toBe('2026-12-26 18:30');
+    expect(formatScheduleInput('2026-12-26 18:30')).toBe('2026-12-26 18:30');
+    expect(formatScheduleInput('20261226183099')).toBe('2026-12-26 18:30');
+    expect(formatScheduleInput('२०२६१२२६१८३०')).toBe('2026-12-26 18:30');
   });
 });
 

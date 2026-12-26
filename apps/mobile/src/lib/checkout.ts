@@ -652,6 +652,69 @@ export function schedulePresets(now: Date): SchedulePreset[] {
   ];
 }
 
+/**
+ * Day choices for the in-app schedule picker (no native datetime
+ * dependency): today through +6 days, each at local midnight.
+ * +7 is left to the custom field — only times earlier than now
+ * would fit the 7-day API window that day.
+ */
+export function scheduleDayOptions(now: Date): Date[] {
+  return Array.from({ length: 7 }, (_, offset) => {
+    const day = new Date(now);
+    day.setDate(day.getDate() + offset);
+    day.setHours(0, 0, 0, 0);
+    return day;
+  });
+}
+
+/** Picker time slots (local `HH:mm`), two-hourly through the day. */
+export const SCHEDULE_TIME_SLOTS = [
+  '07:00',
+  '09:00',
+  '11:00',
+  '13:00',
+  '15:00',
+  '17:00',
+  '19:00',
+  '21:00',
+] as const;
+
+/**
+ * Slots on `day` that still satisfy the schedule window at `now`
+ * (today's past/too-soon slots drop out; later days keep all).
+ */
+export function scheduleTimeOptions(day: Date, now: Date): string[] {
+  return SCHEDULE_TIME_SLOTS.filter(
+    (slot) => judgeSchedule('later', combineScheduleValue(day, slot), now).ok,
+  );
+}
+
+/** Local `YYYY-MM-DDTHH:mm` for a picked day + `HH:mm` slot. */
+export function combineScheduleValue(day: Date, slot: string): string {
+  const [hours = '0', minutes = '0'] = slot.split(':');
+  const at = new Date(day);
+  at.setHours(Number(hours), Number(minutes), 0, 0);
+  return localScheduleValue(at);
+}
+
+/**
+ * Auto-formats the custom schedule field as digits are typed:
+ * `202612261830` → `2026-12-26 18:30`. Separators the user types
+ * are ignored and re-derived, Devanagari digits are accepted, and
+ * anything past 12 digits is dropped — the field can only ever
+ * hold the `YYYY-MM-DD HH:mm` shape `judgeSchedule` parses.
+ */
+export function formatScheduleInput(raw: string): string {
+  const digits = toAsciiDigits(raw)
+    .replace(/[^0-9]/g, '')
+    .slice(0, 12);
+  const parts = [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)];
+  const date = parts.filter((part) => part !== '').join('-');
+  if (digits.length <= 8) return date;
+  const time = [digits.slice(8, 10), digits.slice(10, 12)].filter((part) => part !== '').join(':');
+  return `${date} ${time}`;
+}
+
 // ---- address form ------------------------------------------------------------------------
 
 export interface AddressFormValues {

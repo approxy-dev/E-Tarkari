@@ -61,6 +61,11 @@ describe('validateEnv defaults', () => {
     expect(env.COOKIE_SECURE).toBe(false);
     expect(env.TRUST_PROXY_HOPS).toBe(0);
     expect(env.RUN_JOBS).toBe(true);
+    // Timer is the default scheduler even in production: Redis stays
+    // for OTP/rate-limit/cache and queue polling cannot burn a
+    // metered quota (2026-12-26).
+    expect(env.JOB_RUNNER).toBe('timer');
+    expect(validateEnv(prodBase).JOB_RUNNER).toBe('timer');
     expect(env.JWT_ISSUER).toBe('etarkari-api');
     expect(env.JWT_AUDIENCE).toBe('etarkari-clients');
     expect(env.ENCRYPTION_KEY_VERSION).toBe(1);
@@ -251,6 +256,15 @@ describe('validateEnv failures', () => {
       validateEnv({ ...prodBase, REDIS_URL: 'rediss://default:secret@example.upstash.io:6379' })
         .REDIS_URL,
     ).toContain('rediss://');
+  });
+
+  it('JOB_RUNNER=bullmq is opt-in and requires REDIS_URL', () => {
+    expect(validateEnv({ ...prodBase, JOB_RUNNER: 'bullmq' }).JOB_RUNNER).toBe('bullmq');
+    expect(validateEnv({ JOB_RUNNER: 'timer' }).JOB_RUNNER).toBe('timer');
+    // Even outside production: an explicit bullmq with nowhere to queue
+    // must refuse loudly, not silently fall back to timers.
+    expect(() => validateEnv({ JOB_RUNNER: 'bullmq' })).toThrow(/JOB_RUNNER.*REDIS_URL/);
+    expect(() => validateEnv({ JOB_RUNNER: 'cron' })).toThrow(/JOB_RUNNER/);
   });
 
   it('refuses production with insecure cookies', () => {

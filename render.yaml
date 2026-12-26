@@ -2,9 +2,11 @@
 #
 # Shape: 3 free Docker web services in Singapore. Neon = PostgreSQL,
 # Upstash = Redis, Cloudflare R2 = object storage, Sentry = errors.
-# The API runs RUN_JOBS=true in the same single instance (pilot only:
-# exactly one instance, never scale etarkari-api past 1 while jobs run
-# in-process — see docs/runbooks/redis-jobs.md).
+# The API runs RUN_JOBS=true + JOB_RUNNER=timer in the same single
+# instance (pilot only: exactly one instance, never scale etarkari-api
+# past 1 while jobs run in-process — see docs/runbooks/redis-jobs.md).
+# Timer mode keeps Upstash Redis for OTP/rate-limit/cache only; BullMQ
+# polling burned the 500k/month free quota in ~1 day (2026-12-26).
 #
 # `sync: false` values are prompted for when the Blueprint is created
 # and never stored in git. Fill them BEFORE the first deploy finishes:
@@ -47,10 +49,16 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Pilot: scheduled jobs run inside the API process. Keep
-      # numInstances at 1; split a worker service before scaling.
+      # Pilot: scheduled jobs run inside the API process on timers.
+      # Keep numInstances at 1; split a worker service before scaling.
+      # JOB_RUNNER=timer is also the code default, so the burn stops on
+      # deploy even before this env syncs; it is pinned here so nobody
+      # "fixes" it back to bullmq on metered Redis. BullMQ is opt-in
+      # only for a dedicated, non command-metered Redis.
       - key: RUN_JOBS
         value: "true"
+      - key: JOB_RUNNER
+        value: timer
       - key: TZ
         value: Asia/Kathmandu
       - key: LOG_LEVEL
@@ -98,7 +106,11 @@ services:
       - key: DB_POOL_MAX
         value: "5"
       # Upstash Redis URL (rediss://...), noeviction database.
-      # Required in production: rate limits + token deny-list.
+      # Required in production: OTP cooldowns + rate limits + token
+      # deny-list + cache. NOT the job scheduler (JOB_RUNNER=timer
+      # above) — that separation is what keeps the free quota alive.
+      # Paste a fresh database's rediss:// URL here in Render only,
+      # never in chat/git.
       - key: REDIS_URL
         sync: false
       - key: REDIS_KEY_PREFIX

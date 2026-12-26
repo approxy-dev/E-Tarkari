@@ -1160,7 +1160,13 @@
       "scheduleTomorrowMorning": "Tomorrow morning",
       "scheduleTomorrowEvening": "Tomorrow evening",
       "scheduleCustom": "Custom time",
-      "scheduleCustomPlaceholder": "YYYY-MM-DD HH:mm"
+      "scheduleCustomPlaceholder": "YYYY-MM-DD HH:mm",
+      "schedulePickDay": "Pick a day",
+      "schedulePickTime": "Pick a time",
+      "scheduleToday": "Today",
+      "scheduleTomorrow": "Tomorrow",
+      "scheduleCustomHint": "Or type the exact date and time, for example {example}.",
+      "scheduleNoTimesToday": "No later times today — pick tomorrow or type a custom time."
     },
     "orders": {
       "title": "Your orders",
@@ -4229,6 +4235,12 @@
     "riderEarningsPayoutNote": "Each payout request chooses how to be paid (bank, eSewa, Khalti or cash). The account number is stored encrypted and only ever shown masked.",
     "riderAccountTitle": "Rider account",
     "riderAccountBody": "Your rider profile, vehicle and settings.",
+    "riderDangerDescription": "Deleting your rider account is permanent. Please read what happens first.",
+    "riderDangerConsequenceProfile": "Your name, email, rider profile and documents are removed and you are signed out everywhere.",
+    "riderDangerConsequenceWork": "Finish any active delivery and settle COD cash, earnings and payouts first.",
+    "riderDangerConsequenceRecords": "Past delivery and payment records are kept for accounting, without your personal details.",
+    "riderDangerConsequenceRejoin": "You can register again later with the same phone number, as a new rider account.",
+    "riderDangerUnavailable": "Self-service deletion is not available for rider accounts yet. Contact support and ask them to delete your rider account.",
     "riderEditProfileRow": "Profile & vehicle",
     "riderEditProfileRowBody": "Address, identity numbers (masked), licence and vehicle.",
     "riderDocumentsRow": "Documents & KYC status",

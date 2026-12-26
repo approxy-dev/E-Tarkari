@@ -40,6 +40,7 @@ interface Fakes {
   service: UsersService;
   updateProfile: ReturnType<typeof vi.fn>;
   anonymise: ReturnType<typeof vi.fn>;
+  scrubRider: ReturnType<typeof vi.fn>;
   scrubAddresses: ReturnType<typeof vi.fn>;
   deleteDeviceTokens: ReturnType<typeof vi.fn>;
   deleteNotifications: ReturnType<typeof vi.fn>;
@@ -56,6 +57,13 @@ function build(
     current?: UserRow | null;
     activeOrders?: boolean;
     moneyBlockers?: { pendingRefunds: number; openReturns: number };
+    riderBlockers?: {
+      activeDeliveries: number;
+      reservedPackages: number;
+      unpaidEarnings: number;
+      openPayouts: number;
+      codOutstanding: string;
+    };
     txFails?: boolean;
   } = {},
 ): Fakes {
@@ -88,6 +96,17 @@ function build(
     order.push('anonymise');
     return true;
   });
+  const scrubRider = vi.fn(async () => {
+    order.push('scrubRider');
+    return {
+      riderScrubbed: true,
+      riderDocumentsRemoved: 3,
+      assignmentsCancelled: 1,
+      otpCodesRemoved: 2,
+      mfaRemoved: false,
+      recoveryCodesRemoved: 0,
+    };
+  });
   const scrubAddresses = vi.fn(async () => {
     order.push('scrubAddresses');
     return 2;
@@ -111,6 +130,15 @@ function build(
     hasActiveOrders: async () => options.activeOrders ?? false,
     deletionMoneyBlockers: async () =>
       options.moneyBlockers ?? { pendingRefunds: 0, openReturns: 0 },
+    riderDeletionBlockers: async () =>
+      options.riderBlockers ?? {
+        activeDeliveries: 0,
+        reservedPackages: 0,
+        unpaidEarnings: 0,
+        openPayouts: 0,
+        codOutstanding: '0.00',
+      },
+    scrubRiderForDeletion: scrubRider,
     anonymiseForDeletion: anonymise,
     scrubAddressesForDeletion: scrubAddresses,
     deleteDeviceTokens,
@@ -140,6 +168,7 @@ function build(
     service: new UsersService(db, repo, sessions, audit),
     updateProfile,
     anonymise,
+    scrubRider,
     scrubAddresses,
     deleteDeviceTokens,
     deleteNotifications,
@@ -220,12 +249,14 @@ describe('UsersService.updateProfile', () => {
 });
 
 describe('UsersService.deleteAccount', () => {
-  it('refuses a non-customer before touching the database', async () => {
-    const fakes = build();
-    await expect(
-      codeOf(fakes.service.deleteAccount({ ...CALLER, role: 'rider' }, { ip: null })),
-    ).resolves.toBe('FORBIDDEN');
-    expect(fakes.txActors).toEqual([]);
+  it('refuses owner/staff/admin before touching the database', async () => {
+    for (const role of ['store_owner', 'store_staff', 'admin'] as const) {
+      const fakes = build();
+      await expect(
+        codeOf(fakes.service.deleteAccount({ ...CALLER, role }, { ip: null })),
+      ).resolves.toBe('FORBIDDEN');
+      expect(fakes.txActors).toEqual([]);
+    }
   });
 
   it('blocks on a non-terminal order and scrubs nothing', async () => {
@@ -274,6 +305,83 @@ describe('UsersService.deleteAccount', () => {
         entityType: 'user',
         entityId: CALLER.id,
         data: {
+          role: 'customer',
+          deletedAddresses: 2,
+          deletedDeviceTokens: 1,
+          deletedNotifications: 5,
+          deletedFavorites: 2,
+          revokedTokens: 3,
+        },
+        ip: '203.0.113.9',
+      }),
+    );
+    expect(fakes.scrubRider).not.toHaveBeenCalled();
+  });
+
+  it('blocks a rider on every open-work/money fact at once and scrubs nothing', async () => {
+    const fakes = build({
+      current: userRow({ role: 'rider' }),
+      riderBlockers: {
+        activeDeliveries: 1,
+        reservedPackages: 2,
+        unpaidEarnings: 3,
+        openPayouts: 1,
+        codOutstanding: '450.00',
+      },
+    });
+    const error = await fakes.service
+      .deleteAccount({ ...CALLER, role: 'rider' }, { ip: null })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
+    expect((error as AppError).params?.blockers).toBe(
+      'active_delivery,reserved_package,unpaid_earnings,open_payout,cod_outstanding',
+    );
+    expect((error as AppError).params?.fields).toEqual([
+      { field: 'blockers.active_delivery', rule: 'anonymisation_blocked' },
+      { field: 'blockers.reserved_package', rule: 'anonymisation_blocked' },
+      { field: 'blockers.unpaid_earnings', rule: 'anonymisation_blocked' },
+      { field: 'blockers.open_payout', rule: 'anonymisation_blocked' },
+      { field: 'blockers.cod_outstanding', rule: 'anonymisation_blocked' },
+    ]);
+    expect(fakes.scrubRider).not.toHaveBeenCalled();
+    expect(fakes.anonymise).not.toHaveBeenCalled();
+    expect(fakes.denySessions).not.toHaveBeenCalled();
+  });
+
+  it('deletes a clear rider: KYC scrub first, then anonymise/revoke/audit, deny after commit', async () => {
+    const fakes = build({ current: userRow({ role: 'rider' }) });
+    await fakes.service.deleteAccount({ ...CALLER, role: 'rider' }, { ip: '203.0.113.9' });
+
+    expect(fakes.scrubRider).toHaveBeenCalledWith(expect.anything(), CALLER.id, '+9779812345678');
+    expect(fakes.order).toEqual([
+      'scrubRider',
+      'anonymise',
+      'scrubAddresses',
+      'deleteDeviceTokens',
+      'deleteNotifications',
+      'deleteFavorites',
+      'revokeInTx',
+      'audit',
+      'commit',
+      'denySessions',
+    ]);
+    expect(fakes.denySessions).toHaveBeenCalledWith(['family-1', 'family-2']);
+    expect(fakes.auditRecord).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        actorUserId: CALLER.id,
+        action: 'user.delete_account',
+        entityType: 'user',
+        entityId: CALLER.id,
+        data: {
+          role: 'rider',
+          riderScrubbed: true,
+          riderDocumentsRemoved: 3,
+          assignmentsCancelled: 1,
+          otpCodesRemoved: 2,
+          mfaRemoved: false,
+          recoveryCodesRemoved: 0,
           deletedAddresses: 2,
           deletedDeviceTokens: 1,
           deletedNotifications: 5,

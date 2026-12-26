@@ -29,7 +29,7 @@ export function Footer({ locale }: { locale: Locale }) {
             alt={t('web.brand.logoAlt')}
             width={183}
             height={233}
-            className="h-8 w-8 rounded-lg bg-white object-contain p-0.5"
+            className="h-[42px] w-[42px] shrink-0 rounded-[8px] bg-white object-contain p-[3px]"
           />
           <span className="font-semibold text-white">
             {t('common.appName')}
@@ -38,7 +38,7 @@ export function Footer({ locale }: { locale: Locale }) {
           </span>
         </p>
         <nav aria-label={t('web.footer.shopTitle')} className="flex flex-wrap items-center gap-x-6">
-          <Link href={localePath(locale, '/catalog')} className={linkClass}>
+          <Link href={localePath(locale, '/categories')} className={linkClass}>
             {t('web.nav.categories')}
           </Link>
           <Link href={`${localePath(locale, '/catalog')}?flash=1`} className={linkClass}>

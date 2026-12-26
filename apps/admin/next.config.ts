@@ -36,6 +36,14 @@ const nextConfig: NextConfig = {
   // With a real API origin configured this is [] and nothing changes.
   // The destination is baked in at build time; changing
   // API_INTERNAL_URL needs a rebuild.
+  // Admin routes are unlocalized (/login, /dashboard); web-style locale
+  // prefixes (/en/login, /ne/login) redirect instead of 404ing.
+  async redirects() {
+    return [
+      { source: '/en/:path*', destination: '/:path*', permanent: false },
+      { source: '/ne/:path*', destination: '/:path*', permanent: false },
+    ];
+  },
   async rewrites() {
     return apiProxyRewrites(process.env.NEXT_PUBLIC_API_URL, process.env.API_INTERNAL_URL);
   },

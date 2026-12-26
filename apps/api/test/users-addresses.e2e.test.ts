@@ -29,7 +29,9 @@ import {
  *   - default switching and the 10-address limit under concurrency;
  *   - delete-account flow: tokens revoked, addresses scrubbed, device
  *     tokens gone, a delivered order untouched, same phone signs up again;
- *   - an active order blocks deletion;
+ *   - an active order blocks deletion; a rider self-deletes once no
+ *     delivery/reservation/earning/payout/COD blocker is open, with
+ *     KYC identity and documents scrubbed;
  *   - admin suspend makes the next request 401, reactivation lets a fresh
  *     login work, and admin/self/pending targets are refused.
  *
@@ -471,12 +473,13 @@ describeDb('users and addresses (e2e)', () => {
       .send({ isDefault: false });
     expect(unsetSole.status).toBe(422);
 
-    // A rider has no address book.
+    // A rider has no address book, but may delete their own account
+    // (no rider profile/KYC yet, so nothing blocks).
     const rider = await signup('rider');
     const riderList = await http().get(`${BASE}/me/addresses`).set(bearer(rider.accessToken));
     expect(riderList.status).toBe(403);
     const riderDelete = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
-    expect(riderDelete.status).toBe(403);
+    expect(riderDelete.status).toBe(204);
   });
 
   it('keeps exactly one default under parallel make-default calls', async () => {
@@ -666,6 +669,97 @@ describeDb('users and addresses (e2e)', () => {
     const profile = await http().get(`${BASE}/me`).set(bearer(customer.accessToken));
     expect(profile.status).toBe(200);
     expect(profile.body.status).toBe('active');
+  });
+
+  it('rider self-delete: open payout blocks, then KYC/docs scrubbed and tokens revoked', async () => {
+    const rider = await signup('rider');
+    const suffix = randomUUID().slice(0, 8);
+    const riderRow = await ownerPool.query<{ id: string }>(
+      `INSERT INTO riders (user_id, address_text, home_location,
+                           citizenship_no_enc, citizenship_no_hash,
+                           license_no_enc, license_no_hash, license_expiry,
+                           vehicle_type, vehicle_number, kyc_status)
+       VALUES ($1, 'Kathmandu', ST_SetSRID(ST_MakePoint(80.59, 28.69), 4326)::geography,
+               $2, $3, $4, $5, current_date + 365, 'motorcycle', $6, 'approved')
+       RETURNING id`,
+      [
+        rider.user.id,
+        Buffer.from(`enc-${suffix}`),
+        Buffer.from(`cit-${suffix}`),
+        Buffer.from(`enc2-${suffix}`),
+        Buffer.from(`lic-${suffix}`),
+        `DEL-${suffix}`,
+      ],
+    );
+    const riderId = riderRow.rows[0]?.id as string;
+    await ownerPool.query(
+      `INSERT INTO rider_documents (rider_id, doc_type, file_key, status)
+       VALUES ($1, 'nid_front', $2, 'approved'), ($1, 'license', $3, 'approved')`,
+      [riderId, `kyc/${suffix}/nid`, `kyc/${suffix}/license`],
+    );
+    await helper.query(
+      `INSERT INTO device_tokens (user_id, push_token, platform) VALUES ($1, $2, 'android')`,
+      [rider.user.id, `push-${randomUUID()}`],
+    );
+    const payout = await ownerPool.query<{ id: string }>(
+      `INSERT INTO rider_payouts (rider_id, amount, method, status)
+       VALUES ($1, 100, 'cash', 'requested') RETURNING id`,
+      [riderId],
+    );
+
+    const blocked = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
+    expect(blocked.body.params.blockers).toBe('open_payout');
+    const stillThere = await http().get(`${BASE}/me`).set(bearer(rider.accessToken));
+    expect(stillThere.status).toBe(200);
+
+    await ownerPool.query('DELETE FROM rider_payouts WHERE id = $1', [payout.rows[0]?.id]);
+    const deleted = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
+    expect(deleted.status).toBe(204);
+
+    const profileAfter = await http().get(`${BASE}/me`).set(bearer(rider.accessToken));
+    expect(profileAfter.status).toBe(401);
+    const refreshAfter = await http()
+      .post(`${BASE}/auth/refresh`)
+      .send({ refreshToken: rider.refreshToken });
+    expect(refreshAfter.status).toBe(401);
+
+    const scrubbed = await ownerPool.query<{
+      kyc_status: string;
+      status: string;
+      vehicle_number: string;
+      address_text: string;
+      citizenship_no_hash: Buffer;
+      docs: number;
+      devices: number;
+    }>(
+      `SELECT r.kyc_status, r.status, r.vehicle_number, r.address_text,
+              r.citizenship_no_hash,
+              (SELECT count(*)::int FROM rider_documents WHERE rider_id = r.id) AS docs,
+              (SELECT count(*)::int FROM device_tokens WHERE user_id = $2) AS devices
+         FROM riders r WHERE r.id = $1`,
+      [riderId, rider.user.id],
+    );
+    expect(scrubbed.rows[0]?.kyc_status).toBe('expired');
+    expect(scrubbed.rows[0]?.status).toBe('offline');
+    expect(scrubbed.rows[0]?.vehicle_number).toMatch(/^DELETED-/);
+    expect(scrubbed.rows[0]?.address_text).toBe('Deleted address');
+    expect(scrubbed.rows[0]?.citizenship_no_hash.equals(Buffer.from(`cit-${suffix}`))).toBe(false);
+    expect(scrubbed.rows[0]?.docs).toBe(0);
+    expect(scrubbed.rows[0]?.devices).toBe(0);
+
+    const audits = await helper.query<{ new_data: Record<string, unknown> }>(
+      `SELECT new_data FROM audit_logs
+        WHERE actor_user_id = $1 AND action = 'user.delete_account'`,
+      [rider.user.id],
+    );
+    expect(audits).toHaveLength(1);
+    expect(audits[0]?.new_data).toMatchObject({
+      role: 'rider',
+      riderScrubbed: true,
+      riderDocumentsRemoved: 2,
+    });
   });
 
   it('admin suspend kills the next request; reactivation allows a fresh login', async () => {

@@ -25,7 +25,11 @@ interface NavItem {
 function useNavItems(): NavItem[] {
   const { locale, t } = useI18n();
   return [
-    { href: localePath(locale, '/catalog'), label: t('web.nav.categories'), match: '/catalog' },
+    {
+      href: localePath(locale, '/categories'),
+      label: t('web.nav.categories'),
+      match: '/categories',
+    },
     {
       href: `${localePath(locale, '/catalog')}?flash=1`,
       label: t('web.nav.flashDeals'),
@@ -84,7 +88,7 @@ export function CategoryNav({ variant = 'strip' }: { variant?: 'inline' | 'strip
                   }`}
                 >
                   {item.label}
-                  {item.match === '/catalog' && item.label === t('web.nav.categories') ? (
+                  {item.match === '/categories' && item.label === t('web.nav.categories') ? (
                     <span aria-hidden="true" className="text-[10px]">
                       {'▾'}
                     </span>
@@ -112,9 +116,9 @@ export function BottomNav() {
   const tabs = [
     { href: localePath(locale, '/'), label: t('web.nav.home'), match: '', Icon: HomeIcon },
     {
-      href: localePath(locale, '/catalog'),
+      href: localePath(locale, '/categories'),
       label: t('web.nav.categories'),
-      match: '/catalog',
+      match: '/categories',
       Icon: GridIcon,
     },
     { href: localePath(locale, '/cart'), label: t('web.nav.cart'), match: '/cart', Icon: CartIcon },

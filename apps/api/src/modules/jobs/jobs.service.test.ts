@@ -7,14 +7,16 @@ import type { MaintenanceJobs } from './maintenance-jobs.js';
 
 /**
  * Lifecycle and selection: `RUN_JOBS=false` starts nothing (the spec
- * acceptance), Redis selects BullMQ, no Redis selects timers, manual runs
- * work either way. Direct construction with fakes — the module-graph and
- * e2e suites prove the Nest wiring.
+ * acceptance), `JOB_RUNNER` alone selects the scheduler (timer by
+ * default, even with Redis configured — the 2026-12-26 quota fix),
+ * manual runs work either way. Direct construction with fakes — the
+ * module-graph and e2e suites prove the Nest wiring.
  */
 
 function config(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     RUN_JOBS: true,
+    JOB_RUNNER: 'timer',
     REDIS_URL: undefined,
     REDIS_KEY_PREFIX: 'etarkari:',
     ...overrides,
@@ -92,13 +94,32 @@ describe('selectJobRunner', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('exactly one instance'));
   });
 
-  it('selects BullMQ with Redis, without opening a connection', () => {
+  it('selects timers even with Redis configured (quota regression, 2026-12-26)', () => {
+    // The burn: REDIS_URL being set used to enrol the metered pilot
+    // Redis as the BullMQ scheduler, whose polling exhausted the
+    // 500k/month free quota in about a day. Redis presence must never
+    // select BullMQ by itself; only JOB_RUNNER=bullmq may.
+    const runner = selectJobRunner(config({ REDIS_URL: 'redis://127.0.0.1:6399' }), logger);
+    expect(runner).toBeInstanceOf(TimerJobRunner);
+    expect(runner.mode).toBe('timer');
+  });
+
+  it('selects BullMQ only on explicit JOB_RUNNER=bullmq, without opening a connection', () => {
     // Construction must not dial Redis: the factory runs at start(), which
     // this test never calls. A runner that connected here would make every
     // module-graph boot depend on Redis being up.
-    const runner = selectJobRunner(config({ REDIS_URL: 'redis://127.0.0.1:6399' }), logger);
+    const runner = selectJobRunner(
+      config({ JOB_RUNNER: 'bullmq', REDIS_URL: 'redis://127.0.0.1:6399' }),
+      logger,
+    );
     expect(runner).toBeInstanceOf(BullMqJobRunner);
     expect(runner.mode).toBe('bullmq');
+  });
+
+  it('refuses JOB_RUNNER=bullmq without Redis, naming the fix', () => {
+    expect(() => selectJobRunner(config({ JOB_RUNNER: 'bullmq' }), logger)).toThrow(
+      /JOB_RUNNER=bullmq requires REDIS_URL/,
+    );
   });
 });
 

@@ -291,6 +291,9 @@ export class AppConfig implements Env {
   get RUN_JOBS(): boolean {
     return this.env.RUN_JOBS;
   }
+  get JOB_RUNNER(): Env['JOB_RUNNER'] {
+    return this.env.JOB_RUNNER;
+  }
   get TOTP_ISSUER(): string {
     return this.env.TOTP_ISSUER;
   }

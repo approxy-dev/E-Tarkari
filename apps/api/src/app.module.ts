@@ -102,8 +102,9 @@ import { ObservabilityModule } from './observability/observability.module.js';
     DevicesModule,
     // T7.07. Notification inbox for any signed-in role.
     NotificationsInboxModule,
-    // T2.17. Maintenance jobs: BullMQ with Redis, timers without; processors
-    // only when RUN_JOBS=true. No HTTP surface.
+    // T2.17. Maintenance jobs: in-process timers by default
+    // (JOB_RUNNER=timer; BullMQ is opt-in for a dedicated Redis);
+    // processors only when RUN_JOBS=true. No HTTP surface.
     JobsModule,
     // T3.02. Object-storage upload grants (local disk in development,
     // S3-compatible stub for production) and the public file route.

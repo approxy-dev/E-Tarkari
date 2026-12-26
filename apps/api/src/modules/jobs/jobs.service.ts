@@ -33,17 +33,30 @@ import { JobHealthRegistry } from '../../observability/job-health.js';
  *
  *   - `RUN_JOBS=false`: nothing starts. No timers, no queue, no worker.
  *     This is the setting for every instance but one.
- *   - `RUN_JOBS=true` with `REDIS_URL`: BullMQ on the `maintenance` queue.
- *   - `RUN_JOBS=true` without: in-process timers (D9).
+ *   - `RUN_JOBS=true` + `JOB_RUNNER=timer` (the default): in-process
+ *     timers (D9), even when `REDIS_URL` is set. Redis stays reserved for
+ *     OTP cooldowns, rate limits, the token deny-list and cache.
+ *   - `RUN_JOBS=true` + `JOB_RUNNER=bullmq`: BullMQ on the `maintenance`
+ *     queue; requires `REDIS_URL` (the env schema refuses the boot
+ *     without it).
+ *
+ * Why timer is the default even in production (2026-12-26): BullMQ's
+ * background polling — blocking pop, stalled checks, a scheduler
+ * re-registration upsert per job per minute, and bookkeeping for the
+ * 15-second jobs — burned the pilot's entire 500k-command/month Upstash
+ * free quota in about a day with almost no users, putting the
+ * fail-closed OTP/credential rate limits (i.e. email login codes) at
+ * risk. Timers cost zero Redis commands, and the single-instance Render
+ * pilot gains nothing from queue coordination. BullMQ remains an opt-in
+ * for a dedicated, non command-metered Redis.
  *
  * `RUN_JOBS=true` belongs on **exactly one** process. With BullMQ a second
  * runner is mostly harmless — the schedulers upsert to the same ids and the
  * jobs are idempotent, so work is shared rather than duplicated — but with
- * the timer fallback there is no coordination at all: two instances run
- * every cleanup twice and double-report drift. That combination cannot
- * occur in production (the schema requires Redis there, and the memory
- * cache is refused for the same reason), but a staging box without Redis
- * and two replicas would do it, so boot logs the warning either way.
+ * timers there is no coordination at all: two instances run every cleanup
+ * twice and double-report drift. The jobs are idempotent, so a brief
+ * rolling-deploy overlap is wasteful rather than corrupting, but steady
+ * state must be one; boot logs the warning either way.
  *
  * Manual runs (`runJob`/`enqueueJob`) work regardless of `RUN_JOBS`: they
  * are an explicit operator/test action, not a processor starting itself.
@@ -57,18 +70,31 @@ export type JobRunnerFactory = (config: AppConfig, logger: JobLogger) => JobRunn
 /** Token that injects a {@link JobRunnerFactory} override, when present. */
 export const JOB_RUNNER_FACTORY = Symbol('JOB_RUNNER_FACTORY');
 
-/** The production selection: BullMQ with Redis, timers without (D9). */
+/**
+ * The production selection, from `JOB_RUNNER` alone — never inferred from
+ * `REDIS_URL` being present. Inferring BullMQ from Redis is what put the
+ * queue's polling on the metered pilot Redis in the first place; Redis
+ * being configured for OTP/rate-limit/cache must not silently enrol it
+ * as the job scheduler too.
+ */
 export function selectJobRunner(config: AppConfig, logger: JobLogger): JobRunner {
-  if (config.REDIS_URL) {
+  if (config.JOB_RUNNER === 'bullmq') {
+    if (!config.REDIS_URL) {
+      // The env schema already refuses this boot; this guards direct
+      // construction (tests, scripts) with the same named fix.
+      throw new Error(
+        'JOB_RUNNER=bullmq requires REDIS_URL; set REDIS_URL or use JOB_RUNNER=timer',
+      );
+    }
     return new BullMqJobRunner(
       createBullMqFactory(config.REDIS_URL, config.REDIS_KEY_PREFIX),
       logger,
     );
   }
   logger.warn(
-    'REDIS_URL is not set: maintenance jobs run on in-process timers. ' +
-      'RUN_JOBS=true must be set on exactly one instance; timer mode has ' +
-      'no cross-instance coordination.',
+    'JOB_RUNNER=timer: maintenance jobs run on in-process timers; Redis is ' +
+      'reserved for OTP/rate-limit/cache. RUN_JOBS=true must be set on ' +
+      'exactly one instance; timer mode has no cross-instance coordination.',
   );
   return new TimerJobRunner(logger);
 }

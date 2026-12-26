@@ -119,6 +119,8 @@ describe('buildSitemapEntries', () => {
       'https://etarkari.example/ne',
       'https://etarkari.example/en/stores',
       'https://etarkari.example/ne/stores',
+      'https://etarkari.example/en/categories',
+      'https://etarkari.example/ne/categories',
       'https://etarkari.example/en/help',
       'https://etarkari.example/ne/help',
       // T11.08 legal pages are public static routes too.
