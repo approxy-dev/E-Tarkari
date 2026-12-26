@@ -157,7 +157,7 @@ export function BottomNav() {
                   active ? 'font-bold text-brand-800' : 'font-medium text-ink-muted'
                 }`}
               >
-                <span className="relative">
+                <span className={`relative flex items-center justify-center rounded-full px-3 py-0.5 ${active ? 'bg-brand-50' : ''}`}>
                   <Icon className="h-5.5 w-5.5" />
                   {isCart && badgeCount > 0 ? (
                     <span

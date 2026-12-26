@@ -80,7 +80,7 @@ export function BannerCarousel({ banners }: { banners: PublicBanner[] }) {
     <section
       aria-roledescription={t('web.a11y.carousel')}
       aria-label={t('web.home.bannersLabel')}
-      className="relative overflow-hidden rounded-2xl bg-brand-900"
+      className="relative overflow-hidden rounded-[18px] bg-brand-900"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

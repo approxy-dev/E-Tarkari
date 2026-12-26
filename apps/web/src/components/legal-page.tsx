@@ -61,7 +61,7 @@ export async function LegalPage({
       {LEGAL_SECTIONS[document].map((section) => (
         <section
           key={section}
-          className="mt-4 rounded-2xl border border-line bg-surface p-5 shadow-card"
+          className="mt-4 rounded-[18px] border border-line bg-surface p-5 shadow-card"
         >
           <h2 className="text-lg font-bold tracking-tight text-ink">
             {t(`web.legal.${document}.s${section}Title`)}

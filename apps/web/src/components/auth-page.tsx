@@ -28,7 +28,7 @@ export function AuthPage({
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-5 sm:py-10">
-      <div className="mx-auto grid max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface shadow-card lg:grid-cols-2">
+      <div className="mx-auto grid max-w-6xl overflow-hidden rounded-[18px] border border-line bg-surface shadow-card lg:grid-cols-2">
         {/* Photo panel (sheet): headline over the produce photo. */}
         <div className="relative min-h-64 lg:min-h-[640px]">
           <Image

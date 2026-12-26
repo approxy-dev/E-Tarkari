@@ -24,7 +24,7 @@ export function SectionError({
   return (
     <div
       role="alert"
-      className="rounded-2xl border border-line bg-surface p-6 text-center shadow-card"
+      className="rounded-[18px] border border-line bg-surface p-6 text-center shadow-card"
     >
       <p className="text-lg font-bold text-ink">{title}</p>
       <p className="mt-1 text-sm text-ink-muted">{error.message}</p>
@@ -54,7 +54,7 @@ export function EmptyState({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
+    <div className="rounded-[18px] border border-dashed border-line bg-surface p-8 text-center">
       <p className="text-lg font-bold text-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{description}</p>
       {children}

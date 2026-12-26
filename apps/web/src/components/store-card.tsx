@@ -34,7 +34,7 @@ export function StoreCard({
 
   return (
     <article
-      className={`relative flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition hover:shadow-card-hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+      className={`relative flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-[18px] border border-line bg-surface shadow-card transition hover:shadow-card-hover focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
         muted ? 'opacity-90' : ''
       }`}
     >
@@ -82,7 +82,7 @@ export function StoreCard({
           <h3 className="truncate text-base font-bold text-ink">
             <Link
               href={localePath(locale, `/stores/${store.slug}`)}
-              className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-700 focus-visible:after:ring-offset-2"
+              className="after:absolute after:inset-0 after:rounded-[18px] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-700 focus-visible:after:ring-offset-2"
             >
               {meta.name}
             </Link>
@@ -146,7 +146,7 @@ export function StoreCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="w-full max-w-full animate-pulse overflow-hidden rounded-2xl border border-line bg-surface motion-reduce:animate-none"
+      className="w-full max-w-full animate-pulse overflow-hidden rounded-[18px] border border-line bg-surface motion-reduce:animate-none"
     >
       <div className="h-24 bg-neutral-200 sm:h-28" />
       <div className="flex gap-3 p-4">

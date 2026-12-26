@@ -55,7 +55,7 @@ import { StatusBadge } from './orders-list';
  * placement response (confirmation page, in memory).
  */
 
-const cardClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5';
+const cardClass = 'rounded-[18px] border border-line bg-surface p-4 shadow-card sm:p-5';
 
 export function OrderTimeline({ order }: { order: OrderDetailData }) {
   const { locale, t } = useI18n();
@@ -339,7 +339,7 @@ export function TrackingCard({
       </h2>
       <div
         aria-hidden="true"
-        className="relative mt-3 h-36 overflow-hidden rounded-2xl border border-line bg-brand-50 [background-image:linear-gradient(to_right,rgb(11_93_46/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(11_93_46/0.07)_1px,transparent_1px)] [background-size:28px_28px]"
+        className="relative mt-3 h-36 overflow-hidden rounded-[18px] border border-line bg-brand-50 [background-image:linear-gradient(to_right,rgb(11_93_46/0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgb(11_93_46/0.07)_1px,transparent_1px)] [background-size:28px_28px]"
       >
         <span className="absolute left-[12%] top-[62%] h-0.5 w-[68%] border-t-[3px] border-dashed border-brand-500" />
         <span className="absolute left-[10%] top-[58%] flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white shadow">
@@ -363,7 +363,7 @@ export function TrackingCard({
           : t('web.orders.etaUnknown')}
       </p>
       {rider !== null ? (
-        <div className="mt-4 rounded-2xl border border-line bg-surface p-4">
+        <div className="mt-4 rounded-[18px] border border-line bg-surface p-4">
           <div className="flex items-center gap-3">
             <span
               aria-hidden="true"
@@ -424,7 +424,7 @@ export function TrackingCard({
           </a>
         ) : null}
       </div>
-      <p className="mt-4 rounded-2xl border border-dashed border-accent-200 bg-accent-50 p-4 text-center text-sm font-semibold text-accent-700">
+      <p className="mt-4 rounded-[18px] border border-dashed border-accent-200 bg-accent-50 p-4 text-center text-sm font-semibold text-accent-700">
         {t('web.orders.keepCodeReady')}
       </p>
     </section>

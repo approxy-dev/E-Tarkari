@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Footer } from '../../components/footer';
 import { Header } from '../../components/header';
 import { Providers } from '../../components/providers';
+import { OfflineBanner } from '../../components/offline-banner';
 import { BottomNav } from '../../components/site-nav';
 import { fontVariables } from '../../lib/fonts';
 import { LOCALES, parseLocale, translatorFor } from '../../lib/i18n';
@@ -72,7 +73,8 @@ export default async function LocaleLayout({
             {t('web.a11y.skipToContent')}
           </a>
           <Header locale={locale} />
-          <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+          <OfflineBanner />
+          <main id="main" tabIndex={-1} className="flex-1 pb-16 focus:outline-none md:pb-0">
             {children}
           </main>
           <Footer locale={locale} />

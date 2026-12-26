@@ -59,7 +59,7 @@ export function OrderCard({ order }: { order: CustomerOrderSummary }) {
   const logo = resolveImageUrl(order.store.logoUrl, apiBaseUrl());
   const orderNumber = formatCount(Number(order.orderNumber), locale);
   return (
-    <li className="rounded-2xl border border-line bg-surface p-4 shadow-card transition hover:border-brand-200 hover:shadow-card-hover sm:p-5">
+    <li className="rounded-[18px] border border-line bg-surface p-4 shadow-card transition hover:border-brand-200 hover:shadow-card-hover sm:p-5">
       <div className="flex items-start gap-3">
         {logo !== null ? (
           <Image

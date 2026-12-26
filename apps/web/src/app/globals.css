@@ -68,7 +68,7 @@
 
   /* Semantic surfaces/text (light pilot): cream page, white cards. */
   --color-surface: var(--et-color-surface);
-  --color-surface-muted: #f6f5ef; /* sheet page ground (warm off-white) */
+  --color-surface-muted: #faf7f0; /* cream page ground, same as Expo app */
   --color-ink: var(--et-color-ink);
   --color-ink-muted: var(--et-color-muted);
   --color-line: var(--et-color-border);
@@ -77,8 +77,8 @@
    * (Boss design sheets 2026-12-23): hairline borders carry the
    * separation, so the card shadow is barely-there, not a lift. */
   --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-  --shadow-card: 0 1px 2px rgb(7 63 31 / 0.05);
+  --radius-xl: 1.125rem;
+  --shadow-card: 0 2px 10px rgb(7 63 31 / 0.06);
   --shadow-card-hover: 0 2px 6px rgb(7 63 31 / 0.07), 0 10px 24px rgb(7 63 31 / 0.07);
   --background-image-brand-gradient: linear-gradient(90deg, #0b5d2e 0%, #1e9e4a 55%, #9acd32 100%);
 

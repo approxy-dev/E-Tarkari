@@ -39,4 +39,4 @@ export const accountInputClass =
   'min-h-11 w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-ink-muted';
 export const accountLabelClass = 'block text-sm font-bold text-ink';
 export const accountErrorClass = 'mt-1 text-sm text-danger-700';
-export const accountCardClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6';
+export const accountCardClass = 'rounded-[18px] border border-line bg-surface p-4 shadow-card sm:p-6';

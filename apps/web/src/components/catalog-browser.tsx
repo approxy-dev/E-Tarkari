@@ -249,12 +249,12 @@ export function CatalogBrowser({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-      <aside className="sticky top-40 hidden h-fit rounded-2xl border border-line bg-surface p-5 shadow-card lg:block">
+      <aside className="sticky top-40 hidden h-fit rounded-[18px] border border-line bg-surface p-5 shadow-card lg:block">
         {filterPanel}
       </aside>
 
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-line bg-surface p-4 shadow-card sm:p-5">
           <div className="min-w-0">
             <h1 className="text-[22px] font-bold tracking-tight text-ink sm:text-2xl">
               {initial.query.trim() !== ''
@@ -319,7 +319,7 @@ export function CatalogBrowser({
         </div>
 
         {filtersOpen ? (
-          <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-card lg:hidden">
+          <div className="mt-3 rounded-[18px] border border-line bg-surface p-4 shadow-card lg:hidden">
             {filterPanel}
           </div>
         ) : null}

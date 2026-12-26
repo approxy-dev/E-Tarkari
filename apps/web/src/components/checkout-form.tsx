@@ -421,7 +421,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
     );
   }
 
-  const sectionClass = 'rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6';
+  const sectionClass = 'rounded-[18px] border border-line bg-surface p-4 shadow-card sm:p-6';
   const headingClass = 'text-lg font-bold tracking-tight text-ink';
   const walletShort =
     quote?.total != null && walletBalance !== null
@@ -526,7 +526,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
                     {addresses.map((address) => (
                       <label
                         key={address.id}
-                        className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+                        className={`flex min-h-11 cursor-pointer gap-3 rounded-[18px] border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                           addressId === address.id
                             ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
                             : 'border-line bg-surface hover:bg-brand-50'
@@ -749,7 +749,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
           </h2>
           <div className="mt-3 space-y-2">
             <label
-              className={`flex min-h-11 gap-3 rounded-2xl border p-4 ${
+              className={`flex min-h-11 gap-3 rounded-[18px] border p-4 ${
                 config !== null && !config.codEnabled
                   ? 'cursor-not-allowed border-line opacity-60'
                   : 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
@@ -780,7 +780,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
               </span>
             </label>
             <label
-              className={`flex min-h-11 cursor-pointer gap-3 rounded-2xl border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
+              className={`flex min-h-11 cursor-pointer gap-3 rounded-[18px] border p-4 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ${
                 paymentMethod === 'wallet'
                   ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
                   : 'border-line hover:bg-brand-50'
@@ -824,7 +824,7 @@ export function CheckoutForm({ initialStoreId }: { initialStoreId: string | null
               return (
                 <label
                   key={method}
-                  className={`flex min-h-11 gap-3 rounded-2xl border p-4 ${
+                  className={`flex min-h-11 gap-3 rounded-[18px] border p-4 ${
                     selectable
                       ? 'cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-700 ' +
                         (paymentMethod === method
